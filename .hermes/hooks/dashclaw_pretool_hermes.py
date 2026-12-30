@@ -21,6 +21,7 @@ or an answer Hermes cannot carry out is a block.
 from __future__ import annotations
 
 import json
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -47,6 +48,11 @@ PRETOOL_SCRIPT = REPO_ROOT / "hooks" / "dashclaw_pretool.py"
 #   (330, written by the installer; Hermes's own default is 30).
 MAX_APPROVAL_WAIT_SECONDS = 240
 DELEGATE_TIMEOUT_SECONDS = 285
+
+# Where whoever started this adapter ignores SIGCHLD, Python reports 0 for a
+# process that ended with 2, and a block would read as an allow.
+if hasattr(signal, "SIGCHLD"):
+    signal.signal(signal.SIGCHLD, signal.SIG_DFL)
 
 
 # Lines the pretool prints about settings files before it gives its reason.
@@ -90,7 +96,7 @@ def _evaluate(payload: dict) -> str:
 def _run_delegate(payload: dict, use_id: str, agent_id: str) -> str:
     try:
         proc = subprocess.run(
-            [sys.executable, str(PRETOOL_SCRIPT), "--agent-id", agent_id],
+            [sys.executable, "-E", "-s", str(PRETOOL_SCRIPT), "--agent-id", agent_id],
             input=json.dumps(canonical_payload(payload, use_id)).encode("utf-8"),
             capture_output=True,
             env=_environment(agent_id),

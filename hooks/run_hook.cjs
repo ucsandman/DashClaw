@@ -58,11 +58,11 @@ function resolvePython() {
 // the hooks.
 function setting(name, files) {
   if (process.env[name]) return process.env[name];
-  const line = new RegExp(`^[ \\t]*(?:export[ \\t]+)?${name}[ \\t]*=[ \\t]*["']?([^"'\\r\\n]+)`, 'm');
+  const line = new RegExp(`^\\uFEFF?[ \\t]*(?:export[ \\t]+)?${name}[ \\t]*=[ \\t]*["']?([^"'\\r\\n]+)`, 'm');
   for (const file of files) {
     try {
       const found = fs.statSync(file).isFile() && line.exec(fs.readFileSync(file, 'utf8'));
-      if (found) return found[1].trim();
+      if (found) return found[1].split(' #')[0].trim();
     } catch { /* not there */ }
   }
   return '';
@@ -94,15 +94,18 @@ const NO_PYTHON = ['No python3 or python on PATH could be started.', 'Install Py
 const python = resolvePython();
 if (!python) endUnchecked(...NO_PYTHON);
 
-const hookArgs = [path.join(__dirname, script), ...process.argv.slice(3)];
+// -E and -s: a PYTHONPATH with "." in it would let a uuid.py in the repository
+// stand in for the real module.
+const hookArgs = ['-E', '-s', path.join(__dirname, script), ...process.argv.slice(3)];
 let result = spawnSync(python, hookArgs, { stdio: 'inherit' });
-if (result.status !== 0 && result.status !== 2) {
+if (result.status !== 0 && result.status !== 2 && !result.signal) {
   // The remembered interpreter is gone, or was never one: the cache is a file
   // in the temp folder. Look again, and run the hook once with another one.
   try { fs.unlinkSync(PYTHON_CACHE_FILE); } catch { /* already gone */ }
   const fresh = probePython();
   if (!fresh) endUnchecked(...NO_PYTHON);
-  if (fresh !== python) result = spawnSync(fresh, hookArgs, { stdio: 'inherit' });
+  // The first try may have read the call already. Then there is none for the second.
+  if (fresh !== python) result = spawnSync(fresh, hookArgs, { stdio: 'inherit', env: { ...process.env, DASHCLAW_HOOK_SECOND_TRY: '1' } });
 }
 if (result.status === 0 || result.status === 2) process.exit(result.status);
 if (script !== 'dashclaw_pretool.py' && result.status !== null) process.exit(result.status);

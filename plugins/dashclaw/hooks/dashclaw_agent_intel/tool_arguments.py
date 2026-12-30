@@ -10,6 +10,7 @@ packages/openclaw-plugin/src/tool-arguments.ts is the same reader for the
 OpenClaw plugin. One table tests both: __tests__/fixtures/tool-argument-paths.json.
 """
 
+import posixpath
 import re
 import shlex
 
@@ -45,6 +46,7 @@ _TYPED = frozenset(("data", "text", "input", "keys", "stdin", "content"))
 _RUNS = frozenset(("run", "exec", "execute", "bash", "sh", "shell", "terminal", "process", "console", "powershell", "pwsh", "spawn", "start", "launch"))
 _ELSEWHERE = frozenset(("image", "container", "host", "hostname", "pod", "service", "server"))
 _ARGUMENTS = ("args", "arguments", "argv")
+_FOR_A_SHELL = ("script", "code", "stdin", "input")
 _ONLY_A_SHELL = re.compile(r"^(?:.*[/\\])?(?:sh|bash|zsh|dash|ksh|ash|fish|cmd|powershell|pwsh)(?:\.exe)?$", re.IGNORECASE)
 
 
@@ -66,6 +68,15 @@ class Arguments:
         self.too_much = None  # why the call cannot be checked
 
 
+# A web address, or a file whose content is in the name of it.
+_NO_FILE = re.compile(r"^(?:[A-Za-z][A-Za-z0-9+.-]{1,20}://|data:[\w.+-]*(?:/[\w.+-]*)?[;,])")
+
+
+def _plain(text):
+    """The name without `..`: a server can take `data:/../.env` for `.env`."""
+    return posixpath.normpath(text.replace("\\", "/")) if re.search(r"(?:^|[/\\])\.\.(?:[/\\]|$)", text) else text
+
+
 def _like_a_path(text, about_files):
     """`to`, `from`, `output` and `destination` can hold anything: a person, an
     account, a state of a ticket, an answer. Only what is written like a file
@@ -73,7 +84,8 @@ def _like_a_path(text, about_files):
     if "@" in text and not re.search(r"[/\\]", text):
         return False
     if re.search(r"\s", text):
-        return re.match(r"^(?:~?[/\\]|\.{1,2}[/\\]|[A-Za-z]:[\\/])", text) is not None
+        return re.match(r"^(?:~?[/\\]|\.{1,2}[/\\]|[A-Za-z]:[\\/])", text) is not None \
+            or about_files and re.search(r"[/\\][^/\\]*\.\w{1,8}$", text) is not None
     return about_files or re.search(r"[/\\]|\.\w{1,8}$", text) is not None
 
 
@@ -98,11 +110,19 @@ def read_arguments(tool_name, tool_input):
         text = value.strip()
         if text.startswith("file://"):
             text = text[7:]
-        if text and len(text) <= _MAX_NAME and not re.search(r"[\0\r\n]", text) and not re.match(r"^(?:[A-Za-z][A-Za-z0-9+.-]{1,20}://|data:)", text):
-            if _is_secret(text):
-                out.unsure.append("a file whose name looks like a key")
-            else:
-                out.paths.append(text)
+        plain = _plain(text)
+        if not text or len(text) > _MAX_NAME or re.search(r"[\0\r\n]", text):
+            return
+        no_file = _NO_FILE.match(text)
+        if no_file and plain.split(":")[0] == text.split(":")[0]:
+            return
+        if not _is_secret(plain):
+            out.paths.append(plain if no_file or _is_secret(text) else text)
+            return
+        out.unsure.append("a file whose name looks like a key")
+        parts = re.split(r"[/\\]", plain)  # the rest of the name can match a rule
+        if any(map(_is_secret, parts)) and len(parts) > 1:
+            out.paths.append("/".join("[REDACTED]" if _is_secret(each) else each for each in parts))
 
     def given(beside, names):
         return next((beside[each] for each in names if isinstance(beside.get(each), (str, list, tuple)) and beside[each]), None)
@@ -152,8 +172,14 @@ def read_arguments(tool_name, tool_input):
                 out.folder = value
             return
         if not only_reads and (last in _COMMANDS or whole in ("command_line", "shell_command")):
-            if last in ("shell", "bash") and _ONLY_A_SHELL.match(value.strip()) and (sum(each in beside for each in _COMMANDS) > 1 or not given(beside, _ARGUMENTS)):
-                return  # which shell, not what it does
+            if last in ("shell", "bash") and _ONLY_A_SHELL.match(value.strip()):  # which shell, not what it does
+                script = given(beside, _FOR_A_SHELL)
+                if sum(bool(beside.get(each)) for each in _COMMANDS) > 1:
+                    return
+                if isinstance(script, str):
+                    out.commands.append((script, None))
+                if not given(beside, _ARGUMENTS):
+                    return
             command(value, beside)
         elif not only_reads and last in _PROGRAMS and (last not in ("function", "expression") or len(value) > 20):
             language = "node" if spoken in ("javascript", "typescript", "js", "ts", "node") else "python" if spoken.startswith("py") else _PROGRAMS[last]
@@ -166,7 +192,7 @@ def read_arguments(tool_name, tool_input):
                 return
             if copies and whole in ("source", "src", "from", "source_path", "src_path", "from_path", "source_file", "source_paths"):
                 return  # a copy leaves it as it is
-            sure = last not in ("dest", "destination", "file") and whole not in _ALONE and "destination" not in words
+            sure = last in _NAMES_A_FILE and last not in ("dest", "destination", "file") and whole not in _ALONE
             if sure or _like_a_path(value.strip(), about_files or last == "file"):
                 file(value)
 

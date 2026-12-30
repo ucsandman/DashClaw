@@ -41,6 +41,7 @@ import json
 import os
 import re
 import shlex
+import signal
 import subprocess
 import sys
 import tempfile
@@ -156,6 +157,11 @@ drop_inherited_settings()
 # -s ignores the per user packages folder, which HOME can point into the
 # repository and whose usercustomize.py runs at every start.
 PYTHON_FLAGS = ("-E", "-s", "-X", "utf8")
+
+# Where whoever started this adapter ignores SIGCHLD, Python reports 0 for a
+# process that ended with 2, and a block would read as an allow.
+if hasattr(signal, "SIGCHLD"):
+    signal.signal(signal.SIGCHLD, signal.SIG_DFL)
 
 
 # ------------------------------------------------------------------ identity --

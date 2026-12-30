@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { describe, it, expect } from 'vitest';
 import {
   isManagedHookCommand,
@@ -166,13 +167,23 @@ describe('install-hooks python interpreter selection (Linux python3 fix)', () =>
     expect(detectPythonCommand()).toBe(process.platform === 'win32' ? 'python' : 'python3');
   });
 
-  // A Python that cannot start has to end in the one code that blocks the call.
-  const orBlock = process.platform === 'win32' ? '' : ' || exit 2';
+  // A Python that cannot start has to end in the one code that blocks the call,
+  // but not for people who share the project's settings and never set DashClaw up.
+  const orBlock = process.platform === 'win32' ? '' : ' || [ -z "$DASHCLAW_API_KEY" ] || [ "$DASHCLAW_HOOK_MODE" = observe ] || exit 2';
+
+  it.skipIf(process.platform === 'win32')('blocks when Python cannot start, only where DashClaw is set up and enforces', () => {
+    const ends = (command, env) => spawnSync('sh', ['-c', command], { env: { PATH: process.env.PATH, ...env } }).status;
+    const project = hookBlocks('no-such-python').PreToolUse[0].hooks[0].command;
+    const own = mergeGlobalGovernanceHooks({}, '/nowhere', { python: 'no-such-python' }).hooks.PreToolUse[0].hooks[0].command;
+    expect([project, own].map((each) => ends(each, { DASHCLAW_API_KEY: 'k' }))).toEqual([2, 2]);
+    expect([project, own].map((each) => ends(each, {}))).toEqual([0, 2]);
+    expect([project, own].map((each) => ends(each, { DASHCLAW_API_KEY: 'k', DASHCLAW_HOOK_MODE: 'observe' }))).toEqual([0, 0]);
+  });
 
   it('renders pure helpers with the literal "python" by default (deterministic)', () => {
     expect(globalStopCommand('C:\\Projects\\DashClaw')).toBe('python "C:/Projects/DashClaw/hooks/dashclaw_stop.py" --agent-id claude-code');
     expect(hookBlocks().PreToolUse[0].hooks[0].command)
-      .toBe('python "$CLAUDE_PROJECT_DIR/.claude/hooks/dashclaw_pretool.py" --agent-id claude-code' + orBlock);
+      .toBe('python -E -s "$CLAUDE_PROJECT_DIR/.claude/hooks/dashclaw_pretool.py" --agent-id claude-code' + orBlock);
   });
 
   it('matches the Workflow tool so dynamic-workflow fan-outs are governed (v4.3)', () => {
@@ -184,7 +195,7 @@ describe('install-hooks python interpreter selection (Linux python3 fix)', () =>
     expect(globalStopCommand('C:\\Projects\\DashClaw', 'python3'))
       .toBe('python3 "C:/Projects/DashClaw/hooks/dashclaw_stop.py" --agent-id claude-code');
     const blocks = hookBlocks('python3');
-    expect(blocks.PreToolUse[0].hooks[0].command).toBe('python3 "$CLAUDE_PROJECT_DIR/.claude/hooks/dashclaw_pretool.py" --agent-id claude-code' + orBlock);
+    expect(blocks.PreToolUse[0].hooks[0].command).toBe('python3 -E -s "$CLAUDE_PROJECT_DIR/.claude/hooks/dashclaw_pretool.py" --agent-id claude-code' + orBlock);
     expect(blocks.PostToolUse[0].hooks[0].command).toBe('python3 "$CLAUDE_PROJECT_DIR/.claude/hooks/dashclaw_posttool.py" --agent-id claude-code');
     expect(blocks.Stop[0].hooks[0].command).toBe('python3 "$CLAUDE_PROJECT_DIR/.claude/hooks/dashclaw_stop.py" --agent-id claude-code');
   });

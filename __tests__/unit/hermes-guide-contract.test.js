@@ -20,7 +20,7 @@ function guideManagedBlock(source) {
 }
 
 function repositoryScriptPath(command) {
-  const script = command.match(/python (?:\\?\$\{DASHCLAW_REPO\}\/)?([^\s]+)/)?.[1];
+  const script = command.match(/python (?:-E -s )?(?:\\?\$\{DASHCLAW_REPO\}\/)?([^\s]+)/)?.[1];
   expect(script, `Expected a Python hook command: ${command}`).toBeTruthy();
   return path.join(repoRoot, script);
 }

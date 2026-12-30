@@ -252,6 +252,13 @@ export function isManagedHookEntry(entry) {
  */
 export const OR_BLOCK = process.platform === 'win32' ? '' : '|| exit 2';
 
+/**
+ * Ignore PYTHONPATH and the packages of the user. With PYTHONPATH=. a file
+ * named uuid.py in the repository would run in place of the real module and
+ * could end the hook before it asks.
+ */
+export const PYTHON_FLAGS = '-E -s';
+
 function buildEntryForSpec(hooksDir, python, agentId, spec, blocks) {
   const hook = {
     type: 'command',
@@ -261,6 +268,7 @@ function buildEntryForSpec(hooksDir, python, agentId, spec, blocks) {
     // spec.args (e.g. the probe's --source session-start) follow the id.
     command: [
       python,
+      ...(spec.script === 'dashclaw_pretool.py' ? [PYTHON_FLAGS] : []),
       `"${join(hooksDir, spec.script)}"`,
       '--agent-id',
       `"${agentId}"`,

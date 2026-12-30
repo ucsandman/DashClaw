@@ -38,7 +38,7 @@ args = ["/path/to/DashClaw/mcp-server/bin/dashclaw-mcp.js", "--agent-id", "codex
 matcher = "Bash|Edit|Write|MultiEdit|mcp__.*"
 [[hooks.PreToolUse.hooks]]
 type = "command"
-command = "python /Users/<you>/.codex/hooks/dashclaw/dashclaw_pretool.py --agent-id codex"
+command = "python -E -s /Users/<you>/.codex/hooks/dashclaw/dashclaw_pretool.py --agent-id codex"
 timeout = 3600
 
 [[hooks.PostToolUse]]

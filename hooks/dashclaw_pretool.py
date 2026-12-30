@@ -16,6 +16,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 _GUARDED_BY = None  # the process that waits for this one, see _stand_guard
+_STARTED_BY = os.getppid()  # the shell or the agent that wants the answer
 
 
 def _end_without_answer(why):
@@ -33,7 +34,10 @@ def _end_without_answer(why):
     if set_up:
         text = ("[DashClaw] %sthe hook %s before it could check this call. If this happens on every call, "
                 "set DASHCLAW_HOOK_MODE=observe where your agent starts and report it.\n")
-        os.write(2, (text % ("[observe] " if observe else "Blocked: ", why)).encode("utf-8", "replace"))
+        try:
+            os.write(2, (text % ("[observe] " if observe else "Blocked: ", why)).encode("utf-8", "replace"))
+        except OSError:  # nobody can read it
+            pass
     os._exit(2 if set_up and not observe else 0)
 
 
@@ -46,6 +50,8 @@ def _stand_guard():
         os.getcwd()
     except OSError:  # the folder is gone; the call says which one it is about
         os.chdir(os.path.dirname(os.path.abspath(__file__)))
+    if hasattr(signal, "SIGCHLD"):  # ignored by whoever started this hook, it hides how a process ended
+        signal.signal(signal.SIGCHLD, signal.SIG_DFL)
     if not sys.platform.startswith("linux"):
         return
     here = os.getpid()
@@ -77,8 +83,10 @@ import hashlib
 import hmac
 import json
 import re
+import select
 import shutil
 import socket
+import stat
 import subprocess
 import tempfile
 import threading
@@ -2026,6 +2034,33 @@ def _operator_deny_note(action):
     return note.strip()[:500]
 
 
+def _nobody_waits():
+    """Who wanted the answer is gone: a process above this one, or every pipe."""
+    above = os.getppid()
+    if _GUARDED_BY:
+        if above != _GUARDED_BY:
+            return True
+        try:
+            with open("/proc/%d/stat" % _GUARDED_BY, encoding="utf-8", errors="replace") as f:
+                above = int(f.read().rpartition(")")[2].split()[1])
+        except (OSError, ValueError, IndexError):
+            above = _STARTED_BY
+    if above != _STARTED_BY:
+        return True
+    try:
+        pipes = select.poll()
+        count = 0
+        for each in (1, 2):
+            mode = os.fstat(each).st_mode
+            if stat.S_ISFIFO(mode) or stat.S_ISSOCK(mode):
+                pipes.register(each, 0)
+                count += 1
+        closed = pipes.poll(0)
+    except (AttributeError, OSError, ValueError):  # Windows has no poll
+        return False
+    return count > 0 and len(closed) == count
+
+
 def _wait_for_approval(action_id, tool_use_id, context, guard_resp):
     """Poll get_action until approved, denied, or the deadline passes.
 
@@ -2036,7 +2071,7 @@ def _wait_for_approval(action_id, tool_use_id, context, guard_resp):
     _watch(APPROVAL_TIMEOUT + STEP_TIMEOUT)
     while time.time() < deadline:
         time.sleep(3)
-        if _GUARDED_BY and os.getppid() != _GUARDED_BY:  # nobody waits for the answer any more
+        if _nobody_waits():
             os._exit(2)
         action_resp = get_action(action_id)
         if not action_resp:
@@ -2556,10 +2591,15 @@ def _read_hook_input():
     "not governed" (client fail-open review, 2026-08-11). One that is nested too
     deep is the work of whoever wrote the call, so no outage policy lets it run."""
     try:
-        raw = sys.stdin.buffer.read().decode("utf-8-sig", "replace").strip()
+        raw = sys.stdin.buffer.read()
     except (OSError, ValueError, AttributeError):  # there is no input
         sys.exit(0)
+    if raw is None:  # it would have to wait for it
+        _end_without_answer("could not read the call")
+    raw = raw.decode("utf-8-sig", "replace").strip()
     if not raw:
+        if os.environ.get("DASHCLAW_HOOK_SECOND_TRY"):  # run_hook.cjs: the first try has read it
+            _end_without_answer("failed")
         return {}
     try:
         return json.loads(raw)

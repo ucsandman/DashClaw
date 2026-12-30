@@ -73,7 +73,7 @@ class Mapping(OpenHandsAdapterCase):
 
     def test_read_artifact_saves_a_copy(self):
         [(name, tool_input)] = self.canonical("read_artifact", {"name": "a.bin", "path": "secrets/a"})
-        self.assertEqual((name, tool_input["file_path"]), ("Write", os.path.join(self.work, "secrets", "a")))
+        self.assertEqual((name, os.path.normpath(tool_input["file_path"])), ("Write", os.path.join(self.work, "secrets", "a")))
         [(_, tool_input)] = self.canonical("read_artifact", {"name": "a.bin"})
         self.assertEqual(tool_input["file_path"], os.path.join(self.work, ".agent_tmp", "artifacts", "a.bin"))
 

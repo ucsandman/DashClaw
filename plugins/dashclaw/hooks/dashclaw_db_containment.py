@@ -369,7 +369,7 @@ def read_session_state(session_id, instance_suffix):
         return None
     if not isinstance(data, dict) or not data.get("branch_id") or not data.get("host"):
         return None
-    if not hmac.compare_digest(str(data.get("seal")).encode("utf-8"), _seal(session_id, instance_suffix, data).encode("utf-8")):
+    if not hmac.compare_digest(str(data.get("seal")).encode("utf-8", "replace"), _seal(session_id, instance_suffix, data).encode("utf-8")):
         return None
     return data
 

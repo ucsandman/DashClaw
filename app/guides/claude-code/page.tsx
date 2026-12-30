@@ -32,7 +32,7 @@ export default async function ClaudeCodeGuidePage() {
         "hooks": [
           {
             "type": "command",
-            "command": "python .claude/hooks/dashclaw_pretool.py",
+            "command": "python -E -s .claude/hooks/dashclaw_pretool.py",
             "timeout": 3660
           }
         ]

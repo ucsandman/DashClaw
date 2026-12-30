@@ -30,7 +30,7 @@ export default async function HermesGuidePage() {
 hooks:
   pre_tool_call:
     - matcher: "^(?!(?:read_file|read_terminal|read_window_below|search_files|session_search|skill_view|skills_list|vision_analyze|video_analyze|web_extract|web_search|tool_search|tool_describe|clarify|todo_list|kanban_list|kanban_show|kanban_attachments|show_tip|gui_tour|setup_beat|focus_pane|set_theme)$).+$"
-      command: "python \${DASHCLAW_REPO}/.hermes/hooks/dashclaw_pretool_hermes.py"
+      command: "python -E -s \${DASHCLAW_REPO}/.hermes/hooks/dashclaw_pretool_hermes.py"
       timeout: 300
       fail_closed: true
 

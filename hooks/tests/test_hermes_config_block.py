@@ -106,7 +106,7 @@ class ConfigBlock(unittest.TestCase):
         self.assertEqual(self.run_script(python="py", repo="C:\\Projects\\DashClaw").returncode, 0)
         text = self.read()
         self.assertTrue(text.startswith("model: caf\u00e9"))
-        self.assertIn('command: "py C:/Projects/DashClaw/.hermes/hooks/dashclaw_pretool_hermes.py"', text)
+        self.assertIn('command: "py -E -s C:/Projects/DashClaw/.hermes/hooks/dashclaw_pretool_hermes.py"', text)
 
 
 if __name__ == "__main__":

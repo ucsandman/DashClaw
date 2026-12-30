@@ -303,6 +303,14 @@ call. A forged state file could even choose the database server that receives a
 password. The hook now watches itself: every end that is not a clear answer is a
 block. Windows keeps one gap, and `hooks/README.md` names it.
 
+The review of that change looked at what surrounds the hook. With a `PYTHONPATH`
+that has an empty entry, which `PYTHONPATH=$PYTHONPATH:/opt/lib` gives, a file
+named `uuid.py` in the repository ran inside the hook and could end it with "go
+ahead". It did so on the real Claude Code. A hook that waited for an approval
+stayed behind when its agent was killed, and a late approval then recorded a run
+that never happened. And a few MCP calls that were refused before had slipped
+through my new reading of them. All of it is fixed in both readers and tested.
+
 A name that a program works out while it runs stays out of reach
 for any reader of text. The guides say so, and point to a sandbox.
 
@@ -321,7 +329,8 @@ for one folder also clears the approval for any other file in the same call.
 An approval for a command with a relative path fits the same command in another
 folder for 15 minutes. A secret used as a file name inside a command is sent in
 `write_paths`, because a rule has to match the real path.
-Codex runs the call when a hook never finishes. An agent package that was
+On Windows, Claude Code and Codex run the call when Python itself does not start.
+An agent package that was
 tampered with could report a false result for its own row in the table.
 
 The agent programs are only started on Linux. On Windows and macOS the

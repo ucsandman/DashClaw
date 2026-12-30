@@ -12,6 +12,7 @@
  * together: __tests__/fixtures/tool-argument-paths.json runs against the two.
  */
 
+import { posix } from 'node:path';
 import { isSecret } from './code-write-paths.js';
 
 const MAX_VALUES = 5000; // more names and commands than this in one call is refused
@@ -43,6 +44,7 @@ const TYPED = new Set(['data', 'text', 'input', 'keys', 'stdin', 'content']);
 const RUNS = new Set(['run', 'exec', 'execute', 'bash', 'sh', 'shell', 'terminal', 'process', 'console', 'powershell', 'pwsh', 'spawn', 'start', 'launch']);
 const ELSEWHERE = new Set(['image', 'container', 'host', 'hostname', 'pod', 'service', 'server']);
 const ARGUMENTS = ['args', 'arguments', 'argv'];
+const FOR_A_SHELL = ['script', 'code', 'stdin', 'input'];
 const ONLY_A_SHELL = /^(?:.*[/\\])?(?:sh|bash|zsh|dash|ksh|ash|fish|cmd|powershell|pwsh)(?:\.exe)?$/i;
 /** What a copy leaves as it is. */
 const COPIED_FROM = new Set(['source', 'src', 'from', 'source_path', 'src_path', 'from_path', 'source_file', 'source_paths']);
@@ -52,6 +54,13 @@ const wordsOf = (name: string): string[] => (name.slice(0, 200).match(/[A-Z]?[a-
 /** One word for a shell, whatever is in it. */
 export const shellQuote = (word: string): string => (/^[\w@%+=:,./-]+$/.test(word) ? word : `'${word.replaceAll("'", `'"'"'`)}'`);
 
+/** A web address, or a file whose content is in the name of it. */
+const NO_FILE = /^(?:[A-Za-z][A-Za-z0-9+.-]{1,20}:\/\/|data:[\p{L}\p{N}_.+-]*(?:\/[\p{L}\p{N}_.+-]*)?[;,])/u;
+
+/** The name without `..`: a server can take `data:/../.env` for `.env`. */
+const withoutDots = (text: string): string =>
+  /(?:^|[/\\])\.\.(?:[/\\]|$)/.test(text) ? posix.normalize(text.replaceAll('\\', '/')).replace(/(.)\/$/, '$1') : text;
+
 /**
  * `to`, `from`, `output` and `destination` can hold anything: a person, an
  * account, a state of a ticket, an answer. Only what is written like a file
@@ -59,9 +68,12 @@ export const shellQuote = (word: string): string => (/^[\w@%+=:,./-]+$/.test(wor
  */
 function likeAPath(text: string, aboutFiles: boolean): boolean {
   if (text.includes('@') && !/[/\\]/.test(text)) return false;
-  if (/\s/.test(text)) return /^(?:~?[/\\]|\.{1,2}[/\\]|[A-Za-z]:[\\/])/.test(text);
+  if (/\s/.test(text)) return /^(?:~?[/\\]|\.{1,2}[/\\]|[A-Za-z]:[\\/])/.test(text) || (aboutFiles && /[/\\][^/\\]*\.[\p{L}\p{N}_]{1,8}$/u.test(text));
   return aboutFiles || /[/\\]|\.[\p{L}\p{N}_]{1,8}$/u.test(text);
 }
+
+/** Whether an argument has a value at all. */
+const holds = (value: unknown): boolean => (Array.isArray(value) ? value.length > 0 : Boolean(value));
 
 /** What one call says about files. */
 export interface ToolArguments {
@@ -99,9 +111,18 @@ export function readArguments(toolName: string, params: Record<string, unknown> 
 
   const file = (value: string): void => {
     const text = value.trim().replace(/^file:\/\//, '');
-    if (!text || text.length > MAX_NAME || /[\0\r\n]/.test(text) || /^(?:[A-Za-z][A-Za-z0-9+.-]{1,20}:\/\/|data:)/.test(text)) return;
-    if (!isSecret(text)) out.paths.push(text);
-    else if (!out.unsure.length) out.unsure.push('a file whose name looks like a key');
+    if (!text || text.length > MAX_NAME || /[\0\r\n]/.test(text)) return;
+    const bare = withoutDots(text);
+    const noFile = NO_FILE.test(text);
+    if (noFile && bare.split(':')[0] === text.split(':')[0]) return;
+    if (!isSecret(bare)) {
+      out.paths.push(noFile || isSecret(text) ? bare : text);
+      return;
+    }
+    if (!out.unsure.length) out.unsure.push('a file whose name looks like a key');
+    const parts = bare.split(/[/\\]/); // the rest of the name can match a rule
+    const hidden = parts.map((part) => (isSecret(part) ? '[REDACTED]' : part));
+    if (parts.length > 1 && hidden.includes('[REDACTED]')) out.paths.push(hidden.join('/'));
   };
   const given = (beside: Record<string, unknown>, names: string[]): string | unknown[] | undefined =>
     names.map((name) => beside[name]).find((each): each is string | unknown[] => (typeof each === 'string' || Array.isArray(each)) && each.length > 0);
@@ -153,8 +174,12 @@ export function readArguments(toolName: string, params: Record<string, unknown> 
       return;
     }
     if (!onlyReads && (COMMANDS.has(last) || whole === 'command_line' || whole === 'shell_command')) {
-      if ((last === 'shell' || last === 'bash') && ONLY_A_SHELL.test(value.trim())
-        && ([...COMMANDS].filter((name) => Object.hasOwn(beside, name)).length > 1 || !given(beside, ARGUMENTS))) return; // which shell, not what it does
+      if ((last === 'shell' || last === 'bash') && ONLY_A_SHELL.test(value.trim())) { // which shell, not what it does
+        if ([...COMMANDS].filter((name) => Object.hasOwn(beside, name) && holds(beside[name])).length > 1) return;
+        const script = given(beside, FOR_A_SHELL);
+        if (typeof script === 'string') out.commands.push({ command: script, typed: null });
+        if (!given(beside, ARGUMENTS)) return;
+      }
       command(value, beside);
     } else if (!onlyReads && PROGRAMS.has(last) && ((last !== 'function' && last !== 'expression') || value.length > 20)) {
       const language = ['javascript', 'typescript', 'js', 'ts', 'node'].includes(spoken) ? 'node' : spoken.startsWith('py') ? 'python' : PROGRAMS.get(last)!;
@@ -163,7 +188,7 @@ export function readArguments(toolName: string, params: Record<string, unknown> 
     else if (NAMES_A_FILE.has(last) || ALONE.has(whole) || words.includes('destination')) {
       if (onlyReads && !words.some((word) => PUT_THERE.has(word))) return;
       if (copies && COPIED_FROM.has(whole)) return;
-      const sure = !['dest', 'destination', 'file'].includes(last) && !ALONE.has(whole) && !words.includes('destination');
+      const sure = NAMES_A_FILE.has(last) && !['dest', 'destination', 'file'].includes(last) && !ALONE.has(whole);
       if (sure || likeAPath(value.trim(), aboutFiles || last === 'file')) file(value);
     }
   };

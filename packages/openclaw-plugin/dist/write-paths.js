@@ -45,9 +45,6 @@ const SKIP_FOLDERS = new Set(['node_modules', '.git', '.next', 'dist', 'build', 
 /** The command is larger than this reader is willing to follow. */
 class TooMuch extends Error {
 }
-/** It opens a program that takes what somebody types. */
-class Waits extends TooMuch {
-}
 const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'ash', 'mksh', 'rbash', 'fish', 'csh', 'tcsh']);
 const POWERSHELLS = new Set(['powershell', 'pwsh']);
 const KEYWORDS = new Set(['if', 'then', 'else', 'elif', 'do', 'while', 'until', '!', '{', '}', 'fi', 'done', 'esac', 'coproc']);
@@ -600,6 +597,7 @@ class ShellReader {
     fed = false;
     /** A program starts it, so nobody types there. */
     inProgram = false;
+    elsewhere = false; // it may run on another machine
     /** The words stand between [[ and ]] and name no command. */
     compares = false;
     reads = null;
@@ -873,24 +871,17 @@ class ShellReader {
                 throw new TooMuch(TOO_LONG);
         }
         said.unsure.forEach((what) => this.cannotName(what));
+        this.elsewhere = !said.runsHere;
         for (const { command, typed } of said.commands) {
             this.fed = typed !== null;
-            const before = this.place();
-            try {
-                if (typeof command === 'string')
-                    this.nested(command, false, 0, typed);
-                else {
-                    this.input = typed;
-                    this.command(command.map(plain), false, 1);
-                }
-            }
-            catch (err) {
-                if (said.runsHere || !(err instanceof Waits))
-                    throw err;
-                this.goBack(before);
-                this.cannotName('what the command does');
+            if (typeof command === 'string')
+                this.nested(command, false, 0, typed);
+            else {
+                this.input = typed;
+                this.command(command.map(plain), false, 1);
             }
         }
+        this.elsewhere = false;
         for (const { text, language } of said.programs)
             this.code(text, language, 0);
     }
@@ -1396,12 +1387,12 @@ class ShellReader {
             this.cannotName(`what ${name} reads from the pipe`);
         else if (this.input)
             reads(this.input);
-        else if (this.inProgram)
+        else if (this.inProgram || this.elsewhere)
             this.cannotName(`what ${name} is told by the program that starts it`);
         else if (!this.fed) {
             // An agent can type into a program that is still running, and not every
             // way to do that passes here. So the last moment to check is before it opens.
-            throw new Waits(`it opens ${name} and waits for typed commands, which no rule can see (hand them over with the call instead)`);
+            throw new TooMuch(`it opens ${name} and waits for typed commands, which no rule can see (hand them over with the call instead)`);
         }
     }
     // Commands.
@@ -1740,8 +1731,8 @@ class ShellReader {
     shell(name, args, depth) {
         for (let i = 0; i < args.length; i++) {
             const { text } = args[i];
-            if (/^--?(?:version|help)$/.test(text))
-                return;
+            if (/^--(?:version|help)$/.test(text) || (name === 'bash' && /^-(?:version|help)$/.test(text)))
+                return; // others read letters
             if (hasFlag(text, 'c')) {
                 const script = args.slice(i + 1).find((arg) => !arg.text.startsWith('-'));
                 if (script) {

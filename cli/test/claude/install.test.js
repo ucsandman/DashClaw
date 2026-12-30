@@ -291,7 +291,7 @@ describe('installClaude', () => {
 describe('buildHookEntries / buildHookEnv', () => {
   it('hook commands point at the hooks dir with the given python', () => {
     const entries = buildHookEntries('/tmp/hooks', 'python3');
-    assert.match(entries.PreToolUse[0].hooks[0].command, /^python3 ".*dashclaw_pretool\.py" --agent-id "claude-code"( \|\| exit 2)?$/);
+    assert.match(entries.PreToolUse[0].hooks[0].command, /^python3 -E -s ".*dashclaw_pretool\.py" --agent-id "claude-code"( \|\| exit 2)?$/);
     // Seconds — a ms-scale value here overflows the harness timer and the
     // hook is cancelled instantly (fail-open). Must stay under 2147483.
     assert.equal(entries.PreToolUse[0].hooks[0].timeout, 3660);

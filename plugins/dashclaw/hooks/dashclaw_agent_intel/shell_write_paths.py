@@ -51,10 +51,6 @@ class TooMuch(Exception):
     """The command is larger than this reader is willing to follow."""
 
 
-class Waits(TooMuch):
-    """It opens a program that takes what somebody types."""
-
-
 _OPS = ("&>>", "<<<", "<<-", "&>", ">>", ">|", ">&", "<<", "<>", "<&", "&&", "||", "|&", ">", "<", "|", "&", ";", "(", ")", "\n")
 _WRITE_OPS = frozenset(("&>>", "&>", ">>", ">|", ">&", ">", "<>"))
 _READ_OPS = frozenset(("<", "<<<", "<&"))
@@ -509,6 +505,7 @@ class _Reader:
         self.input = None  # what a pipe or <<< hands to the command being read
         self.fed = False  # its input does not come from whoever types
         self.in_program = False  # a program starts it, so nobody types there
+        self.elsewhere = False  # it may run on another machine
         self.compares = False  # the words stand in [[ ]] and name no command
         self.reads = None  # what to do with a text it takes its orders from
         self.made = {}  # files this line writes itself -> their text, None if not known
@@ -881,12 +878,12 @@ class _Reader:
             self.cannot_name("what %s reads from the pipe" % name)
         elif self.input:
             reads(self.input)
-        elif self.in_program:
+        elif self.in_program or self.elsewhere:
             self.cannot_name("what %s is told by the program that starts it" % name)
         elif not self.fed:
             # Some agents can type into a program that is still running, and no
             # hook hears about it. So the last moment to check is before it opens.
-            raise Waits("it opens %s and waits for typed commands, which no rule can see (hand them over with the call instead)" % name)
+            raise TooMuch("it opens %s and waits for typed commands, which no rule can see (hand them over with the call instead)" % name)
 
     def command(self, words, powershell, depth):
         given, words = words, []
@@ -1047,7 +1044,7 @@ class _Reader:
         elif name in ("source", ".") and args:
             self.run_file(args[0], "powershell" if powershell else "sh", depth, here=True)
         elif name in _SHELLS:
-            how, script = _shell_script(args)
+            how, script = _shell_script(args, name)
             if how == "text":
                 self.text_from(script)
                 self.nested(str(script), False, depth)
@@ -1524,13 +1521,13 @@ _WHICH = re.compile(r"^(?:\$\(|`)\s*(?:which|command\s+-v|type\s+-p)\s+([\w./\\-
 _PACKERS = frozenset(("gzip", "gunzip", "bzip2", "bunzip2", "xz", "unxz"))
 
 
-def _shell_script(args):
+def _shell_script(args, name):
     """Where a shell started with these arguments takes its script from:
     ("text", it), ("file", its name), ("input", None) or ("none", None)."""
     i = 0
     while i < len(args):
         arg = args[i]
-        if arg in ("--version", "--help", "-version", "-help"):
+        if arg in ("--version", "--help") or (name == "bash" and arg in ("-version", "-help")):  # others read letters
             return "none", None
         if _has_flag(arg, "c"):
             return "text", next((a for a in args[i + 1:] if not a.startswith("-")), "")
@@ -1600,20 +1597,15 @@ def argument_write_paths(tool_name, tool_input, cwd=None, script_text=None):
                 raise TooMuch("it is longer than %d characters" % MAX_COMMAND)
         for name in said.unsure:
             reader.cannot_name(name)
+        reader.elsewhere = not said.runs_here
         for command, typed in said.commands:
             reader.fed = typed is not None
-            folders = list(reader.cwds)
-            try:
-                if isinstance(command, str):
-                    reader.nested(command, False, 0, typed)
-                else:
-                    reader.input = typed
-                    reader.command([_Word(each) for each in command], False, 1)
-            except Waits:
-                if said.runs_here:
-                    raise
-                reader.cwds = folders
-                reader.cannot_name("what the command does")
+            if isinstance(command, str):
+                reader.nested(command, False, 0, typed)
+            else:
+                reader.input = typed
+                reader.command([_Word(each) for each in command], False, 1)
+        reader.elsewhere = False
         for text, language in said.programs:
             reader.code(text, language, 0)
 

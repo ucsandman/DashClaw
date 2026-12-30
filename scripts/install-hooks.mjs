@@ -130,8 +130,14 @@ export function detectPythonCommand() {
 // for tests; the install paths below inject detectPythonCommand() for the real machine.
 //
 // Claude Code runs the tool call on every exit code of the hook but 2, so a
-// Python that cannot start has to end in a 2. PowerShell 5 does not know `||`.
-const OR_BLOCK = process.platform === 'win32' ? '' : ' || exit 2';
+// Python that cannot start has to end in a 2, except in observe mode. PowerShell
+// 5 does not know `||`. The settings of a project are often shared with people
+// who do not use DashClaw, so there only a key in the environment makes it block.
+const OR_BLOCK = process.platform === 'win32' ? '' : ' || [ "$DASHCLAW_HOOK_MODE" = observe ] || exit 2';
+const OR_BLOCK_IF_SET_UP = OR_BLOCK && ' || [ -z "$DASHCLAW_API_KEY" ]' + OR_BLOCK;
+// Without -E and -s a uuid.py in the repository could stand in for the real
+// module when PYTHONPATH has a "." in it.
+const PYTHON_FLAGS = '-E -s';
 
 export function hookBlocks(python = 'python') {
   // --agent-id: per-harness identity via argv (roadmap v2.2) — these are
@@ -143,7 +149,7 @@ export function hookBlocks(python = 'python') {
         hooks: [
           {
             type: 'command',
-            command: `${python} "$CLAUDE_PROJECT_DIR/.claude/hooks/dashclaw_pretool.py" --agent-id claude-code${OR_BLOCK}`,
+            command: `${python} ${PYTHON_FLAGS} "$CLAUDE_PROJECT_DIR/.claude/hooks/dashclaw_pretool.py" --agent-id claude-code${OR_BLOCK_IF_SET_UP}`,
             // Seconds, not ms. 3600000 (a ms value pasted into a seconds field)
             // overflows the harness's 32-bit timer, which cancels the hook
             // instantly and FAILS OPEN — blocks and approval waits are skipped.
@@ -302,10 +308,10 @@ export function mergeGlobalStopHook(settings, repoRoot, { remove = false, python
 // hooks read creds from the env or this repo's .env.local at runtime.
 export function globalGovernanceBlocks(repoRoot, python = 'python') {
   // --agent-id: see globalStopCommand — per-harness identity via argv.
-  const cmd = (name) => `${python} "${toPosixPath(join(repoRoot, 'hooks', name))}" --agent-id claude-code`;
+  const cmd = (name, flags = '') => `${python} ${flags}"${toPosixPath(join(repoRoot, 'hooks', name))}" --agent-id claude-code`;
   const matcher = 'Agent|Task|Workflow|Bash|PowerShell|Monitor|Edit|Write|MultiEdit|NotebookEdit|mcp__.*';
   return {
-    PreToolUse: [{ matcher, hooks: [{ type: 'command', command: cmd('dashclaw_pretool.py') + OR_BLOCK, timeout: 3660 }] }],
+    PreToolUse: [{ matcher, hooks: [{ type: 'command', command: cmd('dashclaw_pretool.py', PYTHON_FLAGS + ' ') + OR_BLOCK, timeout: 3660 }] }],
     PostToolUse: [{ matcher, hooks: [{ type: 'command', command: cmd('dashclaw_posttool.py') }] }],
     Stop: [{ hooks: [{ type: 'command', command: cmd('dashclaw_stop.py') }] }],
     SessionStart: [

@@ -382,5 +382,8 @@
   {"command": "screen -S x -X stuff 'bash'", "writes": [], "unresolved": true},
   {"command": "files=(\n !(node|dist)\n); touch a", "writes": ["a"]},
   {"command": "files=(b)\n!(rm a)", "writes": ["a"]},
-  {"command": "echo 'touch x\\\\Ea' | sh", "writes": ["xEa"]}
+  {"command": "echo 'touch x\\\\Ea' | sh", "writes": ["xEa"]},
+  {"command": "bash -help", "writes": []},
+  {"command": "zsh -help -c 'rm a'", "writes": ["a"]},
+  {"command": "sh --help", "writes": []}
 ]

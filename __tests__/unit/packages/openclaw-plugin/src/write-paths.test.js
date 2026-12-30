@@ -309,7 +309,7 @@ describe('arguments of other tools', () => {
   it('goes on behind a command that may run elsewhere and only opens a shell', () => {
     const args = { image: 'node:20', commands: ['cd secrets && rm a; bash', 'rm b'] };
     const { writes, unresolved, refused } = argumentWrites('docker_run', args, [NOWHERE]);
-    expect([unresolved, refused]).toEqual([['what the command does'], null]);
+    expect([unresolved, refused]).toEqual([['what bash is told by the program that starts it'], null]);
     expect(writes.at(-1)).toEqual({ path: 'b', dir: NOWHERE });
     expect(argumentWrites('run', { commands: args.commands }, [NOWHERE]).refused).toContain('waits for typed commands');
   });

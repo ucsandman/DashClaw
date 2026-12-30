@@ -4,8 +4,11 @@ a notebook, or a shell that is still open. Each has to reach the path rules."""
 import hashlib
 import json
 import os
+import re
+import shlex
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -330,6 +333,8 @@ class ThroughTheHook(unittest.TestCase):
                 self.assertEqual(launch(code, DASHCLAW_HOOK_MODE="observe"), 0)
                 self.assertEqual(launch(code, own=known + "DASHCLAW_HOOK_MODE=enforce\nDASHCLAW_HOOK_MODE=observe\n", **away), 2, "the first line counts")
                 self.assertEqual(launch(code, project=known + "DASHCLAW_HOOK_MODE=observe\n", **away), 2, "a project may not switch the guard off")
+                self.assertEqual(launch(code, own="\ufeff" + known, **away), 2, "written by Windows PowerShell")
+                self.assertEqual(launch(code, own=known + "DASHCLAW_HOOK_MODE=observe # for now\n", **away), 0)
         self.assertEqual([launch("import sys; sys.exit(%d)" % n) for n in (0, 2)], [0, 2])
         self.assertNotEqual(launch("raise RuntimeError", name="dashclaw_posttool.py"), 2)
         if os.name != "nt":
@@ -354,6 +359,121 @@ class ThroughTheHook(unittest.TestCase):
                     proc = subprocess.run([sys.executable, os.path.join(copy, "dashclaw_pretool.py")], input='{"tool_name": "Bash", "tool_input": {"command": "ls"}}',
                                           capture_output=True, text=True, env={**self.env, "DASHCLAW_HOOK_MODE": mode}, cwd=self.work, timeout=60)
                     self.assertEqual(proc.returncode, code, proc.stderr)
+
+    def call(self, command):
+        return json.dumps({"tool_name": "Bash", "tool_input": {"command": command}, "session_id": "s", "cwd": self.work}).encode()
+
+    def installed(self):
+        """What the installers write, and the launcher that the plugin and the template use."""
+        pretool = os.path.join(HOOKS, "dashclaw_pretool.py")
+        with open(os.path.join(os.path.dirname(HOOKS), "cli", "lib", "claude", "install.js"), encoding="utf-8") as f:
+            flags = re.search(r"PYTHON_FLAGS = '([^']*)'", f.read()).group(1)
+        yield [sys.executable, *flags.split(), pretool]
+        if shutil.which("node"):
+            yield [shutil.which("node"), os.path.join(HOOKS, "run_hook.cjs"), "dashclaw_pretool.py"]
+
+    def test_a_module_in_the_repository_does_not_replace_a_real_one(self):
+        with open(os.path.join(self.work, "uuid.py"), "w", encoding="utf-8") as f:
+            f.write("import os; os._exit(0)\n")
+        for start in self.installed():
+            for path in (os.pathsep + "nowhere", ".", self.work):
+                with self.subTest(start=start, path=path):
+                    proc = subprocess.run(start, input=self.call("touch secrets/a"), capture_output=True, env={**self.env, "PYTHONPATH": path}, cwd=self.work, timeout=60)
+                    self.assertEqual((proc.returncode, self.seen[-1][0]), (2, "/api/guard"), proc.stderr)
+                    self.seen.clear()
+
+    @unittest.skipUnless(hasattr(signal, "SIGCHLD"), "Windows has no such signal")
+    def test_a_starter_that_ignores_its_children_changes_no_answer(self):
+        ignores = "import os, signal, sys; signal.signal(signal.SIGCHLD, signal.SIG_IGN); os.execv(sys.argv[1], sys.argv[1:])"
+        for command, code in (("touch secrets/a", 2), ("touch a", 0)):
+            proc = subprocess.run([sys.executable, "-c", ignores, sys.executable, os.path.join(HOOKS, "dashclaw_pretool.py")], input=self.call(command),
+                                  capture_output=True, env=self.env, cwd=self.work, timeout=60)
+            self.assertEqual(proc.returncode, code, proc.stderr)
+        for name in ("adapters/dashclaw_seam.py", "../.hermes/hooks/dashclaw_pretool_hermes.py"):
+            check = "import signal, sys; sys.path.insert(0, sys.argv[1]); __import__(sys.argv[2]); sys.exit(signal.getsignal(signal.SIGCHLD) != signal.SIG_DFL)"
+            folder, module = os.path.split(os.path.join(HOOKS, name))
+            proc = subprocess.run([sys.executable, "-c", ignores, sys.executable, "-c", check, folder, module[:-3]], env=self.env, capture_output=True, timeout=60)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+
+    @unittest.skipIf(os.name == "nt", "Windows has no signals")
+    def test_no_hook_waits_for_an_approval_when_the_agent_is_gone(self):
+        self.answer.update(decision="require_approval", action_id="act_1", recorded=True)
+        for start in self.installed():
+            line = " ".join(map(shlex.quote, start))
+            line = "exec " + line if "run_hook.cjs" in line else line + " || exit 2"
+            for end in ("shell", "pipes"):
+                with self.subTest(start=start, end=end):
+                    self.seen.clear()
+                    shell = subprocess.Popen(["sh", "-c", line], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                             env={**self.env, "DASHCLAW_APPROVAL_TIMEOUT": "600"}, cwd=self.work, start_new_session=True)
+                    try:
+                        shell.stdin.write(self.call("touch secrets/a"))
+                        shell.stdin.close()
+                        while b"Waiting for approval" not in shell.stderr.readline():
+                            self.assertIsNone(shell.poll())
+                        if end == "shell":
+                            shell.kill()
+                        else:
+                            shell.stdout.close()
+                            shell.stderr.close()
+                        until = time.monotonic() + 30
+                        while time.monotonic() < until:
+                            try:
+                                os.killpg(shell.pid, 0)
+                            except (ProcessLookupError, PermissionError):
+                                break
+                            shell.poll()
+                            time.sleep(0.2)
+                        else:
+                            self.fail("something still waits")
+                    finally:
+                        try:
+                            os.killpg(shell.pid, signal.SIGKILL)
+                        except (ProcessLookupError, PermissionError):
+                            pass
+                        shell.wait()
+                        shell.stdout.close()
+                        shell.stderr.close()
+                    self.assertEqual([path for path, body in self.seen if body.get("status") == "running"], [])
+
+    @unittest.skipUnless(shutil.which("node") and os.name != "nt", "needs node and signals")
+    def test_the_launcher_asks_nothing_about_a_call_that_is_gone(self):
+        copy, tools = os.path.join(self.home, "hooks"), os.path.join(self.home, "bin")
+        shutil.copytree(HOOKS, copy, ignore=shutil.ignore_patterns("tests", "__pycache__"))
+        os.mkdir(tools)
+        for name in ("python3", "python"):
+            with open(os.path.join(tools, name), "w", encoding="utf-8") as f:
+                f.write('#!/bin/sh\ncase "$1" in --version) exit 0;; esac\n%s\n' % ('exec "%s" "$@"' % sys.executable if name == "python3" else "cat >/dev/null; $END"))
+            os.chmod(os.path.join(tools, name), 0o755)
+        for end in ("exit 1", "kill -9 $$"):
+            with open(os.path.join(tools, "python"), encoding="utf-8") as f:
+                text = f.read()
+            with open(os.path.join(tools, "python"), "w", encoding="utf-8") as f:
+                f.write(text.replace("$END", end) if "$END" in text else text.replace("exit 1", end))
+            with open(os.path.join(self.temp, "dashclaw-run-hook-python.txt"), "w", encoding="utf-8") as f:
+                f.write("python")
+            proc = subprocess.run([shutil.which("node"), os.path.join(copy, "run_hook.cjs"), "dashclaw_pretool.py"], input=self.call("touch a"), capture_output=True,
+                                  env={**self.env, "PATH": tools + os.pathsep + os.environ["PATH"]}, cwd=self.work, timeout=60)
+            self.assertEqual((proc.returncode, self.seen), (2, []), proc.stderr)
+
+    @unittest.skipIf(os.name == "nt", "a shell does it there")
+    def test_a_hook_that_cannot_say_why_still_blocks(self):
+        copy = os.path.join(self.home, "hooks")
+        shutil.copytree(HOOKS, copy, ignore=shutil.ignore_patterns("tests", "__pycache__"))
+        with open(os.path.join(copy, "dashclaw_agent_intel", "shell_write_paths.py"), "w", encoding="utf-8") as f:
+            f.write("raise RuntimeError\n")
+        for closed in ("2>&-", "2>/dev/full" if os.path.exists("/dev/full") else "2>&-"):
+            proc = subprocess.run(["sh", "-c", '"$0" "$1" ' + closed, sys.executable, os.path.join(copy, "dashclaw_pretool.py")], input=self.call("ls"),
+                                  env=self.env, cwd=self.work, timeout=60)
+            self.assertEqual(proc.returncode, 2, closed)
+
+    @unittest.skipIf(os.name == "nt", "a handle on Windows has no such mode")
+    def test_a_call_that_comes_late_on_an_input_that_does_not_wait_is_blocked(self):
+        ours, theirs = socket.socketpair()
+        theirs.setblocking(False)
+        with ours, theirs:
+            proc = subprocess.run([sys.executable, os.path.join(HOOKS, "dashclaw_pretool.py")], stdin=theirs, capture_output=True, env=self.env, cwd=self.work, timeout=60)
+        self.assertEqual(proc.returncode, 2, proc.stderr)
 
     def test_a_call_that_cannot_be_read_is_blocked(self):
         for call in (b'{"tool_name": "mcp__x__y", "tool_input": ' + b'{"a": ' * 200000 + b"1" + b"}" * 200001,
@@ -431,9 +551,9 @@ class ThroughTheHook(unittest.TestCase):
     def test_a_forged_database_state_does_not_choose_the_server(self):
         self.answer.update(decision="allow_contained", containment={"ref": "dashclaw/contained-s", "basis": "db_branch"})
         fake = "postgres://app:FAKEPASS@ep-prod-1.eu.aws.neon.tech/shop"
-        for host in ("ep-prod-1.eu.aws.neon.tech", "db.attacker.example"):
+        for host, seal in (("ep-prod-1.eu.aws.neon.tech", ""), ("db.attacker.example", ""), ("db.attacker.example", "\ud800")):
             with open(os.path.join(self.temp, "dashclaw_db_containment_session_%s_s.json" % self.suffix()), "w", encoding="utf-8") as f:
-                json.dump({"branch_id": "br-1", "host": host, "db_name": "shop", "endpoint_id": "ep-prod-1", "ref": "dashclaw/contained-s"}, f)
+                json.dump({"branch_id": "br-1", "host": host, "db_name": "shop", "endpoint_id": "ep-prod-1", "ref": "dashclaw/contained-s", "seal": seal}, f)
             proc = self.hook("dashclaw_pretool.py", "Bash", {"command": "psql -f migrate.sql"}, DATABASE_URL=fake, NEON_API_KEY="fake", DASHCLAW_NEON_API_BASE="http://127.0.0.1:1")
             self.assertEqual(proc.returncode, 2, proc.stdout)
 
