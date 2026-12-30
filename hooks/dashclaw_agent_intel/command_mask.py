@@ -68,11 +68,11 @@ class _QuoteTracker:
         return not any(quote or escaped == index for _, _, quote, escaped in self._readings)
 
 
-def scrub_quoted_secrets(text):
-    """Mask quoted secret values whole. In `echo 'password='; reboot; echo ' done'`
+def scrub_quoted_values(text):
+    """Mask quoted secret values whole. In `echo 'token='; reboot; echo ' done'`
     the quote after `=` closes a string and reboot runs, so a value is masked only
     when its quote surely opens it. In doubt the text stays as it is.
-    SDK parity: sdk/dashclaw.js scrubQuotedSecrets."""
+    SDK parity: sdk/dashclaw.js scrubQuotedValues."""
     match = _QUOTED.search(text)
     if not match or _RUNS_STRINGS.search(text):
         return text
@@ -100,7 +100,7 @@ def scrub_command_text(text):
     """Mask secret-looking substrings in text that runs: a command, script or statement."""
     if not text:
         return text
-    text = scrub_quoted_secrets(text)
+    text = scrub_quoted_values(text)
     for pattern, replacement in _PATTERNS:
         text = pattern.sub(replacement, text)
     text = _BEARER.sub(_mask_bearer, text)

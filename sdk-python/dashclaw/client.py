@@ -129,11 +129,11 @@ class _QuoteTracker:
         return not any(quote or escaped == index for _, _, quote, escaped in self._readings)
 
 
-def _scrub_quoted_secrets(text):
-    """Mask quoted secret values whole. In `echo 'password='; reboot; echo ' done'`
+def _scrub_quoted_values(text):
+    """Mask quoted secret values whole. In `echo 'token='; reboot; echo ' done'`
     the quote after `=` closes a string and reboot runs, so a value is masked only
     when its quote surely opens it. In doubt the text stays as it is.
-    Node parity: sdk/dashclaw.js scrubQuotedSecrets."""
+    Node parity: sdk/dashclaw.js scrubQuotedValues."""
     match = _SCRUB_QUOTED_PATTERN.search(text)
     if not match or _RUNS_STRINGS_PATTERN.search(text):
         return text
@@ -154,7 +154,7 @@ def _scrub_act_text(text):
     """Mask secret-looking substrings in a URL, body or content excerpt."""
     if not isinstance(text, str) or not text:
         return text
-    out = _scrub_quoted_secrets(text)
+    out = _scrub_quoted_values(text)
     for pattern, replacement in _SCRUB_TEXT_PATTERNS:
         out = pattern.sub(replacement, out)
     return _SCRUB_KV_PATTERN.sub(lambda m: f"{m.group(1)}=[REDACTED]", out)
@@ -190,7 +190,7 @@ def _scrub_command_text(text):
     """Mask secret-looking substrings in text that runs: a command, script or statement."""
     if not isinstance(text, str) or not text:
         return text
-    text = _scrub_quoted_secrets(text)
+    text = _scrub_quoted_values(text)
     for pattern, replacement in _SCRUB_COMMAND_PATTERNS:
         text = pattern.sub(replacement, text)
     text = _SCRUB_BEARER_PATTERN.sub(_mask_bearer, text)

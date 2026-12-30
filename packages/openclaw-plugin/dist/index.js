@@ -440,11 +440,11 @@ function quoteTracker(text) {
     };
 }
 /**
- * Mask quoted secret values whole. In `echo 'password='; reboot; echo ' done'` the
+ * Mask quoted secret values whole. In `echo 'token='; reboot; echo ' done'` the
  * quote after `=` closes a string and reboot runs, so a value is masked only when
  * its quote surely opens it. In doubt the text stays as it is.
  */
-function maskQuotedSecrets(text) {
+function maskQuotedValues(text) {
     if (RUNS_STRINGS_RE.test(text))
         return text;
     const unclear = text.search(UNCLEAR_QUOTES_RE);
@@ -466,7 +466,7 @@ function maskQuotedSecrets(text) {
 }
 /** Mask secret-looking substrings before a command leaves the machine. */
 function maskCommand(text) {
-    return maskQuotedSecrets(text)
+    return maskQuotedValues(text)
         .replace(/oc_live_[A-Za-z0-9_-]+/g, '[REDACTED]')
         .replace(/(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{10,}/g, '[REDACTED]')
         .replace(/ghp_[A-Za-z0-9]{20,}/g, '[REDACTED]')

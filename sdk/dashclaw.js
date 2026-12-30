@@ -172,11 +172,11 @@ function quoteTracker(text) {
 }
 
 /**
- * Mask quoted secret values whole. In `echo 'password='; reboot; echo ' done'` the
+ * Mask quoted secret values whole. In `echo 'token='; reboot; echo ' done'` the
  * quote after `=` closes a string and reboot runs, so a value is masked only when
  * its quote surely opens it. In doubt the text stays as it is.
  */
-function scrubQuotedSecrets(text) {
+function scrubQuotedValues(text) {
   if (RUNS_STRINGS_RE.test(text)) return text;
   const unclear = text.search(UNCLEAR_QUOTES_RE);
   const outsideQuotes = quoteTracker(text);
@@ -199,7 +199,7 @@ function scrubQuotedSecrets(text) {
 /** Mask secret-looking substrings in a URL, body or content excerpt. */
 function scrubActText(text) {
   if (typeof text !== 'string' || !text) return text;
-  return scrubQuotedSecrets(text)
+  return scrubQuotedValues(text)
     .replace(/oc_live_[A-Za-z0-9_-]+/g, '[REDACTED]')
     .replace(/sk-[A-Za-z0-9_-]{10,}/g, '[REDACTED]')
     .replace(/ghp_[A-Za-z0-9]{20,}/g, '[REDACTED]')
@@ -221,7 +221,7 @@ const COMMAND_SECRET_RE = /(\$[A-Za-z0-9_:{.[\]]*)?(password|token|secret)(?:=|[
 /** Mask secret-looking substrings in text that runs: a command, script or statement. */
 function scrubCommandText(text) {
   if (typeof text !== 'string' || !text) return text;
-  return scrubQuotedSecrets(text)
+  return scrubQuotedValues(text)
     .replace(/oc_live_[A-Za-z0-9_-]+/g, '[REDACTED]')
     .replace(/(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{10,}/g, '[REDACTED]')
     .replace(/ghp_[A-Za-z0-9]{20,}/g, '[REDACTED]')

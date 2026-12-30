@@ -118,7 +118,7 @@ _load_dotenv()
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from dashclaw_agent_intel import classify_bash, scan_file_operation, classify_tool, McpHealthMonitor
 from dashclaw_agent_intel.bash_classifier import is_bounded_rm, is_regenerable_artifact_rm
-from dashclaw_agent_intel.command_mask import scrub_command_text, scrub_quoted_secrets, scrub_values
+from dashclaw_agent_intel.command_mask import scrub_command_text, scrub_quoted_values, scrub_values
 from dashclaw_agent_intel.command_parser import parse_command
 from dashclaw_agent_intel.written_paths_ledger import (
     extract_exec_candidates,
@@ -2303,7 +2303,7 @@ def _scrub_act_text(text):
     Scrub BEFORE capping: a redaction can lengthen the text past the server cap."""
     if not text:
         return text
-    text = scrub_quoted_secrets(text)
+    text = scrub_quoted_values(text)
     for pattern, replacement in _ACT_SCRUB_PATTERNS:
         text = pattern.sub(replacement, text)
     return _ACT_SCRUB_KV.sub(lambda m: m.group(1) + "=[REDACTED]", text)
