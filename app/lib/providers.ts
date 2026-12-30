@@ -8,7 +8,7 @@
  */
 
 import { getSettings } from './repositories/settings.repository';
-import { decrypt } from './encryption';
+import { readSettingValue, unreadableSettingMessage } from './setting-value';
 import { estimateCost } from './billing';
 import { getModelPricing } from './repositories/settings.repository';
 import {
@@ -79,18 +79,19 @@ export interface CompletionResult {
 // Credential loading (same pattern as integration-health.js)
 // ─────────────────────────────────────────────────────────────────────────────
 
-async function loadOrgCredentials(sql: SqlTag, orgId: string): Promise<Record<string, unknown>> {
+async function loadOrgCredentials(
+  sql: SqlTag,
+  orgId: string,
+): Promise<{ creds: Record<string, unknown>; unreadable: Set<string> }> {
   const settings = await getSettings(sql, orgId, { category: 'integration' });
   const creds: Record<string, unknown> = {};
+  const unreadable = new Set<string>();
   for (const s of settings as Array<{ value?: unknown; encrypted?: unknown; key: string }>) {
-    let val = s.value;
-    if (s.encrypted && val) {
-      const decrypted = decrypt(val as string, `${orgId}:${s.key}`);
-      if (decrypted) val = decrypted;
-    }
-    creds[s.key] = val;
+    const read = readSettingValue(orgId, s);
+    creds[s.key] = read.value;
+    if (read.unreadable) unreadable.add(s.key);
   }
-  return creds;
+  return { creds, unreadable };
 }
 
 function getProviderKey(creds: Record<string, unknown>, provider: string): string | null {
@@ -302,7 +303,7 @@ export async function executeCompletion(
     throw new Error('No usable providers in strategy after filtering');
   }
 
-  const creds = await loadOrgCredentials(sql, orgId);
+  const { creds, unreadable } = await loadOrgCredentials(sql, orgId);
   const maxRetries = strategyConfig.maxRetries ?? 1;
   const maxBudgetUsd = strategyConfig.maxBudgetUsd ?? Infinity;
   const customPricing = await getModelPricing(sql, orgId);
@@ -321,7 +322,14 @@ export async function executeCompletion(
     const label = getProviderLabel(provider);
     const apiKey = getProviderKey(creds, provider);
     if (!apiKey) {
-      errors.push({ provider, model, error: `No API key configured for ${provider}` });
+      const keyName = getProviderCredentialKey(provider);
+      errors.push({
+        provider,
+        model,
+        error: keyName && unreadable.has(keyName)
+          ? unreadableSettingMessage(keyName)
+          : `No API key configured for ${provider}`,
+      });
       continue;
     }
 
