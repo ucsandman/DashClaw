@@ -102,8 +102,17 @@ if (!globalThis.__dashclaw_sessions_table_checked) {
   globalThis.__dashclaw_sessions_table_checked = false;
 }
 
+// Two first requests at once must share one run: IF NOT EXISTS does not stop
+// two sessions from creating the same index, and the loser answered 500.
+let tablesInProgress: Promise<void> | null = null;
+
 async function ensureTables(sql: SqlClient): Promise<void> {
   if (globalThis.__dashclaw_sessions_table_checked) return;
+  tablesInProgress ??= createTables(sql).finally(() => { tablesInProgress = null; });
+  await tablesInProgress;
+}
+
+async function createTables(sql: SqlClient): Promise<void> {
   await sql`
     CREATE TABLE IF NOT EXISTS agent_sessions (
       id TEXT PRIMARY KEY,

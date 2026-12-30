@@ -43,6 +43,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createGzip } from 'node:zlib';
+import { MODULES_LOADER, packModules } from './pack-modules.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, '..', '..');
@@ -318,7 +319,8 @@ export function pruneBuildLeftovers(stage) {
 }
 
 /**
- * Writes the server entry: Next's generated server.js with one line changed.
+ * Writes the server entry: Next's generated server.js with one line changed,
+ * after the loader for the packed modules.
  *
  * server.js binds `process.env.HOSTNAME || '0.0.0.0'`. HOSTNAME is the machine
  * name on most Linux systems and in every container, so the server would bind
@@ -337,7 +339,8 @@ function writeServerEntry(stage) {
     );
   }
   const entry = stock.replace(line, 'const hostname = process.env.DASHCLAW_HOSTNAME || undefined');
-  writeFileSync(join(stage, SERVER_ENTRY), entry);
+  writeFileSync(join(stage, SERVER_ENTRY), `require('./${MODULES_LOADER}')\n${entry}`);
+  rmSync(join(stage, 'server.js')); // cannot start on its own: it does not know the packed modules
 }
 
 /**
@@ -486,6 +489,7 @@ export async function buildPrebuilt(options) {
   writeTsxPlaceholder(stage);
 
   if (!options.skipBuild) assertNoPlaceholderLeak(stage, placeholders);
+  log(`packed ${packModules(stage)} modules into one file`);
 
   // 6. Manifest.
   const manifest = {

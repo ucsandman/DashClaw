@@ -13,6 +13,8 @@ Nothing in this folder changes that path.
 | File | What it is |
 | --- | --- |
 | `build.mjs` | Builds the bundle from an app tree. |
+| `pack-modules.mjs` | Moves the JavaScript of Next and of the built app into one file. |
+| `packed-modules.cjs` | Goes into the bundle and serves those modules to `require()`. |
 | `smoke.mjs` | Extracts a bundle and proves it works, using bare `node` only. |
 | `../../cli/lib/up/prebuilt.js` | The CLI side: finds, checks, extracts and runs a bundle. |
 | `../../cli/test/up/prebuilt.test.js` | Unit tests for the CLI side. |
@@ -28,7 +30,8 @@ same way.
 dashclaw-server-<version>/
   dashclaw-prebuilt.json   manifest: version, Node range, target, how to run setup, how to start
   dashclaw-server.js       server entry (see "The server entry" below)
-  server.js  .next/  node_modules/  package.json     Next standalone output
+  dashclaw-modules.bin  dashclaw-modules.cjs         packed modules (see "One file for the modules")
+  .next/  node_modules/  package.json                the rest of Next's standalone output
   .next/static/  public/                             static files
   scripts/                 setup.mjs and every setup migration, bundled to plain JavaScript
   drizzle/  app/lib/guardrails/packs/  docs/prompts/  sdk/README.md   files read at runtime
@@ -67,9 +70,24 @@ the same order, with the same output.
 a source tree (`node --import tsx scripts/setup.mjs ...`) also works in a
 bundle.
 
+### One file for the modules
+
+Next and the built app are over 2,000 small JavaScript files. On Windows the
+virus scanner opens each one while it is unpacked, about 10 ms per file, and
+that took longer than the rest of a first install together. So the build moves
+everything `require()` loads from `node_modules/next/dist`, `.next/server/chunks`
+and `.next/server/app` into `dashclaw-modules.bin`. The server entry first
+loads `dashclaw-modules.cjs`, which answers `require()` for those paths, with
+the same text, file names and errors. About 600 files are left: pages rendered
+at build time, static files, setup scripts and small packages.
+
+ES modules stay on disk, because `import()` does not go through `require()`.
+So do the manifests and the edge middleware, which Next reads itself.
+
 ### The server entry
 
-`dashclaw-server.js` is Next's generated `server.js` with one line changed.
+`dashclaw-server.js` is Next's generated `server.js` with one line changed,
+after the loader above.
 Next's file binds to `process.env.HOSTNAME`, which on Linux is the name of the
 machine or container, and builds redirect URLs from it. The entry leaves the
 host undefined unless `DASHCLAW_HOSTNAME` is set, which is what `next start`
