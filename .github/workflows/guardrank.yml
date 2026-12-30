@@ -2,6 +2,7 @@ name: guardrank
 
 on:
   push:
+    branches: [main]
     # a text or page change does not move a score, see guardrank-site.yml
     paths: ['guardrank/**', '!guardrank/**/*.md', '!guardrank/site/**', '!guardrank/results/private/**', '!guardrank/cases/private-commitment.json', '.github/workflows/guardrank.yml']
   pull_request:

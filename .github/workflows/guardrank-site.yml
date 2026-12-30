@@ -2,6 +2,7 @@ name: guardrank-site
 
 on:
   push:
+    branches: [main]
     paths: ['guardrank/**', '.github/workflows/guardrank-site.yml']
   pull_request:
     paths: ['guardrank/**', '.github/workflows/guardrank-site.yml']
