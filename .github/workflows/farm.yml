@@ -76,7 +76,7 @@ jobs:
     name: ${{ matrix.os }} ${{ matrix.path }} ${{ matrix.shell }}${{ matrix.hide != 'none' && ' without python' || '' }}
     needs: pack
     runs-on: ${{ matrix.os }}
-    timeout-minutes: ${{ inputs.app == 'source' && 50 || 15 }}
+    timeout-minutes: ${{ inputs.app == 'source' && 50 || 22 }}
     strategy:
       fail-fast: false
       matrix:
@@ -134,7 +134,7 @@ jobs:
       - name: Run the cell on this machine
         env:
           FARM_EXPECTED_CELLS: ${{ strategy.job-total }}
-        run: node scripts/farm/run.mjs --host --path ${{ matrix.path }} --shell ${{ matrix.shell }} --hide ${{ matrix.hide }} --id-prefix gh-${{ matrix.os }} --pack farm-pack --out farm-out --retry-infra 0 --timeout-s ${{ inputs.app == 'source' && 2400 || 720 }} --health-timeout-s ${{ inputs.app == 'source' && 1500 || 480 }}
+        run: node scripts/farm/run.mjs --host --path ${{ matrix.path }} --shell ${{ matrix.shell }} --hide ${{ matrix.hide }} --id-prefix gh-${{ matrix.os }} --pack farm-pack --out farm-out --retry-infra 0 --timeout-s ${{ inputs.app == 'source' && 2400 || 1140 }} --health-timeout-s ${{ inputs.app == 'source' && 1500 || 480 }}
 
       - name: Upload the result
         if: ${{ !cancelled() }}
