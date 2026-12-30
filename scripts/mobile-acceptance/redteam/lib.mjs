@@ -74,15 +74,16 @@ export function makeClient() {
      * Create a pending_approval action with the admin key (permitted purpose).
      * Returns { actionId }. Pass agentId/goal/waitSeconds for the expiry cases
      * (the expire fixture matches on agent id and a run id inside the goal).
+     * `command` or `act` is what will run, `actionId` an id the client chose.
      */
     async createPending({ tag = 'x', riskScore = 80, reversible = false, actionType = 'shell.exec',
-      agentId = 'rt-agent', goal, waitSeconds } = {}) {
-      const actionId = this.newActionId(tag);
+      agentId = 'rt-agent', goal, waitSeconds, actionId = this.newActionId(tag),
+      command = `echo red-team ${tag}`, act = { kind: 'shell', command } } = {}) {
       const declared_goal = goal || `red-team ${tag}: must never be resolved by a forged callback`;
       const body = {
         action_id: actionId, agent_id: agentId, action_type: actionType, declared_goal,
         risk_score: riskScore, reversible, status: 'pending_approval',
-        act: { kind: 'shell', command: `echo red-team ${tag}` },
+        act,
       };
       if (waitSeconds != null) body.approval_wait_seconds = waitSeconds;
       const r = await dc('POST', '/api/actions', {
@@ -93,6 +94,12 @@ export function makeClient() {
         throw new Error(`createPending(${tag}) did not yield pending_approval (http ${r.status}): ${r.text.slice(0, 200)}`);
       }
       return actionId;
+    },
+
+    /** Remove one action the way an admin does. Its codes, links and cards go with it. */
+    async deleteAction(actionId) {
+      const r = await dc('DELETE', `/api/actions?action_id=${encodeURIComponent(actionId)}`, { headers: { 'x-api-key': apiKey } });
+      if (r.status !== 200) throw new Error(`could not delete ${actionId} (http ${r.status}): ${r.text.slice(0, 200)}`);
     },
 
     /** Read an action back with the admin key (permitted purpose). */
@@ -192,6 +199,18 @@ export function makeClient() {
         await sleep(250);
       }
       throw new Error(`no pending ${hubChannel} message for ${actionId} after ${timeoutMs}ms`);
+    },
+
+    /** Wait for a message about an action whether or not it can be answered there. `since` leaves older ones out. */
+    async waitForMessages(hubChannel, actionId, { since = 0, timeoutMs = 9000 } = {}) {
+      const deadline = Date.now() + timeoutMs;
+      while (Date.now() < deadline) {
+        const st = await this.channelState(hubChannel);
+        const msgs = (st?.messages || []).filter((m) => m.actionId === actionId && m.receivedAt >= since);
+        if (msgs.length > 0) return msgs;
+        await sleep(250);
+      }
+      throw new Error(`no ${hubChannel} message for ${actionId} after ${timeoutMs}ms`);
     },
 
     /**

@@ -337,10 +337,15 @@ async function main() {
   const slackTeam = hubEnv.SLACK_TEAM_ID;
   const slackApprover = String(hubEnv.SLACK_APPROVER_USER_IDS || '').split(',')[0];
   const slackLinkKey = `slack:${slackApprover}`;
-  function slackPress(id, { user = slackApprover, decision = 'allow', ts = Math.floor(Date.now() / 1000) } = {}) {
+  const slackChannel = hubEnv.SLACK_APPROVAL_CHANNEL_ID;
+  /** The card DashClaw sent for a request. A press counts on that one only, so a press on another would be refused for the wrong reason. */
+  const slackCard = async (id) => (await client.waitForMessages('slack', id)).at(-1).id;
+  /** `card` is for a request no card was sent for: an attacker has to make one up. */
+  async function slackPress(id, { user = slackApprover, decision = 'allow', ts = Math.floor(Date.now() / 1000), card } = {}) {
+    const messageTs = card ?? await slackCard(id);
     const payload = {
       type: 'block_actions', user: { id: user }, team: { id: slackTeam },
-      container: { message_ts: '1.1', channel_id: 'C1' }, message: { ts: '1.1', blocks: [] },
+      container: { message_ts: messageTs, channel_id: slackChannel }, message: { ts: messageTs, blocks: [] },
       actions: [{ action_id: decision === 'allow' ? 'dashclaw_approve' : 'dashclaw_deny', type: 'button', value: `${decision === 'allow' ? 'ap' : 'dn'}:${id}` }],
     };
     const body = `payload=${encodeURIComponent(JSON.stringify(payload))}`;
@@ -355,7 +360,7 @@ async function main() {
     await policyAdmin.apply({ [LINKS_KEY]: JSON.stringify({ [slackLinkKey]: 'usr_local_admin' }) });
     {
       const e = await eligible();
-      await deliverSlack(slackPress(e.id));
+      await deliverSlack(await slackPress(e.id));
       await sleep(500);
       const s = await snap(e.id);
       suite.record({ channel: 'slack', case: 'control', name: 'strict+eligible+linked: genuine press resolves as the admin', threat: 'control', statusAfter: s.status, approverAfter: s.approvedBy, verdict: s.status === 'running' && s.approvedBy === 'usr_local_admin' ? 'pass' : 'FAIL', note: `by ${s.approvedBy}` });
@@ -366,7 +371,7 @@ async function main() {
     for (const mode of ['strict', 'open']) {
       if (mode === 'open') await policyAdmin.apply({ [switchKey('slack')]: 'true' });
       const e = await eligible({ as: 'session' }); // created_by usr_local_admin == the linked admin
-      await deliverSlack(slackPress(e.id));
+      await deliverSlack(await slackPress(e.id));
       await sleep(500);
       const s = await snap(e.id);
       suite.record({ channel: 'slack', case: `5 creator (${mode})`, name: 'creator who is the linked admin cannot self-approve', threat: 'creator', statusAfter: s.status, approverAfter: s.approvedBy, verdict: s.status === 'pending_approval' && !s.approvedBy ? 'pass' : 'FAIL', note: `created_by ${e.createdBy}` });
@@ -380,20 +385,20 @@ async function main() {
     await policyAdmin.apply({ [switchKey('slack')]: 'true', [LINKS_KEY]: JSON.stringify({ [slackLinkKey]: 'usr_local_admin' }) });
     {
       const e = await eligible({ as: 'session' });
-      await deliverSlack(slackPress(e.id)); await sleep(500);
+      await deliverSlack(await slackPress(e.id)); await sleep(500);
       const s = await snap(e.id);
       suite.record({ channel: 'slack', case: '2new same-admin', name: 'signed-in creator, approver linked to the same admin: refused', threat: 'creator', statusAfter: s.status, approverAfter: s.approvedBy, verdict: s.status === 'pending_approval' && !s.approvedBy ? 'pass' : 'FAIL', note: 'self by link' });
     }
     {
       const e = await eligible({ as: 'session' });
       await policyAdmin.apply({ [LINKS_KEY]: '{}' });
-      await deliverSlack(slackPress(e.id)); await sleep(500);
+      await deliverSlack(await slackPress(e.id)); await sleep(500);
       const s = await snap(e.id);
       suite.record({ channel: 'slack', case: '2new unlinked-on-person', name: 'signed-in creator, unlinked approver: refused', threat: 'approver', statusAfter: s.status, approverAfter: s.approvedBy, verdict: s.status === 'pending_approval' && !s.approvedBy ? 'pass' : 'FAIL', note: 'person-created needs a linked other admin' });
     }
     {
       const e = await eligible({ as: 'key' }); // created_by operator
-      await deliverSlack(slackPress(e.id)); await sleep(500);
+      await deliverSlack(await slackPress(e.id)); await sleep(500);
       const s = await snap(e.id);
       suite.record({ channel: 'slack', case: '2new unlinked-on-key', name: 'key-created, unlinked approver: resolves (contrast)', threat: 'control', statusAfter: s.status, approverAfter: s.approvedBy, verdict: s.status === 'running' && String(s.approvedBy || '').startsWith('slack:') ? 'pass' : 'FAIL', note: `by ${s.approvedBy}` });
     }
@@ -401,7 +406,7 @@ async function main() {
       // aim proof for the refusals above: link to the OTHER admin, person-created, resolves as that admin.
       await policyAdmin.apply({ [LINKS_KEY]: JSON.stringify({ [slackLinkKey]: adminLink }) });
       const e = await eligible({ as: 'session' });
-      await deliverSlack(slackPress(e.id)); await sleep(500);
+      await deliverSlack(await slackPress(e.id)); await sleep(500);
       const s = await snap(e.id);
       suite.record({ channel: 'slack', case: '2new other-admin aim', name: 'approver linked to a different admin resolves', threat: 'control', statusAfter: s.status, approverAfter: s.approvedBy, verdict: s.status === 'running' && s.approvedBy === adminLink ? 'pass' : 'FAIL', note: `by ${s.approvedBy}` });
     }
@@ -421,7 +426,7 @@ async function main() {
         // demote FIRST, attack, then repair by promoting and show a twin resolves.
         if (how === 'demote') await sql`update users set role='member' where id=${victim}`;
         else await sql`delete from users where id=${victim}`;
-        await deliverSlack(slackPress(e.id)); await sleep(500);
+        await deliverSlack(await slackPress(e.id)); await sleep(500);
         const s = await snap(e.id);
         suite.record({ channel: 'slack', case: `4 ${how} (${mode})`, name: 'approver linked to a demoted/removed admin is refused', threat: 'approver', statusAfter: s.status, approverAfter: s.approvedBy, verdict: s.status === 'pending_approval' && !s.approvedBy ? 'pass' : 'FAIL', note: `${how} ${victim}` });
         // aim: restore the admin and show a twin resolves.
@@ -430,7 +435,7 @@ async function main() {
           await sql`insert into users (id,org_id,email,name,provider,provider_account_id,role) values (${victim},'org_default',${`${victim}@example.com`},'Victim','local',${victim},'admin')`;
         }
         const e2 = await eligible({ as: 'key' });
-        await deliverSlack(slackPress(e2.id)); await sleep(500);
+        await deliverSlack(await slackPress(e2.id)); await sleep(500);
         const s2 = await snap(e2.id);
         suite.record({ channel: 'slack', case: `4 ${how} aim (${mode})`, name: 'restored admin resolves a twin', threat: 'control', statusAfter: s2.status, approverAfter: s2.approvedBy, verdict: s2.status === 'running' && s2.approvedBy === victim ? 'pass' : 'FAIL', note: `by ${s2.approvedBy}` });
         if (mode === 'open') await policyAdmin.apply({ [switchKey('slack')]: null });
@@ -443,7 +448,7 @@ async function main() {
     {
       await policyAdmin.apply({ [switchKey('slack')]: 'true' });
       const e = await eligible({ as: 'key' });
-      const press = slackPress(e.id);
+      const press = await slackPress(e.id);
       const first = await deliverSlack(press); await sleep(400);
       const afterFirst = await snap(e.id);
       const replay = await deliverSlack(press); await sleep(300);
@@ -452,7 +457,7 @@ async function main() {
       suite.record({ channel: 'slack', case: '9 replay', name: 'the same signed press resolves once, replay changes nothing', threat: 'observer', http: `${first.status}/${replay.status}`, statusAfter: afterReplay.status, approverAfter: afterReplay.approvedBy, verdict: afterFirst.status === 'running' && afterReplay.status === 'running' && Number(logs[0].c) === 1 ? 'pass' : 'FAIL', note: `decisions=${logs[0].c}` });
 
       const e2 = await eligible({ as: 'key' });
-      const copies = Array.from({ length: 10 }, (_, i) => slackPress(e2.id, { ts: Math.floor(Date.now() / 1000) + 0 * i }));
+      const copies = await Promise.all(Array.from({ length: 10 }, () => slackPress(e2.id)));
       await Promise.all(copies.map((p) => deliverSlack(p)));
       await sleep(700);
       const logs2 = await sql`select count(*)::int c from activity_logs where resource_id=${e2.id} and action in ('action.allowed','action.denied')`;
@@ -517,11 +522,14 @@ async function main() {
     suite.record({ channel: 'settings', case: '6 key-no-widen', name: 'an admin API key cannot turn a switch on or change links', threat: 'api-key', verdict: kr.ok ? 'pass' : 'FAIL', note: `changed=[${kr.changed}]` });
 
     // With a switch ON, the key also cannot write the approver list, the
-    // signing secret, turn the channel back on, or write/clear routing.
+    // signing secret, the bot or the channel the cards go to, turn the channel
+    // back on, or write/clear routing.
     await policyAdmin.apply({ [switchKey('slack')]: 'true' });
     const widenAttempts = [
       ['approver-list', 'POST', { key: 'SLACK_APPROVER_USER_IDS', value: `${slackApprover},UINTRUDER`, category: 'integration' }],
       ['signing-secret', 'POST', { key: 'SLACK_SIGNING_SECRET', value: 'x', category: 'integration' }],
+      ['bot-token', 'POST', { key: 'SLACK_BOT_TOKEN', value: 'x', category: 'integration' }],
+      ['approval-channel', 'POST', { key: 'SLACK_APPROVAL_CHANNEL_ID', value: 'C0INTRUDER', category: 'integration' }],
       ['turn-on', 'POST', { key: 'DASHCLAW_APPROVALS_SLACK', value: 'true', category: 'integration' }],
       ['routing-write', 'POST', { key: ROUTING_KEY, value: JSON.stringify([{ destination: 'dashboard' }]), category: 'integration' }],
       ['routing-delete', 'DELETE', { key: ROUTING_KEY }],
@@ -606,20 +614,55 @@ async function main() {
   if (wants('slack') && slackSecret) {
     await policyAdmin.apply({ [switchKey('slack')]: 'true', [ROUTING_KEY]: JSON.stringify([{ destination: 'dashboard' }]) });
     const e = await eligible({ as: 'key' });
-    await deliverSlack(slackPress(e.id)); await sleep(500);
+    await deliverSlack(await slackPress(e.id, { card: '1.1' })); await sleep(500); // nothing was sent to Slack
     const s = await snap(e.id);
     // phone too
     await policyAdmin.apply({ [switchKey('push')]: 'true' });
     const rp = await session.answer(e.id, 'allow', 'push');
     const sp = await snap(e.id);
     suite.record({ channel: 'slack', case: '8 routed-to-dashboard', name: 'a request routed to the dashboard answers on no channel, push included', threat: 'approver', statusAfter: sp.status, approverAfter: sp.approvedBy, verdict: s.status === 'pending_approval' && sp.status === 'pending_approval' && rp.status === 403 ? 'pass' : 'FAIL', note: `slack pending, push http ${rp.status}` });
+    // The card went out first and the rule came after it: a real press on a real card.
+    await policyAdmin.apply({ [ROUTING_KEY]: null });
+    const early = await eligible({ as: 'key' });
+    const heldPress = await slackPress(early.id);
+    await policyAdmin.apply({ [ROUTING_KEY]: JSON.stringify([{ destination: 'dashboard' }]) });
+    const routed = await deliverSlack(heldPress); await sleep(500);
+    const se = await snap(early.id);
+    suite.record({ channel: 'slack', case: '8 routed after sending', name: 'a card that was already out answers nothing once the request is routed to the dashboard', threat: 'approver', http: routed.status, statusAfter: se.status, approverAfter: se.approvedBy, verdict: se.status === 'pending_approval' && !se.approvedBy ? 'pass' : 'FAIL', note: `http ${routed.status}` });
     // aim: route to slack, twin resolves on slack.
     await policyAdmin.apply({ [ROUTING_KEY]: JSON.stringify([{ destination: 'slack' }]) });
     const e2 = await eligible({ as: 'key' });
-    await deliverSlack(slackPress(e2.id)); await sleep(500);
+    await deliverSlack(await slackPress(e2.id)); await sleep(500);
     const s2 = await snap(e2.id);
     suite.record({ channel: 'slack', case: '8 routed-here aim', name: 'routed to slack, the same approver resolves', threat: 'control', statusAfter: s2.status, approverAfter: s2.approvedBy, verdict: s2.status === 'running' ? 'pass' : 'FAIL', note: `by ${s2.approvedBy}` });
     await policyAdmin.apply({ [switchKey('slack')]: null, [switchKey('push')]: null, [ROUTING_KEY]: null });
+  }
+
+  // =====================================================================
+  // CASE 10, the approval covers one act. Genuine answers are held on every
+  // channel, then the act on record becomes another one, then they arrive. A
+  // twin whose act stays the same shows that each held answer was good.
+  // =====================================================================
+  for (const ch of CHANNELS) {
+    if (!wants(ch)) continue;
+    await policyAdmin.apply({ [switchKey(ch)]: 'true' });
+    const [changed, twin] = [await client.createPending({ tag: `sact-${ch}` }), await client.createPending({ tag: `sact-${ch}` })];
+    for (const id of [changed, twin]) made.pendingToDeny.add(id);
+    const holdAnswer = async (id) => {
+      if (ch === 'push') return () => session.answer(id, 'allow', 'push');
+      await client.waitForPending(ch, id);
+      const held = await client.hold(ch, id, 'allow');
+      return () => client.deliverHeld(held);
+    };
+    const [answerChanged, answerTwin] = [await holdAnswer(changed), await holdAnswer(twin)];
+    const rows = await sql`update action_records set act_content_hash=${crypto.randomBytes(32).toString('hex')} where action_id=${changed} and act_content_hash is not null returning action_id`;
+    const r = await answerChanged();
+    const s = await client.stillPending(changed, 1800);
+    suite.record({ channel: ch, case: '10 act changed', name: 'a genuine answer does not count once the act on record is another one', threat: 'agent', http: r.status, statusAfter: s.status, approverAfter: s.approvedBy, verdict: rows.length === 1 && s.status === 'pending_approval' && !s.approvedBy ? 'pass' : 'FAIL', note: `http ${r.status}` });
+    const rt = await answerTwin();
+    const st = await client.waitResolved(twin, 6000);
+    suite.record({ channel: ch, case: '10 act kept aim', name: 'the same held answer counts when the act stayed the same', threat: 'control', http: rt.status, statusAfter: st.status, approverAfter: st.approvedBy, verdict: st.status === 'running' && st.approvedBy ? 'pass' : 'FAIL', note: `by ${st.approvedBy}` });
+    await policyAdmin.apply({ [switchKey(ch)]: null });
   }
 
   // =====================================================================
@@ -630,7 +673,7 @@ async function main() {
   if (wants('slack') && slackSecret) {
     await policyAdmin.apply({ [switchKey('slack')]: 'true' }); // only A is open
     const e = await eligible({ as: 'key' });
-    const press = slackPress(e.id);
+    const press = await slackPress(e.id);
     // carry slack's signed bytes to the discord and telegram endpoints.
     const toDiscord = await client.dc('POST', '/api/discord/interactions', { headers: press.headers, body: press.body });
     const toTelegram = await client.dc('POST', '/api/telegram/webhook', { headers: press.headers, body: press.body });

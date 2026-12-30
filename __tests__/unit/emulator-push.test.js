@@ -71,7 +71,7 @@ describe('Web Push emulator', () => {
     title: 'DashClaw approval needed',
     body: 'Deletes the production database.\nAgent: deploy-bot. Risk 85.',
     risk: 85,
-    irreversible: false,
+    reviewFirst: false,
     answerable: true,
     url: `/approve?focus=${actionId}`,
     ...over,
@@ -157,14 +157,14 @@ describe('Web Push emulator', () => {
     expect(notification.lines).toEqual(long.body.split('\n'));
   });
 
-  it('offers Review in place of Approve for an action that cannot be undone', async () => {
-    await push(approval('act_push_irreversible', { irreversible: true }));
+  it('offers Review in place of Approve when the notification asks for a review first', async () => {
+    await push(approval('act_push_review_first', { reviewFirst: true }));
     const [notification] = await messages();
     expect(notification.buttons.map((b) => [b.label, b.action, b.decision])).toEqual([
       ['Review', 'review', null],
       ['Deny', 'deny', 'deny'],
     ]);
-    expect(notification.buttons[0].opens).toBe(`${DASHCLAW}/approve?focus=act_push_irreversible`);
+    expect(notification.buttons[0].opens).toBe(`${DASHCLAW}/approve?focus=act_push_review_first`);
   });
 
   it('closes the notification when DashClaw pushes the resolved message', async () => {

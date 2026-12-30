@@ -68,7 +68,7 @@ class FakeFixtures:
         self.cleaned_up = False
         self.policy_deleted = 0
 
-    def create(self, label: str) -> Approval:
+    def create(self, label: str, act: str | None = None) -> Approval:
         n = len(self.approvals) + 1
         approval = Approval(action_id=f"act_{n}", marker=f"MA-abcdef12-{n:03d}", goal=label, agent_id="agent", action_type="type",
                             created_at_ms=0, expires_at=None, label=label)

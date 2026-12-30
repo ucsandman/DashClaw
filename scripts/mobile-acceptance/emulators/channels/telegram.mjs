@@ -315,11 +315,11 @@ function handleApi(hub, req, res) {
 function viewOf(dir, message) {
   const all = message.deleted ? ['This message was deleted.'] : message.text.split('\n');
   const idAt = message.actionId ? all.findLastIndex((line) => line.trim() === message.actionId) : -1;
-  const goalAt = all.findIndex((line, i) => i > 0 && line.startsWith('Goal: '));
-  // The goal is the agent's exact command. It runs from "Goal: " to the action id line.
-  const goalEnd = idAt > goalAt ? idAt : all.length;
-  const code = goalAt > 0 ? all.slice(goalAt, goalEnd).join('\n').slice('Goal: '.length).trimEnd() : null;
-  const body = all.filter((line, i) => i > 0 && i !== idAt && !(goalAt > 0 && i >= goalAt && i < goalEnd));
+  const requestAt = all.findIndex((line, i) => i > 0 && line.startsWith('Request: '));
+  // What is asked for, over as many lines as it has. It runs from "Request: " to the action id line.
+  const requestEnd = idAt > requestAt ? idAt : all.length;
+  const code = requestAt > 0 ? all.slice(requestAt, requestEnd).join('\n').slice('Request: '.length).trimEnd() : null;
+  const body = all.filter((line, i) => i > 0 && i !== idAt && !(requestAt > 0 && i >= requestAt && i < requestEnd));
   const cleared = message.state === 'cleared';
   const flat = (message.keyboard ?? []).flat();
   return {

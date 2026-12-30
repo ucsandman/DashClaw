@@ -328,6 +328,51 @@ describe('Slack emulator', () => {
     expect(captures[1].headers).toEqual(captures[0].headers);
   });
 
+  it('signs a press on something else than the card that was sent, one difference at a time', async () => {
+    const other = 'act_another_request';
+    const { data: { ts } } = await post();
+    const { data: { ts: otherTs } } = await post(other);
+    const press = async (tamper, more = {}) => {
+      stub.received.length = 0;
+      expect((await control('/_control/act', { channel: 'slack', actionId: ACTION, decision: 'allow', tamper, ...more })).status).toBe(200);
+      const [entry] = stub.received;
+      expect(entry.headers['x-slack-signature']).toBe(expectedSignature(entry));
+      const payload = payloadOf(entry);
+      expect(payload.actions[0]).toMatchObject({ action_id: 'dashclaw_approve', value: `ap:${ACTION}` });
+      expect(env.SLACK_APPROVER_USER_IDS).toContain(payload.user.id);
+      return payload;
+    };
+    const channel = env.SLACK_APPROVAL_CHANNEL_ID;
+
+    const unsent = await press('other_message');
+    expect([ts, otherTs]).not.toContain(unsent.container.message_ts);
+    expect(unsent.message.ts).toBe(unsent.container.message_ts);
+    expect(unsent.container.channel_id).toBe(channel);
+
+    const elsewhere = await press('other_channel');
+    expect(elsewhere.container.message_ts).toBe(ts);
+    expect(elsewhere.container.channel_id).not.toBe(channel);
+    expect(elsewhere.channel.id).toBe(elsewhere.container.channel_id);
+
+    expect((await press('other_card', { card: other })).container).toMatchObject({ message_ts: otherTs, channel_id: channel });
+    expect((await control('/_control/act', { channel: 'slack', actionId: ACTION, decision: 'allow', tamper: 'other_card' })).status).toBe(422);
+
+    const bare = await press('no_container');
+    expect([bare.container, bare.message, bare.channel]).toEqual([undefined, undefined, undefined]);
+  });
+
+  it("tamper: 'missing_button' presses a button the card does not show", async () => {
+    const { data: { ts } } = await slack('chat.postMessage', {
+      channel: env.SLACK_APPROVAL_CHANNEL_ID, text: `Full review required: ${ACTION}`,
+      blocks: approvalBlocks(ACTION).filter((block) => block.type !== 'actions'),
+    });
+    expect((await control('/_control/act', { channel: 'slack', actionId: ACTION, decision: 'allow' })).status).toBe(422);
+    await control('/_control/act', { channel: 'slack', actionId: ACTION, decision: 'allow', tamper: 'missing_button' });
+    const [entry] = stub.received;
+    expect(entry.headers['x-slack-signature']).toBe(expectedSignature(entry));
+    expect(payloadOf(entry)).toMatchObject({ container: { message_ts: ts }, actions: [{ value: `ap:${ACTION}` }] });
+  });
+
   it('says so when there is nothing to act on or the request makes no sense', async () => {
     const empty = await control('/_control/act', { channel: 'slack', actionId: ACTION, decision: 'allow' });
     expect(empty.status).toBe(422);

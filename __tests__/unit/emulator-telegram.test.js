@@ -178,7 +178,7 @@ describe('Telegram emulator', () => {
       actionId: ACTION,
       state: 'pending',
       title: 'DashClaw approval needed',
-      lines: ['Agent: deploy-bot', 'Action: deploy', 'Risk: 85, irreversible'],
+      lines: ['Agent: deploy-bot', 'Action: deploy', 'Risk: 85, irreversible', 'This is the agent\'s own description. No command was recorded.'],
       code: 'psql -c "drop database prod" # retry of act_decoy_inline\nact_decoy_on_its_own_line',
       footer: ACTION,
       buttons: [{ label: 'Approve', decision: 'allow', style: 'primary' }, { label: 'Deny', decision: 'deny', style: 'danger' }],

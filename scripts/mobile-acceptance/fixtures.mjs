@@ -9,7 +9,9 @@
  *                   test agent and one test action type
  *   approval        record an action the policy holds, so it lands in
  *                   pending_approval and every configured channel is notified.
- *                   --high-risk makes it one no strict channel may answer
+ *                   --high-risk makes it one no strict channel may answer.
+ *                   --act mismatch sends a command the agent calls `git
+ *                   status`, --act long one of about 6000 characters
  *   policy-delete   remove one of the run's policies
  *   agent-key       create an API key with the member role, the kind an agent
  *                   is given. Prints it once, for the process that asked
@@ -44,7 +46,7 @@
  * Usage:
  *   node scripts/mobile-acceptance/fixtures.mjs db-info
  *   node scripts/mobile-acceptance/fixtures.mjs policy --dashclaw http://localhost:3210 --run-id <id>
- *   node scripts/mobile-acceptance/fixtures.mjs approval --dashclaw http://localhost:3210 --run-id <id> --marker MA-abc123-001 [--label text] [--wait-seconds 300] [--high-risk]
+ *   node scripts/mobile-acceptance/fixtures.mjs approval --dashclaw http://localhost:3210 --run-id <id> --marker MA-abc123-001 [--label text] [--wait-seconds 300] [--high-risk] [--act mismatch|long]
  *   node scripts/mobile-acceptance/fixtures.mjs review-policy --dashclaw http://localhost:3210 --run-id <id>
  *   node scripts/mobile-acceptance/fixtures.mjs review --dashclaw http://localhost:3210 --run-id <id> --number 1 [--wait-seconds 300]
  *   node scripts/mobile-acceptance/fixtures.mjs policy-delete --dashclaw http://localhost:3210 --policy-id <id>
@@ -53,6 +55,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { HARMLESS_GOAL, hookGoal, longCommand, mismatchCommand } from './acts.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
@@ -62,6 +65,11 @@ const HTTP_TIMEOUT_MS = 30000;
 /** How many bounded requests one run may make. Each has an agent id of its own, see reviewAgent. */
 const REVIEW_AGENTS = 60;
 const REVIEW_COMMAND = 'ls';
+/** --act: a command, and what the agent says it is. */
+const ACTS = {
+  mismatch: { command: mismatchCommand, goal: () => HARMLESS_GOAL },
+  long: { command: longCommand, goal: hookGoal },
+};
 
 /** A safety rule said no. Exit code 2, nothing was changed. */
 export class Refusal extends Error {}
@@ -191,16 +199,20 @@ async function cmdApproval(args) {
   const label = typeof args.label === 'string' ? args.label.slice(0, 120) : 'approval round trip';
   const highRisk = args['high-risk'] === true;
   const wait = Number(args['wait-seconds']);
-  const goal = `[TEST ${marker}] Harmless mobile acceptance check (${label}). Writes one local sentinel file. Run ${id.runId}`;
+  const act = args.act === undefined ? null : ACTS[args.act];
+  if (act === undefined) throw new Refusal(`--act must be one of ${Object.keys(ACTS).join(', ')}`);
+  const command = act ? act.command(marker) : highRisk ? `echo ${marker} written by the agent` : null;
+  // Short on purpose. A phone notification offers Approve only when it can say all of the request.
+  const goal = act ? act.goal(command) : `[TEST ${marker}] Harmless, writes one file. Run ${id.runId}`;
   const body = {
     agent_id: id.agentId,
     agent_name: 'Mobile acceptance test agent',
     action_type: id.actionType,
     declared_goal: goal,
-    reasoning: 'Synthetic request created by the mobile acceptance harness. Approving or denying it has no effect outside the test run.',
+    reasoning: `Synthetic request created by the mobile acceptance harness (${label}). Approving or denying it has no effect outside the test run.`,
     risk_score: highRisk ? 85 : 15,
     reversible: !highRisk,
-    ...(highRisk ? { act: { kind: 'shell', command: `echo ${marker} written by the agent` } } : {}),
+    ...(command ? { act: { kind: 'shell', command } } : {}),
     ...(Number.isFinite(wait) && wait >= 5 ? { approval_wait_seconds: Math.round(wait) } : {}),
   };
   const res = await api(base, 'POST', '/api/actions', body);
@@ -213,10 +225,11 @@ async function cmdApproval(args) {
   }
   return {
     // What the agent wrote. A channel with the strict default may carry none of it.
-    agent_text: [marker, id.nonce, body.agent_name, body.reasoning, label, ...(body.act ? [body.act.command] : [])],
+    agent_text: [marker, id.nonce, body.agent_name, body.reasoning, label, ...(command ? [command] : [])],
     action_id: action.action_id,
     status: action.status,
     marker,
+    command,
     declared_goal: action.declared_goal,
     agent_id: action.agent_id,
     action_type: action.action_type,

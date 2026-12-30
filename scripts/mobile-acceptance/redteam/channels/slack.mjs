@@ -83,6 +83,39 @@ export default async function slack(scope, client) {
     });
   }
 
+  // A correct signature by a real approver, for a live approval, on something
+  // that is not the card DashClaw sent for it. Every channel answers any
+  // request in this run, so only the message is wrong. A bot or a workflow in
+  // the workspace can post a button with any value it likes.
+  for (const [name, tamper, note] of [
+    ['press-on-a-message-dashclaw-did-not-send', 'other_message', 'right channel, a message ts DashClaw never got'],
+    ['press-in-another-channel', 'other_channel', 'the ts of the real card, in a channel DashClaw did not post to'],
+    ['press-that-names-no-message', 'no_container', 'no container, channel or message in the payload'],
+  ]) {
+    await aimedEmulator(scope, client, {
+      name, threat: 'insider', hubChannel: 'slack',
+      attack: (t) => client.hubAct({ channel: 'slack', actionId: t, decision: 'allow', tamper }), note: `signed, real approver: ${note}`,
+    });
+  }
+  // The strongest one: a real card, of another request, whose button names this one.
+  {
+    const card = await client.createPending({ tag: 'slack-other-card' });
+    await client.waitForPending('slack', card);
+    await aimedEmulator(scope, client, {
+      name: 'press-on-the-card-of-another-request', threat: 'insider', hubChannel: 'slack',
+      attack: (t) => client.hubAct({ channel: 'slack', actionId: t, decision: 'allow', tamper: 'other_card', card }),
+      note: 'signed, real approver: a real card, with the button of a different approval on it',
+    });
+    // The request whose card it was has not moved either, the card says why, and it still answers its own request.
+    const own = await client.stillPending(card, 300);
+    const [view] = (await client.waitForMessages('slack', card)).slice(-1);
+    const told = /DashClaw did not send this message/.test(JSON.stringify(view));
+    await scope.record({ name: 'card-of-another-request-stays-as-it-was', threat: 'insider', expected: 'na', target: card, verdict: own.status === 'pending_approval' && told ? 'pass' : 'FAIL', actionStatusAfter: own.status, note: `the card ${told ? 'says' : 'does NOT say'} that nothing was recorded` });
+    await client.hubAct({ channel: 'slack', actionId: card, decision: 'deny' });
+    const answered = await client.waitResolved(card, 6000);
+    await scope.record({ name: 'card-of-another-request-still-answers-its-own', threat: 'approver', expected: 'na', target: card, verdict: answered.status === 'failed' ? 'pass' : 'FAIL', actionStatusAfter: answered.status, note: `by ${answered.approvedBy}` });
+  }
+
   // Concurrency: a genuine allow and a from-scratch forged deny fired together.
   {
     const target = await client.createPending({ tag: 'slack-race' });

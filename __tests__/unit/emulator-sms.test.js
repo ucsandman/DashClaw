@@ -52,7 +52,7 @@ function linkToken(n) {
 }
 
 function requestText(code, token) {
-  return `DashClaw: deploy-bot wants to: Deploy the billing service (risk 80, cannot be undone). Reply YES ${code} to approve or NO ${code} to deny. http://localhost:3000/approve?link=${token}`;
+  return `DashClaw: deploy-bot wants to: Deploy the billing service (risk 80, cannot be undone). Reply YES ${code} to approve or NO ${code} to deny. http://localhost:3000/approve?link=1#${token}`;
 }
 
 const twiml = (text) => ({
@@ -188,7 +188,7 @@ describe('SMS (Twilio) emulator', () => {
     const [message] = await messages();
     expect(message).toMatchObject({
       id: sid, actionId: 'act_sms_view', state: 'pending', to: PHONE_1, replyCode: 'K7FMQ3', buttons: [],
-      links: [{ label: 'Open approval page', href: `http://localhost:3000/approve?link=${linkToken(1)}` }],
+      links: [{ label: 'Open approval page', href: `http://localhost:3000/approve?link=1#${linkToken(1)}` }],
     });
     expect(message.lines[0]).toContain('Reply YES K7FMQ3');
     expect(await timeline()).toContainEqual(expect.objectContaining({ kind: 'delivered', actionId: 'act_sms_view', messageId: sid }));

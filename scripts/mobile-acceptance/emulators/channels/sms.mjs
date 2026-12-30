@@ -129,9 +129,14 @@ function readLink(text) {
   return cleaned.find((u) => /[?&]link=/.test(u)) ?? cleaned[0] ?? null;
 }
 
+/**
+ * The token of .../approve?link=1#<token>. It sits behind the #, which a browser
+ * never sends to a server. A token in the query is not one the page would read.
+ */
 function linkToken(link) {
   try {
-    return new URL(link).searchParams.get('link');
+    const url = new URL(link);
+    return url.searchParams.has('link') && url.hash.startsWith('#dcl1.') ? url.hash.slice(1) : null;
   } catch {
     return null;
   }

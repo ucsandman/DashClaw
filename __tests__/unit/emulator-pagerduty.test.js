@@ -56,7 +56,7 @@ function triggerEvent(routingKey, actionId, code) {
         action: 'deploy',
         risk: 85,
         reversible: 'irreversible',
-        goal: 'psql -c "drop database prod"',
+        request: 'psql -c "drop database prod"',
         action_id: actionId,
         reply_code: code,
       },

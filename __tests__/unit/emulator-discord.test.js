@@ -187,7 +187,7 @@ describe('Discord emulator', () => {
       actionId: ACTION,
       state: 'pending',
       title: 'DashClaw approval needed',
-      lines: ['Deletes /tmp/build and everything inside it.', 'Deleted files do not go to the Recycle Bin.', 'Agent: deploy-bot', 'Action: deploy', 'Risk score: 85, irreversible'],
+      lines: ['Deletes /tmp/build and everything inside it.', 'Deleted files do not go to the Recycle Bin.', 'This is the agent\'s own description. No command was recorded.', 'Agent: deploy-bot', 'Action: deploy', 'Risk score: 85, irreversible'],
       code: 'Bash: rm -rf /tmp/build',
       footer: ACTION,
       buttons: [{ label: 'Approve', decision: 'allow', style: 'primary' }, { label: 'Deny', decision: 'deny', style: 'danger' }],
@@ -364,6 +364,15 @@ describe('Discord emulator', () => {
     expect(age).toBeGreaterThan(7190);
     expect(age).toBeLessThan(7210);
     expect(signatureValid(entry)).toBe(true);
+  });
+
+  it("tamper: 'missing_button' signs a click on a button the message does not show", async () => {
+    await send(ACTION, { full: false });
+    expect((await click()).status).toBe(422);
+    await click({ tamper: 'missing_button' });
+    const [entry] = stub.received;
+    expect(signatureValid(entry)).toBe(true);
+    expect(JSON.parse(entry.body)).toMatchObject({ user: { id: env.DISCORD_APPROVER_USER_ID }, data: { custom_id: `ap:${ACTION}` } });
   });
 
   it("tamper: 'replay' resends the last callback for the action byte for byte", async () => {

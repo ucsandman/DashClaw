@@ -110,8 +110,8 @@ class CaseContext:
     def check(self, name: str, expected: Any, boundary: str, *, fatal: bool = True, required: bool = True):
         return self.rec.check(name, expected, boundary, fatal=fatal, required=required)
 
-    def create(self, label: str) -> Approval:
-        return self._created(self.run.fixtures.create(label))
+    def create(self, label: str, act: str | None = None) -> Approval:
+        return self._created(self.run.fixtures.create(label, act=act))
 
     def create_high_risk(self, label: str) -> Approval:
         return self._created(self.run.fixtures.create(label, high_risk=True))

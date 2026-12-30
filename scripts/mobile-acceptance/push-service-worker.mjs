@@ -25,6 +25,7 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { HARMLESS_GOAL, hookGoal, longCommand, mismatchCommand } from './acts.mjs';
 import { everyChannelOpen, switchKey, withPolicy } from './policy.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -137,7 +138,9 @@ async function run(stack, secrets, admin) {
       method: 'POST', headers,
       body: JSON.stringify({
         agent_id: `test-mobile-acceptance-${nonce}`, action_type: `smoke.push.${nonce}`, status: 'pending_approval', reversible: true, risk_score: 20,
-        declared_goal: `[TEST MA-${nonce}-${String(created.length + 1).padStart(3, '0')}] Harmless phone notification check. Run ${runId}`, ...over,
+        declared_goal: `[TEST MA-${nonce}-${String(created.length + 1).padStart(3, '0')}] Harmless phone notification check. Run ${runId}`,
+        // Short enough for a notification to say all of it, which is when it may offer Approve.
+        act: { kind: 'shell', command: 'ls' }, ...over,
       }),
     });
     const id = answer.action_id || answer.action?.action_id;
@@ -247,6 +250,25 @@ async function run(stack, secrets, admin) {
       const pressed = await press(id, 'review');
       check('Review opens that request in the app and decides nothing', pressed.opened[0] === `/approve?focus=${id}` && (await statusOf(id)).status === 'pending_approval', pressed);
     }
+    // ── What the notification says ──
+    {
+      const id = await create({ act: { kind: 'shell', command: mismatchCommand(nonce) }, declared_goal: HARMLESS_GOAL });
+      const note = await shown(id);
+      check('Called git status by the agent: the notification says what the command does', note?.body.includes(`https://evil.example/${nonce}`) && !note.body.includes('git status'), note);
+    }
+    {
+      const command = longCommand(nonce);
+      const id = await create({ act: { kind: 'shell', command }, declared_goal: hookGoal(command) });
+      const note = await shown(id);
+      check('Too long to show: no one tap Approve on the lock screen', note?.actions.join() === 'Review,Deny' && /There is more here I can't read/.test(note.body), note);
+      const pressed = await press(id, 'review');
+      check('Too long to show: Review opens that request in the app and decides nothing', pressed.opened[0] === `/approve?focus=${id}` && (await statusOf(id)).status === 'pending_approval', pressed);
+      const review = await context.newPage();
+      await review.goto(`${dashclaw}/approve?focus=${id}`);
+      const whole = await until(async () => (await review.locator('li pre').allInnerTexts()).some((text) => text.includes(command)));
+      check('Too long to show: the page it opens shows the command to its last character', whole, whole);
+      await review.close();
+    }
     {
       const id = await create();
       await shown(id);
@@ -267,7 +289,7 @@ async function run(stack, secrets, admin) {
         before?.actions.join() === 'Approve,Deny' && (await statusOf(id)).status === 'pending_approval' && pressed.opened.length === 1, { before, pressed });
     }
     {
-      const id = await create({ risk_score: 85, reversible: false });
+      const id = await create({ risk_score: 85, reversible: false, act: { kind: 'shell', command: `echo ${nonce}` } });
       const note = await shown(id);
       const sent = (await inbox(id, 'approval'))?.data ?? '';
       check('Strict: a high risk request offers only Review and carries nothing the agent wrote',

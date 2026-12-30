@@ -1,7 +1,8 @@
 """The channel matrix: every approval channel, answered the way a person would.
 
-For each channel: allow, deny, expiry, answered elsewhere, and the attacks
-that must not work. Then the clock: how long until the message is there, and
+For each channel: allow, deny, expiry, answered elsewhere, the attacks that
+must not work, and what the message shows when the agent's words and its
+command differ (flows_words.py). Then the clock: how long until the message is there, and
 how long until the answer counts.
 
 All of that runs with every channel switched to "answer any request", which is
@@ -32,6 +33,7 @@ from dashclaw_client import http_json, summarize_action
 from fixture import Approval, parse_time_ms
 from flows_mvp import DENY_NOTE, check_submitted, find_fixture_card, open_queue, submit
 from flows_strict import strict_cases, strict_cases_left_out
+from flows_words import act_not_goal, long_command, token_in_query
 from policy import LOCAL_ADMIN_ID, SERVER_LINKED, every_channel_open, every_channel_strict
 from runner import CaseContext, Run
 
@@ -589,6 +591,10 @@ def negative_cases(channel: str) -> dict[str, Callable[[CaseContext, str], None]
     cases: dict[str, Callable[[CaseContext, str], None]] = {
         name: (lambda ctx, ch, name=name: attack(ctx, ch, name)) for name in attacks_for(channel)}
     cases["replay"] = replay
+    cases["act_not_goal"] = act_not_goal
+    cases["long_command"] = long_command
+    if channel in ("email", "sms"):
+        cases["token_in_query"] = token_in_query
     if channel == "push":
         cases["api_key_subscribe"] = push_needs_a_person
         cases["expired_subscription"] = push_expired_subscription

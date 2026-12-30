@@ -15,6 +15,15 @@
  * act() input beyond the shared contract:
  *   as      'intruder' (Mallory), or an approver key ('ann', 'bo'). Default is Ann.
  *   tamper  'bad_signature' | 'stale' | 'replay'
+ *
+ * These are presses Slack really signs. What is wrong is the message that was
+ * pressed: whoever holds a bot token of the same Slack app can post a message, or
+ * rewrite one, whose button names any approval.
+ *           'other_message'   a message with that button which DashClaw did not send
+ *           'other_channel'   the right message id, in another channel
+ *           'other_card'      the card DashClaw sent for the request input.card, with its button rewritten
+ *           'no_container'    the payload says nothing about the message
+ *           'missing_button'  the card for this request, which shows no such button
  */
 import crypto from 'node:crypto';
 
@@ -23,7 +32,7 @@ const API = '/slack/api';
 const CALLBACK_PATH = '/api/approval-channels/slack';
 const ACTION_ID_RE = /act_[A-Za-z0-9_-]{1,80}/;
 const MAX_TEXT_LENGTH = 40000;
-const TAMPER_MODES = ['bad_signature', 'stale', 'replay'];
+const TAMPER_MODES = ['bad_signature', 'stale', 'replay', 'other_message', 'other_channel', 'other_card', 'no_container', 'missing_button'];
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
@@ -474,6 +483,30 @@ function whoClicks(ws, as) {
   return member;
 }
 
+/** The buttons app/lib/approval-channels/slack.ts writes, naming any approval. Slack does not care who wrote them. */
+function writtenButton(actionId, decision) {
+  const allow = decision === 'allow';
+  return {
+    blockId: 'dashclaw_actions',
+    element: {
+      type: 'button', action_id: allow ? 'dashclaw_approve' : 'dashclaw_deny', value: `${allow ? 'ap' : 'dn'}:${actionId}`,
+      text: { type: 'plain_text', text: allow ? 'Approve' : 'Deny' }, style: allow ? 'primary' : 'danger',
+    },
+  };
+}
+
+/** What was pressed, for a press on something else than the card DashClaw sent for this approval. */
+function pressedInstead(hub, ws, st, { tamper, message, card }) {
+  if (tamper === 'other_message') return { ...message, ts: nextTs(hub) };
+  if (tamper === 'other_channel') return { ...message, channel: `C0${hub.secret('slack:some-other-channel', 16).slice(0, 9).toUpperCase()}` };
+  if (tamper === 'other_card') {
+    const other = st.messages.findLast((m) => m.actionId === card && m.ts !== message.ts);
+    if (!card || !other) throw new Error('other_card needs the action id of another request with a Slack card, as "card"');
+    return other;
+  }
+  return message;
+}
+
 async function deliver(hub, st, actionId, request, { remember = true } = {}) {
   if (remember) {
     st.lastCallback = request;
@@ -503,9 +536,13 @@ async function act(hub, input = {}) {
   }
 
   if (input.decision !== 'allow' && input.decision !== 'deny') throw new Error("decision must be 'allow' or 'deny'");
-  const message = findPending(st, input);
-  const button = buttonsOf(message).find((b) => decisionOf(b.element) === input.decision);
+  const asked = tamper === 'missing_button' ? st.messages.findLast((m) => m.actionId === input.actionId) : findPending(st, input);
+  if (!asked) throw new Error(`Slack has no message for action ${input.actionId}`);
+  const button = tamper === 'missing_button' ? writtenButton(asked.actionId, input.decision)
+    : buttonsOf(asked).find((b) => decisionOf(b.element) === input.decision);
+  const message = pressedInstead(hub, ws, st, { tamper, message: asked, card: input.card });
   if (!button) throw new Error(`The Slack message for ${message.actionId ?? message.ts} has no ${input.decision} button`);
+  const named = tamper !== 'no_container';
   const member = whoClicks(ws, input.as);
 
   const { element } = button;
@@ -514,13 +551,15 @@ async function act(hub, input = {}) {
     user: { id: member.id, username: member.username, name: member.username, team_id: ws.team.id },
     api_app_id: ws.app.id,
     token: ws.verificationToken,
-    container: { type: 'message', message_ts: message.ts, channel_id: message.channel, is_ephemeral: false },
+    ...(named ? { container: { type: 'message', message_ts: message.ts, channel_id: message.channel, is_ephemeral: false } } : {}),
     trigger_id: `${Date.now()}.${parseInt(ws.team.id.slice(2), 16)}.${crypto.randomBytes(16).toString('hex')}`,
     team: { id: ws.team.id, domain: ws.team.domain },
     enterprise: null,
     is_enterprise_install: false,
-    channel: { id: ws.channel.id, name: ws.channel.name },
-    message: apiMessage(ws, message),
+    ...(named ? {
+      channel: { id: message.channel, name: message.channel === ws.channel.id ? ws.channel.name : 'random' },
+      message: apiMessage(ws, message),
+    } : {}),
     state: { values: {} },
     // DashClaw addresses messages by channel and ts and never calls this. Nothing is served there.
     response_url: `${hub.url}/slack/actions/${ws.team.id}/${Date.now()}/${crypto.randomBytes(12).toString('hex')}`,
@@ -538,7 +577,7 @@ async function act(hub, input = {}) {
   const body = new URLSearchParams({ payload: JSON.stringify(payload) }).toString();
   const timestamp = String(Math.floor(Date.now() / 1000) - (tamper === 'stale' ? 2 * 60 * 60 : 0));
   const secret = tamper === 'bad_signature' ? hub.secret('slack:not-the-signing-secret', 16) : ws.signingSecret;
-  return deliver(hub, st, message.actionId, {
+  return deliver(hub, st, asked.actionId, {
     method: 'POST',
     path: CALLBACK_PATH,
     headers: {

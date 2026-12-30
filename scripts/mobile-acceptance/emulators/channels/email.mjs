@@ -11,7 +11,7 @@
  * EMULATOR_EMAIL_PROVIDER (or a hub option emailProvider) is 'sendgrid'.
  *
  * A mail has no callback, so act() does what a person does with nothing but
- * HTTP: it takes the token out of the mailed link and posts to
+ * HTTP: it takes the token from behind the # of the mailed link and posts to
  * /api/approval-channels/link the request the /approve page would post:
  *   { id, intent, proof }
  *   id     the middle part of the link token dcl1.<id>.<mac>
@@ -130,9 +130,14 @@ function readLinks(text, html) {
   return { approve, deny, review };
 }
 
+/**
+ * The token of .../approve?link=1#<token>. It sits behind the #, which a browser
+ * never sends to a server. A token in the query is not one the page would read.
+ */
 function linkToken(link) {
   try {
-    return new URL(link).searchParams.get('link');
+    const url = new URL(link);
+    return url.searchParams.has('link') && url.hash.startsWith('#dcl1.') ? url.hash.slice(1) : null;
   } catch {
     return null;
   }

@@ -24,7 +24,7 @@ export default async function pagerduty(scope, client) {
     const st = await client.channelState('pagerduty');
     const msg = (st?.messages || []).find((m) => m.actionId === donor);
     const links = (msg?.links || []).map((l) => l.href).join(' ');
-    await scope.record({ name: 'incident-link-is-signin-only', threat: 'observer', expected: 'na', verdict: links.includes('?link=') ? 'FAIL' : 'pass', note: 'incident links to /approve (sign-in), carries no redeemable token' });
+    await scope.record({ name: 'incident-link-is-signin-only', threat: 'observer', expected: 'na', verdict: /[?&]link=|dcl1\./.test(links) ? 'FAIL' : 'pass', note: 'incident links to /approve (sign-in), carries no redeemable token' });
   }
 
   // Settled-approval replay (event.id nonce).

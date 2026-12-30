@@ -296,6 +296,8 @@ async function describeCard(card) {
     agent: await card.locator('h3 + p').first().innerText(NOW).catch(() => null),
     risk_label: await card.locator('[aria-label^="Risk score"]').first().getAttribute('aria-label', NOW).catch(() => null),
     text: (await card.innerText().catch(() => '')).slice(0, 1200),
+    // The act DashClaw recorded, whole. What the agent called it is in the text.
+    recorded: await card.locator('pre').allInnerTexts().catch(() => []),
     allow_controls: await names('Allow'),
     deny_controls: await names('Deny'),
   };
@@ -583,7 +585,7 @@ async function pushControl() {
   };
 }
 
-// ── The link page (/approve?link=...) ───────────────────────────────────────
+// ── The link page (/approve?link=1#<token>) ────────────────────────────────────
 
 const LINK_VIEWS = [
   ['decided_allow', 'Approved. The agent may proceed.'],
@@ -616,6 +618,7 @@ async function classifyLink(p) {
         view: 'pending',
         title: await p.locator('main article h1').first().innerText(NOW).catch(() => null),
         declared_goal: await p.locator('main article pre').first().innerText(NOW).catch(() => null),
+        lines: await p.locator('main article p').allInnerTexts().catch(() => []),
         notice: await p.locator('main > p').first().innerText(NOW).catch(() => null),
         sent_by: await p.locator('main article p.text-tertiary, main article p.text-xs').last().innerText(NOW).catch(() => null),
         footer_action_id: await p.locator('main > p.font-mono').first().innerText(NOW).catch(() => null),
@@ -639,7 +642,7 @@ async function linkOpen(args) {
   const p = await openPage('link', args.signedIn ? state.context : state.guest);
   await p.goto(url, { waitUntil: 'domcontentloaded' });
   const view = await classifyLink(p);
-  const token = target.searchParams.get('link') || '';
+  const token = target.hash.slice(1);
   return { ...view, token_left_address_bar: token.length > 0 && !p.url().includes(token) };
 }
 
@@ -685,6 +688,7 @@ async function describeArticle(article) {
     title: el.querySelector('h2')?.textContent ?? null,
     lines: [...el.querySelectorAll(':scope > p:not(.resolved)')].map((n) => n.textContent),
     resolved_text: el.querySelector('.resolved')?.textContent ?? null,
+    code: el.querySelector('pre')?.textContent ?? null,
     footer: el.querySelector('.foot')?.textContent ?? null,
     buttons: [...el.querySelectorAll('button[data-decision]')].map((b) => ({
       label: b.textContent, decision: b.dataset.decision, aria_label: b.getAttribute('aria-label'), disabled: b.disabled,
@@ -788,7 +792,7 @@ async function hubReply(args) {
 async function maskSecrets(p) {
   await p.evaluate(() => {
     const rules = [
-      [/([?&]link=)([A-Za-z0-9._~%-]{6})[A-Za-z0-9._~%-]{6,}/g, '$1$2…'],
+      [/(dcl1\.[A-Za-z0-9_-])[A-Za-z0-9_-]{5,}(?:\.[A-Za-z0-9_-]+)?/g, '$1…'],
       [/\+\d{6,11}(\d{4})\b/g, '+•••$1'],
     ];
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);

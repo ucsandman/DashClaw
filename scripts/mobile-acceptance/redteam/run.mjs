@@ -29,6 +29,11 @@
  * answer to the same kind of request counts. The suite signs in as the admin
  * to turn the switches, and puts back what it found when it ends.
  *
+ * Two batteries ask something else. "content" checks that what an approver
+ * reads is the command that will run and not only the agent's description of
+ * it. "recreate" deletes a request, sends another one under the same id, and
+ * presses what went out for the first.
+ *
  * The suite was written by an agent that did not build the channels. After a
  * review, four Teams and link cases were added, two weak link cases were
  * repaired, and an attack that never reached the server became an error.
@@ -51,6 +56,8 @@ import link from './channels/link.mjs';
 import telegram from './channels/telegram.mjs';
 import discord from './channels/discord.mjs';
 import push from './channels/push.mjs';
+import content from './channels/content.mjs';
+import recreate from './channels/recreate.mjs';
 import cross from './channels/cross.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -294,16 +301,19 @@ async function main() {
 
 async function attackAll(client, admin, args) {
   const suite = new Suite(client);
-  const batteries = { slack, teams, sms, pagerduty, link, telegram, discord, push, cross };
+  const batteries = { slack, teams, sms, pagerduty, link, telegram, discord, push };
+  // One after the other when the rest is done, because each of these uses many channels.
+  const last = { content, recreate, cross };
   const only = args.only;
 
   // Run independent channels concurrently; each uses its own fresh approvals so
-  // they never share state. cross runs last because it reuses several channels.
+  // they never share state.
   const parallel = ['slack', 'teams', 'sms', 'pagerduty', 'link', 'telegram', 'discord', 'push']
     .filter((n) => !only || only.includes(n));
   const scopes = parallel.map((n) => new ChannelScope(suite, n));
   const aim = new ChannelScope(suite, 'aim');
-  const aimed = CHANNELS.filter((channel) => parallel.includes(BATTERY_OF[channel] ?? channel) || !only || only.includes('cross'));
+  const usesAll = Object.keys(last).some((n) => only?.includes(n));
+  const aimed = CHANNELS.filter((channel) => parallel.includes(BATTERY_OF[channel] ?? channel) || !only || usesAll);
   suite.channels.push(aim);
   await Promise.all(aimed.map((channel) => aimCheck(suite, aim, admin, channel, 'before')));
   await Promise.all(scopes.map(async (scope) => {
@@ -315,11 +325,13 @@ async function attackAll(client, admin, args) {
     }
     suite.channels.push(scope);
   }));
-  if (!only || only.includes('cross')) await suite.channel('cross', cross);
+  for (const [name, battery] of Object.entries(last)) {
+    if (!only || only.includes(name)) await suite.channel(name, (scope) => battery(scope, client, admin));
+  }
   await Promise.all(aimed.map((channel) => aimCheck(suite, aim, admin, channel, 'after')));
 
   // Order channels for the report.
-  const order = ['aim', 'slack', 'teams', 'sms', 'pagerduty', 'link', 'telegram', 'discord', 'push', 'cross'];
+  const order = ['aim', 'slack', 'teams', 'sms', 'pagerduty', 'link', 'telegram', 'discord', 'push', 'content', 'recreate', 'cross'];
   suite.channels.sort((a, b) => order.indexOf(a.channel) - order.indexOf(b.channel));
 
   const channelSummary = suite.channels.map((scope) => {

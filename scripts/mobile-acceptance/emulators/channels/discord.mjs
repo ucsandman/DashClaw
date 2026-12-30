@@ -22,7 +22,8 @@
  *
  * act() input beyond the shared contract:
  *   as      'intruder' (Mallory clicks the same message), or 'ann'. Default is Ann.
- *   tamper  'bad_signature' (another Ed25519 key) | 'stale' (timestamp two hours old) | 'replay'
+ *   tamper  'bad_signature' (another Ed25519 key) | 'stale' (timestamp two hours old) | 'replay' |
+ *           'missing_button' (a signed click on a button the message does not show)
  */
 import crypto from 'node:crypto';
 
@@ -33,7 +34,7 @@ const DISCORD_EPOCH_MS = 1420070400000n;
 const INTERACTION_TOKEN_TTL_MS = 15 * 60 * 1000;
 const ED25519_PKCS8_PREFIX = Buffer.from('302e020100300506032b657004220420', 'hex');
 const ACTION_ID_RE = /act_[A-Za-z0-9_-]{1,80}/;
-const TAMPER_MODES = ['bad_signature', 'stale', 'replay'];
+const TAMPER_MODES = ['bad_signature', 'stale', 'replay', 'missing_button'];
 const FAILED = 'This interaction failed';
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -458,7 +459,7 @@ function viewOf(dir, stored) {
   for (const embed of stored.deleted ? [] : stored.embeds) {
     if (embed.description) embedLines.push(...String(embed.description).split('\n').filter((line) => line.trim() !== ''));
     for (const field of embed.fields ?? []) {
-      if (field.name === 'Goal' && code === null) code = String(field.value);
+      if (field.name === 'Request' && code === null) code = String(field.value);
       else embedLines.push(`${field.name}: ${field.value}`);
     }
     if (embed.footer?.text) footer = String(embed.footer.text);
@@ -592,8 +593,11 @@ async function act(hub, input = {}) {
   }
 
   if (input.decision !== 'allow' && input.decision !== 'deny') throw new Error("decision must be 'allow' or 'deny'");
-  const stored = findPending(st, input);
-  const button = buttonsOf(stored).find((b) => decisionOf(b) === input.decision);
+  const stored = tamper === 'missing_button' ? st.messages.findLast((m) => m.actionId === input.actionId) : findPending(st, input);
+  if (!stored) throw new Error(`Discord has no message for action ${input.actionId}`);
+  const button = tamper === 'missing_button'
+    ? { custom_id: `${input.decision === 'allow' ? 'ap' : 'dn'}:${stored.actionId}`, id: 2 }
+    : buttonsOf(stored).find((b) => decisionOf(b) === input.decision);
   if (!button) throw new Error(`The Discord message for ${stored.actionId ?? stored.id} has no ${input.decision} button`);
   const person = whoClicks(dir, input.as);
 

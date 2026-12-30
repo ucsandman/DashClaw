@@ -19,6 +19,8 @@ _URL_TOKEN = re.compile(
     r"([^&\s\"'<>]{6})[^&\s\"'<>]+",
     re.IGNORECASE,
 )
+# An approval link carries its token behind the #: .../approve?link=1&d=allow#dcl1.<id>.<mac>
+_LINK_TOKEN = re.compile(r"\b(dcl1\.[A-Za-z0-9_-])[A-Za-z0-9_-]{5,}(?:\.[A-Za-z0-9_-]+)?")
 # Telegram puts the bot token in the path: /bot<id>:<token>/sendMessage
 _BOT_PATH = re.compile(r"/bot\d+:[A-Za-z0-9_-]{6,}")
 _AUTH_SCHEME = re.compile(r"\b(Bearer|Basic|Bot|SharedAccessSignature)\s+[A-Za-z0-9._~+/=:-]{6,}", re.IGNORECASE)
@@ -62,6 +64,7 @@ class Redactor:
             if secret in out:
                 out = out.replace(secret, keep_prefix(secret, 4))
         out = _URL_TOKEN.sub(lambda m: f"{m.group(1)}{m.group(2)}…{MARK}", out)
+        out = _LINK_TOKEN.sub(lambda m: f"{m.group(1)}…{MARK}", out)
         out = _BOT_PATH.sub(f"/bot{MARK}", out)
         out = _AUTH_SCHEME.sub(lambda m: f"{m.group(1)} {MARK}", out)
         out = _JWT.sub(f"eyJ…{MARK}", out)

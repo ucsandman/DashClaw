@@ -58,6 +58,11 @@ class Approval:
     policy_id: str | None = None
 
     @property
+    def command(self) -> str:
+        """What will run, when the request says so. The goal is only what the agent calls it."""
+        return str(self.raw.get("command") or "")
+
+    @property
     def agent_text(self) -> list[str]:
         """What the agent wrote. A channel with the strict default may carry none of it."""
         return [str(x) for x in self.raw.get("agent_text") or []]
@@ -120,11 +125,13 @@ class Fixtures:
             self.save()
         return self.policy
 
-    def create(self, label: str, *, high_risk: bool = False) -> Approval:
+    def create(self, label: str, *, high_risk: bool = False, act: str | None = None) -> Approval:
+        """`act` sends a command next to the description: 'mismatch' or 'long' (acts.mjs)."""
         self.ensure_policy()
         marker = self.identity.marker(len(self.approvals) + 1)
         made = self._run("approval", "--dashclaw", self.base_url, "--run-id", self.identity.run_id, "--marker", marker,
-                         "--label", label, "--wait-seconds", str(self.ttl_minutes * 60), *(["--high-risk"] if high_risk else []))
+                         "--label", label, "--wait-seconds", str(self.ttl_minutes * 60), *(["--high-risk"] if high_risk else []),
+                         *(["--act", act] if act else []))
         return self._keep(made, marker, label, None)
 
     def create_review(self, label: str) -> Approval:

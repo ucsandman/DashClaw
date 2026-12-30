@@ -16,6 +16,14 @@ class Redaction(unittest.TestCase):
         self.assertNotIn("AAAAAAA", out)
         self.assertNotIn("BBBB", out)
 
+    def test_a_link_token_behind_the_hash_goes_too(self):
+        for asked in ("link=1", "link=1&d=allow"):
+            with self.subTest(asked=asked):
+                out = Redactor().text(f"open http://localhost:3210/approve?{asked}#dcl1.AAAAAAAAAAAAAAAAAAAAAA.BBBBBBBBBBBBBBBBBBBBBB now")
+                self.assertNotIn("AAAA", out)
+                self.assertNotIn("BBBB", out)
+                self.assertTrue(out.endswith(" now"))
+
     def test_patterns(self):
         for raw, leak in {
             "Authorization: Bearer abcdefghijklmnop": "abcdefghijklmnop",

@@ -6,7 +6,8 @@ that link, with the channel's first approver linked to the signed in admin.
     high_risk        arrives as fixed words and a link to the review, with nothing on it that answers
     eligible_allow   the one kind of request a strict channel may answer (a plain `ls` that the guard
     eligible_deny    held, asked for by another principal) makes the whole round trip
-    switched_off     sent while the switch was on, pressed after it was turned off: refused
+    switched_off     sent while the switch was on, pressed after it was turned off: refused. A reply code works
+                     again once the switch is back on, a mailed link does not
     not_an_admin     the person is linked to an account that is not an admin: refused
 """
 from __future__ import annotations
@@ -270,21 +271,35 @@ def switched_off(ctx: CaseContext, channel: str) -> None:
               None if channel == "email" else approval.action_id)
     if channel in ("email", "sms"):
         check_link_page_refuses(ctx, approval, message)
-    if channel in ("email", *TYPED):
+    if channel in TYPED:
         check_works_again(ctx, channel, approval, message)
         ctx.go(sm.BACKEND_RECONCILED)
         check_continuation(ctx, approval, worker, runs=False)
     else:
+        if channel == "email":
+            check_link_stays_spent(ctx, approval, message)
         finish_in_dashboard(ctx, channel, approval, worker)
     ctx.go(sm.CONTINUATION_VERIFIED)
 
 
 def check_works_again(ctx: CaseContext, channel: str, approval: Approval, message: Message) -> None:
-    """The refusal used nothing up. With the switch back on, the same link or code answers, so it was the switch that refused."""
+    """The refusal did not use the code up. With the switch back on it answers, so it was the switch that refused."""
     ctx.run.set_policy(every_channel_open())
-    answer = {"text": TYPED[channel]["deny"].format(code=message.code)} if channel in TYPED else {"decision": "deny"}
-    ctx.hub.act(channel=channel, messageId=message.id, actionId=approval.action_id, **answer)
+    ctx.hub.act(channel=channel, messageId=message.id, actionId=approval.action_id, text=TYPED[channel]["deny"].format(code=message.code))
     check_decision(ctx, approval, "deny", **signed_by(channel), name="same_answer_counts_when_on_again")
+
+
+def check_link_stays_spent(ctx: CaseContext, approval: Approval, message: Message) -> None:
+    """The refused answer spent the mailed link. With the switch back on, the same request sent again, or a new one with it, still decides nothing."""
+    ctx.run.set_policy(every_channel_open())
+    with ctx.check("refused_link_stays_spent", {"http": "refused, twice", "status": "pending_approval"}, "backend_reconcile", fatal=False) as a:
+        again = [ctx.hub.act(channel="email", messageId=message.id, actionId=approval.action_id, **how).body
+                 for how in ({"decision": "allow"}, {"decision": "deny"})]
+        time.sleep(0.8)  # long enough for a decision that slipped through to land
+        action = ctx.client.get_action(approval.action_id)
+        a.observed = {"http": [((body or {}).get("result") or {}).get("status") for body in again], "status": action["status"], "decisions": decision_lines(action)}
+        a.passed = (action["status"] == "pending_approval" and not decision_lines(action)
+                    and all(isinstance(status, int) and 400 <= status < 500 for status in a.observed["http"]))
 
 
 def check_link_page_refuses(ctx: CaseContext, approval: Approval, message: Message) -> None:

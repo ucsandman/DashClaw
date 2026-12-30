@@ -40,8 +40,8 @@ function expectedProof(token, intent) {
   return crypto.createHmac('sha256', Buffer.from(token, 'utf8')).update(`dashclaw-link.v1:${intent}`).digest('base64url');
 }
 
-const approveUrl = (token) => `http://localhost:3000/approve?link=${token}&d=allow`;
-const denyUrl = (token) => `http://localhost:3000/approve?link=${token}&d=deny`;
+const approveUrl = (token) => `http://localhost:3000/approve?link=1&d=allow#${token}`;
+const denyUrl = (token) => `http://localhost:3000/approve?link=1&d=deny#${token}`;
 
 /** The two parts app/lib/approval-channels/email.ts renders. The quoted goal names a decoy action id. */
 function mailParts(actionId, token) {
@@ -338,6 +338,16 @@ describe('Email emulator', () => {
     const { captures } = (await control('/_control/captures')).json;
     expect(captures).toHaveLength(1);
     expect(captures[0]).toMatchObject({ channel: 'email', method: 'POST', path: '/api/approval-channels/link', body: stub.received[0].body });
+  });
+
+  it('takes the token from behind the # only, which is where the approval page reads it', async () => {
+    const [id, mac] = ['Q'.repeat(22), 'R'.repeat(22)];
+    const mail = resendBody('act_mail_query', ADA, `dcl1.${id}.${mac}`);
+    const inQuery = JSON.parse(JSON.stringify(mail).replace(/link=1&(amp;)?d=(allow|deny)#(dcl1[\w.-]+)/g, 'link=$3&$1d=$2'));
+    expect(inQuery.text).toContain(`/approve?link=dcl1.${id}.${mac}&d=allow`);
+    expect((await resend(inQuery)).status).toBe(200);
+    expect((await act({ actionId: 'act_mail_query', decision: 'allow' })).json.error).toMatch(/no approval link with a token/);
+    expect(stub.received).toEqual([]);
   });
 
   it('says so when there is nothing to act on', async () => {

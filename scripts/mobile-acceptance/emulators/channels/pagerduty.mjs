@@ -397,7 +397,7 @@ function incidentView(incident) {
   const lines = [];
   if (typeof details.how_to_answer === 'string') lines.push(details.how_to_answer);
   for (const [key, value] of Object.entries(details)) {
-    if (key === 'how_to_answer' || key === 'goal' || isRecord(value) || Array.isArray(value)) continue;
+    if (key === 'how_to_answer' || key === 'request' || isRecord(value) || Array.isArray(value)) continue;
     lines.push(`${key}: ${value}`);
   }
   const links = (Array.isArray(incident.event.links) ? incident.event.links : [])
@@ -413,7 +413,7 @@ function incidentView(incident) {
     from: `${SERVICE.summary}, incident #${incident.number}`,
     title: incident.title,
     lines,
-    code: typeof details.goal === 'string' ? details.goal : null,
+    code: typeof details.request === 'string' ? details.request : null,
     footer: `${status}. ${incident.event.payload.severity}. dedup key ${incident.dedupKey}`,
     buttons: [],
     links,

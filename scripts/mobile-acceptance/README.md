@@ -42,8 +42,18 @@ npm run test:mobile -- latency
 | `approval-happy-path` | One request is allowed on `/approve`. The held worker runs exactly once. |
 | `denial-path` | One request is denied on `/approve` with a note. The held worker never runs. |
 | `smoke` | The phone page only: sign in state, live connection, layout, and every queue state. Read only. |
-| `matrix` | Every channel times allow, deny, expiry, answered elsewhere and the attacks, then the timing, then the strict default. Five to six minutes. |
+| `matrix` | Every channel times allow, deny, expiry, answered elsewhere and the attacks, then the timing, then the strict default. Seven to eight minutes. |
 | `latency` | Only the timing. |
+
+### What the person is shown
+
+An approval covers the command the agent sent, not the agent's description of it. Three of the attack cases are about that, and nobody answers on the phone in them:
+
+| Case | What must be true |
+| --- | --- |
+| `act_not_goal` | The agent says `git status` and sends a command that downloads a script and runs it. Every message shows that command. A text message and a phone notification have room for one line, so theirs names the address and never says git status. The page the message opens shows the command. |
+| `long_command` | About 6000 characters with a deletion at the end. Every message that does not show all of it says so, the notification offers Review and no Approve, and the page shows the command to its last character. |
+| `token_in_query` | Email and text message only. The signed link carries its token behind the `#`, so no server is ever sent it. The same link with the token moved into the query opens a page that says the link is not valid. |
 
 ### The two halves of the matrix
 
@@ -57,7 +67,7 @@ Then it switches everything off again and runs the strict cases:
 | --- | --- |
 | `high_risk` | A high risk request arrives as fixed words and a link to the review. Nothing the agent wrote is in any body sent to the provider, and there is no button, code or signed link. |
 | `eligible_allow`, `eligible_deny` | A plain `ls` that the guard held for another principal can be answered by an approver who is linked to an admin. |
-| `switched_off` | A request was sent while the switch was on. The genuine press after it was switched off is refused, the request stays pending, and the person is told to open DashClaw. A mailed link or a reply code works again once the switch is back on. |
+| `switched_off` | A request was sent while the switch was on. The genuine press after it was switched off is refused, the request stays pending, and the person is told to open DashClaw. A reply code works again once the switch is back on. A mailed link does not: the refused answer used it up, so the request is answered in DashClaw. |
 | `not_an_admin` | An approver who is linked to an account that is not an admin is refused, and a new request offers them nothing to answer with. |
 
 The person who answers on Telegram and Discord is linked when the server starts, so their `not_an_admin` case needs its own stack. Every matrix report says so under `not_covered_by_this_run`. That case shows that their message has no buttons. No press is tried, because there is none to make. Run it like this:
@@ -123,7 +133,7 @@ npm run test:mobile -- teardown
 node scripts/mobile-acceptance/push-service-worker.mjs
 ```
 
-This runs the real service worker in Chromium: DashClaw encrypts and sends the notification, the emulator decrypts it the way a browser would, the worker shows it, and its buttons answer the request. The push service, its decryption and the finger on the notification are simulated. It needs the running stack. It switches the channels on while it runs, checks the strict default at the end, and puts the switches back.
+This runs the real service worker in Chromium: DashClaw encrypts and sends the notification, the emulator decrypts it the way a browser would, the worker shows it, and its buttons answer the request. The push service, its decryption and the finger on the notification are simulated. It needs the running stack. It also checks what the notification says when the agent describes its command as something else, and that a command too long to show gets Review in place of Approve. It switches the channels on while it runs, checks the strict default at the end, and puts the switches back.
 
 ### Forged and replayed answers
 
@@ -131,13 +141,21 @@ This runs the real service worker in Chromium: DashClaw encrypts and sends the n
 node scripts/mobile-acceptance/redteam/run.mjs
 ```
 
-This attacks every channel's callback on the running local stack and takes about two minutes. Most attacks take a genuine answer to a waiting request, break one thing in it, send it, and check that the request is still waiting. The untouched answer is then delivered and must work, on the same request or on a twin where a refused press kills its own button. That shows the attack was aimed at something live.
+This attacks every channel's callback on the running local stack and takes two to three minutes. Most attacks take a genuine answer to a waiting request, break one thing in it, send it, and check that the request is still waiting. The untouched answer is then delivered and must work, on the same request or on a twin where a refused press kills its own button. That shows the attack was aimed at something live.
+
+Three groups are worth knowing by name, for `--only`:
+
+- `slack` also presses correctly signed buttons, as a real approver, on something that is not the card DashClaw sent for that request: a message it never sent, another channel, the card of a different request, and no message at all.
+- `content` checks what each channel and the link page show when the agent's words and its command differ, when the command does not fit, when DashClaw was sent only a part of it, and when it held a secret DashClaw took out. That last request must offer no answer anywhere, and a press made without a button is refused.
+- `recreate` deletes a request, sends a dangerous one under the same id, and gives it the genuine answer to the first, on every channel that takes answers.
 
 Every channel is switched on for the whole suite. On a strict channel each of these attacks would be refused only because nobody can answer such a request there, and that would prove nothing. The `aim` rows check this on every channel, before the first attack and after the last one: the switch reads on, and one genuine answer counts. The suite puts back the switches it found, after an error and after Ctrl+C too. If it is killed outright, its next run puts them back.
 
 It exits with an error if any attack changed a request, if a genuine answer stopped working, if an aim check failed, or if an attack never reached the server.
 
 The attacks were written by an agent that did not build the channels, and reviewed and extended afterwards. The suite runs against the emulators, so it cannot show how a live provider behaves.
+
+Providers send every callback from a few addresses, so callbacks are not rate limited by address. The local stack runs without rate limits, so this suite cannot show that. A unit test does: `__tests__/unit/middleware-approval-callback-rate-limit.test.js`.
 
 Its Teams part also records one known limit. Microsoft signs who sent a press and not its content, so someone who can intercept a press before it arrives can still deliver it. It can only record the decision and the person that were pressed.
 
@@ -147,7 +165,7 @@ Its Teams part also records one known limit. Microsoft signs who sent a press an
 node scripts/mobile-acceptance/redteam/strict.mjs
 ```
 
-The mirror of `run.mjs`, with the channels at their strict default. It checks that nobody can answer a request there who should not, that no message carries a button, a code, an answer link or the agent's own words, and that opening a channel, linking an approver or routing a request gives exactly the intended person exactly the intended power. After each refused attack it repairs the one thing that was wrong and shows that the same person can then answer.
+The mirror of `run.mjs`, with the channels at their strict default. It checks that nobody can answer a request there who should not, that no message carries a button, a code, an answer link or the agent's own words, and that opening a channel, linking an approver or routing a request gives exactly the intended person exactly the intended power. It also changes the recorded act of a request behind its messages, on every channel, and checks that the genuine answers to them no longer count. After each refused attack it repairs the one thing that was wrong and shows that the same person can then answer.
 
 It needs the running local stack, and the address of that stack's database, because DashClaw has no route to demote or remove a test user. A stack started with `--embedded` supplies the address itself. Otherwise set `DATABASE_URL` first. It refuses any database that is not on this machine, and it removes the users, policies and settings it made. Results go to `artifacts/mobile-acceptance/redteam/strict-results.json`.
 

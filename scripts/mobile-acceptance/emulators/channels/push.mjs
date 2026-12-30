@@ -261,7 +261,7 @@ function showApproval(hub, state, message) {
   let actions = [{ action: 'review', title: 'Review' }];
   if (answerable) {
     actions = [
-      message.irreversible === false ? { action: 'approve', title: 'Approve' } : { action: 'review', title: 'Review' },
+      message.reviewFirst === false ? { action: 'approve', title: 'Approve' } : { action: 'review', title: 'Review' },
       { action: 'deny', title: 'Deny' },
     ];
   }

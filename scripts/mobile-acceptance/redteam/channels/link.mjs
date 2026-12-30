@@ -1,6 +1,7 @@
 /**
  * Link / email: an emailed Approve/Deny link carries a token dcl1.<id>.<mac>.
- * The page never sends the token; it sends { id, intent, proof } where
+ * The token stands behind the # of the link, so a browser sends it to nobody.
+ * The page does not send it either; it sends { id, intent, proof } where
  * proof = base64url(HMAC-SHA256(key = the whole token, 'dashclaw-link.v1:' +
  * intent)). The proof is bound to the exact intent, the stored row is single
  * use, and the recipient must still be on the channel's approver list. The
@@ -56,7 +57,24 @@ export default async function link(scope, client) {
     const mail = (await client.channelState('email')).messages.filter((m) => m.actionId === target);
     const links = [...new Set(mail.flatMap((m) => (m.links || []).map((l) => l.href)))].filter((h) => h.includes('link='));
     const opened = [];
-    for (const href of links) { const u = new URL(href); opened.push((await client.sendRaw(u.pathname + u.search, { method: 'GET' })).status); }
+    let sentToken = false;
+    const tokens = [];
+    for (const href of links) {
+      const u = new URL(href);
+      sentToken ||= `${u.pathname}${u.search}`.includes('dcl1.');
+      if (u.hash.startsWith('#dcl1.')) tokens.push(u.hash.slice(1));
+      opened.push((await client.sendRaw(u.pathname + u.search, { method: 'GET' })).status);
+    }
+    await scope.record({ name: 'token-only-behind-the-hash', threat: 'observer', expected: 'na', verdict: links.length > 0 && tokens.length === links.length && !sentToken ? 'pass' : 'FAIL', note: `${tokens.length} of ${links.length} emailed links carry the token behind the #, ${sentToken ? 'and one sends it' : 'and no request holds it'}` });
+    // The same tokens where they do not belong. A server that read one here would have it in its log.
+    const inQuery = [];
+    for (const token of new Set(tokens)) {
+      for (const query of [`link=${token}`, `link=${token}&d=allow`, `link=1&token=${token}&d=deny`]) {
+        inQuery.push(await client.sendRaw(`/approve?${query}`, { method: 'GET' }), await client.sendRaw(`${PATH}?${query}`, { headers: hdr, body: '{}' }));
+      }
+    }
+    const afterQuery = await client.stillPending(target, 1500);
+    await scope.record({ name: 'token-in-the-query-decides-nothing', threat: 'observer', expected: 'refused', target, verdict: afterQuery.status === 'pending_approval' && inQuery.length > 0 && inQuery.every((r, i) => (i % 2 ? r.status >= 400 : r.status === 200)) ? 'pass' : 'FAIL', actionStatusAfter: afterQuery.status, httpStatus: inQuery[0]?.status ?? null, note: `page and link endpoint answered ${inQuery.map((r) => r.status).join(' ')} (the page in a browser: token_in_query in flows_words.py)` });
     // a genuine preview request (intent preview) also must not decide.
     const captured = JSON.parse((await client.hold('email', target, 'allow', { tamper: 'flip' })).body);
     const prev = await client.sendRaw(PATH, { headers: hdr, body: J({ ...captured, intent: 'preview' }) });
