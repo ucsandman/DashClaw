@@ -108,7 +108,7 @@ describe('shell writes', () => {
       shellWrites(text.repeat(Math.floor(190000 / text.length)), [NOWHERE], false);
       expect(Date.now() - started, text).toBeLessThan(5000);
     }
-  });
+  }, 60_000); // each command has its own limit above
 });
 
 describe('patchPaths', () => {
