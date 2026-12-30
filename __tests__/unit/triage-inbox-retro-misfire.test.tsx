@@ -203,7 +203,9 @@ describe('TriageInbox — silence when empty', () => {
 
     const onCount = vi.fn();
     const { container } = render(<TriageInbox onChanged={() => {}} onCount={onCount} />);
-    await waitFor(() => expect(onCount).toHaveBeenLastCalledWith(0));
+    // The count is 0 while the lists are still loading too, so wait for the card to go.
+    await waitFor(() => expect(container.textContent).toBe(''));
+    expect(onCount).toHaveBeenLastCalledWith(0);
 
     expect(screen.queryByText('Nothing waiting')).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Needs your call' })).toBeNull();
