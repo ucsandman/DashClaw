@@ -15,7 +15,7 @@
  * loaded into a process that is talking to an emulator. The on and off switches
  * hold no secret, so they still work there.
  */
-import { decrypt } from '../encryption';
+import { readSettingValue } from '../setting-value';
 import { getSettings } from '../repositories/settings.repository';
 import type { SqlTag } from '../types/db';
 import { isEmulatorMode } from './endpoints';
@@ -117,18 +117,11 @@ export async function loadChannelConfig(
     const key = String(row.key ?? '');
     if (!KEY_SET.has(key)) continue;
     if (emulated && !isSwitch(key) && !POLICY_KEY_SET.has(key) && (!RUNTIME_WRITTEN_KEYS.has(key) || key in config)) continue;
-    let value = typeof row.value === 'string' ? row.value : '';
-    if (row.encrypted && value) {
-      const plain = decrypt(value, `${orgId}:${key}`);
-      if (!plain) {
-        // Unset, never used raw. The environment value it replaced does not
-        // come back: that may be the very secret somebody rotated away.
-        delete config[key];
-        continue;
-      }
-      value = plain;
-    }
-    if (value !== '') config[key] = value;
+    const { value, unreadable } = readSettingValue(orgId, row);
+    // The environment value it replaced does not come back: that may be the
+    // very secret somebody rotated away.
+    if (unreadable) delete config[key];
+    else if (value) config[key] = value;
   }
   return config;
 }
