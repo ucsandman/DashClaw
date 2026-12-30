@@ -5,7 +5,7 @@
 
 import { computeActContentHash } from '../act-content-hash';
 import { isUnboundMaskedAct, UNBOUND_MASKED_ACT_REASON } from '../act-fingerprint';
-import { grantMatches, grantIsExpired, grantCoversRisk, grantMaxRisk, commandShapeKey } from '../policy-shapes';
+import { grantMatches, grantCoversOnlyPart, grantIsExpired, grantCoversRisk, grantMaxRisk, commandShapeKey } from '../policy-shapes';
 import { INTERRUPTION_BUDGET_DEFAULTS } from '../posture/loosening';
 import type { GuardEvalContext, PolicyRow, PolicyRules } from './types';
 import { evaluatePolicy, isKnownPolicyType } from './policy';
@@ -143,6 +143,10 @@ export function applyAllowGrants(
       acc.highestDecision = 'allow';
       acc.reasons.length = 0; // gating reasons no longer apply
       return;
+    }
+    // Announced for the same reason as the risk ceiling above.
+    if (grantCoversOnlyPart(rules, context)) {
+      acc.warnings.push(`${policy.name}: grant does not cover everything this action touches`);
     }
   }
 }

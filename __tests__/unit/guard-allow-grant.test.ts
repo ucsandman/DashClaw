@@ -242,3 +242,124 @@ describe('allow_grant F1 guards', () => {
     expect((res.warnings || []).join(' ')).toContain('ungrantable');
   });
 });
+
+describe('allow_grant on a call that touches more than the grant names', () => {
+  beforeEach(() => __resetGuardCaches());
+  const decide = async (context: Record<string, unknown>, gate: Record<string, unknown> = {}) => {
+    const sql = createSqlMock({ taggedResponses: [rows([
+      { policy_type: 'require_approval', rules: { action_types: ['apply'], ...gate } },
+      { policy_type: 'allow_grant', name: 'Notes grant', rules: { action_type: 'apply', target_prefix: 'docs/notes.md' } },
+    ])] });
+    return evaluateGuard(freshOrg(), {
+      agent_id: 'agent_1', action_type: 'apply', declared_goal: 'edit files', ...context,
+    }, sql);
+  };
+
+  it('allows the granted file on its own', async () => {
+    const res = await decide({ target: 'docs/notes.md', write_paths: ['docs/notes.md'] });
+    expect(res.decision).toBe('allow');
+  });
+
+  it('asks when the call also writes a file nobody granted', async () => {
+    const res = await decide({ target: 'docs/notes.md', write_paths: ['docs/notes.md', 'app/auth.ts'] });
+    expect(res.decision).toBe('require_approval');
+    expect((res.warnings || []).join(' ')).toContain('Notes grant: grant does not cover everything this action touches');
+  });
+
+  it('says nothing about a grant for an unrelated file', async () => {
+    const res = await decide({ target: 'src/a.ts', write_paths: ['src/a.ts'] });
+    expect(res.decision).toBe('require_approval');
+    expect((res.warnings || []).join(' ')).not.toContain('Notes grant');
+  });
+
+  // The guard adds act.file.path to write_paths itself, so a client cannot hide
+  // the real file behind a granted target.
+  it('asks when the act writes a different file than the target says', async () => {
+    const res = await decide({
+      target: 'docs/notes.md', act: { kind: 'file', file: { path: 'app/auth.ts', content_excerpt: 'x', bytes: 1 } },
+    });
+    expect(res.decision).toBe('require_approval');
+  });
+
+  it('a rule limited to a folder still fires when one of several files is in it', async () => {
+    const res = await decide(
+      { target: 'src/a.ts', write_paths: ['src/a.ts', 'deploy/prod.yml'] }, { target_prefix: 'deploy/' },
+    );
+    expect(res.decision).toBe('require_approval');
+  });
+});
+
+describe('allow_grant on a folder, through the whole guard', () => {
+  beforeEach(() => __resetGuardCaches());
+  const decide = async (target: string) => {
+    const sql = createSqlMock({ taggedResponses: [rows([
+      { policy_type: 'require_approval', rules: { action_types: ['apply'] } },
+      { policy_type: 'allow_grant', name: 'Source grant', rules: { action_type: 'apply', target_prefix: 'src/' } },
+    ])] });
+    return evaluateGuard(freshOrg(), {
+      agent_id: 'agent_1', action_type: 'apply', declared_goal: 'edit a file', target, write_paths: [target],
+    }, sql);
+  };
+
+  it('allows a file inside the folder', async () => {
+    expect((await decide('src/a/b.ts')).decision).toBe('allow');
+  });
+
+  it('asks when the path leaves the folder, and says which permission did not cover it', async () => {
+    const res = await decide('src/../config/app.yml');
+    expect(res.decision).toBe('require_approval');
+    expect((res.warnings || []).join(' ')).toContain('Source grant: grant does not cover everything this action touches');
+  });
+});
+
+describe('allow_grant on a host, through the whole guard', () => {
+  beforeEach(() => __resetGuardCaches());
+  const decide = async (url: string, target?: string) => {
+    const sql = createSqlMock({ taggedResponses: [rows([
+      { policy_type: 'require_approval', rules: { action_types: ['api'] } },
+      { policy_type: 'allow_grant', name: 'Host grant', rules: { action_type: 'api', target_prefix: 'api.example.com' } },
+    ])] });
+    return evaluateGuard(freshOrg(), {
+      agent_id: 'agent_1', action_type: 'api', declared_goal: 'send a request',
+      ...(target ? { target } : {}), act: { kind: 'http', request: { method: 'POST', url } },
+    }, sql);
+  };
+
+  // The SDKs and the invoke route send no target, so the guard fills it in.
+  it('allows a request to the permitted host, with and without a target', async () => {
+    expect((await decide('https://api.example.com/v1')).decision).toBe('allow');
+    expect((await decide('https://api.example.com/v1', 'https://api.example.com/v1')).decision).toBe('allow');
+  });
+
+  it('asks when the request goes somewhere else than the target says', async () => {
+    const res = await decide('https://other.test/x', 'https://api.example.com/v1');
+    expect(res.decision).toBe('require_approval');
+    expect((res.warnings || []).join(' ')).toContain('Host grant: grant does not cover everything this action touches');
+  });
+});
+
+describe('a rule limited to a host, through the whole guard', () => {
+  beforeEach(() => __resetGuardCaches());
+  const decide = async (policyType: string, url: string, target?: string) => {
+    const sql = createSqlMock({ taggedResponses: [rows([
+      { policy_type: policyType, name: 'Payments rule', rules: { action_types: ['api'], target_prefix: 'pay.example.com' } },
+    ])] });
+    return evaluateGuard(freshOrg(), {
+      agent_id: 'agent_1', action_type: 'api', declared_goal: 'send a request',
+      ...(target ? { target } : {}), act: { kind: 'http', request: { method: 'POST', url } },
+    }, sql);
+  };
+
+  it.each([
+    ['require_approval', 'require_approval'],
+    ['block_action_type', 'block'],
+    ['warn_action_type', 'warn'],
+  ])('%s fires on where the request goes, whatever the target says', async (policyType, decision) => {
+    expect((await decide(policyType, 'https://pay.example.com/v1', 'https://docs.example.com')).decision).toBe(decision);
+    expect((await decide(policyType, 'https://pay.example.com/v1')).decision).toBe(decision);
+  });
+
+  it('stays quiet when neither the target nor the request is that host', async () => {
+    expect((await decide('require_approval', 'https://other.test/x', 'https://docs.example.com')).decision).toBe('allow');
+  });
+});
