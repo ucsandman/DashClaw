@@ -13,6 +13,11 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 
 ## [Unreleased]
 
+### Added
+
+- **Effect preview: the approval card shows what a command really did.** On Linux the Claude Code, Codex and Hermes hook runs a Bash command its classifier cannot vouch for, or one that changes files, git or settings, in a throwaway snapshot with the network cut, and sends the observed effect to the guard. `/approvals`, `/approve`, the decision page, Telegram and Discord show it in plain words. A harmful effect always asks. What could not be observed is named.
+- A preview never lowers a verdict by default. The new `effect_preview_pass` policy type (**Effect Preview Pass** on `/policies`, off until an admin adds it) lets a harmless, fully observed effect lower an approval ask to a warning when the snapshot itself is applied, which happens in Claude Code's `bypassPermissions` mode. It never lifts a `block` or an ungrantable rule. `DASHCLAW_EFFECT_PREVIEW=0` turns the preview off in the hook.
+
 ## [5.43.0] - 2026-12-30
 
 Both SDKs changed. Companion versions: CLI 0.13.5, governance plugin 3.5.2 and OpenClaw plugin 1.6.7. The MCP server stays at 3.1.12. Self-hosters need migrations `0081` and `0082`, which repair stored rows.
@@ -105,9 +110,6 @@ Both SDKs changed. Companion versions: governance plugin 3.5.1 and OpenClaw plug
 - **Update your clients.** The server never reuses an approval for a masked act without a fingerprint, and the approval page warns that the client hid something. An SDK that is not updated keeps asking for approval when a command holds a masked value. Commands without one work as before. Approvals that are open for a masked command during the upgrade have to be asked for again.
 
 ### Added
-
-- **Effect preview: the approval card shows what a command really did.** On Linux the Claude Code, Codex and Hermes hook runs a Bash command its classifier cannot vouch for in a throwaway snapshot with the network cut, and sends the observed effect to the guard. `/approvals`, `/approve`, the decision page, Telegram and Discord show it in plain words. A harmful effect always asks. What could not be observed is named.
-- A preview never lowers a verdict by default. The new `effect_preview_pass` policy type (**Effect Preview Pass** on `/policies`, off until an admin adds it) lets a harmless, fully observed effect lower an approval ask to a warning when the snapshot itself is applied, which happens in Claude Code's `bypassPermissions` mode. It never lifts a `block` or an ungrantable rule. `DASHCLAW_EFFECT_PREVIEW=0` turns the preview off in the hook.
 
 - **`/stops`: one public page per dangerous command class, each showing the real guard verdict.** 23 classes (recursive deletes, dropped tables, force pushes, secret exfiltration, `terraform destroy` and more) are each run through the shipped hook (`hooks/dashclaw_pretool.py`) and the shipped evaluator (`app/lib/guard/evaluate.ts`) against every policy pack and mode. The verdicts are stored next to the code and a test fails when they no longer match the catalog; regenerate with `npm run stops:generate`. Every page states the out of the box verdict first. A fresh install holds 6 of the 23 classes for approval. The other 17 are allowed as installed. 16 of them are held once the matching rule is on the Short List, and their pages say exactly that. The last one (writes to shell startup files and CI workflows) has no page, because the only rules that stop it are about something else, and the index says so. Each page forwards its source to the hosted trial link, so trials started from a page show up by name in the funnel.
 - **One exit question when a hosted trial ends.** `/connect` asks "What stopped you?" with six fixed reasons and an optional note of at most 500 characters. `POST /api/hosted/exit` is public because the trial cookie expires with the trial. It stores the reason and the note and nothing that identifies the visitor: no IP, user agent, cookie or workspace id. It takes JSON only, caps the body, limits answers per IP and per day for the whole instance, and rejects cross site posts. The public funnel reports counts by reason (`annotations.exitReasons`); the notes are readable only by the instance operator on `/setup`. The privacy page describes it.
