@@ -86,6 +86,135 @@ Until that plugin is on npm, OpenClaw users keep the old behavior.
 
 ---
 
+## 2026-12-29: the acquisition engine, and what the guard really stops out of the box
+
+Wes asked for the acquisition engine in one piece: a public page for every
+dangerous command class showing the real guard stopping it, the install tests
+the directories ask for, a digest from this log, one exit question when a
+trial ends, and every post that needs his account queued with the text ready.
+The measure is stranger trials per week on the public funnel. The brief puts
+it at 0.8 a week, 23 strangers in 29 weeks, and the goal at 25. He also set
+three rules for the job: one branch and a pull request, no publish and no
+tags, and nothing posted or sent to anyone. Everything below is on the branch
+and nothing is live.
+
+The first thing the work found is that the pages could not say what the
+README says. I ran 23 command classes through the shipped hook and the
+shipped evaluator, once per policy pack and mode. A fresh install holds 6:
+`rm -rf` on home or the filesystem root, raw disk overwrites, a force push to
+a protected branch, writes to secret files, a recursive delete of a Windows
+user profile, and purchases it can classify. It allows the other 17,
+including `rm -rf` on a working directory, `DROP TABLE`, `terraform destroy`
+and `.env` piped to curl. An imported pack does not change that by itself.
+Its rules arrive in the Watch tier and only interrupt once a rule is put on
+the Short List. That narrow default is what THESIS.md asks for, and it is
+there because the old default asked every ten seconds. But the README listed
+four catches from Wes's own instance under "What it actually stops", and a
+stranger reads that as the default. Three of the four are allowed on a fresh
+install. The README now says so.
+
+So 22 of the 23 classes have a page, and each page states the out of the box
+verdict in its first line. The other one, writes to shell startup files and CI
+workflows, has none: the only shipped rules that stop it are about test status
+and agent role, not about the command, so a page would mislead. The index lists
+it anyway. The verdicts are generated (`npm run stops:generate`), stored
+next to the code, and pinned by a test that fails when the catalog and the
+stored verdicts disagree. Nothing on a page is typed by hand.
+
+The install tests found two bugs that matter more than any page.
+
+`npx dashclaw up`, the first command in the README, does nothing on Linux and
+macOS. The published `dashclaw` package exits 0 in under a second with no
+output. Its bin shim compares its own real path with the path npm runs it
+through, which on POSIX is a symlink, decides it is not the entry point, and
+stops. On Windows npm runs the real path, so it works there, which is the
+only place the fresh machine drills ran it. The Linux drill never went
+through the shim at all: its default spec is `@dashclaw/cli`, not the
+`dashclaw` package the README names. I fixed the shim and ran the repo's own
+drill both ways. Against the published 5.40.4 it fails at the health poll in
+five seconds. Against a tarball of the fixed source it passes end to end:
+install, start, health 200, first governed action recorded. I do not know how
+long this has been broken or how many people it turned away. The funnel
+cannot show it, because someone whose first command prints nothing never
+reaches a page that counts them.
+
+The MCP server crashed at start when its working directory was not writable,
+which is how several MCP clients launch a server. It now falls back to the
+home directory and then to a private temp directory, and says which on
+stderr. MCP server 3.1.12.
+
+Neither fix reaches anyone until it is published. Publishing is Wes's, and
+under this job's rules I did not tag or publish anything.
+
+While the pull request was open, 5.41.0 and 5.41.1 landed on main and 5.41.0
+went to npm. The published 5.41.0 still has the old shim: on Linux,
+`npx dashclaw@5.41.0 --help` exits 0 and prints nothing. The guard's policy
+query also changed, and the verdict harness did not know the new one. Its
+check caught that, but its write mode stored the guard's fail closed answer
+as if it were a verdict. The harness now refuses any evaluation the guard did
+not finish. Regenerated against 5.41.1, all 23 classes give the same verdicts
+under every pack and mode. Only the version stamp moved.
+
+Later the same evening Wes merged the pull request and told me to run the two
+release workflows myself. I checked the versions, the registries and main's
+tests. I did not check what the installer does with a version once npm has
+it. The 5.41.1 release was platform only, tagged `platform-v5.41.1`, and the
+installer reads only `v` tags. Putting 5.41.1 on npm made it look for a
+`v5.41.1` tag that did not exist, and `npx dashclaw up` failed for everyone on
+every platform from 23:40 to 23:54 UTC, including Windows, where it had
+been working. The fresh Linux drill found it, because I ran it after
+publishing. It would have been worth more before. Wes created the tag. The
+CLI now reads both kinds of tag. The rule: before an SDK version goes to npm,
+its `v` tag exists, or the drill has been run against that exact state.
+
+The exit question is one screen on `/connect` after a trial ends: what
+stopped you, six fixed reasons, an optional note. The route is public because
+the trial cookie dies with the trial. It stores the reason and the note and
+nothing that identifies the visitor. A security review found no critical or
+high issue and I applied its five smaller findings before the pull request:
+cross site posts are refused, the body is capped before it is read, the
+operator gate names the operator org, a dropped answer is logged, and a
+client that only claims to be a drill is counted as a stranger again. My
+first version of the weekly split subtracted those claimed drills from
+strangers. That was wrong, and the comment in the mint source code already
+explained why: a stranger must not be able to label themselves out of the
+measurement.
+
+The public funnel now carries each week's mints by source and the exit
+reasons as counts. `npm run funnel:weekly` reads it and prints strangers per
+week with drill mints set aside. It is one GET and writes nothing.
+
+I read the live funnel once, late on 2026-12-29, after Wes allowed the host.
+31 trials minted since 2026-06-10, 8 of them drills, 23 strangers, which
+matches the brief. The recent weeks are worse than the average: no trial of
+any kind in the last four full weeks, and 5 in the last thirteen. The trial
+page loads and the instance reports 0 of 500 places in use, so this looks
+like nobody arriving and not like a closed door, but I did not mint a trial to
+prove that. The read also caught two mistakes of mine. The endpoint leaves
+out weeks with no mints, and my reader judged the goal on the newest week it
+was given, so one good week followed by silence would have read as reached
+for good. It now counts the missing weeks as zeros. And my drafts said nobody
+came back. Three did open their workspace again. What is zero is a trial
+still sending actions a week after it started, and the drafts now say that.
+
+The surface budget went up twice, each recorded in THESIS.md: two pages for
+`/stops` and one route for the exit question.
+
+What I did not do. I did not run the Windows or macOS drills or the hosted
+drill. The Cline install was tested with Cline's own MCP library and not by a Cline agent, which needs
+a model key and a person. mcp.so could not be opened. Three public incidents
+have entries with real verdicts, but their quotes were read from the issue
+pages by two fetch passes and not compared byte for byte, so they stay
+unpublished until Wes has looked at the source. The well known incidents from
+the news are not in at all, because the news sites could not be opened.
+
+Also found: the menu on the marketing pages did not open on phones, which I
+fixed, and this log has no entry between 2026-09-26 and 2026-11-25 and two
+commits on 2026-11-26 without one. The digest drafted from it says so.
+
+The goal is not met. Nothing in this entry moved the number. It moves when
+the branch is merged, the packages are published and Wes posts.
+
 ## 2026-12-29 — v5.41.1: recorded retries can use their original approval
 
 The GitHub startup smoke run after 5.41.0 reported eight failures across 154

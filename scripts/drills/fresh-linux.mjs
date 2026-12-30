@@ -8,24 +8,43 @@
 // the distribution-path counterpart, run on demand from the maintainer host).
 //
 // Usage:
-//   node scripts/drills/fresh-linux.mjs [--cli <spec>] [--image <image>] [--timeout-min <n>]
+//   node scripts/drills/fresh-linux.mjs [--cli <spec>] [--cli-tarball <host path>]
+//                                       [--image <image>] [--timeout-min <n>]
 //
 //   --cli          npm package spec for the CLI, e.g. @dashclaw/cli@latest (default)
 //                   or @dashclaw/cli@0.7.2 to seed a known-broken version.
+//                   `--cli dashclaw@latest` is the form that exercises the
+//                   documented `npx dashclaw up` command, including the
+//                   `dashclaw` package shim that forwards to @dashclaw/cli.
+//                   `--cli dashclaw@5.40.4` seeds the silent-shim break (the
+//                   shim exits 0 on Linux and macOS without starting anything).
+//   --cli-tarball  host path to an `npm pack` tarball (e.g. an unpublished
+//                   `dashclaw` SDK build). Bind mounted read only into the
+//                   container and used as the package spec in place of --cli,
+//                   so a fix can be drilled before it is published.
 //   --image        Docker base image (default node:20-bookworm).
 //   --timeout-min  minutes to wait for the platform to become healthy (default 20).
 //
 // Exits 0 on DRILL_VERDICT PASS, 1 on FAIL, 2 if Docker isn't available.
 
 import { spawn, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
 import readline from 'node:readline';
 
+// In-container mount points. The tarball keeps a .tgz name so npm classifies
+// the spec as a tarball file, not a directory.
+const CONTAINER_TARBALL_PATH = '/drill-cli/package.tgz';
+const CONTAINER_HOST_CA_DIR = '/drill-host-ca';
+
 function parseArgs(argv) {
-  const args = { cli: '@dashclaw/cli@latest', image: 'node:20-bookworm', timeoutMin: 20, asRoot: false };
+  const args = { cli: '@dashclaw/cli@latest', cliTarball: null, image: 'node:20-bookworm', timeoutMin: 20, asRoot: false };
   for (let i = 2; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === '--cli') args.cli = argv[++i];
     else if (a.startsWith('--cli=')) args.cli = a.slice('--cli='.length);
+    else if (a === '--cli-tarball') args.cliTarball = argv[++i];
+    else if (a.startsWith('--cli-tarball=')) args.cliTarball = a.slice('--cli-tarball='.length);
     else if (a === '--image') args.image = argv[++i];
     else if (a.startsWith('--image=')) args.image = a.slice('--image='.length);
     else if (a === '--timeout-min') args.timeoutMin = Number(argv[++i]);
@@ -33,6 +52,42 @@ function parseArgs(argv) {
     else if (a === '--as-root') args.asRoot = true;
   }
   return args;
+}
+
+function isFile(p) {
+  try {
+    return fs.statSync(p).isFile();
+  } catch {
+    return false;
+  }
+}
+
+// Host CA pass through, for hosts behind a TLS-intercepting network (corporate
+// proxy, sandboxed CI). It is active ONLY when the host environment already
+// sets NODE_EXTRA_CA_CERTS or SSL_CERT_FILE to an existing file. On a normal
+// maintainer machine both are unset, this returns nothing, and the container
+// stays factory fresh. When set, the CA file is bind mounted read only and the
+// same variable is pointed at it inside the container; without that, npm and
+// the CLI's downloads fail TLS verification before the drill tests anything.
+// Proxy variables (HTTPS_PROXY and friends) are deliberately not forwarded: a
+// loopback proxy address on the host means a different machine in the container.
+function hostCaDockerArgs(env = process.env) {
+  const dockerArgs = [];
+  const passed = [];
+  const mounted = new Map();
+  for (const name of ['NODE_EXTRA_CA_CERTS', 'SSL_CERT_FILE']) {
+    const hostPath = env[name] ? path.resolve(env[name]) : null;
+    if (!hostPath || !isFile(hostPath)) continue;
+    let target = mounted.get(hostPath);
+    if (!target) {
+      target = `${CONTAINER_HOST_CA_DIR}/ca-${mounted.size}.crt`;
+      mounted.set(hostPath, target);
+      dockerArgs.push('--mount', `type=bind,source=${hostPath},target=${target},readonly`);
+    }
+    dockerArgs.push('-e', `${name}=${target}`);
+    passed.push(name);
+  }
+  return { dockerArgs, passed };
 }
 
 // Runs inside the container via `bash -lc <SCRIPT> drill <cliSpec> <timeoutSecs>`.
@@ -121,9 +176,30 @@ async function main() {
     return;
   }
 
+  // --cli-tarball: mount the host tarball read only and hand npm the
+  // in-container path as the package spec.
+  let cliSpec = args.cli;
+  const tarballArgs = [];
+  if (args.cliTarball) {
+    const hostTarball = path.resolve(args.cliTarball);
+    if (!isFile(hostTarball)) {
+      console.error(`FAIL: --cli-tarball is not a readable file: ${hostTarball}`);
+      process.exitCode = 1;
+      return;
+    }
+    tarballArgs.push('--mount', `type=bind,source=${hostTarball},target=${CONTAINER_TARBALL_PATH},readonly`);
+    cliSpec = CONTAINER_TARBALL_PATH;
+    console.log(`[drill] cli tarball: ${hostTarball} (mounted read only at ${CONTAINER_TARBALL_PATH})`);
+  }
+
+  const hostCa = hostCaDockerArgs();
+  if (hostCa.passed.length > 0) {
+    console.log(`[drill] host CA passed through (host sets ${hostCa.passed.join(', ')}); the container is not a pristine network client`);
+  }
+
   const timeoutSecs = String(Math.round(args.timeoutMin * 60));
   console.log(`[drill] image: ${args.image}`);
-  console.log(`[drill] cli spec: ${args.cli}`);
+  console.log(`[drill] cli spec: ${cliSpec}`);
   console.log(`[drill] timeout: ${args.timeoutMin}m`);
   console.log('[drill] running container...');
 
@@ -134,7 +210,7 @@ async function main() {
   // didn't set embedded-postgres's createPostgresUser escape hatch
   // (fixed in 0.7.5).
   const userArgs = args.asRoot ? [] : ['--user', 'node', '-e', 'HOME=/home/node', '-w', '/home/node'];
-  const dockerArgs = ['run', '--rm', ...userArgs, args.image, 'bash', '-lc', CONTAINER_SCRIPT, 'drill', args.cli, timeoutSecs];
+  const dockerArgs = ['run', '--rm', ...userArgs, ...tarballArgs, ...hostCa.dockerArgs, args.image, 'bash', '-lc', CONTAINER_SCRIPT, 'drill', cliSpec, timeoutSecs];
   const child = spawn('docker', dockerArgs, { stdio: ['ignore', 'pipe', 'pipe'] });
 
   const steps = [];

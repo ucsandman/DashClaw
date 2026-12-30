@@ -6,6 +6,27 @@ import { ArrowRight } from 'lucide-react';
 type Capacity = { full: boolean; active: number; max: number };
 
 /**
+ * The public hosted trial door. Pages that always offer the trial (the /stops
+ * evidence pages) fall back to this when the build does not set
+ * NEXT_PUBLIC_HOSTED_TRIAL_URL.
+ */
+export const PUBLIC_HOSTED_TRIAL_URL = 'https://hosted.dashclaw.io/connect';
+
+/**
+ * Shared button classes for every hosted trial link, so a wrapper that builds
+ * its own href (app/components/stops/StopsTrialCta.tsx) stays visually
+ * identical to this component.
+ *
+ * secondary keeps brand orange a signal (.impeccable #2): where the install
+ * path is the one primary action, the hosted trial is the quiet second door.
+ */
+export function hostedTrialCtaClassName(variant: 'primary' | 'secondary' = 'primary'): string {
+  return variant === 'secondary'
+    ? 'px-6 py-2.5 rounded-lg bg-surface-tertiary border border-border-hover text-text-secondary text-sm font-medium hover:bg-surface-elevated hover:text-text-primary transition-colors inline-flex items-center gap-2 whitespace-nowrap'
+    : 'px-8 py-3 rounded-lg bg-brand text-surface-primary text-sm font-bold hover:bg-brand-hover transition-all hover:scale-105 inline-flex items-center gap-2 shadow-xl shadow-brand/20 whitespace-nowrap';
+}
+
+/**
  * Hosted-trial hero CTA. Two render modes:
  *
  * 1. Marketing site (NEXT_PUBLIC_HOSTED_TRIAL_URL set, e.g. dashclaw.io):
@@ -42,12 +63,7 @@ export default function HostedTrialCTA({ variant = 'primary' }: { variant?: 'pri
 
   // Single-line label so the CTA row keeps one shared baseline; the trial
   // terms live in the caption the page renders under the whole row.
-  // secondary keeps brand orange a signal (.impeccable #2): the install path
-  // is the one primary action, the hosted trial is the quiet second door.
-  const className =
-    variant === 'secondary'
-      ? 'px-6 py-2.5 rounded-lg bg-surface-tertiary border border-border-hover text-text-secondary text-sm font-medium hover:bg-surface-elevated hover:text-text-primary transition-colors inline-flex items-center gap-2 whitespace-nowrap'
-      : 'px-8 py-3 rounded-lg bg-brand text-surface-primary text-sm font-bold hover:bg-brand-hover transition-all hover:scale-105 inline-flex items-center gap-2 shadow-xl shadow-brand/20 whitespace-nowrap';
+  const className = hostedTrialCtaClassName(variant);
 
   if (trialUrl) {
     return (

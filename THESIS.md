@@ -326,7 +326,7 @@ source of truth for the gate, live in `contracts/surface-budget.json`:
 
 | Surface | Ceiling | Counted from |
 |---|---|---|
-| Active API routes | 136 | `app/api/**/route.{js,ts,tsx}` (must export ≥1 HTTP method) |
+| Active API routes | 137 | `app/api/**/route.{js,ts,tsx}` (must export ≥1 HTTP method) |
 | App pages | 58 | `app/**/page.{js,jsx,ts,tsx}` |
 | MCP tools | 17 | `mcp-server/src/tools.ts` |
 | MCP resources | 3 | `mcp-server/src/resources.ts` |
@@ -344,9 +344,10 @@ Raising any ceiling requires amending this section **and**
 recorded, deliberate act that falsifier #3 (Regrowth) watches for.
 
 **Amendment log:**
-- **2026-12-29 — App pages 56 → 58 (`/guides/[runtime]`, `/compatibility`).**
-  Approved by the owner. The step from 55 to 56 is `/permission-preview`, which
-  shipped in 5.41.0 the same day.
+- **2026-12-30: App pages 58 to 60 (`/guides/[runtime]`, `/compatibility`).**
+  WAITING FOR THE OWNER. They agreed to a limit of 58 while main stood at 56.
+  Main has since used 58 for `/stops`, so the ceiling in the table stays at 58,
+  and the gate stays red, until they agree to 60.
   Eight more runtimes gained a real enforcement seam (Cursor, GitHub Copilot,
   Gemini CLI, Cline, Windsurf, opencode, Amp, OpenHands), each with an
   installer, a liveness probe entry and a guide. Every supported runtime gets a
@@ -363,6 +364,37 @@ recorded, deliberate act that falsifier #3 (Regrowth) watches for.
   place this document says enforcement is real. Zero new API routes, zero new
   policy types, zero new SDK methods, zero new MCP tools, zero new CLI commands
   (`dashclaw install <agent>` is a target of the existing install command).
+- **2026-12-29: App pages 56 to 58 (`/stops`, `/stops/[slug]`).** A public
+  index of dangerous command classes and one page per class, for developers who
+  run coding agents unattended and search for the command that just hurt them.
+  The pages do not describe what the guard would do. Each verdict is produced by
+  running the command through the shipped hook (`hooks/dashclaw_pretool.py`) and
+  the shipped evaluator (`app/lib/guard/evaluate.ts`) against every pack, stored
+  next to the code (`npm run stops:generate`), and pinned by a test that fails
+  when the stored verdicts no longer match the catalog. A class the default pack
+  allows says so in its first line, and a class no shipped rule is aimed at gets
+  no page. The run that prompted this found that the
+  default pack holds 6 of the 23 classes tested, which is the narrow default
+  this thesis asks for, and which earlier outward copy overstated. Two pages
+  because an index and a per class URL are the minimum for the content to be
+  indexable; they cannot fold into `/docs` or the landing page. Requested by the
+  owner in the acquisition brief of 2026-12-29 and delivered as a pull request
+  for the owner to ratify. Zero new policy types, tables, SDK methods, MCP
+  tools or CLI commands.
+- **2026-12-29: API routes 136 to 137 (`POST /api/hosted/exit`).** The one
+  question a hosted trial visitor is asked when the trial has ended: what
+  stopped you. 23 strangers minted a trial in 29 weeks, none was still active a
+  week later, and the product had no way to learn why. The route is public because
+  the trial cookie expires with the trial, so the person who can answer is
+  anonymous by then. It stores a reason code from a fixed list and an optional
+  note of at most 500 characters under a sentinel org in the existing `feedback`
+  table, and stores no IP, user agent, cookie or workspace id. It has a per IP
+  limit, an instance wide daily ceiling, a JSON only body with a byte cap, and
+  rejects cross site posts. The public funnel gains reason counts only; the
+  notes are readable only by the instance operator on `/setup`. It cannot fold
+  into `POST /api/marketing/event`, which takes allowlisted event names and no
+  free text. Requested by the owner in the acquisition brief of 2026-12-29.
+  Zero new tables, policy types, pages, SDK methods or MCP tools.
 - **2026-12-29 — Node SDK 41 → 42, Python SDK 61 → 62; guard policy types 20 → 22.**
   `resumeGoverned` / `resume_governed` resume a durable approval with current
   intent after a worker stops, retaining the fresh policy check and atomic
