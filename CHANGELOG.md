@@ -42,6 +42,14 @@ Re-run your installer to get the hook fixes: `dashclaw install claude`, `dashcla
 ### Fixed
 
 - **A webhook policy saved from the form with its default settings is accepted.** Two checks refused it, one after the other. The validator behind `POST /api/policies` did not accept the form's default `on_timeout`, `require_approval`, although the guard has always supported it. It now accepts `allow`, `block` and `require_approval`, and the error message names all three. The next check answered 409 `NO_WATCH_TIER`, because a webhook rule can only interrupt and the form left the Short List box off. The form now puts a webhook rule on the Short List itself and says so, as it already does for `execution_profile` and `hard_deny`. The rule still takes one of the ten slots, and a full list still refuses it. **Ungrantable** stays a choice. API callers still have to send `short_list: true`.
+- **JSON was stored or compared as text on Postgres servers other than Neon.** The value was encoded twice, so the database held a JSON string where the code expected an object. Neon encoded these writes correctly.
+  - Calibration learned from the first approval verdict of an org and dropped every later one. It now counts them all. On any driver, a calibration row from an older release that lacked newer fields was stuck the same way, and now recovers.
+  - Policy suggestions proposed a policy for an action type the org already covered.
+  - `GET` and `POST /api/actions/[actionId]/outcome` returned `progress` as a string. It is an object again, and NUL characters inside it are dropped instead of failing the request on Neon.
+  - Accepting a plan deviation with "amend plan" resolved the deviation but never added the step to the plan. It does now. Amendments missed before this release are not replayed.
+  - Plan deviations, plan preview reasons, live canary checks, prompt injection scan categories, and the evidence on calibration, tightening and loosening decisions came back from the API as strings. They are objects and lists again.
+  - Posture snapshots, the raw source of a hosted trial, and `outcome_progress` in an imported workspace are stored correctly too. An import also repairs a value that an older instance exported as text.
+  - Migrations `0081` and `0082` repair the stored rows. Until they run, the app reads both shapes. Verdicts that were dropped before this release are not recovered.
 
 ## [5.42.0] - 2026-12-30
 

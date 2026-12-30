@@ -1,4 +1,5 @@
 import { OUTCOME_FIELDS } from '../validate.js';
+import { decodeStoredJson, toJsonbText } from '../jsonb';
 import { ACTION_TERMINAL_STATES, assertTransition } from '../action-lifecycle';
 import { boundedIdText, type Row, type SqlClient } from './actions.repository.shared';
 import { DURABLE_APPROVAL_PROTOCOL } from '../guard/durable-approval';
@@ -33,6 +34,29 @@ interface UpdateActionOutcomeOptions {
 // the lifecycle table (app/lib/action-lifecycle.ts); 'partial' is an outcome,
 // never a stored lifecycle status.
 const TERMINAL_CLOSE_STATUSES = [...ACTION_TERMINAL_STATES];
+
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+
+/**
+ * Decode a stored `outcome_progress`. Releases up to 5.42.0 encoded it twice
+ * on postgres.js, which left two shapes behind:
+ *   - the JSON text as one jsonb string
+ *   - `[text, {spawned_agent_uuid}, ...]`, because jsonb `string || object`
+ *     (the lineage merge below) builds an array
+ * drizzle/0081 repairs stored rows. This covers rows an older instance writes
+ * after that migration ran. Anything else, a plain text included, is returned
+ * as it is.
+ */
+export function decodeStoredProgress(stored: unknown): unknown {
+  if (Array.isArray(stored) && stored.length > 1 && typeof stored[0] === 'string') {
+    const [text, ...stamps] = stored as [string, ...unknown[]];
+    const isStamp = (v: unknown) => isPlainObject(v) && Object.keys(v).join() === 'spawned_agent_uuid';
+    const progress = decodeStoredJson(text);
+    if (isPlainObject(progress) && stamps.every(isStamp)) return Object.assign({}, progress, ...stamps);
+  }
+  return decodeStoredJson(stored);
+}
 
 interface NormalizedOutcomePatch {
   data: Record<string, unknown>;
@@ -110,9 +134,11 @@ async function updateActionOutcomeViaTaggedSql(
     gate: string | null;
     closeSource: string | null;
     spawnedAgentUuid: string | null;
+    /** JSON text of the decoded progress when the stored one is double encoded. */
+    repairedProgress: string | null;
   },
 ): Promise<Row | null> {
-  const { sql, orgId, actionId, patch, gate, closeSource, spawnedAgentUuid } = ctx;
+  const { sql, orgId, actionId, patch, gate, closeSource, spawnedAgentUuid, repairedProgress } = ctx;
   const { data, fields } = patch;
   const includeErrorMessage = fields.includes('error_message');
   const newStatus = outcomeValue(data, fields, 'status');
@@ -122,10 +148,13 @@ async function updateActionOutcomeViaTaggedSql(
       -- Fleet attribution (v4.3): merge ONLY the spawned_agent_uuid lineage key
       -- into outcome_progress. Unconditional w.r.t. row status (see
       -- UpdateActionOutcomeOptions.spawnedAgentUuid) — the caller passes it on
-      -- the ungated write path.
+      -- the ungated write path. A double encoded value is replaced by its
+      -- decoded form first: jsonb string || object would build an array.
       outcome_progress  = CASE
         WHEN ${spawnedAgentUuid}::text IS NOT NULL
-        THEN COALESCE(outcome_progress, '{}'::jsonb)
+        THEN COALESCE(
+               CASE WHEN jsonb_typeof(outcome_progress) <> 'object' THEN ${repairedProgress}::text::jsonb END,
+               COALESCE(outcome_progress, '{}'::jsonb))
              || jsonb_build_object('spawned_agent_uuid', ${spawnedAgentUuid}::text)
         ELSE outcome_progress
       END,
@@ -191,8 +220,13 @@ export async function updateActionOutcome(
   const spawnedAgentUuid = boundedIdText(options.spawnedAgentUuid);
 
   // Verify existence and ownership
-  const existing = await sql`SELECT action_id FROM action_records WHERE action_id = ${actionId} AND org_id = ${orgId} LIMIT 1`;
+  const existing = await sql`SELECT action_id, outcome_progress FROM action_records WHERE action_id = ${actionId} AND org_id = ${orgId} LIMIT 1`;
   if (existing.length === 0) return null;
+  const storedProgress = existing[0]?.outcome_progress;
+  const decodedProgress = decodeStoredProgress(storedProgress);
+  const repairedProgress = decodedProgress !== storedProgress && isPlainObject(decodedProgress)
+    ? toJsonbText(decodedProgress)
+    : null;
 
   const { data, fields } = normalizeOutcomePatch(outcome);
   // A lineage-stamp-only call (no outcome fields) is still a real write.
@@ -221,6 +255,7 @@ export async function updateActionOutcome(
     gate,
     closeSource,
     spawnedAgentUuid,
+    repairedProgress,
   });
 }
 
@@ -270,7 +305,7 @@ export async function getActionOutcome(
     outcome_at: row.outcome_at,
     summary: row.outcome_summary,
     error_message: row.outcome_error,
-    progress: row.outcome_progress,
+    progress: decodeStoredProgress(row.outcome_progress),
     elapsed_ms: row.elapsed_ms != null ? Math.round(Number(row.elapsed_ms)) : null,
   };
 }
@@ -321,7 +356,7 @@ export async function setActionOutcome(
     return { ok: false, reason: 'invalid_status' };
   }
 
-  const progressJson = progress != null ? JSON.stringify(progress) : null;
+  const progressJson = toJsonbText(progress);
 
   // Lifecycle reconciliation: the two closure paths were only symmetric in one
   // direction. A terminal PATCH implicitly advances `outcome_status`
@@ -346,13 +381,15 @@ export async function setActionOutcome(
   // untyped parameter resolves against whichever the column actually is.
   const closedAt = new Date().toISOString();
 
+  //
+  // Progress is cast `::text::jsonb`, never `::jsonb` alone (see jsonb.ts).
   const updated = await sql`
     UPDATE action_records
     SET outcome_status   = ${status},
         outcome_at       = NOW(),
         outcome_summary  = ${summary},
         outcome_error    = ${error_message},
-        outcome_progress = ${progressJson}::jsonb,
+        outcome_progress = ${progressJson}::text::jsonb,
         status           = CASE WHEN status IS NULL OR status IN ('running', 'pending')
                                 THEN ${lifecycleStatus} ELSE status END,
         timestamp_end    = COALESCE(timestamp_end, ${closedAt}),
@@ -386,7 +423,7 @@ export async function setActionOutcome(
           outcome_at: row.outcome_at,
           summary: row.outcome_summary,
           error_message: row.outcome_error,
-          progress: row.outcome_progress,
+          progress: decodeStoredProgress(row.outcome_progress),
           elapsed_ms: row.elapsed_ms != null ? Math.round(Number(row.elapsed_ms)) : null,
         },
       };
