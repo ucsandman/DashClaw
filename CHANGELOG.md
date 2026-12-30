@@ -13,6 +13,11 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 
 ## [Unreleased]
 
+### Security
+
+- **The SDK mask no longer hides what follows a secret in a URL, body or file excerpt.** In a script being written, `TOKEN=abc;reboot` reached the server as `TOKEN=[REDACTED]`, so the guard never saw the reboot. Commands, scripts and statements were fixed in 5.41.2. Now a masked value ends at whitespace, `;`, `&` and `|` in every field, in the Node and Python SDKs.
+- **The SDKs mask a quoted secret whole.** `--token="a;b"` was sent as it is; it is now sent as `--token="[REDACTED]"`. A quoted value stays visible when it may hold something that runs. A durable approval refuses a command with a masked value, so it now refuses a quoted secret too.
+
 ## [5.42.0] - 2026-12-30
 
 ### Added

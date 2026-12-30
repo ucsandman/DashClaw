@@ -310,6 +310,34 @@ describe('client masks', () => {
     for (const { text, masked } of vectors.secrets) expect(mask(text.replace('{V}', 'Zx9'.repeat(8)))).toBe(masked);
   });
 
+  // Every field that can carry text.
+  const FIELDS = [['sdk/dashclaw.js', scrubAct], ['sdk/index.cjs', cjs.scrubAct]].flatMap(([file, scrub]) => [
+    [`${file} command`, (text) => scrub({ command: text }).command],
+    [`${file} statement`, (text) => scrub({ statement: text }).statement],
+    [`${file} script`, (text) => scrub({ script: { content_excerpt: text } }).script.content_excerpt],
+    [`${file} url`, (text) => scrub({ request: { url: text } }).request.url],
+    [`${file} body`, (text) => scrub({ request: { body_excerpt: text } }).request.body_excerpt],
+    [`${file} file`, (text) => scrub({ file: { content_excerpt: text } }).file.content_excerpt],
+  ]);
+
+  it.each(FIELDS)('%s ends a masked value at a separator', (_name, mask) => {
+    for (const { text, masked } of vectors.sdks.text) expect(mask(text)).toBe(masked);
+  });
+
+  it.each(FIELDS)('%s masks a quoted value whole', (_name, mask) => {
+    for (const { text, masked } of vectors.sdks.quoted) expect(mask(text)).toBe(masked);
+  });
+
+  it.each(FIELDS)('%s never takes code for a quoted value', (_name, mask) => {
+    for (const text of vectors.sdks.visible) expect(mask(text)).toBe(text);
+  });
+
+  it.each(FIELDS)('%s stays fast on long repeated input', (_name, mask) => {
+    const started = performance.now();
+    for (const unit of ['token="', "token='", 'token="a" ', 'token ', '|', '$a', "'", '\\']) mask(unit.repeat(65536 / unit.length));
+    expect(performance.now() - started).toBeLessThan(5000);
+  });
+
   it('the OpenClaw plugin hides secrets and no command', async () => {
     for (const { command, masked } of vectors.commands) {
       expect((await actSent(throughOpenClaw, command)).command).toBe(masked);

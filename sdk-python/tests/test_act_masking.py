@@ -8,6 +8,7 @@ __tests__/unit/masked-approval-binding.test.js.
 import json
 import os
 import sys
+import time
 import unittest
 from pathlib import Path
 
@@ -63,6 +64,15 @@ def submit_plan(command):
     return client.sent[0]["steps"]
 
 
+# Every field that can carry text.
+FIELDS = {
+    "command": lambda text: scrub_act({"command": text})["command"],
+    "statement": lambda text: scrub_act({"statement": text})["statement"],
+    "script": lambda text: scrub_act({"script": {"content_excerpt": text}})["script"]["content_excerpt"],
+    "url": lambda text: scrub_act({"request": {"url": text}})["request"]["url"],
+    "body": lambda text: scrub_act({"request": {"body_excerpt": text}})["request"]["body_excerpt"],
+    "file": lambda text: scrub_act({"file": {"content_excerpt": text}})["file"]["content_excerpt"],
+}
 SENDERS = (guard, create_action, run_governed, submit_plan)
 
 
@@ -82,6 +92,23 @@ class ActMaskingTests(unittest.TestCase):
             with self.subTest(row["text"]):
                 text = row["text"].replace("{V}", "Zx9" * 8)
                 self.assertEqual(scrub_act(shell(text))["command"], row["masked"])
+
+    def test_every_field_shows_what_follows_a_value(self):
+        for name, mask in FIELDS.items():
+            for row in VECTORS["sdks"]["text"] + VECTORS["sdks"]["quoted"]:
+                with self.subTest(name, text=row["text"]):
+                    self.assertEqual(mask(row["text"]), row["masked"])
+            for text in VECTORS["sdks"]["visible"]:
+                with self.subTest(name, text=text):
+                    self.assertEqual(mask(text), text)
+
+    def test_the_mask_stays_fast_on_long_repeated_input(self):
+        for name, mask in FIELDS.items():
+            started = time.perf_counter()
+            for unit in ('token="', "token='", 'token="a" ', "token ", "|", "$a", "'", "\\"):
+                mask(unit * (65536 // len(unit)))
+            with self.subTest(name):
+                self.assertLess(time.perf_counter() - started, 10)
 
     def test_two_commands_never_share_an_act(self):
         for send in SENDERS:

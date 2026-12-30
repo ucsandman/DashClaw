@@ -135,15 +135,76 @@ const PLAN_REVIEW_TERMINAL_STATUSES = new Set(['approved', 'partially_approved',
 // leaves so a typo is a synchronous throw, not a round trip to the 400.
 const CONTAINMENT_VERDICTS = new Set(['promote', 'discard']);
 
+// In a URL, body or file excerpt a value ends at whitespace and at `;`, `&` and
+// `|`, so `token=1;reboot` in a script being written still shows the reboot.
+const TEXT_SECRET_RE = /(password|token|secret)(?:=|[ \t]+=[ \t]*)(?!\$\(|`|>)[^\s&"';|]+/gi;
+
+// A quoted value is masked whole, separators included. `$(`, `${` and a backtick
+// run inside double quotes, so a value that holds one stays visible.
+const QUOTED_SECRET_RE = /((?:password|token|secret)(?:=|[ \t]+=[ \t]*))(?:"(?!\$)(?:[^"\\`$\r\n]|\\(?!["`$\r\n])|\$(?![({]))+"|'[^'\r\n]+')/gi;
+// The text hands a string to something that runs it: eval, sh -c, ssh, a pipe to a shell.
+const RUNS_STRINGS_RE = /\b(?:eval|iex|invoke-expression|ssh)\b|(?:^|\s)[-/][a-z]*c(?:ommand)?\s|\|\s*(?:sudo\s+)?[\w/.-]*sh\b/i;
+// Block comments, dollar quotes and curly quotes: past one, plain quotes cannot be paired.
+const UNCLEAR_QUOTES_RE = /\/\*|<#|\$\w*\$|[\u2018-\u201e]/;
+
+/**
+ * Tell whether an index is outside quotes. Shells disagree about escapes, and a
+ * comment may hold a lone apostrophe, so every reading of the text has to agree.
+ * Indexes must be asked for in ascending order.
+ */
+function quoteTracker(text) {
+  const readings = ['', '\\', '`', '^'].flatMap((escape) =>
+    [false, true].map((perLine) => ({ escape, perLine, quote: '', skip: false })));
+  let at = 0;
+  return (index) => {
+    for (; at < index; at++) {
+      const char = text[at];
+      for (const reading of readings) {
+        if (reading.perLine && char === '\n') { reading.quote = ''; reading.skip = false; }
+        else if (reading.skip) reading.skip = false;
+        else if (char === reading.escape && reading.quote !== "'") reading.skip = true;
+        else if (reading.quote) { if (char === reading.quote) reading.quote = ''; }
+        else if (char === '"' || char === "'") reading.quote = char;
+      }
+    }
+    return readings.every((reading) => !reading.quote && !reading.skip);
+  };
+}
+
+/**
+ * Mask quoted secret values whole. In `echo 'password='; reboot; echo ' done'` the
+ * quote after `=` closes a string and reboot runs, so a value is masked only when
+ * its quote surely opens it. In doubt the text stays as it is.
+ */
+function scrubQuotedSecrets(text) {
+  if (RUNS_STRINGS_RE.test(text)) return text;
+  const unclear = text.search(UNCLEAR_QUOTES_RE);
+  const outsideQuotes = quoteTracker(text);
+  let out = '';
+  let last = 0;
+  let match;
+  QUOTED_SECRET_RE.lastIndex = 0;
+  while ((match = QUOTED_SECRET_RE.exec(text))) {
+    const valueAt = match.index + match[1].length;
+    if ((unclear !== -1 && unclear < valueAt) || !outsideQuotes(match.index)) {
+      QUOTED_SECRET_RE.lastIndex = valueAt;
+      continue;
+    }
+    out += `${text.slice(last, valueAt)}${text[valueAt]}[REDACTED]${text[valueAt]}`;
+    last = QUOTED_SECRET_RE.lastIndex;
+  }
+  return out + text.slice(last);
+}
+
 /** Mask secret-looking substrings in a URL, body or content excerpt. */
 function scrubActText(text) {
   if (typeof text !== 'string' || !text) return text;
-  return text
+  return scrubQuotedSecrets(text)
     .replace(/oc_live_[A-Za-z0-9_-]+/g, '[REDACTED]')
     .replace(/sk-[A-Za-z0-9_-]{10,}/g, '[REDACTED]')
     .replace(/ghp_[A-Za-z0-9]{20,}/g, '[REDACTED]')
     .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer [REDACTED]')
-    .replace(/(password|token|secret)\s*=\s*[^\s&"']+/gi, (_m, key) => `${key}=[REDACTED]`);
+    .replace(TEXT_SECRET_RE, (_m, key) => `${key}=[REDACTED]`);
 }
 
 // A person approves the masked copy of a command, so its mask must never swallow
@@ -160,7 +221,7 @@ const COMMAND_SECRET_RE = /(\$[A-Za-z0-9_:{.[\]]*)?(password|token|secret)(?:=|[
 /** Mask secret-looking substrings in text that runs: a command, script or statement. */
 function scrubCommandText(text) {
   if (typeof text !== 'string' || !text) return text;
-  return text
+  return scrubQuotedSecrets(text)
     .replace(/oc_live_[A-Za-z0-9_-]+/g, '[REDACTED]')
     .replace(/(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{10,}/g, '[REDACTED]')
     .replace(/ghp_[A-Za-z0-9]{20,}/g, '[REDACTED]')
