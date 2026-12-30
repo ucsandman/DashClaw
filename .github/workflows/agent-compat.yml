@@ -58,6 +58,7 @@ jobs:
           - codex-code-mode
           - hermes
           - openclaw
+          - openclaw-gateway
           - cursor
           - cursor-agent
           - copilot

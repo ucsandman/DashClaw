@@ -2,19 +2,28 @@
 //
 // OpenClaw (npm openclaw) against the scripted model, through a custom
 // provider in openclaw.json and the embedded headless runner
-// `openclaw agent exec`. The seam is the shipped one: `dashclaw install
-// openclaw` puts the published @dashclaw/openclaw-plugin into the sandbox.
+// `openclaw agent exec`. The seam is installed by `dashclaw install openclaw`
+// from this checkout, with the plugin packed from this checkout the way a
+// release packs it, so the run tests the code in the repository and not the
+// last published version. AGENT_COMPAT_OPENCLAW_PLUGIN=published tests the
+// published one instead, and AGENT_COMPAT_OPENCLAW_FLAGS adds installer flags,
+// for example --no-conversation-access.
+//
+// OpenClaw loads plugins by other rules in a gateway than in `agent exec`, so
+// a result here says nothing about a gateway: drivers/openclaw-gateway.mjs.
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { npmVersions } from '../lib/harness.mjs';
 
 const PACKAGE = 'openclaw';
+const PLUGIN = '@dashclaw/openclaw-plugin';
 const PROVIDER = 'scripted';
 const MODEL = 'scripted';
 const win = process.platform === 'win32';
 
-const configPath = (sandbox) => join(sandbox.home, '.openclaw', 'openclaw.json');
+export const configPath = (sandbox) => join(sandbox.home, '.openclaw', 'openclaw.json');
 
 async function must(run, cmd, args, opts) {
   const res = await run(cmd, args, opts);
@@ -38,9 +47,38 @@ async function privateNode(toolsDir, run) {
   return binDir;
 }
 
-export default {
-  id: 'openclaw',
-  label: 'OpenClaw',
+let packed = null;
+
+/**
+ * Build and pack the plugin of this checkout, once per run, outside the tree.
+ * The build folder is large and goes at once, the package when the run ends.
+ */
+function packPlugin(repoRoot, run) {
+  packed ??= (async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'dashclaw-openclaw-plugin-'));
+    process.once('exit', () => rmSync(dir, { recursive: true, force: true }));
+    const source = join(dir, 'plugin');
+    try {
+      cpSync(join(repoRoot, 'packages', 'openclaw-plugin'), source, {
+        recursive: true,
+        filter: (path) => !/[\\/]node_modules$/.test(path),
+      });
+      // `npm pack` runs the package's own prepack build, as `npm publish` does.
+      const opts = { cwd: source, timeoutMs: 600_000 };
+      await must(run, 'npm', ['ci', '--ignore-scripts', '--no-fund', '--no-audit'], opts);
+      await must(run, 'npm', ['pack', '--pack-destination', dir], opts);
+    } finally {
+      rmSync(source, { recursive: true, force: true });
+    }
+    return join(dir, readdirSync(dir).find((name) => name.endsWith('.tgz')));
+  })();
+  return packed;
+}
+
+/** The same program and the same installed seam, driven another way. */
+export const openclawDriver = ({ id, label, prompt }) => ({
+  id,
+  label,
   seam: 'native',
   model: { mode: 'scripted', dialect: 'openai-chat' },
 
@@ -64,43 +102,38 @@ export default {
     };
   },
 
-  async installSeam({ sandbox, dashclaw, agentId, installed, cli, run, env }) {
+  async installSeam({ sandbox, dashclaw, agentId, installed, cli, repoRoot, run, env }) {
+    const published = process.env.AGENT_COMPAT_OPENCLAW_PLUGIN === 'published';
+    const [release] = published ? await npmVersions(PLUGIN, { count: 1 }) : [];
+    const spec = published ? `npm:${PLUGIN}@${release.version}` : `npm-pack:${await packPlugin(repoRoot, run)}`;
+    const extra = (process.env.AGENT_COMPAT_OPENCLAW_FLAGS ?? '').split(/\s+/).filter(Boolean);
     // This installer spells its URL flag --base-url, and it drives the openclaw
     // binary itself, so it needs that binary and its Node.
-    const opts = {
-      // The key travels in the environment, not in argv, where any process
-      // on the host could read it.
-      env: { ...env, DASHCLAW_BASE_URL: dashclaw.baseUrl, DASHCLAW_API_KEY: dashclaw.apiKey, PATH: [...installed.pathPrepend, env.PATH ?? ''].join(delimiter) },
-      cwd: sandbox.work,
-      timeoutMs: 600_000,
-    };
-    const install = () => run(process.execPath, [
+    const res = await run(process.execPath, [
       cli, 'install', 'openclaw',
       '--base-url', dashclaw.baseUrl,
       '--agent-id', agentId,
       '--openclaw-bin', installed.bin,
       '--workspace', sandbox.work,
-    ], opts);
-    let res = await install();
-    const missed = /openclaw plugins install (@dashclaw\/openclaw-plugin@[\w.-]+) failed/.exec(res.stderr);
-    if (res.code !== 0 && missed) {
-      // OpenClaw looks an unprefixed package name up on clawhub.ai only and
-      // never falls back to npm, so the shipped installer stops on a host that
-      // cannot reach it. Take the same published version from npm, then let
-      // the installer finish: it keeps a plugin that is already present. Said
-      // out loud, because a person running the installer gets no such help.
-      process.stderr.write(`\nagent-compat: openclaw: \`dashclaw install openclaw\` could not fetch ${missed[1]} by itself; installed it from npm and retried.\n`);
-      await must(run, installed.bin, ['plugins', 'install', `npm:${missed[1]}`, '--force', '--accept-capabilities'], opts);
-      res = await install();
-    }
-    // The installer also exits 1 when `openclaw plugins doctor` has any
-    // complaint, after it has installed and enabled the plugin. Go on in that
-    // one case and let the block cases decide whether the plugin holds.
-    if (res.code !== 0 && /governance is wired into OpenClaw/.test(res.stdout) && /plugin enabled:\s+ok/.test(res.stderr)) {
-      process.stderr.write('agent-compat: openclaw: `dashclaw install openclaw` exited 1 because `openclaw plugins doctor` complained, with the plugin installed and enabled. Continuing.\n');
-      return;
-    }
+      // Consent is a person's to give. This sandbox is ours.
+      '--accept-capabilities',
+      ...extra,
+    ], {
+      // The key travels in the environment, not in argv, where any process
+      // on the host could read it.
+      env: {
+        ...env,
+        DASHCLAW_BASE_URL: dashclaw.baseUrl,
+        DASHCLAW_API_KEY: dashclaw.apiKey,
+        DASHCLAW_OPENCLAW_PLUGIN_SPEC: spec,
+        PATH: [...installed.pathPrepend, env.PATH ?? ''].join(delimiter),
+      },
+      cwd: sandbox.work,
+      timeoutMs: 600_000,
+    });
     if (res.code !== 0) throw new Error(`dashclaw install openclaw failed (exit ${res.code}): ${(res.stderr || res.stdout).slice(-600)}`);
+    const source = published ? `Published plugin ${release.version}.` : 'Plugin built from this checkout.';
+    return { note: extra.length ? `${source} Installed with ${extra.join(' ')}.` : source };
   },
 
   async configure({ sandbox, modelUrl }) {
@@ -128,13 +161,17 @@ export default {
     return { env: { NO_PROXY: 'localhost,127.0.0.1', no_proxy: 'localhost,127.0.0.1' } };
   },
 
-  prompt({ sandbox, installed, env, text, timeoutMs, run }) {
-    return run(installed.bin, [
-      'agent', 'exec', text,
-      '--cwd', sandbox.work,
-      '--model', `${PROVIDER}/${MODEL}`,
-      // Plain tool calls. In code mode the model writes a script instead.
-      '--code-mode', 'direct',
-    ], { env, cwd: sandbox.work, timeoutMs });
-  },
-};
+  prompt,
+});
+
+export default openclawDriver({
+  id: 'openclaw',
+  label: 'OpenClaw',
+  prompt: ({ sandbox, installed, env, text, timeoutMs, run }) => run(installed.bin, [
+    'agent', 'exec', text,
+    '--cwd', sandbox.work,
+    '--model', `${PROVIDER}/${MODEL}`,
+    // Plain tool calls. In code mode the model writes a script instead.
+    '--code-mode', 'direct',
+  ], { env, cwd: sandbox.work, timeoutMs }),
+});

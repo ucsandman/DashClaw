@@ -26,7 +26,7 @@ export const ROWS = [
   { id: 'claude', label: 'Claude Code', seam: 'native', guide: '/guides/claude-code', programs: ['claude'] },
   { id: 'codex', label: 'Codex', seam: 'native', guide: '/guides/codex', programs: ['codex', 'codex-code-mode'] },
   { id: 'hermes', label: 'Hermes', seam: 'native', guide: '/guides/hermes', programs: ['hermes'] },
-  { id: 'openclaw', label: 'OpenClaw', seam: 'native', guide: '/guides/openclaw', programs: ['openclaw'] },
+  { id: 'openclaw', label: 'OpenClaw', seam: 'native', guide: '/guides/openclaw', programs: ['openclaw', 'openclaw-gateway'] },
   { id: 'cursor', label: 'Cursor', seam: 'adapter', guide: '/guides/cursor', programs: ['cursor', 'cursor-agent'] },
   { id: 'copilot', label: 'GitHub Copilot', seam: 'adapter', guide: '/guides/copilot', programs: ['copilot'] },
   { id: 'gemini', label: 'Gemini CLI', seam: 'adapter', guide: '/guides/gemini', programs: ['gemini'] },

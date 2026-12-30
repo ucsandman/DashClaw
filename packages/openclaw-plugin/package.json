@@ -1,6 +1,6 @@
 {
   "name": "@dashclaw/openclaw-plugin",
-  "version": "1.6.5",
+  "version": "1.7.0",
   "description": "DashClaw policy checks, remote approvals, and execution claims at OpenClaw's supported tool hook boundary.",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -51,7 +51,7 @@
     "prepack": "npm run build"
   },
   "dependencies": {
-    "dashclaw": "^5.0.0"
+    "dashclaw": "^5.33.5"
   },
   "peerDependencies": {
     "openclaw": "^2026.4.15"

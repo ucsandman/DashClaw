@@ -50,8 +50,9 @@ record = {"argv": sys.argv[1:], "payload": payload,
 # One file per process: hooks run side by side, and appending to a shared file
 # is not atomic on Windows.
 log = "%s.%020d.%d" % (os.path.join(os.path.dirname(os.path.abspath(__file__)), "__LOG__"), time.time_ns(), os.getpid())
-with open(log, "w", encoding="utf-8") as f:
+with open(log.replace("__LOG__", "part-__LOG__"), "w", encoding="utf-8") as f:
     json.dump(record, f)
+os.replace(f.name, log)  # a post hook runs detached: never show a half written file
 if "__KIND__" == "post":
     sys.exit(0)
 behavior = os.environ.get("SEAM_STUB_BEHAVIOR") or "__BEHAVIOR__"

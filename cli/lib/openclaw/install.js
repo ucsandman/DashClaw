@@ -112,12 +112,16 @@ export function buildPluginConfigPatch({
   apiKey = null,
   failClosed = true,
   writeConfig = false,
+  conversationAccess = true,
 }) {
   return {
     plugins: {
       entries: {
         [PLUGIN_ENTRY_KEY]: {
           enabled: true,
+          // `false` always wins over a consent given to OpenClaw. Granting is
+          // never written here: that is OpenClaw's own question to a person.
+          ...(conversationAccess ? {} : { hooks: { allowConversationAccess: false } }),
           config: {
             agentId,
             dashclawUrl: baseUrl,
@@ -449,7 +453,180 @@ function backupConfigOnce(configPath, knownKey = null) {
 }
 
 export const OPENCLAW_PLUGIN_SPEC = '@dashclaw/openclaw-plugin';
-export const OPENCLAW_PLUGIN_VERSION = '1.6.5';
+export const OPENCLAW_PLUGIN_VERSION = '1.7.0';
+
+/** The hook that can cancel a tool call. Without it nothing is enforced. */
+const ENFORCEMENT_HOOK = 'before_tool_call';
+
+/** What the plugin can do, in plain words, for the person who has to accept it. */
+export function describeCapabilities({ baseUrl, conversationAccess = true }) {
+  return [
+    'The DashClaw plugin asks OpenClaw for:',
+    '  * every tool call before it runs. It can block the call.',
+    '  * the outcome of every tool call.',
+    ...(conversationAccess
+      ? [
+        '  * read access to whole conversations, prompts and replies included. OpenClaw has no smaller grant.',
+        '    The plugin uses the token counts, the model name, the working folder and the end of a run.',
+        '    To refuse this part, use --no-conversation-access.',
+      ]
+      : [
+        'Conversation access stays off. OpenClaw lists it with the rest, and this install turns it off in openclaw.json.',
+        '  You lose token counts, and relative paths are checked against the folder OpenClaw itself runs in.',
+      ]),
+    `It sends to ${baseUrl}: tool names, whole shell commands, file paths, the start of a local script a command runs,`,
+    '  a short summary of the parameters of other tools, the working folder, token counts, the model name and error text.',
+    '  For a file written with a file tool it sends the path, not the content.',
+  ].join('\n');
+}
+
+const NOT_GOVERNED = 'OpenClaw is NOT governed by DashClaw yet.';
+
+/** The command that says yes in a run without a terminal. */
+const acceptCommand = (conversationAccess) =>
+  `dashclaw install openclaw --accept-capabilities${conversationAccess ? '' : ' --no-conversation-access'}`;
+
+/**
+ * OpenClaw asks a person to accept what a plugin can do. Pass that question
+ * on, and never answer it: only a typed yes or --accept-capabilities counts.
+ */
+async function requireConsent({ accepted, conversationAccess, baseUrl, source, confirmsSource, interactive, prompt, logger }) {
+  logger.info(describeCapabilities({ baseUrl, conversationAccess }));
+  if (confirmsSource) {
+    logger.info(
+      `Accepting also confirms the source ${source} (openclaw --force). ` +
+      'OpenClaw asks for that because the plugin does not come from ClawHub, so ClawHub has not reviewed it.',
+    );
+  }
+  if (accepted) {
+    logger.info('Accepted with --accept-capabilities.');
+    return;
+  }
+  if (interactive && prompt) {
+    const answer = await Promise.resolve(prompt('Accept these capabilities? [y/N] ')).catch(() => '');
+    if (/^y(es)?$/i.test(String(answer ?? '').trim())) return;
+    throw new Error(`${NOT_GOVERNED} You did not accept the capabilities, so the plugin was not enabled.`);
+  }
+  throw new Error(
+    `${NOT_GOVERNED} A person has to accept the capabilities listed above, and this run has no terminal to ask in. ` +
+    `To accept them, run this with your other options:\n  ${acceptCommand(conversationAccess)}`,
+  );
+}
+
+const optionIn = (help, flag) => new RegExp(`${flag}(?![\\w-])`).test(help);
+
+/** The settings go in with `config patch --stdin`. Without it nothing can be finished. */
+async function requireSupportedOpenclaw({ run }) {
+  const help = await run(['config', 'patch', '--help']);
+  const text = `${help.stdout}\n${help.stderr}`;
+  if (!text.trim() || optionIn(text, '--stdin')) return;
+  const version = lastLine((await run(['--version'])).stdout) || 'an unknown version';
+  throw new Error(
+    `${NOT_GOVERNED} Found ${version}, which is too old: it cannot take settings with \`openclaw config patch --stdin\`. ` +
+    'Nothing was installed or changed. Update OpenClaw, then run this again.',
+  );
+}
+
+/** OpenClaw's own words, without its progress lines. */
+function refusalReason(res, key) {
+  const lines = `${res.stderr}\n${res.stdout}`.split('\n').map((line) => line.trim()).filter(Boolean);
+  const telling = lines.filter((line) => /dangerous|blocked|refus|policy|scan|error|fail|cannot|not found|unsupported/i.test(line));
+  return redactKey((telling.length ? telling : lines).slice(0, 6).join('\n'), key) || 'no output';
+}
+
+/**
+ * Install the plugin with the options this OpenClaw knows. Newer releases look
+ * a bare package name up on ClawHub only, where this plugin is not published,
+ * so the npm registry is named outright.
+ *
+ * OpenClaw's own install scan is never overridden. When it refuses, the
+ * install stops and the person decides.
+ */
+async function installPlugin({ run, spec, fixedSpec, replaces, consent, key, logger }) {
+  const helpRes = await run(['plugins', 'install', '--help']);
+  const help = `${helpRes.stdout}\n${helpRes.stderr}`;
+  const asks = optionIn(help, '--accept-capabilities');
+  const confirmsSource = /--force\s+Confirm/i.test(help);
+  let source = fixedSpec ?? `npm:${spec}`;
+
+  if (asks || confirmsSource) await consent({ source, confirmsSource });
+  else {
+    logger.info(describeCapabilities(consent.terms));
+    logger.info('This OpenClaw does not ask for consent when a plugin is installed, so the install goes on.');
+  }
+  if (replaces) logger.info(`This replaces the installed version ${replaces} (openclaw --force).`);
+
+  const flags = [
+    ...(confirmsSource || (replaces && optionIn(help, '--force')) ? ['--force'] : []),
+    ...(asks ? ['--accept-capabilities'] : []),
+    // A running gateway would otherwise start the plugin before its settings are in.
+    ...(optionIn(help, '--no-enable') ? ['--no-enable'] : []),
+  ];
+  logger.info(`Installing ${source}`);
+  let res = await run(['plugins', 'install', source, ...flags]);
+  if (!res.ok && !fixedSpec && /protocol specs are not allowed|unsupported npm spec/i.test(`${res.stderr}\n${res.stdout}`)) {
+    source = spec;
+    logger.info(`This OpenClaw does not take the npm: form. Installing ${source}`);
+    res = await run(['plugins', 'install', source, ...flags]);
+  }
+  if (res.ok) return;
+
+  const reason = refusalReason(res, key);
+  if (/dangerous code|dangerous-code|install ?policy/i.test(`${res.stderr}\n${res.stdout}`)) {
+    const override = /--dangerously-force-unsafe-install\s+(?!Deprecated)/.test(help)
+      ? '--dangerously-force-unsafe-install'
+      : optionIn(help, '--acknowledge-install-policy-warning') ? '--acknowledge-install-policy-warning' : null;
+    throw new Error(
+      `${NOT_GOVERNED} OpenClaw's own install check refused the plugin:\n${reason}\n` +
+      'The plugin reads DASHCLAW_API_KEY from the environment and sends requests to your DashClaw, and it needs both. ' +
+      'This installer does not override that check. You can update OpenClaw and run this again' +
+      (override
+        ? `, or read the plugin's code and, if you trust it, install it yourself:\n  openclaw plugins install ${source} ${override}\nThen run this again.`
+        : '.'),
+    );
+  }
+  throw new Error(`${NOT_GOVERNED} openclaw plugins install ${source} failed: ${reason}`);
+}
+
+/**
+ * Whether a gateway loads the plugin at `rootDir`. OpenClaw lists a plugin as
+ * enabled, and `plugins inspect` loads it, while a gateway skips one that only
+ * has hooks and does not ask for startup in its manifest. Every tool call then
+ * runs unchecked. Null when the manifest cannot be read.
+ */
+export function loadsInGateway(rootDir) {
+  try {
+    const { activation } = JSON.parse(readFileSync(join(rootDir, 'openclaw.plugin.json'), 'utf8'));
+    return activation?.onStartup === true || Boolean(activation?.onCapabilities?.includes('hook'));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Which hooks of the plugin OpenClaw really registered, and which it refused.
+ * Null when this OpenClaw cannot say, so the caller falls back to
+ * `plugins doctor`.
+ */
+export async function inspectHooks({ run, id = PLUGIN_ENTRY_KEY }) {
+  const res = await run(['plugins', 'inspect', id, '--runtime', '--json']);
+  if (!res.ok) return null;
+  try {
+    const report = JSON.parse(jsonTail(res.stdout));
+    if (!Array.isArray(report?.typedHooks)) return null;
+    const refused = (report.diagnostics ?? [])
+      .map((d) => /typed hook "([a-z_]+)" blocked/.exec(String(d?.message ?? ''))?.[1])
+      .filter(Boolean);
+    return {
+      enforcing: report.plugin?.status !== 'error'
+        && report.typedHooks.some((hook) => hook?.name === ENFORCEMENT_HOOK),
+      refused: [...new Set(refused)],
+      inGateway: loadsInGateway(report.plugin?.rootDir),
+    };
+  } catch {
+    return null;
+  }
+}
 
 /**
  * `dashclaw install openclaw` orchestrator.
@@ -467,6 +644,15 @@ export async function installOpenclaw({
   openclawBinPath = null,
   workspace = null,
   pluginVersion = OPENCLAW_PLUGIN_VERSION,
+  // Any source `openclaw plugins install` takes, in place of the release this
+  // installer pins. For trying a build of the plugin before it is published.
+  pluginSpec = null,
+  // Consent for what OpenClaw asks about the plugin. True only when the person
+  // said so with --accept-capabilities.
+  acceptCapabilities = false,
+  conversationAccess = true,
+  interactive = false,
+  prompt = null,
   verify = true,
   envPath = null,
   env = process.env,
@@ -510,6 +696,7 @@ export async function installOpenclaw({
   // unset agents.defaults.workspace exited 1 with governance already live and
   // no summary ever printed.
   await locate();
+  await requireSupportedOpenclaw({ run: exec });
   const ws = expandHome(workspace || (await resolveWorkspace({ run: exec })));
   const agentsMdPath = join(ws, 'AGENTS.md');
   logger.info(`OpenClaw config: ${configPath}`);
@@ -519,16 +706,21 @@ export async function installOpenclaw({
   // re-running this installer is the documented remedy for a broken agent, and
   // an unconditional pinned install silently DOWNGRADES a user on a newer one.
   const spec = `${OPENCLAW_PLUGIN_SPEC}@${pluginVersion}`;
+  const fixedSpec = pluginSpec || env.DASHCLAW_OPENCLAW_PLUGIN_SPEC || null;
   const present = await installedPluginVersion({ run: exec });
+  let consented = false;
+  const consent = async ({ source, confirmsSource }) => {
+    if (consented) return;
+    await requireConsent({ accepted: acceptCapabilities, conversationAccess, baseUrl, source, confirmsSource, interactive, prompt, logger });
+    consented = true;
+  };
+  consent.terms = { baseUrl, conversationAccess };
   let resolvedPluginVersion = present;
-  if (present && isVersionAtLeast(present, pluginVersion)) {
+  if (!fixedSpec && present && isVersionAtLeast(present, pluginVersion)) {
     logger.info(`${PLUGIN_ENTRY_KEY} ${present} already installed (>= ${pluginVersion}) — keeping it.`);
   } else {
-    const installed = await exec(['plugins', 'install', spec]);
-    if (!installed.ok) {
-      throw new Error(`openclaw plugins install ${spec} failed: ${redactKey(installed.stderr.trim(), key)}`);
-    }
-    resolvedPluginVersion = pluginVersion;
+    await installPlugin({ run: exec, spec, fixedSpec, replaces: present, consent, key, logger });
+    resolvedPluginVersion = fixedSpec ? await installedPluginVersion({ run: exec }) : pluginVersion;
   }
 
   // 5. Secret to .env FIRST, before anything can make the plugin live. The
@@ -562,7 +754,7 @@ export async function installOpenclaw({
   // not-yet-enabled and exits non-zero, which is loud and harmless.
   const configBackup = backupConfigOnce(configPath, key);
   const backupNote = configBackup ? ` (backup: ${configBackup})` : '';
-  const patch = buildPluginConfigPatch({ agentId, baseUrl, apiKey: key, writeConfig });
+  const patch = buildPluginConfigPatch({ agentId, baseUrl, apiKey: key, writeConfig, conversationAccess });
   const patched = await exec(['config', 'patch', '--stdin'], { input: JSON.stringify(patch) });
   if (!patched.ok) {
     throw new Error(
@@ -582,7 +774,12 @@ export async function installOpenclaw({
   // 7. Now make it live. `plugins enable` also owns plugins.allow (see
   // buildPluginConfigPatch) and does not overwrite the config just patched —
   // both verified against the real CLI.
-  const enabled = await exec(['plugins', 'enable', PLUGIN_ENTRY_KEY]);
+  let enabled = await exec(['plugins', 'enable', PLUGIN_ENTRY_KEY]);
+  if (!enabled.ok && /capability consent/i.test(`${enabled.stderr}\n${enabled.stdout}`)) {
+    // Also reached for a plugin that was already installed but never accepted.
+    await consent({ source: PLUGIN_ENTRY_KEY, confirmsSource: false });
+    enabled = await exec(['plugins', 'enable', PLUGIN_ENTRY_KEY, '--accept-capabilities']);
+  }
   if (!enabled.ok) {
     throw new Error(
       `openclaw plugins enable ${PLUGIN_ENTRY_KEY} failed: ${redactKey(enabled.stderr.trim(), key)}. ` +
@@ -607,15 +804,38 @@ export async function installOpenclaw({
     const doctor = await exec(['plugins', 'doctor']);
     const live = await exec(['config', 'get', `plugins.entries.${PLUGIN_ENTRY_KEY}.enabled`]);
     const isEnabled = live.ok && lastLine(live.stdout) === 'true';
-    verified = { config: validated.ok, plugins: doctor.ok, enabled: isEnabled };
-    if (!validated.ok || !doctor.ok || !isEnabled) {
+    // `plugins doctor` fails on any complaint about any plugin. What decides
+    // here is whether the hook that cancels a tool call is registered.
+    const hooks = await inspectHooks({ run: exec });
+    const enforcing = hooks ? hooks.enforcing && hooks.inGateway !== false : doctor.ok;
+    verified = { config: validated.ok, plugins: enforcing, enabled: isEnabled };
+    if (enforcing && hooks?.inGateway === null) {
+      logger.warn('Could not read the manifest of the installed plugin, so check that your gateway loads it: its log lists dashclaw-governance when it starts.');
+    }
+    if (enforcing && hooks?.refused.length > 0) {
+      const lost = 'Token counts are missing, and a relative path is checked against the folder OpenClaw runs in.';
+      if (!conversationAccess) logger.info(`Enforcement is on, conversation access is off. ${lost}`);
+      else {
+        logger.warn(
+          `Enforcement is on. OpenClaw refused these optional hooks: ${hooks.refused.join(', ')}. ${lost} ` +
+          `They need conversation access: see plugins.entries.${PLUGIN_ENTRY_KEY}.hooks.allowConversationAccess in ${configPath}.`,
+        );
+      }
+    } else if (enforcing && !doctor.ok) {
+      logger.warn('Enforcement is on. `openclaw plugins doctor` has a complaint that does not stop it; run it to read the details.');
+    }
+    if (!validated.ok || !enforcing || !isEnabled) {
       // Both of these read openclaw.json, which under --write-config holds the
       // credential — a validator that quotes the offending value quotes the key.
       const safe = (t) => redactKey(String(t ?? '').trim(), key);
       logger.warn(
-        'WARNING: install completed but verification failed — governance may not be enforcing.\n' +
+        'WARNING: verification failed. Treat this OpenClaw as NOT governed until it passes.\n' +
         `  config validate: ${validated.ok ? 'ok' : safe(validated.stderr)}\n` +
-        `  plugins doctor:  ${doctor.ok ? 'ok' : safe(doctor.stderr)}\n` +
+        `  plugins doctor:  ${doctor.ok ? 'ok' : safe(doctor.stderr) || safe(doctor.stdout)}\n` +
+        (hooks && !hooks.enforcing ? `  plugin hooks:    ${ENFORCEMENT_HOOK} is not registered, so no tool call is checked\n` : '') +
+        (hooks?.inGateway === false
+          ? `  gateway:         does not load this build of the plugin${resolvedPluginVersion ? ` (${resolvedPluginVersion})` : ''}, so its tool calls run unchecked. Install ${pluginVersion} or newer\n`
+          : '') +
         `  plugin enabled:  ${isEnabled ? 'ok' : safe(lastLine(live.stdout)) || safe(live.stderr) || 'not enabled'}`,
       );
     }

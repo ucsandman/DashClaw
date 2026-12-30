@@ -19,6 +19,8 @@ declare module 'dashclaw' {
     signals?: string[];
     execution_claim_required?: boolean;
     claim_protocol?: number;
+    /** With `{ record: true }`: whether `action_id` names the ledger row. */
+    recorded?: boolean;
   }
 
   export interface ActionRecord {
@@ -49,7 +51,7 @@ declare module 'dashclaw' {
 
   export class DashClaw {
     constructor(opts: DashClawOptions);
-    guard(context: Record<string, unknown>): Promise<GuardDecision>;
+    guard(context: Record<string, unknown>, opts?: { record?: boolean }): Promise<GuardDecision>;
     createAction(action: Record<string, unknown>): Promise<CreateActionResult>;
     updateOutcome(
       actionId: string,

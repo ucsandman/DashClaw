@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { beforeEach, describe, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 
 const mockRuntime = vi.hoisted(() => ({
   definePluginEntry: vi.fn((entry) => entry),
@@ -170,6 +170,7 @@ describe('@dashclaw/openclaw-plugin', () => {
     assert.equal(plugin.name, 'DashClaw Governance');
     assert.deepEqual([...api.handlers.keys()], [
       'before_tool_call',
+      'llm_input',
       'llm_output',
       'agent_end',
       'after_tool_call',
@@ -205,7 +206,10 @@ describe('@dashclaw/openclaw-plugin', () => {
       workspace: 'C:/Projects/DashClaw',
       branch: 'main',
     });
-    assert.deepEqual(findCall(calls, '/api/guard', 'POST').body, {
+    // One random key per ask: the same command twice is two actions.
+    const { idempotency_key: guardKey, ...guardBody } = findCall(calls, '/api/guard', 'POST').body;
+    assert.match(guardKey, /^[0-9a-f]{64}$/);
+    assert.deepEqual(guardBody, {
       action_type: 'review',
       risk_score: 10,
       declared_goal: 'Bash: git status --short',
@@ -795,5 +799,235 @@ describe('@dashclaw/openclaw-plugin — codex absent-usage recovery', () => {
       const [, cfg] = autoPairMock.maybeAutoPair.mock.calls.at(-1);
       assert.equal(cfg.autoPairing, false);
     });
+  });
+});
+
+// A server that protects one file, matches the paths it is sent like the real
+// one, and records every verdict when asked with ?record=true.
+describe('protected paths', () => {
+  let work;
+  let secret;
+  let rows;
+  const serve = (request) => {
+    if (request.path !== '/api/guard') return defaultFetchHandler(request);
+    const decision = [request.body.target, ...(request.body.write_paths ?? [])].includes(secret) ? 'block' : 'allow';
+    const recorded = request.url.includes('record=true');
+    if (recorded) rows.push({ decision, goal: request.body.declared_goal });
+    return {
+      decision,
+      reason: decision === 'block' ? 'Protected path' : undefined,
+      action_id: 'act_guarded',
+      recorded,
+      execution_claim_required: true,
+      claim_protocol: 1,
+    };
+  };
+  const call = (api, toolName, params, extra = {}) =>
+    api.emit('before_tool_call', { toolName, params, toolCallId: `call_${Math.random()}`, runId: 'run_paths', workspace: work, ...extra });
+
+  beforeEach(() => {
+    work = realpathSync(mkdtempSync(join(tmpdir(), 'openclaw-paths-')));
+    secret = join(work, 'secrets', 'key');
+    mkdirSync(join(work, 'secrets'));
+    rows = [];
+  });
+  afterEach(() => rmSync(work, { recursive: true, force: true }));
+
+  const patch = (...lines) => ({ input: ['*** Begin Patch', ...lines, '*** End Patch'].join('\n') });
+  const forbidden = [
+    ['a patch whose last file is protected', 'apply_patch', patch('*** Add File: a.txt', '+x', '*** Update File: b.txt', '@@', '-x', '+y', '*** Add File: secrets/key', '+x')],
+    ['a patch that deletes it', 'apply_patch', patch('*** Add File: a.txt', '+x', '*** Delete File: secrets/key')],
+    ['a patch that moves a file onto it', 'apply_patch', patch('*** Update File: a.txt', '*** Move to: secrets/key', '@@', '-x', '+y')],
+    ['a write with ".."', 'write', { path: 'app/../secrets/key', content: 'x' }],
+    ['an edit', 'edit', { path: 'secrets/key', edits: [] }],
+    ['a redirect', 'exec', { command: 'echo x > secrets/key' }],
+    ['an append', 'exec', { command: 'echo x >> secrets/key' }],
+    ['a quoted path', 'exec', { command: 'echo x > "secrets/key"' }],
+    ['tee', 'exec', { command: 'echo x | tee -a secrets/key' }],
+    ['the second part of a chain', 'exec', { command: 'cd secrets && echo x > key' }],
+    ['the workdir of the call', 'exec', { command: 'echo x > key', workdir: 'secrets' }],
+    ['mv, which removes it', 'exec', { command: 'mv secrets/key /tmp/elsewhere' }],
+  ];
+  it.each(forbidden)('blocks %s, and leaves exactly one row', async (_name, tool, params) => {
+    const calls = installFetchMock(serve);
+    const { api } = await registerPlugin();
+    const result = await call(api, tool, params);
+    assert.equal(result?.block, true);
+    assert.match(result.blockReason, /Protected path/);
+    assert.deepEqual(rows.map((row) => row.decision), ['block']);
+    assert.equal(findCall(calls, '/api/actions', 'POST'), undefined);
+  });
+
+  it.skipIf(process.platform === 'win32').each([
+    ['write', { path: 'notes.txt', content: 'x' }],
+    ['exec', { command: 'echo x > notes.txt' }],
+  ])('blocks %s through a symbolic link, and names the real file', async (tool, params) => {
+    symlinkSync(secret, join(work, 'notes.txt'));
+    installFetchMock(serve);
+    const { api } = await registerPlugin();
+    assert.equal((await call(api, tool, params))?.block, true);
+    assert.ok(rows[0].goal.includes(`through a link, writes ${secret}`), rows[0].goal);
+  });
+
+  it('opens no second row for an allowed call', async () => {
+    const calls = installFetchMock(serve);
+    const { api } = await registerPlugin();
+    assert.equal(await call(api, 'write', { path: 'a.txt', content: 'x' }), undefined);
+    assert.equal(rows.length, 1);
+    assert.equal(findCall(calls, '/api/actions', 'POST'), undefined);
+    assert.equal(calls.find((c) => c.body?.claim_execution)?.path, '/api/actions/act_guarded');
+  });
+
+  it('writes the blocked row itself when the guard says it could not', async () => {
+    const calls = installFetchMock((request) => {
+      const answer = serve(request);
+      return request.path === '/api/guard' ? { ...answer, recorded: false } : answer;
+    });
+    const { api } = await registerPlugin();
+    assert.equal((await call(api, 'write', { path: secret, content: 'x' }))?.block, true);
+    assert.equal(
+      findCall(calls, '/api/actions', 'POST').body.idempotency_key,
+      findCall(calls, '/api/guard', 'POST').body.idempotency_key,
+    );
+  });
+
+  it('starts a relative path from the folder of the run once OpenClaw has named it', async () => {
+    installFetchMock(serve);
+    const { api } = await registerPlugin();
+    await api.emit('llm_input', { prompt: 'private' }, { runId: 'run_paths', workspaceDir: work });
+    const result = await call(api, 'write', { path: 'secrets/key', content: 'x' }, { workspace: undefined });
+    assert.equal(result?.block, true);
+  });
+
+  it('refuses a patch it cannot read, before asking', async () => {
+    const calls = installFetchMock(serve);
+    const { api } = await registerPlugin();
+    const result = await call(api, 'apply_patch', { input: 'nothing here' });
+    assert.match(result.blockReason, /could not read which files/);
+    assert.equal(findCall(calls, '/api/guard', 'POST'), undefined);
+  });
+
+  const many = (n) => Array.from({ length: n }, (_, i) => `f${i}`);
+  const batches = (calls) => calls.filter((c) => c.path === '/api/guard' && c.url.includes('record=false'));
+  it.each([
+    ['exec', () => ({ command: `touch ${many(400).join(' ')}; echo x > secrets/key` })],
+    ['apply_patch', () => patch(...[...many(400), 'secrets/key'].flatMap((name) => [`*** Add File: ${name}`, '+x']))],
+  ])('asks about every file of a large %s call, and records one row', async (tool, params) => {
+    const calls = installFetchMock(serve);
+    const { api } = await registerPlugin();
+    assert.equal((await call(api, tool, params()))?.block, true);
+    assert.ok(batches(calls).length >= 9);
+    assert.ok(calls.filter((c) => c.path === '/api/guard').every((c) => c.body.write_paths.length <= 100));
+    assert.deepEqual(rows.map((row) => row.decision), ['block']);
+    const recorded = calls.filter((c) => c.url.includes('record=true'));
+    assert.equal(recorded.length, 1);
+    assert.ok(recorded[0].body.write_paths.includes(secret));
+  });
+
+  it('allows a large call when every batch is allowed', async () => {
+    installFetchMock(serve);
+    const { api } = await registerPlugin();
+    assert.equal(await call(api, 'exec', { command: `touch ${many(400).join(' ')}` }), undefined);
+    assert.deepEqual(rows.map((row) => row.decision), ['allow']);
+  });
+
+  it.each([true, false])('blocks when a batch gets no verdict (failClosed: %s)', async (failClosed) => {
+    const calls = installFetchMock((request) =>
+      (request.url.includes('record=false') && request.body.write_paths.includes('f399') ? jsonResponse({ error: 'busy' }, 503) : serve(request)));
+    const { api } = await registerPlugin({ pluginConfig: { failClosed } });
+    const result = await call(api, 'exec', { command: `touch ${many(400).join(' ')}` });
+    assert.match(result.blockReason, /gave no verdict/);
+    assert.equal(calls.find((c) => c.url.includes('record=true')), undefined);
+  });
+
+  it('refuses a call past thirty batches', async () => {
+    const calls = installFetchMock(serve);
+    const { api } = await registerPlugin();
+    const result = await call(api, 'apply_patch', patch(...many(1501).flatMap((name) => [`*** Add File: ${name}`, '+x'])));
+    assert.match(result.blockReason, /too many files/);
+    assert.equal(findCall(calls, '/api/guard', 'POST'), undefined);
+  });
+
+  it('says on the record that a write could not be named', async () => {
+    const calls = installFetchMock(serve);
+    const { api } = await registerPlugin({ pluginConfig: { riskScoreDefault: 10 } });
+    await call(api, 'exec', { command: 'ls | xargs rm' });
+    const { risk_score: risk, intel } = findCall(calls, '/api/guard', 'POST').body;
+    assert.ok(risk >= 50);
+    assert.match(intel.bash.validations[0].reason, /path rules did not see the files xargs hands to rm/);
+  });
+
+  it.each([true, false])('blocks a command it cannot follow, whatever the outage setting (failClosed: %s)', async (failClosed) => {
+    const calls = installFetchMock(serve);
+    const { api } = await registerPlugin({ pluginConfig: { failClosed } });
+    const result = await call(api, 'exec', { command: `touch ${many(3000).join(' ')}` });
+    assert.match(result.blockReason, /cannot check this command because it writes more than 2000 files\. Split it/);
+    assert.equal(findCall(calls, '/api/guard', 'POST'), undefined);
+  });
+
+  it('finds the file behind a thousand wrappers', async () => {
+    installFetchMock(serve);
+    const { api } = await registerPlugin();
+    assert.equal((await call(api, 'exec', { command: `${'command '.repeat(1000)}rm secrets/key` }))?.block, true);
+    assert.deepEqual(rows.map((row) => row.decision), ['block']);
+  });
+
+  it('answers a wall of brackets within the time limit', async () => {
+    installFetchMock(serve);
+    const { api } = await registerPlugin();
+    const started = Date.now();
+    await call(api, 'exec', { command: '(('.repeat(95000) });
+    assert.ok(Date.now() - started < 8000, `${Date.now() - started} ms`);
+  });
+
+  it.each([
+    ['a stack overflow', () => { const f = () => f(); return f(); }],
+    ['any other error', () => { throw new Error('boom'); }],
+  ])('ends %s while checking as a block', async (_name, crash) => {
+    installFetchMock(serve);
+    const { api } = await registerPlugin({ pluginConfig: { failClosed: false } });
+    const result = await call(api, 'exec', { get command() { return crash(); } });
+    assert.equal(result?.block, true);
+    assert.match(result.blockReason, /could not check this tool call/);
+  });
+
+  it('blocks when the server refuses to read the request, also with failClosed off', async () => {
+    installFetchMock((request) => (request.path === '/api/guard' ? jsonResponse({ error: 'write_paths is invalid' }, 400) : serve(request)));
+    const { api } = await registerPlugin({ pluginConfig: { failClosed: false } });
+    assert.match((await call(api, 'write', { path: 'a', content: '' })).blockReason, /refused to check/);
+  });
+
+  it('shows the whole command to the person who approves it', async () => {
+    installFetchMock(serve);
+    const { api } = await registerPlugin();
+    await call(api, 'exec', { command: `echo ${'x'.repeat(300)} > a.txt` });
+    assert.match(rows[0].goal, /> a\.txt$/);
+  });
+});
+
+describe('retry after an approval nobody answered', () => {
+  it('continues the open request instead of asking twice', async () => {
+    const calls = installFetchMock((request) => {
+      if (request.path === '/api/guard') {
+        return { decision: 'require_approval', action_id: 'act_open', recorded: true, execution_claim_required: true, claim_protocol: 1 };
+      }
+      if (request.path === '/api/actions/act_open') return { action: { action_id: 'act_open', status: 'pending_approval' } };
+      return defaultFetchHandler(request);
+    });
+    const { api } = await registerPlugin({ pluginConfig: { approvalWaitMs: 50 } });
+    const stdoutWrite = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    try {
+      for (const [id, command] of [['c1', 'deploy one'], ['c2', 'deploy one'], ['c3', 'deploy two']]) {
+        const result = await api.emit('before_tool_call', { toolName: 'exec', params: { command }, toolCallId: id, runId: 'run_retry' });
+        assert.match(result.blockReason, /still awaiting the operator/);
+      }
+    } finally {
+      stdoutWrite.mockRestore();
+    }
+    const keys = calls.filter((c) => c.path === '/api/guard').map((c) => c.body.idempotency_key);
+    assert.equal(keys.length, 3);
+    assert.equal(keys[1], keys[0]);
+    assert.notEqual(keys[2], keys[0]);
+    assert.equal(findCall(calls, '/api/actions', 'POST'), undefined);
   });
 });

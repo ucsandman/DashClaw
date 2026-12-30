@@ -71,7 +71,7 @@ policies:
       number: 1,
       title: 'Prerequisites',
       summary:
-        'One thing before you start: OpenClaw installed and on PATH. A DashClaw instance and an API key help but are no longer required — run the install command without them and it offers to create both: the free hosted trial (sign in, paste the minted key) or a local instance on this machine via dashclaw up.',
+        'One thing before you start: OpenClaw 2026.7 or newer, installed and on PATH. That is the oldest release we have seen enforce a block. Older ones are not supported: the installer stops when it meets one that cannot take the config, and changes nothing. A DashClaw instance and an API key help but are not required. Run the install command without them and it offers to create both: the free hosted trial (sign in, paste the minted key) or a local instance on this machine via dashclaw up.',
       note: 'The CLI comes with npm: npm i -g @dashclaw/cli, or run everything through npx @dashclaw/cli.',
     },
     {
@@ -91,6 +91,8 @@ policies:
         'OpenClaw reads plugin config when its processes start, so the newly enabled plugin has no effect until you restart.',
       codeTitle: 'Terminal',
       codeBody: 'openclaw gateway restart',
+      note:
+        'Look at the start of the gateway log: dashclaw-governance has to be in the list of loaded plugins. If it is not, no tool call is checked. Run the install command again to update the plugin.',
     },
     {
       number: 4,
@@ -107,11 +109,11 @@ policies:
       number: 5,
       title: 'Verify it is working',
       summary:
-        'Two checks: ask OpenClaw if the plugin is healthy, then look for the tool call in DashClaw.',
+        'Two checks: ask OpenClaw which hooks of the plugin it registered, then look for the tool call in DashClaw.',
       codeTitle: 'Terminal',
-      codeBody: 'openclaw plugins doctor',
+      codeBody: 'openclaw plugins inspect dashclaw-governance --runtime',
       note:
-        'Then open /decisions in your DashClaw instance. The tool call should be there within seconds, tagged with the agent id you installed with.',
+        'before_tool_call is the hook that blocks, so it has to be listed. llm_input, llm_output and agent_end are optional and need conversation access. "openclaw plugins doctor" also complains when only those are refused. Then open /decisions in your DashClaw instance. The tool call should be there within seconds, tagged with the agent id you installed with.',
     },
   ];
 
@@ -217,6 +219,70 @@ policies:
               after the server supports protocol 1 to reject legacy responses that omit claim negotiation.
               A lost or rejected claim acknowledgement never releases the host tool and is not retried
               automatically.
+            </p>
+          </section>
+
+          {/* Consent: the installer never accepts OpenClaw's capabilities for the person */}
+          <section className="mt-6 rounded-xl border border-border-hover bg-surface-secondary p-6 sm:p-8">
+            <p className="text-xs uppercase tracking-[0.32em] text-tertiary">
+              What you agree to
+            </p>
+            <p className="mt-4 text-sm text-secondary leading-relaxed">
+              OpenClaw asks for consent before a plugin may see tool calls and conversations. The
+              installer lists what the plugin gets and asks{' '}
+              <span className="font-mono text-secondary">Accept these capabilities? [y/N]</span>. Only
+              a yes installs it. In a script there is nobody to ask, so the command stops, says that
+              OpenClaw is not governed yet, and prints the command to run once you agree:
+            </p>
+            <div className="mt-4 overflow-hidden rounded-xl border border-border-hover bg-surface-tertiary">
+              <pre className="overflow-x-auto whitespace-pre-wrap px-4 py-4 text-xs text-secondary">dashclaw install openclaw --accept-capabilities</pre>
+            </div>
+            <p className="mt-4 text-sm text-secondary leading-relaxed">
+              Add <span className="font-mono text-secondary">--no-conversation-access</span> to keep
+              conversations closed to the plugin. Blocking and approvals work without it. You lose token
+              and cost attribution, and a relative path is checked against the folder OpenClaw runs in,
+              not the workspace of the agent.
+            </p>
+            <p className="mt-4 text-sm text-secondary leading-relaxed">
+              The plugin comes from npm and not from ClawHub, so OpenClaw also wants the source
+              confirmed. The installer says so before it passes{' '}
+              <span className="font-mono text-secondary">--force</span> for that. If the install scan of
+              OpenClaw refuses the plugin, the installer stops and shows the reason. It never overrides
+              the scan.
+            </p>
+          </section>
+
+          {/* What a path rule can and cannot see */}
+          <section className="mt-6 rounded-xl border border-border-hover bg-surface-secondary p-6 sm:p-8">
+            <p className="text-xs uppercase tracking-[0.32em] text-tertiary">
+              Protected files
+            </p>
+            <p className="mt-4 text-sm text-secondary leading-relaxed">
+              A path rule covers <span className="font-mono text-secondary">write</span>,{' '}
+              <span className="font-mono text-secondary">edit</span>, every file of an{' '}
+              <span className="font-mono text-secondary">apply_patch</span>, and what a shell command
+              writes: redirects, <span className="font-mono text-secondary">tee</span>,{' '}
+              <span className="font-mono text-secondary">rm</span>,{' '}
+              <span className="font-mono text-secondary">mv</span>,{' '}
+              <span className="font-mono text-secondary">sed -i</span> and more. A symbolic link is
+              followed to the file it leads to. A blocked call shows up in{' '}
+              <span className="font-mono text-secondary">/decisions</span> as blocked.
+            </p>
+            <p className="mt-4 text-sm text-secondary leading-relaxed">
+              The plugin reads the command and does not run it. A file that a program opens by itself,
+              such as a script or <span className="font-mono text-secondary">tar x</span>, is not seen.
+              Neither is text sent to a shell that is already running. Use a sandbox as well when that
+              matters. A command that is too long or too nested to read is blocked with a reason.
+            </p>
+            <p className="mt-4 text-sm text-secondary leading-relaxed">
+              <span className="font-mono text-secondary">openclaw agent exec</span> runs an agent without a
+              gateway. OpenClaw 2026.10 does not load the plugin there, so nothing is checked. Use the
+              gateway, or update OpenClaw. The{' '}
+              <Link href="/compatibility" className="text-brand hover:text-brand-hover transition-colors">
+                compatibility results
+              </Link>{' '}
+              show the gateway and <span className="font-mono text-secondary">agent exec</span> as
+              separate programs, with the versions tested in the last nightly run.
             </p>
           </section>
 

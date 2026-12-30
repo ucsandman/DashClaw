@@ -2,8 +2,9 @@
  * @dashclaw/openclaw-plugin
  *
  * OpenClaw plugin that routes every tool call through DashClaw governance:
- *   1. `before_tool_call` → `guard()` + optional `waitForApproval()` +
- *      `createAction()` to open a governance record.
+ *   1. `before_tool_call` → `guard()` with recording on, so every verdict has
+ *      a ledger row (a block too), then an optional `waitForApproval()`.
+ *      `createAction()` opens the row on a server that does not record.
  *   2. `after_tool_call`  → `updateOutcome()` to close that record.
  *
  * Type accuracy notes (verified against `openclaw` plugin SDK types):
@@ -30,10 +31,11 @@ import {
   type GuardDecision,
 } from 'dashclaw';
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { randomUUID } from 'node:crypto';
-import { resolve as resolvePath } from 'node:path';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { isAbsolute, resolve as resolvePath } from 'node:path';
 import { maybeAutoPair } from './auto-pairing.js';
 import { runLivenessProbe, shouldProbeNow, PROBE_AGENT_ID } from './liveness-probe.js';
+import { namesForPolicy, patchPaths, shellWrites, type WritePaths } from './write-paths.js';
 
 // ---------------------------------------------------------------------------
 // Config
@@ -175,6 +177,9 @@ interface TokenTurnState {
   // guards the lazy create so we POST /api/sessions exactly once per run.
   sessionId?: string;
   sessionStarted?: boolean;
+  // The folder this run's tools work in, from the `llm_input` hook context.
+  // `before_tool_call` does not carry it.
+  workspaceDir?: string;
 }
 const tokenTurnByRun = new Map<string, TokenTurnState>();
 
@@ -316,6 +321,12 @@ interface ActionClassification {
   systemsTouched: string[];
   declaredGoal: string;
   act?: GuardAct;
+  /** Every name a path rule could match for the files this call writes. */
+  writePaths?: string[];
+  /** Set when the call cannot be checked at all, so it must not run. */
+  refusal?: string;
+  /** Writes no path rule could see, in words. */
+  unresolved?: string;
 }
 
 type GuardAct =
@@ -428,7 +439,9 @@ function classifyBash(
   if (!command) {
     return { actionType: 'other', riskScore: defaultRisk, reversible: true, systemsTouched: [], declaredGoal: 'Bash: (empty)' };
   }
-  const goal = `Bash: ${command.slice(0, 120)}`;
+  // The whole command: a cut one hides where a write goes from the person who
+  // approves it.
+  const goal = boundedGoal(`Bash: ${command}`);
 
   const patternClassification = classifyBashPattern(command, goal);
   if (patternClassification) return patternClassification;
@@ -488,32 +501,145 @@ function classifyCommandToken(
   return { actionType: 'other', riskScore: defaultRisk, reversible: true, systemsTouched: ['shell'], declaredGoal: goal };
 }
 
+/** OpenClaw's own tool names, whatever case or separator the host reports. */
+function canonicalTool(toolName: string): string {
+  return toolName.trim().toLowerCase().replace(/-/g, '_');
+}
+
+const MAX_GOAL_CHARS = 2000;
+// The server refuses a longer `write_paths` list, and a longer `target`.
+const MAX_WRITE_PATHS = 100;
+// The most guard calls one tool call may need.
+const MAX_BATCHES = 30;
+const BATCHES_AT_ONCE = 6;
+const MAX_TARGET_CHARS = 1024;
+
+/**
+ * An approval is matched on the goal text, so a goal that is cut must still
+ * tell two different file lists apart.
+ */
+function boundedGoal(goal: string): string {
+  if (goal.length <= MAX_GOAL_CHARS) return goal;
+  const digest = createHash('sha256').update(goal).digest('hex').slice(0, 16);
+  return `${goal.slice(0, MAX_GOAL_CHARS - 40)}... [${digest}]`;
+}
+
 function classifyFile(
   toolName: string,
   params: Record<string, unknown> | undefined,
   defaultRisk: number,
 ): ActionClassification {
-  const filePath = String(params?.file_path ?? params?.path ?? '');
-  const goal = `${toolName}: ${filePath || '(unknown)'}`;
+  const filePath = filePathsAsWritten(toolName, params).join(', ');
+  const goal = boundedGoal(`${toolName}: ${filePath || '(unknown)'}`);
   if (SENSITIVE_PATH_PATTERN.test(filePath)) {
     return { actionType: 'security', riskScore: 85, reversible: true, systemsTouched: ['filesystem'], declaredGoal: goal };
   }
   return { actionType: 'apply', riskScore: defaultRisk, reversible: true, systemsTouched: ['filesystem'], declaredGoal: goal };
 }
 
+/** The files a file tool names, in the agent's own spelling. */
+function filePathsAsWritten(tool: string, params: Record<string, unknown> | undefined): string[] {
+  const named = params?.file_path ?? params?.path;
+  const paths = typeof named === 'string' && named.length > 0 ? [named] : [];
+  if (tool === 'apply_patch') paths.push(...patchPaths(params));
+  return [...new Set(paths)];
+}
+
+interface CallWrites extends WritePaths {
+  /** The paths in the agent's own spelling. */
+  written: string[];
+  /** Writes that were seen but could not be named. */
+  unresolved: string[];
+  /** Why the call cannot be checked at all. */
+  refused: string | null;
+}
+
+/** Every write a call makes, under every name a path rule could match. */
+function writesOf(event: ToolCallEvent, bases: string[]): CallWrites {
+  const tool = canonicalTool(event.toolName);
+  const { params } = event;
+  if (SHELL_TOOLS.has(tool)) {
+    const command = typeof params?.command === 'string' ? params.command : '';
+    const workdir = typeof params?.workdir === 'string' && params.workdir ? params.workdir : undefined;
+    const { writes, unresolved, refused } = shellWrites(command, workdir ? bases.map((base) => resolvePath(base, workdir)) : bases);
+    return { ...namesForPolicy(refused ? [] : writes, bases), written: writes.map((write) => write.path), unresolved, refused };
+  }
+  if (!WRITE_TOOLS.has(tool)) return { paths: [], links: [], written: [], unresolved: [], refused: null };
+  const paths = filePathsAsWritten(tool, params);
+  // The host resolves the files of a patch by itself. Its list is added to the
+  // one read from the patch, never trusted to replace it.
+  const derived = Array.isArray(event.derivedPaths) ? event.derivedPaths : [];
+  paths.push(...derived.filter((path): path is string => typeof path === 'string' && path.length > 0));
+  return { ...namesForPolicy(paths.map((path) => ({ path })), bases), written: paths, unresolved: [], refused: null };
+}
+
+const SYSTEM_PATH_PATTERN = /^\/(?:etc|usr|bin|sbin|lib|lib64|boot|sys|proc|var|opt|dev)(?:\/|$)/;
+
+/** The same steps up as `_enrich_bash` in hooks/dashclaw_pretool.py. */
+function shellWriteRisk(risk: number, targets: string[]): number {
+  if (targets.length === 0) return risk;
+  // `echo x > file` writes, however harmless `echo` is.
+  let score = Math.max(risk, 35);
+  if (targets.some((path) => path.split(/[\\/]/).includes('..'))) score += 20;
+  if (targets.some((path) => SENSITIVE_PATH_PATTERN.test(path))) score += 15;
+  if (targets.some((path) => SYSTEM_PATH_PATTERN.test(path))) score = Math.max(score, 75);
+  return Math.min(score, 100);
+}
+
 function classifyToolCall(
-  toolName: string,
-  params: Record<string, unknown> | undefined,
+  event: ToolCallEvent,
   config: PluginConfig,
-  workspace?: string,
+  bases: string[],
 ): ActionClassification {
-  const defaultRisk = config.highRiskTools.has(toolName) ? 85 : config.riskScoreDefault;
+  const { toolName, params } = event;
+  const tool = canonicalTool(toolName);
+  // First, because it has limits of its own: a command past them is refused
+  // without any other check looking at it.
+  const writes = writesOf(event, bases);
+  if (writes.refused) {
+    return {
+      ...classifyDefaultTool(toolName, undefined, 100),
+      refusal: `DashClaw cannot check this command because ${writes.refused}. Split it into smaller commands.`,
+    };
+  }
+  const highRisk = config.highRiskTools.has(toolName) || config.highRiskTools.has(tool);
+  const defaultRisk = highRisk ? 85 : config.riskScoreDefault;
   const classified = TOOL_CLASSIFIERS
-    .map((classify) => classify(toolName, params, defaultRisk))
+    .map((classify) => classify(tool, params, defaultRisk))
     .find((result): result is ActionClassification => result !== null);
-  const base = classified ?? classifyDefaultTool(toolName, params, defaultRisk);
-  const act = buildGuardAct(toolName, params, workspace);
-  return act ? { ...base, act } : base;
+  const result = { ...(classified ?? classifyDefaultTool(toolName, params, defaultRisk)) };
+
+  if (writes.links.length > 0) {
+    // Say it where the operator reads it, and keep an approval given for the
+    // plain file from covering the file a link leads to.
+    result.declaredGoal = boundedGoal(`${result.declaredGoal} (through a link, writes ${writes.links.join(', ')})`);
+  }
+  if (SHELL_TOOLS.has(tool)) {
+    result.riskScore = shellWriteRisk(result.riskScore, [...writes.written, ...writes.links]);
+  } else if (WRITE_TOOLS.has(tool) && writes.links.some((path) => SENSITIVE_PATH_PATTERN.test(path))) {
+    result.actionType = 'security';
+    result.riskScore = Math.max(result.riskScore, 85);
+  }
+
+  if (writes.unresolved.length > 0) {
+    // A path rule cannot match a file it was never told about. Say so on the
+    // record, and do not let the call pass as a harmless one.
+    result.unresolved = `path rules did not see ${writes.unresolved.join('; ')}`.slice(0, 300);
+    result.riskScore = Math.max(result.riskScore, 50);
+  }
+
+  if (tool === 'apply_patch' && writes.paths.length === 0) {
+    result.refusal = 'DashClaw could not read which files this patch touches, so no policy could check it. The patch was not applied.';
+  }
+  if (writes.paths.length > MAX_WRITE_PATHS * MAX_BATCHES) {
+    result.refusal = 'This call changes too many files for DashClaw to check at once. Split it into smaller steps.';
+  }
+  if (writes.paths.length > 0) result.writePaths = writes.paths;
+
+  const workspace = typeof event.workspace === 'string' ? event.workspace : bases[0];
+  const act = buildGuardAct(tool, params, workspace, writes);
+  if (act) result.act = act;
+  return result;
 }
 
 type ToolClassifier = (
@@ -522,6 +648,7 @@ type ToolClassifier = (
   defaultRisk: number,
 ) => ActionClassification | null;
 
+const SHELL_TOOLS = new Set(['bash', 'exec']);
 const WRITE_TOOLS = new Set(['write', 'edit', 'apply_patch']);
 const REVIEW_TOOLS = new Set([
   'read',
@@ -547,9 +674,10 @@ const REVIEW_TOOLS = new Set([
 function buildGuardAct(
   toolName: string,
   params: Record<string, unknown> | undefined,
-  workspace?: string,
+  workspace: string | undefined,
+  writes: WritePaths,
 ): GuardAct | undefined {
-  if (toolName === 'bash' || toolName === 'exec') {
+  if (SHELL_TOOLS.has(toolName)) {
     const command = params?.command;
     if (typeof command === 'string' && command.length > 0 && command.length <= 8192) {
       const script = detectLocalScript(command, workspace);
@@ -559,8 +687,11 @@ function buildGuardAct(
   }
 
   if (WRITE_TOOLS.has(toolName)) {
-    const path = params?.file_path ?? params?.path;
-    if (typeof path === 'string' && path.length > 0 && path.length <= 1024) {
+    // The act holds one file. A patch may touch many, so name the one the
+    // server should grade highest; the full list travels in `write_paths`.
+    const named = filePathsAsWritten(toolName, params);
+    const path = named.find((p) => SENSITIVE_PATH_PATTERN.test(p)) ?? named[0] ?? writes.paths[0];
+    if (path && path.length <= 1024) {
       return { kind: 'file', file: { path } };
     }
   }
@@ -580,7 +711,7 @@ function classifyShellTool(
   params: Record<string, unknown> | undefined,
   defaultRisk: number,
 ): ActionClassification | null {
-  return toolName === 'bash' || toolName === 'exec'
+  return SHELL_TOOLS.has(toolName)
     ? classifyBash(params?.command as string | undefined, defaultRisk)
     : null;
 }
@@ -656,6 +787,17 @@ interface ToolCallEvent {
   result?: unknown;
   workspace?: unknown;
   branch?: unknown;
+  /** Files the host itself read from an `apply_patch` call. */
+  derivedPaths?: unknown;
+}
+
+interface ToolCallContext {
+  agentId?: string;
+}
+
+interface AgentRunContext {
+  runId?: string;
+  workspaceDir?: string;
 }
 
 interface LlmOutputEvent {
@@ -679,9 +821,47 @@ interface CreatedAction {
 }
 
 function registerGovernanceGate(api: OpenClawPluginApi, config: PluginConfig): void {
-  api.on('before_tool_call', async (event, _ctx) =>
-    handleBeforeToolCall(event as ToolCallEvent, config)
+  api.on('before_tool_call', async (event, ctx) =>
+    handleBeforeToolCall(
+      event as ToolCallEvent,
+      config,
+      agentWorkspace(api, (ctx as ToolCallContext | undefined)?.agentId),
+    )
   );
+}
+
+/** The workspace configured for an agent, on hosts that can answer. */
+function agentWorkspace(api: OpenClawPluginApi, agentId: string | undefined): string | undefined {
+  try {
+    const { config, runtime } = api as unknown as {
+      config?: unknown;
+      runtime?: { agent?: { resolveAgentWorkspaceDir?: (config: unknown, agentId: string) => unknown } };
+    };
+    const dir = runtime?.agent?.resolveAgentWorkspaceDir?.(config, agentId || 'main');
+    return typeof dir === 'string' ? dir : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Remember which folder a run works in. OpenClaw tells conversation hooks, not
+ * `before_tool_call`, and a relative path means nothing without it. The prompt
+ * in the event is not read.
+ */
+function registerWorkspaceTracking(api: OpenClawPluginApi): void {
+  api.on('llm_input', async (_event, ctx) => {
+    const { runId, workspaceDir } = (ctx ?? {}) as AgentRunContext;
+    if (runId && workspaceDir) getTokenTurn(runId).workspaceDir = workspaceDir;
+  });
+}
+
+/** The folders a relative path of this call may start from, best known first. */
+function relativeBases(event: ToolCallEvent, configured: string | undefined): string[] {
+  const known = event.runId ? tokenTurnByRun.get(event.runId)?.workspaceDir : undefined;
+  if (known && isAbsolute(known)) return [known];
+  const candidates = [event.workspace, configured, process.cwd()];
+  return [...new Set(candidates.filter((dir): dir is string => typeof dir === 'string' && isAbsolute(dir)))];
 }
 
 function registerTokenAttribution(api: OpenClawPluginApi, config: PluginConfig): void {
@@ -734,11 +914,31 @@ function registerLivenessProbe(api: OpenClawPluginApi, config: PluginConfig): vo
   });
 }
 
+/**
+ * OpenClaw may run the tool when a hook throws, so nothing may escape from
+ * here: a call this code could not finish checking is a blocked call.
+ */
 async function handleBeforeToolCall(
   event: ToolCallEvent,
   config: PluginConfig,
+  configuredWorkspace?: string,
 ): Promise<HookResult> {
-  const { toolName, params, toolCallId, runId } = event;
+  try {
+    return await checkToolCall(event, config, configuredWorkspace);
+  } catch (err) {
+    return {
+      block: true,
+      blockReason: `DashClaw could not check this tool call, so it was blocked (${errorMessage(err) || 'unknown error'}).`,
+    };
+  }
+}
+
+async function checkToolCall(
+  event: ToolCallEvent,
+  config: PluginConfig,
+  configuredWorkspace?: string,
+): Promise<HookResult> {
+  const { toolName, toolCallId, runId } = event;
   const key = callKey(toolName, toolCallId, runId);
   if (!toolCallId && pendingActions.has(key)) {
     return {
@@ -748,8 +948,8 @@ async function handleBeforeToolCall(
         'Execution was interrupted because its outcome could not be correlated safely.',
     };
   }
-  const workspace = typeof event.workspace === 'string' ? event.workspace : undefined;
-  const classification = classifyToolCall(toolName, params, config, workspace);
+  const classification = classifyToolCall(event, config, relativeBases(event, configuredWorkspace));
+  if (classification.refusal) return { block: true, blockReason: classification.refusal };
 
   const client = getBeforeClient(config);
   if ('result' in client) return client.result;
@@ -760,13 +960,11 @@ async function handleBeforeToolCall(
 
   await maybeStartSession(event, client.value, config);
 
-  const decision = await guardClassifiedAction(client.value, classification, config);
+  const ask = askFor(classification, config);
+  const decision = await guardClassifiedAction(client.value, classification, config, ask);
   if ('result' in decision) return decision.result;
 
-  const block = blockResultForDecision(decision.value, toolName);
-  if (block) return block;
-
-  return openActionRecord({
+  const ctx: OpenActionContext = {
     client: client.value,
     classification,
     decision: decision.value,
@@ -774,7 +972,16 @@ async function handleBeforeToolCall(
     key,
     runId,
     config,
-  });
+    ask,
+  };
+  const block = blockResultForDecision(decision.value, toolName);
+  if (block) {
+    // The guard writes the blocked row by itself. It says so when it could not.
+    if (decision.value.recorded === false) await createGovernanceAction(ctx);
+    return block;
+  }
+
+  return openActionRecord(ctx);
 }
 
 function getBeforeClient(
@@ -817,21 +1024,122 @@ async function maybeStartSession(
   }
 }
 
+/**
+ * One request for a decision. The key makes a resent request return the first
+ * row. It is random, not derived from the call: two identical commands are two
+ * actions, and a model may repeat a tool call id.
+ */
+interface Ask {
+  id: string;
+  idempotencyKey: string;
+  expiresAt: number;
+}
+
+/** Asks an operator had not answered when the wait ended, so that a retry of
+ *  the same call continues the open request instead of prompting again. */
+const unansweredAsks = new Map<string, Ask>();
+// The window the SDK declares for an approval (approval_wait_seconds).
+const APPROVAL_OPEN_MS = 300_000;
+
+function askFor(classification: ActionClassification, config: PluginConfig): Ask {
+  const now = Date.now();
+  for (const [id, ask] of unansweredAsks) {
+    if (ask.expiresAt <= now) unansweredAsks.delete(id);
+  }
+  const { actionType, declaredGoal, act, writePaths } = classification;
+  const id = createHash('sha256')
+    .update(JSON.stringify([config.dashclawUrl, config.agentId, actionType, declaredGoal, act, writePaths]))
+    .digest('hex');
+  const open = unansweredAsks.get(id);
+  unansweredAsks.delete(id);
+  return open ?? { id, idempotencyKey: randomBytes(32).toString('hex'), expiresAt: now + APPROVAL_OPEN_MS };
+}
+
+/** The fields a path rule is matched on. */
+function pathFields(paths: string[] | undefined): { target?: string; write_paths?: string[] } {
+  const target = paths?.find((path) => path.length <= MAX_TARGET_CHARS);
+  return { ...(target ? { target } : {}), ...(paths ? { write_paths: paths } : {}) };
+}
+
+const VERDICT_WEIGHT: Record<string, number> = { allow: 0, warn: 1, require_approval: 3, block: 4 };
+
+/**
+ * The names to send with the recorded guard call when there are more than one
+ * call can carry. Cutting the list would let a protected file ride behind a
+ * hundred others, so every batch is asked about first (evaluate only, nothing
+ * recorded) and the one with the strictest answer goes into the real call.
+ * Null when a batch got no verdict.
+ */
+async function decidingPaths(
+  context: Record<string, unknown>,
+  paths: string[],
+  config: PluginConfig,
+): Promise<string[] | null> {
+  const batches: string[][] = [];
+  for (let i = 0; i < paths.length; i += MAX_WRITE_PATHS) batches.push(paths.slice(i, i + MAX_WRITE_PATHS));
+  const weights: Array<number | undefined> = [];
+  for (let i = 0; i < batches.length; i += BATCHES_AT_ONCE) {
+    weights.push(...await Promise.all(batches.slice(i, i + BATCHES_AT_ONCE).map((batch) => weigh({ ...context, ...pathFields(batch) }, config))));
+  }
+  const known = weights.filter((weight): weight is number => weight !== undefined);
+  return known.length < batches.length ? null : batches[known.indexOf(Math.max(...known))]!;
+}
+
+/** Ask for a verdict without recording anything. Undefined when there is none. */
+async function weigh(context: Record<string, unknown>, config: PluginConfig): Promise<number | undefined> {
+  try {
+    const response = await fetch(`${config.dashclawUrl}/api/guard?record=false`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-api-key': config.dashclawApiKey },
+      body: JSON.stringify({ ...context, agent_id: config.agentId }),
+      signal: AbortSignal.timeout(EXECUTION_CLAIM_TIMEOUT_MS),
+    });
+    const answer = await response.json() as { decision?: unknown } | null;
+    const { decision } = answer ?? {};
+    const verdict = typeof decision === 'string' ? decision : (decision as { decision?: unknown } | undefined)?.decision;
+    return typeof verdict === 'string' && Object.prototype.hasOwnProperty.call(VERDICT_WEIGHT, verdict) ? VERDICT_WEIGHT[verdict] : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 async function guardClassifiedAction(
   client: DashClaw,
   classification: ActionClassification,
   config: PluginConfig,
+  ask: Ask,
 ): Promise<{ value: ClaimAwareGuardDecision } | { result: HookResult }> {
+  const context = {
+    action_type: classification.actionType,
+    risk_score: classification.riskScore,
+    declared_goal: classification.declaredGoal,
+    reversible: classification.reversible,
+    systems_touched: classification.systemsTouched,
+    client_capabilities: ['execution_claims'],
+    ...(classification.act ? { act: classification.act } : {}),
+    ...(classification.unresolved
+      ? { intel: { bash: { validations: [{ check: 'write_paths', result: 'warn', reason: classification.unresolved }] } } }
+      : {}),
+  };
+  let paths = classification.writePaths;
+  if (paths && paths.length > MAX_WRITE_PATHS) {
+    const deciding = await decidingPaths(context, paths, config);
+    if (!deciding) {
+      return {
+        result: {
+          block: true,
+          blockReason: 'DashClaw gave no verdict on some of the files this call changes, so it was blocked. Try again, or split it into smaller steps.',
+        },
+      };
+    }
+    paths = deciding;
+  }
   try {
     const raw = await client.guard({
-        action_type: classification.actionType,
-        risk_score: classification.riskScore,
-        declared_goal: classification.declaredGoal,
-        reversible: classification.reversible,
-        systems_touched: classification.systemsTouched,
-        client_capabilities: ['execution_claims'],
-        ...(classification.act ? { act: classification.act } : {}),
-      });
+      ...context,
+      ...pathFields(paths),
+      idempotency_key: ask.idempotencyKey,
+    }, { record: true });
     const validated = validateGuardDecision(raw, config.requireExecutionClaims);
     if ('reason' in validated) {
       return {
@@ -844,6 +1152,10 @@ async function guardClassifiedAction(
     return { value: validated.value };
   } catch (err) {
     const msg = errorMessage(err) || 'unknown error';
+    if ([400, 413, 422].includes((err as { status?: number } | null)?.status ?? 0)) {
+      // An answer, not an outage: the server would not read the request.
+      return { result: { block: true, blockReason: `DashClaw refused to check this call (${msg}).` } };
+    }
     if (config.failClosed) {
       return {
         result: {
@@ -915,6 +1227,7 @@ interface OpenActionContext {
   key: string;
   runId?: string;
   config: PluginConfig;
+  ask: Ask;
 }
 
 async function openActionRecord(ctx: OpenActionContext): Promise<HookResult> {
@@ -934,6 +1247,10 @@ async function openActionRecord(ctx: OpenActionContext): Promise<HookResult> {
 async function createGovernanceAction(
   ctx: OpenActionContext,
 ): Promise<{ value: CreatedAction } | { result: HookResult }> {
+  if (ctx.decision.recorded === true && ctx.decision.action_id) {
+    return { value: { actionId: ctx.decision.action_id } };
+  }
+  // A server that did not write the row in the guard call.
   const { actionType, declaredGoal, riskScore, reversible, systemsTouched } =
     ctx.classification;
   try {
@@ -944,6 +1261,7 @@ async function createGovernanceAction(
       reversible,
       systems_touched: systemsTouched,
       client_capabilities: ['execution_claims'],
+      idempotency_key: ctx.ask.idempotencyKey,
       ...(ctx.classification.act ? { act: ctx.classification.act } : {}),
       metadata: { openclaw_tool_name: ctx.toolName },
     });
@@ -1070,8 +1388,8 @@ async function waitForRequiredApproval(
     if (isApprovalTimeout(err)) {
       // The server keeps the approval open past this bounded wait
       // (approval_wait_seconds = 300): the operator can still approve, and a
-      // retry of the same call passes via the guard's approval grant and
-      // createAction's idempotent-retry dedupe instead of opening a duplicate.
+      // retry of the same call goes on with this request, not a second one.
+      unansweredAsks.set(ctx.ask.id, ctx.ask);
       return {
         block: true,
         blockReason:
@@ -1367,6 +1685,7 @@ const pluginEntry: ReturnType<typeof definePluginEntry> = definePluginEntry({
 
     registerGovernanceGate(api, config);
 
+    registerWorkspaceTracking(api);
     registerTokenAttribution(api, config);
     registerRunCleanup(api, config);
 

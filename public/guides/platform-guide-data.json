@@ -6239,7 +6239,7 @@
       "title": "CLI (@dashclaw/cli)",
       "package": {
         "name": "@dashclaw/cli",
-        "version": "0.13.3",
+        "version": "0.14.0",
         "bin": {
           "dashclaw": "./bin/dashclaw.js"
         },
@@ -7400,7 +7400,7 @@
           "name": "@dashclaw/openclaw-plugin (OpenClaw gateway plugin)",
           "kind": "plugin",
           "status": "stable",
-          "statusEvidence": "package.json and openclaw.plugin.json are version 1.6.5 and declare OpenClaw compatibility >=2026.4.15.",
+          "statusEvidence": "package.json and openclaw.plugin.json are version 1.7.0 and declare OpenClaw compatibility >=2026.4.15.",
           "interface": "packages/openclaw-plugin/src/index.ts, built via `tsc` to dist/index.js; registered in openclaw.plugin.json (id: dashclaw-governance) with a configSchema; OpenClaw hooks: before_tool_call, after_tool_call, llm_output, agent_end",
           "purpose": "Routes each supported OpenClaw tool call through guard and optional approval, creates the action record, consumes the exact one-shot execution claim when protocol 1 is advertised, then records the outcome.",
           "envVars": [
@@ -7431,7 +7431,7 @@
         },
         "openclaw": {
           "name": "@dashclaw/openclaw-plugin",
-          "version": "1.6.5"
+          "version": "1.7.0"
         }
       }
     },

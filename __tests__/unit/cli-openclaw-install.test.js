@@ -4,7 +4,7 @@ import { tmpdir, homedir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { upsertEnvVar, buildAgentsMdBlock, isCodexAuthoredBlock, buildPluginConfigPatch, openclawBin, resolveConfigPath, resolveWorkspace, mergeAgentsMd, installOpenclaw, runOpenclaw, lastLine, expandHome, redactKey, isVersionAtLeast, resolveApiKey, installedPluginVersion } from '../../cli/lib/openclaw/install.js';
+import { upsertEnvVar, buildAgentsMdBlock, isCodexAuthoredBlock, buildPluginConfigPatch, openclawBin, resolveConfigPath, resolveWorkspace, mergeAgentsMd, installOpenclaw, runOpenclaw, lastLine, expandHome, redactKey, isVersionAtLeast, resolveApiKey, installedPluginVersion, loadsInGateway } from '../../cli/lib/openclaw/install.js';
 import { AGENTS_MANAGED_START, AGENTS_MANAGED_END } from '../../cli/lib/codex/install.js';
 
 describe('upsertEnvVar', () => {
@@ -364,7 +364,7 @@ describe('installOpenclaw', () => {
     // string 'config patch --stdin' since the patch moved to stdin, so a
     // `not.toContain('allow')` on it can no longer fail — it is the payload
     // that would carry plugins.allow and wipe every other enabled plugin.
-    const payload = JSON.parse(h.inputFor('config patch'));
+    const payload = JSON.parse(h.inputFor('config patch --stdin'));
     expect(payload.plugins.allow).toBeUndefined();
     expect(Object.keys(payload.plugins)).toEqual(['entries']);
   });
@@ -380,7 +380,7 @@ describe('installOpenclaw', () => {
     // Same tautology trap: the key was never going to appear in the argv once
     // the payload moved to stdin. The property with teeth is that the stdin
     // payload itself carries no key unless --write-config asked for one.
-    const payload = h.inputFor('config patch');
+    const payload = h.inputFor('config patch --stdin');
     expect(payload).not.toContain(SAMPLE_KEY);
     expect(JSON.parse(payload).plugins.entries['dashclaw-governance'].config.dashclawApiKey).toBeNull();
     expect(h.calls.join('\n')).not.toContain(SAMPLE_KEY);
@@ -412,7 +412,7 @@ describe('installOpenclaw', () => {
       calls.push(argv.join(' '));
       if (argv[0] === 'config' && argv[1] === 'file') return { ok: true, stdout: cfg, stderr: '' };
       if (argv[0] === 'config' && argv[1] === 'get') return { ok: true, stdout: JSON.stringify(workspaceDir), stderr: '' };
-      if (argv[0] === 'config' && argv[1] === 'patch') return { ok: false, stdout: '', stderr: 'patch boom' };
+      if (argv[0] === 'config' && argv[1] === 'patch' && argv[2] === '--stdin') return { ok: false, stdout: '', stderr: 'patch boom' };
       return { ok: true, stdout: '', stderr: '' };
     };
     const preflightImpl = async () => {};
@@ -439,7 +439,7 @@ describe('installOpenclaw', () => {
       baseUrl: 'https://dc.example.com', apiKey: 'k', agentId: 'a',
       envPath, run: h.run, preflightImpl: h.preflightImpl, logger: { info() {}, warn() {} },
     });
-    const patchAt = h.calls.findIndex((c) => c.startsWith('config patch'));
+    const patchAt = h.calls.findIndex((c) => c.startsWith('config patch --stdin'));
     const enableAt = h.calls.findIndex((c) => c.startsWith('plugins enable'));
     expect(patchAt).toBeGreaterThanOrEqual(0);
     expect(enableAt).toBeGreaterThan(patchAt);
@@ -459,7 +459,7 @@ describe('installOpenclaw', () => {
     const snapshot = () => (existsSync(envPath) ? readFileSync(envPath, 'utf8') : null);
     const run = async (argv) => {
       const cmd = argv.join(' ');
-      if (cmd.startsWith('config patch')) seen.patch = snapshot();
+      if (cmd.startsWith('config patch --stdin')) seen.patch = snapshot();
       if (cmd.startsWith('plugins enable')) seen.enable = snapshot();
       if (argv[0] === 'config' && argv[1] === 'file') return { ok: true, stdout: '/tmp/openclaw.json', stderr: '' };
       if (argv[0] === 'config' && argv[1] === 'get' && argv[2].endsWith('.enabled')) return { ok: true, stdout: 'true', stderr: '' };
@@ -519,11 +519,11 @@ describe('installOpenclaw', () => {
       baseUrl: 'https://dc.example.com', apiKey: SAMPLE_KEY, agentId: 'a',
       writeConfig: true, envPath, run: h.run, preflightImpl: h.preflightImpl, logger: { info() {}, warn() {} },
     });
-    const patchCall = h.calls.find((c) => c.startsWith('config patch'));
+    const patchCall = h.calls.find((c) => c.startsWith('config patch --stdin'));
     expect(patchCall).toBe('config patch --stdin');
     expect(patchCall).not.toContain('{');
 
-    const payload = h.inputFor('config patch');
+    const payload = h.inputFor('config patch --stdin');
     expect(JSON.parse(payload).plugins.entries['dashclaw-governance'].config.dashclawUrl)
       .toBe('https://dc.example.com');
     // --write-config puts the key IN the payload; the point is that the payload
@@ -680,7 +680,7 @@ describe('installOpenclaw', () => {
       baseUrl: 'https://dc.example.com', apiKey: 'k', agentId: 'a', pluginVersion: '1.6.2',
       envPath, run, preflightImpl: async () => {}, logger: { info() {}, warn() {} },
     });
-    expect(calls).toContain('plugins install @dashclaw/openclaw-plugin@1.6.2');
+    expect(calls).toContain('plugins install npm:@dashclaw/openclaw-plugin@1.6.2');
   });
 
   it('fails verification when plugins enable exited 0 without enabling anything', async () => {
@@ -721,7 +721,7 @@ describe('installOpenclaw', () => {
       envPath, run, preflightImpl: async () => {}, logger: { info() {}, warn() {} },
     })).rejects.toThrow(/workspace/);
     expect(calls.some((c) => c.startsWith('plugins install'))).toBe(false);
-    expect(calls.some((c) => c.startsWith('config patch'))).toBe(false);
+    expect(calls.some((c) => c.startsWith('config patch --stdin'))).toBe(false);
     expect(calls.some((c) => c.startsWith('plugins enable'))).toBe(false);
     expect(existsSync(envPath)).toBe(false);
   });
@@ -774,7 +774,7 @@ describe('installOpenclaw', () => {
       if (argv[0] === 'config' && argv[1] === 'file') return { ok: true, stdout: '/tmp/openclaw.json', stderr: '' };
       if (argv[0] === 'config' && argv[1] === 'get') return { ok: true, stdout: JSON.stringify(workspaceDir), stderr: '' };
       // openclaw quotes the payload it could not parse — including the key.
-      if (argv[0] === 'config' && argv[1] === 'patch') {
+      if (argv[0] === 'config' && argv[1] === 'patch' && argv[2] === '--stdin') {
         return { ok: false, stdout: '', stderr: `JSON5 parse failed near ${opts?.input}` };
       }
       return { ok: true, stdout: '', stderr: '' };
@@ -1091,5 +1091,233 @@ describe('cli wiring', () => {
     // vs apiKey) — that depends on whether main() supplies a default
     // baseUrl, which isn't this test's concern.
     expect(stderr).toMatch(/is required/);
+  });
+});
+
+// The option lists are those of the real programs, shortened.
+const HELP = {
+  current: '--accept-capabilities  Accept the plugin\'s declared\n  --acknowledge-install-policy-warning  Acknowledge security.installPolicy\n' +
+    '  --dangerously-force-unsafe-install    Deprecated no-op; security.installPolicy\n  --force   Confirm non-ClawHub sources and\n  --no-enable  Preserve existing plugin enablement,',
+  older: '--dangerously-force-unsafe-install  Bypass built-in dangerous-code install\n  --force   Overwrite an existing installed plugin or',
+};
+
+function fakeOpenclaw({ help = HELP.current, patchHelp = '  --stdin   Read a JSON5 config patch object', present = null, on = () => null } = {}) {
+  const calls = [];
+  const ok = (stdout = '') => ({ ok: true, stdout, stderr: '' });
+  const run = async (argv, opts) => {
+    const cmd = argv.join(' ');
+    calls.push(cmd);
+    const special = on(cmd, opts);
+    if (special) return special;
+    if (cmd === 'plugins install --help') return ok(help);
+    if (cmd === 'config patch --help') return ok(patchHelp);
+    if (cmd === '--version') return ok('OpenClaw 2026.4.15 (041266a)');
+    if (cmd === 'config file') return ok('/tmp/openclaw.json');
+    if (cmd === 'plugins list --json') return ok(JSON.stringify({ plugins: present ? [{ id: 'dashclaw-governance', version: present }] : [] }));
+    if (cmd.endsWith('.enabled')) return ok('true');
+    if (cmd.startsWith('config get')) return ok(JSON.stringify(workspaceDir));
+    if (cmd.startsWith('plugins inspect')) return ok(JSON.stringify({ plugin: { status: 'loaded' }, typedHooks: [{ name: 'before_tool_call' }], diagnostics: [] }));
+    return ok();
+  };
+  return { calls, run, installs: () => calls.filter((c) => c.startsWith('plugins install') && !c.endsWith('--help')) };
+}
+
+async function install(fake, opts = {}) {
+  const said = [];
+  const envPath = join(mkdtempSync(join(tmpdir(), 'oc-env-')), '.env');
+  const logger = { info: (m) => said.push(m), warn: (m) => said.push(m) };
+  const outcome = await installOpenclaw({
+    baseUrl: 'https://dc.example.com', apiKey: 'k', agentId: 'a', pluginVersion: '1.7.0', env: {},
+    envPath, run: fake.run, preflightImpl: async () => {}, logger, ...opts,
+  }).then((result) => ({ result }), (error) => ({ error }));
+  return { ...outcome, said: said.join('\n'), wroteEnv: existsSync(envPath) };
+}
+
+describe('consent for what the plugin can do', () => {
+  const PLUGIN = 'plugins install npm:@dashclaw/openclaw-plugin@1.7.0';
+
+  it('asks in a terminal, and a yes accepts', async () => {
+    const fake = fakeOpenclaw();
+    const asked = [];
+    const { result, said } = await install(fake, { interactive: true, prompt: async (q) => { asked.push(q); return 'y'; } });
+    expect(result.verified).toEqual({ config: true, plugins: true, enabled: true });
+    expect(asked).toEqual(['Accept these capabilities? [y/N] ']);
+    expect(fake.installs()).toEqual([`${PLUGIN} --force --accept-capabilities --no-enable`]);
+    expect(said).toMatch(/whole conversations/);
+    expect(said).toMatch(/--force\)\. OpenClaw asks for that because the plugin does not come from ClawHub/);
+  });
+
+  it.each(['', 'n', 'no', 'sure', 'yess'])('installs and changes nothing when the answer is "%s"', async (answer) => {
+    const fake = fakeOpenclaw();
+    const { error, wroteEnv } = await install(fake, { interactive: true, prompt: async () => answer });
+    expect(error.message).toMatch(/NOT governed/);
+    expect(fake.installs()).toEqual([]);
+    expect(fake.calls).not.toContain('config patch --stdin');
+    expect(wroteEnv).toBe(false);
+  });
+
+  it('takes a closed terminal for a no', async () => {
+    const fake = fakeOpenclaw();
+    const { error } = await install(fake, { interactive: true, prompt: async () => { throw new Error('stdin closed'); } });
+    expect(error.message).toMatch(/NOT governed/);
+    expect(fake.installs()).toEqual([]);
+  });
+
+  it('stops without a terminal, and prints the exact command', async () => {
+    const fake = fakeOpenclaw();
+    const { error, said, wroteEnv } = await install(fake);
+    expect(error.message).toMatch(/NOT governed/);
+    expect(error.message).toMatch(/\n {2}dashclaw install openclaw --accept-capabilities$/);
+    expect(said).toMatch(/whole conversations/);
+    expect(fake.installs()).toEqual([]);
+    expect(wroteEnv).toBe(false);
+  });
+
+  it('goes on without a terminal when the flag is there', async () => {
+    const fake = fakeOpenclaw();
+    const { result, said } = await install(fake, { acceptCapabilities: true });
+    expect(result.verified.plugins).toBe(true);
+    expect(fake.installs()).toEqual([`${PLUGIN} --force --accept-capabilities --no-enable`]);
+    expect(said).toMatch(/Accepted with --accept-capabilities/);
+  });
+
+  it('keeps conversation access off when asked, before the plugin is enabled', async () => {
+    let patch = null;
+    const fake = fakeOpenclaw({ on: (cmd, opts) => {
+      if (cmd === 'config patch --stdin') patch = JSON.parse(opts.input);
+      return null;
+    } });
+    const { said } = await install(fake, { acceptCapabilities: true, conversationAccess: false });
+    expect(patch.plugins.entries['dashclaw-governance'].hooks).toEqual({ allowConversationAccess: false });
+    expect(fake.calls.indexOf('config patch --stdin')).toBeLessThan(fake.calls.indexOf('plugins enable dashclaw-governance'));
+    expect(said).toMatch(/You lose token counts, and relative paths/);
+    const refusal = await install(fakeOpenclaw(), { conversationAccess: false });
+    expect(refusal.error.message).toMatch(/--accept-capabilities --no-conversation-access$/);
+  });
+
+  it('never writes a grant of conversation access itself', () => {
+    expect(buildPluginConfigPatch({ agentId: 'a', baseUrl: 'u' }).plugins.entries['dashclaw-governance']).not.toHaveProperty('hooks');
+  });
+
+  it('asks before enabling a plugin that is there but was never accepted', async () => {
+    const refuse = (cmd) => (cmd === 'plugins enable dashclaw-governance'
+      ? { ok: false, stdout: '', stderr: 'Plugin "dashclaw-governance" requires capability consent.' } : null);
+    const no = fakeOpenclaw({ present: '1.7.0', on: refuse });
+    expect((await install(no)).error.message).toMatch(/NOT governed/);
+    expect(no.calls).not.toContain('plugins enable dashclaw-governance --accept-capabilities');
+    const yes = fakeOpenclaw({ present: '1.7.0', on: refuse });
+    expect((await install(yes, { acceptCapabilities: true })).result.verified.plugins).toBe(true);
+    expect(yes.calls).toContain('plugins enable dashclaw-governance --accept-capabilities');
+  });
+});
+
+describe('older and refusing OpenClaw releases', () => {
+  it('stops first on a release that cannot take the settings', async () => {
+    const fake = fakeOpenclaw({ patchHelp: '  --section <section>  Configuration sections for guided setup' });
+    const { error, wroteEnv } = await install(fake, { acceptCapabilities: true });
+    expect(error.message).toMatch(/NOT governed.*2026\.4\.15.*too old.*Nothing was installed or changed/s);
+    expect(fake.calls.some((c) => /^plugins (install|enable)/.test(c) || c === 'config patch --stdin')).toBe(false);
+    expect(wroteEnv).toBe(false);
+  });
+
+  it('passes no flag an older release does not need, and says what it installs', async () => {
+    const fake = fakeOpenclaw({ help: HELP.older });
+    const { result, said } = await install(fake);
+    expect(result.verified.plugins).toBe(true);
+    expect(fake.installs()).toEqual(['plugins install npm:@dashclaw/openclaw-plugin@1.7.0']);
+    expect(said).toMatch(/does not ask for consent/);
+  });
+
+  it('says so before it replaces an older plugin', async () => {
+    const fake = fakeOpenclaw({ help: HELP.older, present: '1.6.5' });
+    const { said } = await install(fake);
+    expect(fake.installs()).toEqual(['plugins install npm:@dashclaw/openclaw-plugin@1.7.0 --force']);
+    expect(said).toMatch(/replaces the installed version 1\.6\.5 \(openclaw --force\)/);
+  });
+
+  it('falls back to the bare name only when the npm: form is not known', async () => {
+    const answer = (stderr) => (cmd) => (cmd.startsWith('plugins install npm:') ? { ok: false, stdout: '', stderr } : null);
+    const old = fakeOpenclaw({ help: HELP.older, on: answer('unsupported npm spec: protocol specs are not allowed') });
+    await install(old);
+    expect(old.installs()[1]).toBe('plugins install @dashclaw/openclaw-plugin@1.7.0');
+    const broken = fakeOpenclaw({ help: HELP.older, on: answer('network error') });
+    expect((await install(broken)).error.message).toMatch(/NOT governed.*network error/s);
+    expect(broken.installs()).toHaveLength(1);
+  });
+
+  it('never overrides the install scan, and leaves that choice to the person', async () => {
+    const reason = 'WARNING: Plugin "dashclaw-governance" contains dangerous code patterns: Environment variable access combined with network send';
+    const fake = fakeOpenclaw({ help: HELP.older, on: (cmd) => (cmd.startsWith('plugins install npm:') ? { ok: false, stdout: 'Extracting…', stderr: reason } : null) });
+    const { error, wroteEnv } = await install(fake, { acceptCapabilities: true });
+    expect(error.message).toContain('NOT governed');
+    expect(error.message).toContain(reason);
+    expect(error.message).toContain('openclaw plugins install npm:@dashclaw/openclaw-plugin@1.7.0 --dangerously-force-unsafe-install');
+    expect(error.message).toMatch(/update OpenClaw/);
+    expect(fake.calls.some((c) => c.includes('unsafe') || c.includes('acknowledge'))).toBe(false);
+    expect(wroteEnv).toBe(false);
+  });
+
+  it('installs another build when told to, whatever is there', async () => {
+    const fake = fakeOpenclaw({ present: '9.9.9' });
+    await install(fake, { acceptCapabilities: true, env: { DASHCLAW_OPENCLAW_PLUGIN_SPEC: 'npm-pack:/tmp/p.tgz' } });
+    expect(fake.installs()).toEqual(['plugins install npm-pack:/tmp/p.tgz --force --accept-capabilities --no-enable']);
+  });
+});
+
+describe('verification looks at the hook that enforces', () => {
+  const doctorFails = (report) => (cmd) => {
+    if (cmd === 'plugins doctor') return { ok: false, stdout: 'typed hook "llm_output" blocked', stderr: '' };
+    return cmd.startsWith('plugins inspect') ? report : null;
+  };
+  const inspect = (hooks, diagnostics = []) => ({ ok: true, stderr: '', stdout: JSON.stringify({ plugin: { status: 'loaded' }, typedHooks: hooks.map((name) => ({ name })), diagnostics }) });
+  const refused = ['llm_input', 'llm_output', 'agent_end'].map((name) => ({ message: `typed hook "${name}" blocked because` }));
+
+  it('passes with a notice when only optional hooks are refused', async () => {
+    const { result, said } = await install(fakeOpenclaw({ on: doctorFails(inspect(['after_tool_call', 'before_tool_call'], refused)) }), { acceptCapabilities: true });
+    expect(result.verified.plugins).toBe(true);
+    expect(said).toMatch(/Enforcement is on\. OpenClaw refused these optional hooks: llm_input, llm_output, agent_end/);
+    expect(said).not.toMatch(/verification failed/);
+  });
+
+  it('fails when the enforcing hook is missing', async () => {
+    const { result, said } = await install(fakeOpenclaw({ on: doctorFails(inspect(['after_tool_call'], refused)) }), { acceptCapabilities: true });
+    expect(result.verified.plugins).toBe(false);
+    expect(said).toMatch(/before_tool_call is not registered/);
+  });
+
+  const pluginDir = (manifest) => {
+    const dir = mkdtempSync(join(tmpdir(), 'oc-plugin-'));
+    writeFileSync(join(dir, 'openclaw.plugin.json'), JSON.stringify(manifest));
+    return dir;
+  };
+  const inspectAt = (rootDir) => (cmd) => (cmd.startsWith('plugins inspect')
+    ? { ok: true, stderr: '', stdout: JSON.stringify({ plugin: { status: 'loaded', rootDir }, typedHooks: [{ name: 'before_tool_call' }] }) }
+    : null);
+
+  it('fails for a build that a gateway would not load, although its hook is registered', async () => {
+    const { result, said } = await install(fakeOpenclaw({ on: inspectAt(pluginDir({ id: 'dashclaw-governance' })) }), { acceptCapabilities: true });
+    expect(result.verified.plugins).toBe(false);
+    expect(said).toMatch(/NOT governed/);
+    expect(said).toMatch(/does not load this build of the plugin \(1\.7\.0\), so its tool calls run unchecked/);
+    expect(said).not.toMatch(/Enforcement is on/);
+  });
+
+  it('passes for the manifest this repository ships', async () => {
+    const shipped = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'packages', 'openclaw-plugin');
+    expect(loadsInGateway(shipped)).toBe(true);
+    const { result, said } = await install(fakeOpenclaw({ on: inspectAt(shipped) }), { acceptCapabilities: true });
+    expect(result.verified.plugins).toBe(true);
+    expect(said).not.toMatch(/NOT governed|Could not read/);
+  });
+
+  it('says so when it cannot tell whether a gateway loads the plugin', async () => {
+    const { result, said } = await install(fakeOpenclaw(), { acceptCapabilities: true });
+    expect(result.verified.plugins).toBe(true);
+    expect(said).toMatch(/check that your gateway loads it/);
+  });
+
+  it('trusts plugins doctor when this OpenClaw cannot list hooks', async () => {
+    const { result } = await install(fakeOpenclaw({ on: doctorFails({ ok: false, stdout: '', stderr: 'unknown option' }) }), { acceptCapabilities: true });
+    expect(result.verified.plugins).toBe(false);
   });
 });

@@ -13,6 +13,43 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 
 ## [Unreleased]
 
+### CLI [0.14.0]
+
+#### Added
+
+- **Eight more agents are enforced: Cursor, GitHub Copilot, Gemini CLI, Cline, Windsurf, opencode, Amp and OpenHands.** A blocked tool call is cancelled before it runs. `dashclaw install <agent>` sets each one up, the liveness probe checks it, and each has a guide page.
+- A nightly run starts every real agent at its latest three versions and tries to write a file that policy forbids. The results are on the compatibility page.
+
+#### Security
+
+- **Path rules read what a shell command writes.** The hook used to describe only the first command of a line. It now finds redirects, `tee`, `cp`, `mv`, `rm`, `sed -i`, scripts handed to a shell and more in any part of it. A write it cannot name is marked on the record.
+- Hermes and Codex file edits reach the policy with every path they touch.
+
+### OpenClaw plugin [1.7.0]
+
+#### Security
+
+- **The plugin now enforces in an OpenClaw gateway.** Up to 1.6.5 the manifest did not ask to be loaded for its hooks. `openclaw agent exec` loaded the plugin, but `openclaw gateway run` skipped it without a message, although OpenClaw listed it as enabled. Every tool call of such a gateway ran without a policy check and without a ledger row (seen with 1.6.5 on OpenClaw 2026.12.23). **Update the plugin and restart the gateway:** `dashclaw install openclaw`.
+- **A shell command that writes a protected file is blocked.** The plugin works out what a command writes (redirects, `tee`, `cp`, `mv`, `rm`, `sed -i` and more) with the rules of the Python hook and sends the files as `target` and `write_paths`. Before, `echo x > protected` matched no path rule. One table of cases tests both readers.
+- **`apply_patch` reports every file it touches:** added, updated, deleted and moved ones. Before, its paths were not read and the record said `(unknown)`. A patch whose files cannot be read is blocked.
+- Symbolic links and `..` are followed to the file the write lands in.
+- More than 100 files are checked in batches, and the strictest answer decides. A command past the limits of the reader, and any error while a call is checked, is a block.
+
+#### Fixed
+
+- A blocked call has a row in the ledger. The plugin asks the guard with `?record=true`, so allow, approval and block each write exactly one row.
+- The manifest declares `contracts.conversationAccess`, which current OpenClaw needs for token attribution.
+
+### CLI: `dashclaw install openclaw`
+
+- Installs on current OpenClaw: it asks for the `npm:` source and passes on your consent. It asks `Accept these capabilities? [y/N]` first, or needs `--accept-capabilities` without a terminal. `--no-conversation-access` keeps conversations closed to the plugin.
+- The check at the end looks at the hook that blocks and at whether a gateway loads the installed build. If either fails, the command says that OpenClaw is not governed and exits 1. A refused optional hook is a notice.
+- An OpenClaw without `config patch --stdin` is refused before anything is changed. A refusal by OpenClaw's install scan stops the install with its reason.
+
+### Compatibility run
+
+- OpenClaw is tested in a gateway too, as its own program next to `openclaw agent exec`. The plugin is packed from the checkout.
+
 ## [5.41.1] - 2026-12-29
 
 ### Fixed

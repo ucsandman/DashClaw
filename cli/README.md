@@ -192,8 +192,16 @@ dashclaw install openclaw --write-config          # store the key in openclaw.js
 dashclaw install openclaw --openclaw-bin <path>   # openclaw executable, if not on PATH
 dashclaw install openclaw --workspace <path>      # override the workspace resolved from config
 dashclaw install openclaw --plugin-version <v>    # MINIMUM plugin version (default: run `dashclaw install --help`)
-dashclaw install openclaw --no-verify             # skip the post-install config validate + plugins doctor check
+dashclaw install openclaw --no-verify             # skip the check at the end
+dashclaw install openclaw --accept-capabilities   # agree to what the plugin may do, for a script without a terminal
+dashclaw install openclaw --no-conversation-access  # keep conversations closed to the plugin
 ```
+
+**Consent is yours.** OpenClaw asks before a plugin may see tool calls and conversations. The installer lists what the plugin gets and asks `Accept these capabilities? [y/N]`. Without a terminal and without `--accept-capabilities` it exits `1`, says that OpenClaw is not governed yet, prints the exact command, and changes nothing. `--force` is passed only where OpenClaw uses it to confirm a source other than ClawHub, or to replace an older version, and the output says so first. If the install scan of OpenClaw refuses the plugin, the installer stops with the reason. It never overrides the scan.
+
+With `--no-conversation-access` blocking and approvals still work. Token and cost attribution is lost, and a relative path is checked against the folder OpenClaw runs in.
+
+An OpenClaw without `config patch --stdin` (2026.4.15 for example) is refused before anything is installed or changed.
 
 **Write order is load-bearing.** The API key lands in `.env` **first**, before the config patch and before the plugin is enabled. It is inert there until a plugin exists to read it and the write is idempotent, so writing it early costs nothing — while writing it last leaves a window where an EPERM, or a Ctrl-C during the seconds those subprocesses take, brings the plugin up live with `failClosed` and no key anywhere, and it then refuses every tool call. It also has to precede the *patch*, not just the enable: on the migration path the patch is what deletes the plaintext key from `openclaw.json`.
 
@@ -205,7 +213,7 @@ The API key is resolved in this order: `--api-key`, then `DASHCLAW_API_KEY` / sa
 
 Re-running is the documented remedy for a broken agent, so the plugin install is **skipped when an equal-or-newer version is already installed** rather than pinning a newer plugin back down to the default version. That makes `--plugin-version` a **minimum, not a pin**: it will install *up* to the version you name and never downgrade past it.
 
-Unlike `install claude`/`install codex`, the target agent calls no DashClaw tools itself — the plugin intercepts every tool call automatically, so guard/record/session-start are already satisfied. The install ends with a verification step (`openclaw config validate`, `openclaw plugins doctor`, and a read-back of `plugins.entries.dashclaw-governance.enabled`, skippable with `--no-verify`): the install still completes and files are written even if verification fails, but the command exits `1` and prints what to check, because an install that looks done while governance silently isn't enforcing is the one failure mode this feature exists to prevent. The enabled flag is read back rather than inferred from `plugins enable` exiting 0.
+Unlike `install claude`/`install codex`, the target agent calls no DashClaw tools itself: the plugin intercepts every tool call automatically, so guard/record/session-start are already satisfied. The install ends with a verification step, skippable with `--no-verify`: `openclaw config validate`, a read-back of `plugins.entries.dashclaw-governance.enabled`, whether OpenClaw registered the `before_tool_call` hook, and whether the installed build is one a gateway loads. A refused optional hook (`llm_input`, `llm_output`, `agent_end`) is a notice and not a failure, although `openclaw plugins doctor` exits `1` for it. The files are written even if verification fails, but the command says that OpenClaw is not governed, exits `1` and prints what to check, because an install that looks done while governance silently isn't enforcing is the one failure mode this feature exists to prevent. The enabled flag is read back rather than inferred from `plugins enable` exiting 0.
 
 ### `dashclaw install <agent>`
 

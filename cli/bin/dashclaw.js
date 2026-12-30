@@ -641,8 +641,10 @@ async function cmdInstallOpenclaw() {
       logger: console,
     });
 
+    const governed = !result.verified || Object.values(result.verified).every(Boolean);
     console.log();
-    console.log(`  ${green('Done.')} DashClaw governance is wired into OpenClaw.`);
+    if (governed) console.log(`  ${green('Done.')} DashClaw governance is wired into OpenClaw.`);
+    else console.log(`  ${yellow('OpenClaw is NOT governed yet.')} The files are written, but the check at the end failed.`);
     console.log(`  ${dim('Agent id:')} ${installAgentId}`);
     console.log(`  ${dim('Config:')}   ${result.configPath}${result.configBackup ? dim(' (backup: ' + result.configBackup + ')') : ''}`);
     console.log(`  ${dim('AGENTS:')}   ${result.agentsMd.path}${result.agentsMd.backup ? dim(' (backup: ' + result.agentsMd.backup + ')') : ''}`);
@@ -651,18 +653,19 @@ async function cmdInstallOpenclaw() {
       console.log(`  ${yellow('Replaced a codex-authored governance block.')} That block told the`);
       console.log(`  agent to call an MCP server OpenClaw does not have.`);
     }
-    console.log();
-    console.log(`  Next: restart the OpenClaw gateway so the plugin loads.`);
+    if (governed) {
+      console.log();
+      console.log(`  Next: restart the OpenClaw gateway so the plugin loads.`);
+    }
 
     // The library warns (governance may not be enforcing) but leaves the exit
     // code to the caller. A silent success here is exactly the "looks
     // installed, nothing is actually enforcing" failure this feature exists
     // to prevent, so a failed verify must fail the command.
-    if (result.verified && (!result.verified.config || !result.verified.plugins || !result.verified.enabled)) {
+    if (!governed) {
       console.log();
-      console.log(`  ${yellow('WARNING: verification failed.')} The install above DID complete —`);
-      console.log(`  config was patched and AGENTS.md was written. Governance may not be`);
-      console.log(`  enforcing yet. Run ${dim('openclaw config validate')} and ${dim('openclaw plugins doctor')} to see why.`);
+      console.log(`  ${yellow('WARNING: verification failed.')} The reason is in the warning above.`);
+      console.log(`  ${dim('openclaw config validate')} and ${dim('openclaw plugins doctor')} have the details.`);
       process.exitCode = 1;
     }
 

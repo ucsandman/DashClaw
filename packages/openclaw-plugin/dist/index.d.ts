@@ -2,8 +2,9 @@
  * @dashclaw/openclaw-plugin
  *
  * OpenClaw plugin that routes every tool call through DashClaw governance:
- *   1. `before_tool_call` → `guard()` + optional `waitForApproval()` +
- *      `createAction()` to open a governance record.
+ *   1. `before_tool_call` → `guard()` with recording on, so every verdict has
+ *      a ledger row (a block too), then an optional `waitForApproval()`.
+ *      `createAction()` opens the row on a server that does not record.
  *   2. `after_tool_call`  → `updateOutcome()` to close that record.
  *
  * Type accuracy notes (verified against `openclaw` plugin SDK types):
