@@ -26,6 +26,7 @@ import { Card, CardHeader, CardContent } from '../components/ui/Card';
 import { isDemoMode } from '../lib/isDemoMode';
 import { demoIntegrationsConnections, demoIntegrationsSettings } from '../lib/demoIntegrationsData';
 import { useEffectiveRole } from '../hooks/useEffectiveRole';
+import ApprovalChannelsSection from './ApprovalChannelsSection';
 import { REMOTE_APPROVAL_ROUTING_KEY } from '../lib/remoteApprovalRouting';
 import ApprovalRoutingPanel from './ApprovalRoutingPanel';
 
@@ -67,7 +68,7 @@ interface IntegrationField {
 }
 
 export default function IntegrationsPage() {
-  const { isAdmin } = useEffectiveRole();
+  const { isAdmin, settled: roleSettled } = useEffectiveRole();
 
   const [settings, setSettings] = useState<Record<string, SettingEntry>>({});
   const [agentConnections, setAgentConnections] = useState<AgentConnection[]>([]);
@@ -86,6 +87,8 @@ export default function IntegrationsPage() {
   const [showValues, setShowValues] = useState<Record<string, boolean>>({});
   const [activeCategory, setActiveCategory] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
+  // Bumped after credentials are saved so the approval channels section reads readiness again.
+  const [channelsRefresh, setChannelsRefresh] = useState(0);
 
   const fetchConnections = useCallback(async () => {
     try {
@@ -244,6 +247,7 @@ export default function IntegrationsPage() {
       }
 
       await fetchSettings();
+      setChannelsRefresh((n) => n + 1);
       closeEditor();
       // The last check still says "error" for the old value. Check the new one.
       if (hadUnreadable) void handleRefreshHealth();
@@ -466,6 +470,15 @@ export default function IntegrationsPage() {
           </button>
         </div>
       )}
+
+      {/* Approval channels: where a pending approval is delivered and answered */}
+      <ApprovalChannelsSection
+        isAdmin={isAdmin}
+        roleSettled={roleSettled}
+        demo={isDemoMode()}
+        onConfigure={openEditor}
+        refreshKey={channelsRefresh}
+      />
 
       {/* Search Bar */}
       <div className="relative mb-4">

@@ -5,7 +5,7 @@ import type { Row, SqlClient } from './actions.repository.shared';
  * Fetch historical actions for policy simulation.
  */
 /**
- * A Neon HTTP driver batches its three delete statements into one atomic
+ * A Neon HTTP driver batches its delete statements into one atomic
  * `.transaction()` call so a mid-sequence failure can't tear the audit trail
  * (children gone, action_records rows still present and visible to a
  * concurrent reader). The local/self-host `postgres`-package driver
@@ -26,6 +26,10 @@ type TransactableSql = SqlClient & {
 
 /**
  * Delete actions by a list of specific action IDs, including related loops and assumptions.
+ *
+ * The sent approval messages and their one time tokens go too. A caller may
+ * choose its own action id, so without this an old message could answer a new
+ * request that was given the id of a deleted one.
  */
 export async function deleteActionsByIds(sql: SqlClient, orgId: string, idList: string[]): Promise<Row[]> {
   const txSql = sql as TransactableSql;
@@ -33,12 +37,16 @@ export async function deleteActionsByIds(sql: SqlClient, orgId: string, idList: 
     const results = await txSql.transaction((txn) => [
       txn`DELETE FROM open_loops WHERE action_id = ANY(${idList}) AND org_id = ${orgId}`,
       txn`DELETE FROM assumptions WHERE action_id = ANY(${idList}) AND org_id = ${orgId}`,
+      txn`DELETE FROM approval_channel_tokens WHERE action_id = ANY(${idList}) AND org_id = ${orgId}`,
+      txn`DELETE FROM approval_notifications WHERE action_id = ANY(${idList}) AND org_id = ${orgId}`,
       txn`DELETE FROM action_records WHERE action_id = ANY(${idList}) AND org_id = ${orgId} RETURNING action_id`,
     ]);
-    return results[2] ?? [];
+    return results[4] ?? [];
   }
   await sql`DELETE FROM open_loops WHERE action_id = ANY(${idList}) AND org_id = ${orgId}`;
   await sql`DELETE FROM assumptions WHERE action_id = ANY(${idList}) AND org_id = ${orgId}`;
+  await sql`DELETE FROM approval_channel_tokens WHERE action_id = ANY(${idList}) AND org_id = ${orgId}`;
+  await sql`DELETE FROM approval_notifications WHERE action_id = ANY(${idList}) AND org_id = ${orgId}`;
   return sql`DELETE FROM action_records WHERE action_id = ANY(${idList}) AND org_id = ${orgId} RETURNING action_id`;
 }
 
@@ -102,34 +110,28 @@ export async function listActionIdsByFilter(
 }
 
 /**
- * Filtered bulk delete mirroring DELETE /api/actions semantics: related
- * open_loops and assumptions rows go first, then the action rows themselves.
+ * Filtered bulk delete mirroring DELETE /api/actions semantics: related rows
+ * go first (loops, assumptions, approval messages and their tokens), then the
+ * action rows themselves.
  * Uses the same WHERE builder as listActionIdsByFilter, so the write-ahead
  * audit's target set and the deletion always agree on what the filter means.
  */
 export async function deleteActionsByFilter(sql: SqlClient, orgId: string, filter: ActionDeleteFilter): Promise<Row[]> {
   const { where, params } = buildActionFilterWhere(orgId, filter);
+  const statements = [
+    ...['open_loops', 'assumptions', 'approval_channel_tokens', 'approval_notifications'].map((table) => (
+      `DELETE FROM ${table} WHERE org_id = $1 AND action_id IN (SELECT action_id FROM action_records ${where})`
+    )),
+    `DELETE FROM action_records ${where} RETURNING action_id`,
+  ];
   const txSql = sql as TransactableSql;
   if (typeof txSql.transaction === 'function') {
-    const results = await txSql.transaction((txn) => [
-      txn.query(`DELETE FROM open_loops WHERE org_id = $1 AND action_id IN (SELECT action_id FROM action_records ${where})`, params),
-      txn.query(`DELETE FROM assumptions WHERE org_id = $1 AND action_id IN (SELECT action_id FROM action_records ${where})`, params),
-      txn.query(`DELETE FROM action_records ${where} RETURNING action_id`, params),
-    ]);
-    return results[2] ?? [];
+    const results = await txSql.transaction((txn) => statements.map((statement) => txn.query(statement, params)));
+    return results[statements.length - 1] ?? [];
   }
-  await sql.query(
-    `DELETE FROM open_loops WHERE org_id = $1 AND action_id IN (SELECT action_id FROM action_records ${where})`,
-    params
-  );
-  await sql.query(
-    `DELETE FROM assumptions WHERE org_id = $1 AND action_id IN (SELECT action_id FROM action_records ${where})`,
-    params
-  );
-  return sql.query(
-    `DELETE FROM action_records ${where} RETURNING action_id`,
-    params
-  );
+  let deleted: Row[] = [];
+  for (const statement of statements) deleted = await sql.query(statement, params);
+  return deleted;
 }
 
 /**
