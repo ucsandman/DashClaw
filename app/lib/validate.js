@@ -729,8 +729,8 @@ const POLICY_TYPE_VALIDATORS = {
     if (rules.timeout_ms !== undefined && (typeof rules.timeout_ms !== 'number' || rules.timeout_ms < 1000 || rules.timeout_ms > 10000)) {
       addError('webhook_check rules.timeout_ms must be 1000-10000');
     }
-    if (rules.on_timeout !== undefined && !['allow', 'block'].includes(rules.on_timeout)) {
-      addError('webhook_check rules.on_timeout must be "allow" or "block"');
+    if (rules.on_timeout !== undefined && !['allow', 'block', 'require_approval'].includes(rules.on_timeout)) {
+      addError('webhook_check rules.on_timeout must be "allow", "block" or "require_approval"');
     }
   },
   non_fabrication: (rules, addError) => {

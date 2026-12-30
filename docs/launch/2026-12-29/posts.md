@@ -6,9 +6,9 @@ The reader of every post is a developer who runs coding agents unattended and ha
 
 ## Before anything goes out
 
-1. Publish the fixed dashclaw package. The published package's `npx dashclaw up` exits silently on Linux. The README leads with that command, and the Show HN first comment and the digest both say the fix is out.
-2. Merge and deploy this branch so https://www.dashclaw.io/stops is live. Every post links to it.
-3. Open the live index and check it against the one sentence in each post that describes it. The posts say 23 command classes were run, the default holds 6, 22 of the 23 have a page, and the index lists the one that has none (writes to shell startup files and CI workflows, which no shipped rule is aimed at). That matched the generated data and the index component when this was written. No post mentions incident pages, because the catalog held none. If incident pages are live, that can be added.
+1. Wait for the next DashClaw release and Wes's go-ahead. This holds for every post below.
+2. After that release, run `npx dashclaw up` from npm on a clean machine. The README leads with that command, and the Show HN first comment and the digest both say the fix is out. The fix is on npm, and the command passed on a clean Linux machine on 2026-12-30 with dashclaw 5.41.1 and CLI 0.13.4.
+3. Open https://www.dashclaw.io/stops, which went live on 2026-12-29, and check it against the one sentence in each post that describes it. The posts say 23 command classes were run, the default holds 6, 22 of the 23 have a page, and the index lists the one that has none (writes to shell startup files and CI workflows, which no shipped rule is aimed at). No post mentions incident pages. Three are written but stay hidden until Wes confirms their quotes. If they are live by then, that can be added.
 4. Refresh two numbers if time has passed. Stars were 321 and the funnel read was 23 strangers, no trial still active a week after it started, both as of 2026-12-29.
 
 ## Order

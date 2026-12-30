@@ -153,3 +153,37 @@ describe('TriageInbox — warn groups with no target scope', () => {
     expect(screen.getAllByRole('button', { name: /^Mark fine/i })).toHaveLength(1);
   });
 });
+
+// 2026-12-30: a grant covers a call only when it covers every file in it, so a
+// group of calls that all reach past their own target has nothing to grant.
+describe('TriageInbox: warn groups whose calls touch more than their target', () => {
+  const show = async (count, uncovered) => {
+    fetchReview.mockResolvedValue({
+      groups: [{ ...warnGroup('apply', 'docs/notes.md', count), uncovered_count: uncovered }],
+      interrupts: [],
+      cursor: new Date().toISOString(),
+    });
+    render(<TriageInbox onChanged={() => {}} />);
+    await screen.findByText(/Agents keep tripping the warn on/);
+  };
+
+  it('does not offer the grant when it would cover none of them, and says why', async () => {
+    await show(3, 3);
+    expect(screen.queryByRole('button', { name: /^Stop warning/i })).toBeNull();
+    expect(screen.getByRole('button', { name: /^Mark fine/i })).toBeTruthy();
+    expect(screen.getByText(/Every call here also touched something outside/i)).toBeTruthy();
+    expect(screen.queryByText(/no target scope/i)).toBeNull();
+  });
+
+  it('offers the grant when it covers some, and says how many keep warning', async () => {
+    await show(5, 2);
+    expect(screen.getByRole('button', { name: /^Stop warning/i })).toBeTruthy();
+    expect(screen.getByText(/2 of these 5 calls also touched something outside/i).textContent).toMatch(/covers only the other 3\./);
+  });
+
+  it('adds no note when every call is covered', async () => {
+    await show(5, 0);
+    expect(screen.getByRole('button', { name: /^Stop warning/i })).toBeTruthy();
+    expect(screen.queryByText(/also touched something outside/i)).toBeNull();
+  });
+});

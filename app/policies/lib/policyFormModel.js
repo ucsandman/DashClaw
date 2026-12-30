@@ -248,6 +248,9 @@ const POLICY_TYPE_HANDLERS = {
       url: cleanString(form.webhookUrl),
       timeout_ms: Number(form.webhookTimeout) || 5000,
       on_timeout: form.webhookOnTimeout || 'require_approval',
+      // No Watch tier (short-list.ts): the server refuses this type without it.
+      short_list: true,
+      ...(form.ungrantable === true ? { ungrantable: true } : {}),
     }),
     summary: (form, scoped) => {
       let host = cleanString(form.webhookUrl);
