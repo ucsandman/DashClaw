@@ -13,6 +13,7 @@ import { Badge } from '../../components/ui/Badge';
 import { Card, CardContent } from '../../components/ui/Card';
 import { AgentDefenseBadges } from '../../components/AgentDefenseCard';
 import type { AgentDefense } from '../../lib/agent-defense';
+import { summarizeRiskBreakdown } from '../../lib/risk-explanation';
 
 interface DashClawLogoProps {
   size?: number;
@@ -92,18 +93,8 @@ interface GuardDecision {
   created_at?: string;
   reason?: string;
   reasons?: string[];
-  risk_breakdown?: {
-    server_total?: number;
-    template?: { name?: string; score: number } | null;
-    client_reported?: number | null;
-    predictive?: {
-      adjustment: number;
-      statistical_adjustment?: number;
-      llm?: { adjustment: number } | null;
-    } | null;
-    final?: number;
-    evidence_derived?: EvidenceDerived | null;
-  } | null;
+  // The scores in it are read by summarizeRiskBreakdown, which checks them.
+  risk_breakdown?: { evidence_derived?: EvidenceDerived | null } | null;
   context?: GuardDecisionContext | null;
 }
 
@@ -120,26 +111,6 @@ export function actExcerpt(act: GuardAct | null | undefined): string | null {
     null;
   if (!raw) return null;
   return raw.length > 120 ? `${raw.slice(0, 120)}…` : raw;
-}
-
-// Compact one-line risk composition for the story card: every escalation
-// explainable in one glance without leaving the replay.
-function riskCompositionLine(b: NonNullable<GuardDecision['risk_breakdown']>): string | null {
-  if (b.final == null) return null;
-  const signed = (n: number) => (n >= 0 ? `+${n}` : String(n));
-  const parts: string[] = [`server ${b.server_total ?? 0}`];
-  if (b.template) parts.push(`template ${b.template.score}`);
-  if (b.client_reported != null) parts.push(`agent ${b.client_reported}`);
-  const p = b.predictive;
-  if (p) {
-    if (p.statistical_adjustment != null || p.llm != null) {
-      if (p.statistical_adjustment) parts.push(`history ${signed(p.statistical_adjustment)}`);
-      if (p.llm?.adjustment) parts.push(`LLM ${signed(p.llm.adjustment)}`);
-    } else if (p.adjustment) {
-      parts.push(`predictive ${signed(p.adjustment)}`);
-    }
-  }
-  return `${parts.join(' · ')} → ${b.final}`;
 }
 
 export default function PublicReplayPage() {
@@ -243,6 +214,7 @@ export default function PublicReplayPage() {
 
   const isSuccess = action.status === 'completed';
   const riskScore = parseInt(String(action.risk_score || 0), 10);
+  const riskSummary = summarizeRiskBreakdown(guardDecision?.risk_breakdown);
 
   // High-fidelity decision inference if correlation is missing in demo/edge cases
   const decisionType = guardDecision?.decision || (
@@ -391,10 +363,8 @@ export default function PublicReplayPage() {
                       Risk: {action.risk_score || 0}
                     </div>
                   </div>
-                  {guardDecision?.risk_breakdown && riskCompositionLine(guardDecision.risk_breakdown) && (
-                    <div className="mt-2 font-mono text-[10px] text-tertiary tabular-nums">
-                      {riskCompositionLine(guardDecision.risk_breakdown)}
-                    </div>
+                  {riskSummary && (
+                    <div className="mt-2 text-[11px] text-tertiary tabular-nums">{riskSummary}</div>
                   )}
                   {(guardDecision?.reason ?? guardDecision?.reasons?.[0]) && (
                     <p className="mt-3 text-sm text-secondary italic border-l-2 border-white/5 pl-3 leading-relaxed group-hover/decision:text-secondary transition-colors">

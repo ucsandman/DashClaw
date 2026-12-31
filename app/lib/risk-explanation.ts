@@ -1,7 +1,8 @@
 /**
  * Turns a saved risk_breakdown (app/lib/guard/risk.ts RiskBreakdown) into the
- * lines the "How the risk score was set" panel prints. Pure and dependency
- * free, so every case is testable without rendering.
+ * lines the "How the risk score was set" panel prints, and into the short
+ * version on the replay page. Pure and dependency free, so every case is
+ * testable without rendering.
  *
  * The rule it explains: the HIGHEST of up to four scores is taken (they are
  * never summed), then the history adjustment is applied, then the result is
@@ -33,6 +34,8 @@ export interface RiskExplanation {
   adjustments: RiskAdjustmentLine[];
   /** How the final score follows: "15 + 5 = 20". Empty when the record cannot show it. */
   how: string;
+  /** "capped at 100", "raised to 0" or "rounded to 33" when that happened. */
+  held: string | null;
   final: number;
   /** What the saved record cannot account for. Empty for a complete record. */
   gaps: string[];
@@ -214,7 +217,7 @@ export function explainRiskBreakdown(breakdown: unknown): RiskExplanation | null
         ? `Only the final score of ${show(final)} was saved, not how it was reached.`
         : `The saved numbers come to ${show(Math.round(clamp(raw)))}, but the saved score is ${show(final)}. Part of how it was reached was not saved.`,
     );
-    return { scores, tied, adjustments, how: '', final, gaps };
+    return { scores, tied, adjustments, how: '', held: null, final, gaps };
   }
 
   const held = raw > 100 ? 'capped at 100' : raw < 0 ? 'raised to 0' : near(clamp(raw), final) ? null : `rounded to ${show(final)}`;
@@ -224,5 +227,37 @@ export function explainRiskBreakdown(breakdown: unknown): RiskExplanation | null
   const how = terms !== ''
     ? `${show(start)} ${terms} = ${show(raw)}`
     : `${scores.length > 1 ? 'the highest score' : 'the starting score'}, with nothing added`;
-  return { scores, tied, adjustments, how: held ? `${how}, ${held}` : how, final, gaps };
+  return { scores, tied, adjustments, how: held ? `${how}, ${held}` : how, held, final, gaps };
+}
+
+const SHORT_NAMES: Record<RiskScoreLine['key'], string> = {
+  server: 'DashClaw',
+  evidence: 'the call itself',
+  template: 'risk template',
+  agent: 'agent',
+};
+
+/**
+ * The same explanation in a sentence or two, for the replay page: "Highest of
+ * DashClaw 10, risk template 15, agent 10 is 15. No history yet: 15 + 5 = 20."
+ * That page is made to be shared, so this names no template and quotes no
+ * model output. It carries the scores and nothing else.
+ */
+export function summarizeRiskBreakdown(breakdown: unknown): string | null {
+  const risk = explainRiskBreakdown(breakdown);
+  if (!risk) return null;
+
+  const sentences: string[] = [];
+  const listed = risk.scores.map((s) => `${SHORT_NAMES[s.key]} ${show(s.score)}`).join(', ');
+  const winner = risk.scores.find((s) => s.highest);
+  if (listed) {
+    if (risk.scores.length === 1) sentences.push(`Starting score: ${listed}.`);
+    else sentences.push(winner ? `Highest of ${listed} is ${show(winner.score)}.` : `Scores: ${listed}.`);
+  }
+
+  const changed = risk.adjustments.filter((a) => a.amount !== '+0');
+  if (risk.how && changed.length > 0) sentences.push(`${changed.map((a) => a.label).join(' and ')}: ${risk.how}.`);
+  else if (risk.how) sentences.push(`Nothing added${risk.held ? `, ${risk.held}` : ''}.`);
+
+  return [...sentences, ...risk.gaps].join(' ');
 }

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { explainRiskBreakdown } from '@/lib/risk-explanation';
+import { explainRiskBreakdown, summarizeRiskBreakdown } from '@/lib/risk-explanation';
 import { evaluateGuard, __resetGuardCaches } from '@/lib/guard.js';
 
 // The panel's arithmetic must hold for every record it prints. These cases
@@ -131,6 +131,46 @@ describe('explainRiskBreakdown', () => {
   it('survives malformed parts', () => {
     const r = explainRiskBreakdown({ final: 10, effective: 10, base: { score: 10 }, modifiers: [null, { factor: 'x' }], template: 'no', evidence_derived: 3, predictive: [] });
     expect(r.how).toBe('the starting score, with nothing added');
+  });
+});
+
+describe('summarizeRiskBreakdown', () => {
+  const noHistory = { adjustment: 5, statistical_adjustment: 5, llm: null, basis: 'no_history' };
+
+  it('says which score won, then the sum', () => {
+    expect(summarizeRiskBreakdown(base({ template: { name: 'Private name', score: 15 }, client_reported: 10, effective: 15, predictive: noHistory, final: 20 })))
+      .toBe('Highest of DashClaw 10, risk template 15, agent 10 is 15. No history yet: 15 + 5 = 20.');
+  });
+
+  it.each([
+    ['one score', {}, 'Starting score: DashClaw 10. Nothing added.'],
+    ['a capped result', { client_reported: 95, effective: 95, predictive: history(10), final: 100 },
+      'Highest of DashClaw 10, agent 95 is 95. History: 95 + 10 = 105, capped at 100.'],
+    ['a rounded score', { client_reported: 22.4, effective: 22.4, final: 22 },
+      'Highest of DashClaw 10, agent 22.4 is 22.4. Nothing added, rounded to 22.'],
+    ['the call itself winning', { evidence_derived: { derived_action_type: 'security', base_risk: 60, modifiers: [], total: 60 }, effective: 60, final: 60 },
+      'Highest of DashClaw 10, the call itself 60 is 60. Nothing added.'],
+  ])('%s', (_name, over, line) => {
+    expect(summarizeRiskBreakdown(base(over))).toBe(line);
+  });
+
+  it('shows no sum for a record that does not add up', () => {
+    const line = summarizeRiskBreakdown(base({ predictive: noHistory, final: 60 }));
+    expect(line).not.toContain('=');
+    expect(line).toContain('the saved score is 60');
+  });
+
+  it('keeps the template name and the model output off a page made to be shared', () => {
+    const line = summarizeRiskBreakdown(base({
+      template: { name: 'Private name', score: 15 }, effective: 15,
+      predictive: history(0, { adjustment: 8, llm: { adjustment: 8, model: 'some-model', reasoning: 'Private reason' } }), final: 23,
+    }));
+    expect(line).toBe('Highest of DashClaw 10, risk template 15 is 15. AI review of recent actions: 15 + 8 = 23.');
+  });
+
+  it('returns null when there is nothing to explain', () => {
+    expect(summarizeRiskBreakdown(null)).toBeNull();
+    expect(summarizeRiskBreakdown({})).toBeNull();
   });
 });
 
