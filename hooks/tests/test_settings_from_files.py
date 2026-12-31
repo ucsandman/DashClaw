@@ -90,7 +90,7 @@ class SettingsFromFiles(unittest.TestCase):
         self.owner_file = "DASHCLAW_BASE_URL=%s\nDASHCLAW_API_KEY=owner-key\n" % self.real.url
 
     def write(self, rel, content):
-        path = os.path.join(self.project, rel)
+        path = os.path.normpath(os.path.join(self.project, rel))
         with open(path, "wb") as f:
             f.write(content if isinstance(content, bytes) else content.encode("utf-8"))
         return path

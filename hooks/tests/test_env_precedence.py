@@ -168,6 +168,7 @@ class TestEndToEndDotenvVsExplicit(unittest.TestCase):
     def setUp(self):
         self._roots = []
         self._sys_path_added = []
+        self._modules_before = set(sys.modules)
 
     def tearDown(self):
         for p in self._sys_path_added:
@@ -175,6 +176,10 @@ class TestEndToEndDotenvVsExplicit(unittest.TestCase):
                 sys.path.remove(p)
         for module_name in _HOOK_MODULES:
             sys.modules.pop(module_name, None)
+        # A package first imported from the sandbox points at a folder that is about to go.
+        for module_name in set(sys.modules) - self._modules_before:
+            if module_name.split(".")[0] == "dashclaw_agent_intel":
+                del sys.modules[module_name]
         for root in self._roots:
             shutil.rmtree(root, ignore_errors=True)
 
