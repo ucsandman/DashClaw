@@ -310,12 +310,14 @@ export async function provisionEmbedded({
         fs.rm(pwFile, { force: true });
       }
     }
+    // Only TCP is used. A socket file needs a folder that may not exist (Alpine) or be shared.
+    const noSocket = process.platform === 'win32' ? '' : " -k ''";
     for (let attempt = 1; ; attempt += 1) {
       // Start each attempt with an empty log so the tail below is this attempt's.
       fs.write(logFile, '', { flag: 'w' });
       const start = await run(
         active.pg_ctl,
-        ['-D', dataDir, '-o', `-p ${port}`, '-l', logFile, '-w', '-t', '60', 'start'],
+        ['-D', dataDir, '-o', `-p ${port}${noSocket}`, '-l', logFile, '-w', '-t', '60', 'start'],
         { ...runAs, stdio: 'ignore' },
       );
       if (!start.error && start.status === 0) break;

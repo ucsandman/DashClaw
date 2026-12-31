@@ -208,7 +208,7 @@ describe('provisionEmbedded', () => {
       assert.ok(init.args.includes('--encoding=UTF8'));
       const start = m.calls.find((c) => c.cmd.endsWith('pg_ctl') && c.args.includes('start'));
       assert.equal(start.opts.uid, 65534);
-      assert.ok(start.args.includes('-p 5433'));
+      assert.ok(start.args.includes(process.platform === 'win32' ? '-p 5433' : "-p 5433 -k ''"), 'no socket file');
       assert.notEqual(start.opts.env.HOME, '/root');
     } finally {
       rmSync(realRoot, { recursive: true, force: true });
