@@ -736,7 +736,7 @@ function followDownloads(name: string, argv: Word[], cmd: ShCommand, ctx: Engine
     if (from && saves) {
       const k = texts.findIndex((t) => /^(-o|--out|--output)$/.test(t));
       const glued = texts.find((t) => /^--(out|output)=/.test(t));
-      const last = from.text.replace(/[?#].*$/, '').replace(/\/+$/, '').split('/').pop() ?? '';
+      const last = from.text.replace(/[?#].*$/, '').replace(/(?<!\/)\/+$/, '').split('/').pop() ?? '';
       const to = k > 0 ? texts[k + 1] ?? last : glued ? glued.slice(glued.indexOf('=') + 1) : last;
       if (to) ctx.files.set(to, REMOTE_MARK + hostOf(from.text));
     }
@@ -766,7 +766,7 @@ function followDownloads(name: string, argv: Word[], cmd: ShCommand, ctx: Engine
     if (host === '' || LOCAL_BIND.test(host)) return;
     const unsafe = bareHost(host) || /^(http|git|ftp):/i.test(url);
     if (!unsafe && installerHost(host)) return;
-    tree(ops[1]?.text ?? url.replace(/\/+$/, '').replace(/\.git$/, '').split('/').pop() ?? '', REMOTE_MARK + (unsafe ? '' : CLONE) + host);
+    tree(ops[1]?.text ?? url.replace(/(?<!\/)\/+$/, '').replace(/\.git$/, '').split('/').pop() ?? '', REMOTE_MARK + (unsafe ? '' : CLONE) + host);
   }
 }
 
@@ -1436,7 +1436,7 @@ function recipes(name: string, argv: Word[], cmd: ShCommand, ctx: EngineCtx): Wr
     if (procs.length > 0) return { effects: procs.flatMap((s) => opaque(feedOf(commandsOf(s.node)), name, 'wrap.interpreter.procsub')) };
   }
   for (const f of file ? [file.text] : usual) {
-    const at = dir !== '' && !f.startsWith('/') ? `${dir.replace(/\/+$/, '')}/${f}` : f;
+    const at = dir !== '' && !f.startsWith('/') ? `${dir.replace(/(?<!\/)\/+$/, '')}/${f}` : f;
     for (const [p, c] of ctx.files) if (c.startsWith(REMOTE_MARK) && samePath(p, at)) return { effects: runFile(at, ctx, targets[0] ?? name) ?? [], passthrough: true };
     const text = ctx.files.size > 0 ? knownContent(at, ctx) : null;
     if (text !== null && !(ctx.script && text === ctx.script.content)) return { effects: read(text), passthrough: true };

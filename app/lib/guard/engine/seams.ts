@@ -461,7 +461,7 @@ export function carriedCommands(name: string, argv: Word[], cmd: ShCommand): str
     case 'sed': case 'gsed':
       for (const w of t.slice(1, 12)) {
         // `1e command`, and `s/x/command/e`, which runs the line it made
-        for (const line of w.split('\n').slice(0, 40)) add(/^\s*(?:\d+|\$|\/[^/]{0,80}\/)?(?:,(?:\d+|\$))?\s*e\s+(\S.*)$/.exec(line)?.[1]);
+        for (const line of w.split('\n').slice(0, 40)) add(/^(?:\d+|\$|\/[^/]{0,80}\/)?(?:,(?:\d+|\$))?\s*e\s+(\S.*)$/.exec(line.trimStart())?.[1]);
         const s = /^\s*(?:\d+|\$)?s([/|#,@!])((?:\\.|(?!\1)[^\\]){0,400})\1((?:\\.|(?!\1)[^\\]){1,800})\1[gpI0-9]*e/s.exec(w);
         if (s) add((s[3] ?? '').replace(/\\(.)/g, '$1'));
       }

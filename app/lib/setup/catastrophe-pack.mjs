@@ -71,7 +71,10 @@ export async function seedCatastrophePack(sql, orgId) {
   }
 
   // The org was born with every line, so one it deletes later stays deleted.
-  await writeSeededLines(sql, orgId, new Set([...(await readSeededLines(sql, orgId)), ...LATE_ADDED_LINE_IDS]));
+  // Not worth failing for: without the note, a line deleted before the next deploy comes back once.
+  try {
+    await writeSeededLines(sql, orgId, new Set([...(await readSeededLines(sql, orgId)), ...LATE_ADDED_LINE_IDS]));
+  } catch { /* the lines themselves are in */ }
   return { imported, skipped };
 }
 

@@ -608,7 +608,7 @@ export function viaShell(s: Session, name: string, args: string[], stdin: Val | 
 
 /** One spelling for a folder, to compare paths by their start. */
 export function folderKey(path: string): string {
-  return path.slice(0, 400).trim().replace(/^["']|["']$/g, '').replace(/\\/g, '/').replace(/^(\.\/)+/, '').replace(/\/+$/, '').toLowerCase();
+  return path.slice(0, 400).trim().replace(/^["']|["']$/g, '').replace(/\\/g, '/').replace(/^(\.\/)+/, '').replace(/(?<!\/)\/+$/, '').toLowerCase();
 }
 
 /** Run a script file that an earlier step of the same source wrote, decoded or downloaded. */

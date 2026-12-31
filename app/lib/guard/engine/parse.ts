@@ -193,7 +193,7 @@ export function joinCwd(cwd: string, dir: string): string {
   if (!dir) return cwd;
   if (/^(\/|~|\$|%|[A-Za-z]:)/.test(dir)) return dir;
   if (!cwd) return dir;
-  return cwd.replace(/\/+$/, '') + '/' + dir;
+  return cwd.replace(/(?<!\/)\/+$/, '') + '/' + dir;
 }
 
 /* ------------------------------------------------------------------ */
@@ -467,7 +467,7 @@ function staticCommand(cmd: ShCommand, piped: string | null): string | null {
       const p = args.filter((a) => !a.startsWith('-'))[0];
       if (p === undefined) return null;
       if (p === '$PWD' || p === '~') return p + '/..\n';
-      const t = p.replace(/\/+$/, '');
+      const t = p.replace(/(?<!\/)\/+$/, '');
       const at = t.lastIndexOf('/');
       if (at < 0) return '.\n';
       return (at === 0 ? '/' : t.slice(0, at)) + '\n';
@@ -475,7 +475,7 @@ function staticCommand(cmd: ShCommand, piped: string | null): string | null {
     case 'basename': {
       const p = args.filter((a) => !a.startsWith('-'))[0];
       if (p === undefined || p.startsWith('$')) return null;
-      const t = p.replace(/\/+$/, '');
+      const t = p.replace(/(?<!\/)\/+$/, '');
       return t.slice(t.lastIndexOf('/') + 1) + '\n';
     }
     case 'realpath':

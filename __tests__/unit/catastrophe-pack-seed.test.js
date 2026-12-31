@@ -14,6 +14,8 @@ function makeSqlStub(existingNames = []) {
   const selects = [];
   const sql = (strings, ...values) => {
     const text = strings.join(' ');
+    // the memory of which lines this org has had, see wire-pack.test.ts
+    if (text.includes('settings')) return Promise.resolve([]);
     if (text.includes('SELECT')) {
       // WHERE org_id = ${orgId} AND name = ${name}
       const name = values[1];

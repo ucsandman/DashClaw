@@ -311,7 +311,7 @@ export function classifyPath(input: string): PathClass {
   p = p.replace(/^(\$HOME|\$\{HOME(:[^}]*)?\}|%USERPROFILE%|\$env:USERPROFILE|\$\(echo ~\))(?=\/|$)/i, '~');
   p = p.replace(/^(\$PWD|\$\{PWD\}|\$\(pwd\)|`pwd`|%cd%|\$\(git rev-parse --show-toplevel\))(?=\/|$)/i, '.');
   p = p.replace(/^(\$TMPDIR|\$\{TMPDIR(:[^}]*)?\}|%TEMP%|%TMP%|\$env:TEMP)(?=\/|$)/i, '/tmp');
-  const base = p.replace(/\/+$/, '').split('/').pop() ?? '';
+  const base = p.replace(/(?<!\/)\/+$/, '').split('/').pop() ?? '';
   if (/^\/dev\/(?!null$|stdin$|stdout$|stderr$|zero$|urandom$|random$|tty$|fd\/)/.test(p)) return 'device';
   if (SECRET_EXAMPLE.test(base)) return 'secret_example';
   if (/(^|\/)\.claude\/(settings(\.local)?\.json|hooks(\/|$))/.test(p) || /(^|\/)\.dashclaw(\/|$)/.test(p)) {

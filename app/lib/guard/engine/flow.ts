@@ -76,7 +76,7 @@ function base(text: string): string {
 }
 
 function normKey(path: string): string {
-  return path.replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '');
+  return path.replace(/\\/g, '/').replace(/^\.\//, '').replace(/(?<!\/)\/+$/, '');
 }
 
 function fileTaint(text: string, cwd: string, st: State): Taint | null {

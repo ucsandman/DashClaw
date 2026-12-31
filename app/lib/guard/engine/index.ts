@@ -8,7 +8,7 @@
  *
  * Pure and synchronous. No I/O, no network, no language model. Never throws.
  */
-import { isCutCommand } from '../../act-limits';
+import { ACT_COMMAND_LIMIT, isCutCommand } from '../../act-limits';
 import type { Effect, EngineResult, Harm, SimpleCommand, Word } from './types';
 import type { ShCommand, ShNode } from './parse';
 import { commandsOf, mkWord, parseShell, staticOutput } from './parse';
@@ -29,7 +29,7 @@ import { readAccess, readUnknown } from './unknown';
 import { onlyText, toolInVariable } from './tail';
 import { carriedCommands, emptiesFiles, wholeStore, wholeThing, writtenSql } from './seams';
 import { consoleCall, readsUnseen, socketOrder } from './feeds';
-import { cutTo, firstOf, metered, miss, more, OutOfWork, spend, workState } from './work';
+import { cutTo, firstOf, MAX_WORK, metered, miss, more, OutOfWork, spend, workState } from './work';
 
 export type { EngineCtx } from './fs';
 export { classifyPath } from './targets';
@@ -433,7 +433,7 @@ function commandEffects(cmd: ShCommand, ctx: EngineCtx, io: Io, out: Effect[]): 
       else if (/^--output(-document)?=/.test(t)) saved.push(t.slice(t.indexOf('=') + 1));
     }
     if (saved.length === 0 && url && (fetcher === 'wget' || texts.some((t) => /^(-[A-Za-z]*O|--remote-name)$/.test(t)))) {
-      const leaf = url.replace(/[?#].*$/, '').replace(/\/+$/, '').split('/').pop() ?? '';
+      const leaf = url.replace(/[?#].*$/, '').replace(/(?<!\/)\/+$/, '').split('/').pop() ?? '';
       if (leaf && leaf !== host) saved.push(leaf);
     }
     for (const r of cmd.redirects) if ((r.op === '>' || r.op === '>|') && (r.fd ?? 1) === 1 && !r.target.dynamic) saved.push(r.target.text);
@@ -734,7 +734,8 @@ export function analyzeShell(command: string, opts: ShellOptions = {}): EngineRe
 function readShellAct(command: string, opts: ShellOptions): EngineResult {
   try {
     if (typeof command !== 'string') return UNREAD;
-    spend(60);
+    // longer than any client may send: not worth starting on
+    spend(command.length > ACT_COMMAND_LIMIT * 2 ? MAX_WORK + 1 : 60);
     if (command.trim() === '') return build([], [], true);
     const ctx = makeCtx(opts ?? {});
     const want = opts && opts.shell ? opts.shell : 'auto';

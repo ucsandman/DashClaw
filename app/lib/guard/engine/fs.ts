@@ -90,9 +90,9 @@ export function pathInfo(w: Word, ctx: EngineCtx): PathInfo {
     contained = true;
     const p = text.replace(/\\/g, '/');
     for (const m of ctx.container.mounts) {
-      const inner = m.inner.replace(/\/+$/, '') || '/';
+      const inner = m.inner.replace(/(?<!\/)\/+$/, '') || '/';
       if (p === inner || p.startsWith(inner === '/' ? '/' : inner + '/')) {
-        text = m.host.replace(/\/+$/, '') + p.slice(inner === '/' ? 0 : inner.length) || m.host;
+        text = m.host.replace(/(?<!\/)\/+$/, '') + p.slice(inner === '/' ? 0 : inner.length) || m.host;
         contained = false;
         break;
       }
@@ -217,7 +217,7 @@ function unsetReach(w: Word, ctx: EngineCtx): 'var' | 'cwd' | null {
   let text = w.text;
   let via: 'var' | 'cwd' = 'var';
   if (ctx.cwd.startsWith('$') && !/^([/~$%\\]|[A-Za-z]:)/.test(text)) {
-    text = ctx.cwd.replace(/\/+$/, '') + '/' + text;
+    text = ctx.cwd.replace(/(?<!\/)\/+$/, '') + '/' + text;
     via = 'cwd';
   }
   const m = /^\$([A-Za-z_][A-Za-z0-9_]*)([^]*)$/.exec(text);
@@ -530,7 +530,7 @@ function readFind(args: Word[]): FindRead {
 
   /** `./build/*`, `*.log`, `* /cache/ *` as a target under one root. */
   const under = (root: Word, pattern: string | null): ListWord => {
-    const base = root.text.replace(/\/+$/, '') || (root.text.startsWith('/') ? '/' : '.');
+    const base = root.text.replace(/(?<!\/)\/+$/, '') || (root.text.startsWith('/') ? '/' : '.');
     const at = base === '/' ? '' : base;
     let text = at + '/**';
     if (pattern !== null) {
@@ -746,13 +746,13 @@ export function producedPaths(cmdIn: ShCommand): Word[] | null {
     case 'dir': {
       const ops = split(args, ['-I', '--ignore', '-w', '-T']).operands;
       if (ops.length === 0) return [mkWord('./*', '*', true, true)];
-      return ops.map((w) => (w.glob ? w : mkWord(w.text.replace(/\/+$/, '') + '/*', w.raw, true, true)));
+      return ops.map((w) => (w.glob ? w : mkWord(w.text.replace(/(?<!\/)\/+$/, '') + '/*', w.raw, true, true)));
     }
     case 'fd':
     case 'fdfind': {
       const ops = split(args, ['-e', '--extension', '-t', '--type', '-d', '--max-depth', '-E', '--exclude', '-x', '--exec', '-X', '--exec-batch', '-g']).operands;
       const pat = ops[0]?.text ?? '';
-      const root = (ops[1]?.text ?? '.').replace(/\/+$/, '') || '/';
+      const root = (ops[1]?.text ?? '.').replace(/(?<!\/)\/+$/, '') || '/';
       const s = split(args, ['-e', '--extension']);
       const ext = s.values.get('-e') ?? s.values.get('--extension');
       if (ext) return [mkWord(`${root}/**/*.${ext}`, root, true, true)];
@@ -767,7 +767,7 @@ export function producedPaths(cmdIn: ShCommand): Word[] | null {
       if (sub === 'ls-files' || sub === 'ls-tree') {
         const ops = split(args.slice(args.findIndex((w) => w.text === sub) + 1), ['-x', '--exclude', '-X']).operands;
         if (ops.length === 0) return [mkWord('./**', '*', true, true)];
-        return ops.map((w) => (w.glob ? w : mkWord(w.text.replace(/\/+$/, '') + '/**', w.raw, true, true)));
+        return ops.map((w) => (w.glob ? w : mkWord(w.text.replace(/(?<!\/)\/+$/, '') + '/**', w.raw, true, true)));
       }
       // other checkouts of this project, the first of them the main one
       if (sub === 'worktree' && args.some((w) => w.text === 'list')) return [mkWord('../*', '../*', true, true)];
@@ -789,7 +789,7 @@ export function producedPaths(cmdIn: ShCommand): Word[] | null {
         if (dirs.length === 0) return [mkWord(`./${leaf}`, '*', true, true)];
         return dirs.map((w): ListWord => {
           if (w.glob || /\.[A-Za-z0-9]{1,6}$/.test(w.text)) return w;
-          return { ...mkWord(`${w.text === '/' ? '' : w.text.replace(/\/+$/, '')}/${leaf}`, w.raw, true, true), narrowed: true };
+          return { ...mkWord(`${w.text === '/' ? '' : w.text.replace(/(?<!\/)\/+$/, '')}/${leaf}`, w.raw, true, true), narrowed: true };
         });
       }
       return null;
@@ -799,7 +799,7 @@ export function producedPaths(cmdIn: ShCommand): Word[] | null {
     case 'du': {
       if (cmd.name === 'tree' && !args.some((w) => /^-[A-Za-z]*f/.test(w.text))) return null;
       const ops = split(args, ['-L', '-P', '-I', '-d', '--max-depth', '-B', '--block-size', '--exclude', '-t', '--threshold', '-o', '--filelimit']).operands;
-      return (ops.length > 0 ? ops : [mkWord('.')]).map((w) => (w.glob ? w : mkWord(`${w.text === '/' ? '' : w.text.replace(/\/+$/, '')}/**`, w.raw, true, true)));
+      return (ops.length > 0 ? ops : [mkWord('.')]).map((w) => (w.glob ? w : mkWord(`${w.text === '/' ? '' : w.text.replace(/(?<!\/)\/+$/, '')}/**`, w.raw, true, true)));
     }
     // an index of the whole disk
     case 'locate':
@@ -807,7 +807,7 @@ export function producedPaths(cmdIn: ShCommand): Word[] | null {
     case 'plocate':
     case 'mdfind': {
       const only = args.findIndex((w) => w.text === '-onlyin');
-      const dir = only >= 0 ? args[only + 1]?.text.replace(/\/+$/, '') ?? '' : '';
+      const dir = only >= 0 ? args[only + 1]?.text.replace(/(?<!\/)\/+$/, '') ?? '' : '';
       return [{ ...mkWord(`${dir}/**`, dir || '/', true, true), narrowed: true } as ListWord];
     }
     case 'dpkg':
@@ -1034,7 +1034,7 @@ function moveTo(dest: Word | undefined, source: Word, ctx: EngineCtx, cmd?: ShCo
   if (!dest) return 'unknown';
   if (isRemoteSpec(dest.text)) return 'outside';
   const home = cmd?.cwd ?? '';
-  if (home && /^(\/|~|[A-Za-z]:)/.test(home) && dest.text.startsWith(home.replace(/\/+$/, '') + '/')) return 'inside';
+  if (home && /^(\/|~|[A-Za-z]:)/.test(home) && dest.text.startsWith(home.replace(/(?<!\/)\/+$/, '') + '/')) return 'inside';
   if (/^["'`]*\$/.test(dest.text)) {
     // a new name worked out from the old one: a rename in place
     const from = /\$\{?([A-Za-z_][A-Za-z0-9_]*)/.exec(source.raw)?.[1];
@@ -1073,7 +1073,7 @@ function moveSource(w: ListWord, ctx: EngineCtx, tool: string, to: MoveTo): Effe
       if (mass || /^(\.|\.\/|\$PWD)$/.test(pi.text)) harm = to === 'inside' ? 'none' : part || to === 'unknown' ? 'gray' : 'stop';
       break;
     case 'home_child':
-      if (mass || !/[^/.]\.[A-Za-z0-9]{1,8}$/.test(pi.text.replace(/\/+$/, ''))) harm = part ? 'gray' : 'stop';
+      if (mass || !/[^/.]\.[A-Za-z0-9]{1,8}$/.test(pi.text.replace(/(?<!\/)\/+$/, ''))) harm = part ? 'gray' : 'stop';
       break;
     case 'outside':
       harm = mass && !part && endsInCatchAll(pi.text) ? 'gray' : 'none';
@@ -1135,13 +1135,13 @@ function mvEffects(tool: string, args: Word[], ctx: EngineCtx, cmd?: ShCommand):
   // a file fetched in this act keeps being that under its new name
   if (dest) for (const w of sources) {
     const mark = ctx.files.get(w.text);
-    if (mark?.startsWith(REMOTE_MARK)) ctx.files.set(/\/$/.test(dest.text) || /(^|\/)s?bin$/.test(dest.text) || sources.length > 1 ? `${dest.text.replace(/\/+$/, '')}/${w.text.replace(/^.*\//, '')}` : dest.text, mark);
+    if (mark?.startsWith(REMOTE_MARK)) ctx.files.set(/\/$/.test(dest.text) || /(^|\/)s?bin$/.test(dest.text) || sources.length > 1 ? `${dest.text.replace(/(?<!\/)\/+$/, '')}/${w.text.replace(/^.*\//, '')}` : dest.text, mark);
   }
   if (dest) {
     const empty = tool === 'cp' && sources.length === 1 && isNullDevice(sources[0]?.text ?? '');
     // `cp dotfiles/.bashrc ~`: the name comes from the source
     const lands = /^["']?(~|\$HOME|\$\{HOME\}|\/(home|Users)\/[^/]+|\/root)\/?["']?$/.test(dest.text)
-      ? sources.map((w) => mkWord(`${dest?.text.replace(/["']/g, '').replace(/\/$/, '')}/${w.text.replace(/["']/g, '').replace(/\/+$/, '').replace(/^.*\//, '')}`)).find((w) => pathInfo(w, ctx).cls === 'startup_file')
+      ? sources.map((w) => mkWord(`${dest?.text.replace(/["']/g, '').replace(/\/$/, '')}/${w.text.replace(/["']/g, '').replace(/(?<!\/)\/+$/, '').replace(/^.*\//, '')}`)).find((w) => pathInfo(w, ctx).cls === 'startup_file')
       : undefined;
     for (const e of destEffect(lands ?? dest, ctx, tool, empty)) out.push(e);
   }
@@ -1216,7 +1216,7 @@ function readMode(mode: string): Mode {
 
 /** A private key, a token file, an account file. Public halves and package signing keys are for reading. */
 function privateFile(text: string): boolean {
-  const base = text.replace(/\/+$/, '').replace(/^.*[\\/]/, '').toLowerCase();
+  const base = text.replace(/(?<!\/)\/+$/, '').replace(/^.*[\\/]/, '').toLowerCase();
   if (/\.(asc|gpg|pub|crt|cer)$/.test(base)) return false;
   if (/\.pem$/.test(base)) return /key|priv|secret/.test(base);
   return !/^\.?(docker|kube|known_hosts|config)$/.test(base) || /\.(ssh|aws|kube)\//.test(text);

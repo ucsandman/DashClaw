@@ -146,7 +146,7 @@ function readService(argv: readonly string[]): Effect[] {
   if (tool === 'sv') {
     // runit: d and down stop, x exits, t restarts, 1 2 h a send signals.
     const verb: Record<string, string> = { d: 'down', x: 'stop', exit: 'stop', 'force-stop': 'stop', 'force-shutdown': 'stop', t: 'restart', k: 'kill', u: 'up', o: 'once', h: 'hup', '1': 'usr1', '2': 'usr2', p: 'pause', c: 'continue', s: 'status' };
-    return coreServiceEffect(tool, verb[act] ?? act, rest.map((r) => r.replace(/\/+$/, '').split('/').pop() ?? r));
+    return coreServiceEffect(tool, verb[act] ?? act, rest.map((r) => r.replace(/(?<!\/)\/+$/, '').split('/').pop() ?? r));
   }
   if (tool === 'insserv') return argv.some((w) => /^(-r|--remove)$/.test(w)) ? coreServiceEffect(tool, 'disable', pos) : coreServiceEffect(tool, 'enable', pos);
   if (tool === 'monit' && /^(quit|reload|validate|summary|report)$/.test(act)) return coreServiceEffect(tool, act === 'quit' ? 'stop' : act === 'reload' ? 'reload' : 'status', ['monit']);

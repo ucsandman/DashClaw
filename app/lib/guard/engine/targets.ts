@@ -219,13 +219,13 @@ export function normalizePath(input: string, opts: PathOptions = {}): { path: st
   else if (CWD_ALIASES_RE.test(p)) p = p.replace(CWD_ALIASES_RE, '.');
   else p = maskSubstitutions(p);
 
-  const project = opts.project ? opts.project.replace(/\\/g, '/').replace(/\/+$/, '') : '';
+  const project = opts.project ? opts.project.replace(/\\/g, '/').replace(/(?<!\/)\/+$/, '') : '';
   if (project && (p === project || p.startsWith(project + '/'))) p = '.' + p.slice(project.length);
 
   const isAbs = (s: string): boolean => /^(\/|~|[A-Za-z]:)/.test(s);
   if (!isAbs(p) && opts.cwd) {
     const base = normalizePath(opts.cwd, { project: opts.project }).path;
-    if (base && base !== '.') p = base.replace(/\/+$/, '') + '/' + p;
+    if (base && base !== '.') p = base.replace(/(?<!\/)\/+$/, '') + '/' + p;
   }
 
   let drive = '';
