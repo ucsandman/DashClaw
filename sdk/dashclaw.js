@@ -196,6 +196,29 @@ function scrubQuotedValues(text) {
   return out + text.slice(last);
 }
 
+// In these languages a backtick opens a plain string. In shell, Ruby, PHP, Perl, a
+// Makefile or a CI file it runs a command, so any other file keeps it visible.
+const BACKTICK_STRING_FILE_RE = /\.(?:[cm]?[jt]sx?|go|vue|svelte|astro)$/i;
+// After a closing backtick comes an operator, a bracket, a space or a keyword. Such
+// a value is code between two strings and stays visible, as does one with `${`.
+const BACKTICK_VALUE_RE = /((?:password|token|secret)[ \t]*=[ \t]*)`(?!(?:as|in|instanceof|satisfies)\b|[-\s()[\]},;.?:&|=<>+*/%^!])(?:[^`\\$\r\n]|\\(?![`\r\n])|\$(?!\{))+`/gi;
+
+/**
+ * Mask backtick strings in source code. In `run('token=...')` the backtick belongs
+ * to a shell command, so nothing is masked after a quote on the same line.
+ */
+function scrubBacktickValues(text) {
+  let continued = false;
+  return text.split('\n').map((line) => {
+    const skip = continued;
+    continued = /\\\r?$/.test(line);
+    if (skip) return line;
+    const quoteAt = line.search(/["']/);
+    return line.replace(BACKTICK_VALUE_RE, (match, key, index) =>
+      (quoteAt === -1 || index < quoteAt ? `${key}\`[REDACTED]\`` : match));
+  }).join('\n');
+}
+
 /** Mask secret-looking substrings in a URL, body or content excerpt. */
 function scrubActText(text) {
   if (typeof text !== 'string' || !text) return text;
@@ -263,7 +286,9 @@ function scrubAct(act) {
     if (clone.request.headers) clone.request.headers = scrubActHeaders(clone.request.headers);
   }
   if (clone.file && typeof clone.file === 'object' && typeof clone.file.content_excerpt === 'string') {
-    clone.file.content_excerpt = scrubActText(clone.file.content_excerpt);
+    const text = clone.file.content_excerpt;
+    clone.file.content_excerpt = scrubActText(
+      BACKTICK_STRING_FILE_RE.test(clone.file.path) ? scrubBacktickValues(text) : text);
   }
   return clone;
 }

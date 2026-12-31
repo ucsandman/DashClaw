@@ -326,7 +326,8 @@ URLs and excerpts. The mask ends where the value ends, so whoever reviews
 `deploy --token=abc;reboot` sees `deploy --token=[REDACTED];reboot`. A quoted value
 is masked whole: `--token="a;b"` becomes `--token="[REDACTED]"`. It stays visible
 when it may hold something that runs, such as `"$(reboot)"` or a string given to
-`eval` or `sh -c`.
+`eval` or `sh -c`. In a JavaScript, TypeScript or Go file a backtick string is
+masked too; in any other file a backtick may run a command and stays visible.
 
 **One approval, one command.** When a value was masked, the client adds
 `act.fingerprint`: a digest of the original act, keyed with your API key. It is

@@ -335,6 +335,20 @@ describe('client masks', () => {
     for (const text of vectors.visible) expect(mask(text)).toBe(text);
   });
 
+  it.each([['sdk/dashclaw.js', scrubAct], ['sdk/index.cjs', cjs.scrubAct]])(
+    '%s masks a backtick string in source code and no command', (_name, scrub) => {
+      const mask = (path, text) => scrub({ kind: 'file', file: { path, content_excerpt: text } }).file.content_excerpt;
+      const { strings, commands, masked, visible } = vectors.backticks;
+      for (const path of strings) {
+        for (const row of masked) expect(mask(path, row.text)).toBe(row.masked);
+        for (const text of visible) expect(mask(path, text)).toBe(text);
+        mask(path, 'token=`a'.repeat(8192));
+      }
+      for (const path of [...commands, undefined, 7]) {
+        for (const { text } of masked) expect(mask(path, text)).toBe(text);
+      }
+    });
+
   it.each(FIELDS)('%s stays fast on long repeated input', (_name, mask) => {
     const started = performance.now();
     for (const unit of ['token="', "token='", 'token="a" ', 'token ', '|', '$a', "'", '\\']) mask(unit.repeat(65536 / unit.length));

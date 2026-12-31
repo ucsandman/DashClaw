@@ -150,6 +150,32 @@ def _scrub_quoted_values(text):
     return "".join(out) + text[last:]
 
 
+# In these languages a backtick opens a plain string. In shell, Ruby, PHP, Perl, a
+# Makefile or a CI file it runs a command, so any other file keeps it visible.
+_BACKTICK_STRING_FILE_PATTERN = re.compile(r"\.(?:[cm]?[jt]sx?|go|vue|svelte|astro)\Z", re.IGNORECASE)
+# After a closing backtick comes an operator, a bracket, a space or a keyword. Such
+# a value is code between two strings and stays visible, as does one with `${`.
+_SCRUB_BACKTICK_PATTERN = re.compile(
+    r"((?:password|token|secret)[ \t]*=[ \t]*)`(?!(?:as|in|instanceof|satisfies)\b|[-\s()\[\]},;.?:&|=<>+*/%^!])"
+    r"(?:[^`\\$\r\n]|\\(?![`\r\n])|\$(?!\{))+`", re.IGNORECASE)
+
+
+def _scrub_backtick_values(text):
+    """Mask backtick strings in source code. In `run('token=...')` the backtick
+    belongs to a shell command, so nothing is masked after a quote on the same line.
+    Node parity: sdk/dashclaw.js scrubBacktickValues."""
+    lines, continued = [], False
+    for line in text.split("\n"):
+        skip, continued = continued, line.endswith(("\\", "\\\r"))
+        if not skip:
+            quote = re.search("[\"']", line)
+            line = _SCRUB_BACKTICK_PATTERN.sub(
+                lambda m, end=quote.start() if quote else len(line):
+                m.group(1) + "`[REDACTED]`" if m.start() < end else m.group(0), line)
+        lines.append(line)
+    return "\n".join(lines)
+
+
 def _scrub_act_text(text):
     """Mask secret-looking substrings in a URL, body or content excerpt."""
     if not isinstance(text, str) or not text:
@@ -231,7 +257,10 @@ def scrub_act(act):
             request["headers"] = _scrub_act_headers(request["headers"])
     file_payload = clone.get("file")
     if isinstance(file_payload, dict) and isinstance(file_payload.get("content_excerpt"), str):
-        file_payload["content_excerpt"] = _scrub_act_text(file_payload["content_excerpt"])
+        content = file_payload["content_excerpt"]
+        if _BACKTICK_STRING_FILE_PATTERN.search(str(file_payload.get("path"))):
+            content = _scrub_backtick_values(content)
+        file_payload["content_excerpt"] = _scrub_act_text(content)
     return clone
 
 
