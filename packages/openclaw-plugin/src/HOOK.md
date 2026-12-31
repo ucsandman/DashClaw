@@ -1,7 +1,7 @@
 ---
 name: dashclaw-governance
 description: Policy checks, remote approvals, and execution claims at OpenClaw's supported tool hook boundary.
-version: 1.6.7
+version: 1.6.8
 ---
 
 # DashClaw Governance Hook

@@ -12,7 +12,7 @@ import {
   Inbox,
   SlidersHorizontal,
   AppWindow,
-  Target,
+  Target, Bot,
 } from 'lucide-react';
 import PublicNavbar from './components/PublicNavbar';
 import PublicFooter from './components/PublicFooter';
@@ -93,6 +93,12 @@ const SUPPORT_SURFACES = [
     title: 'Decisions ledger',
     desc: 'Recorded governed actions with their declared goal, bound act, risk composition, matched policies, approver, outcome, verified-identity state, payload-signature state, and the model and harness the client declared it was running on.',
     href: '/decisions',
+  },
+  {
+    icon: Bot,
+    title: 'Agents',
+    desc: 'Every agent that reports to DashClaw, with its last action, its last 7 days, and what waits for you. Open one to see its decisions, the policies that reach it, and how often each policy stopped it.',
+    href: '/fleet',
   },
   {
     icon: SlidersHorizontal,
