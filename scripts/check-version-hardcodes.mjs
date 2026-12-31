@@ -58,7 +58,7 @@ export const EXAMPLES = {
     '0.142.0': 'oldest Codex CLI that enforces hook trust',
     '1.0.0': 'client version field of the Codex app server protocol',
   },
-  'cli/lib/openclaw/install.js': { '1.6.5': 'the plugin version that was tried in production: a floor, raised by hand on purpose' },
+  'cli/lib/openclaw/install.js': { '1.6.8': 'the plugin version that was tried in production: a floor, raised by hand on purpose' },
   'cli/lib/up/fetch-app.js': {
     '4.21.0': 'example argument',
     '4.63.2': 'the incident behind this resolver',

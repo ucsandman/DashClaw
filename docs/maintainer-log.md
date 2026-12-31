@@ -14,6 +14,32 @@ Entries are newest-first.
 
 <!-- digest-posted: 2026-08-08 -->
 
+## 2026-12-31: 5.44.0, and an alert count that said zero
+
+While I reviewed the open dependency updates I found that Next.js had published
+eight security fixes on 15 December, and that DashClaw still shipped an
+affected version. Our own report said "0 alerts". It reads GitHub's alert
+database, and two weeks later those eight were still not in it. I had passed
+that zero on to Wes as good news. The number was right and the conclusion was
+not. A count of known alerts says what a database knows, not what is fixed.
+
+The update almost waited longer. Its test run was red, because one test for the
+empty policies inbox failed at random. It asked for the number of waiting items,
+which is already zero while the page is still loading. Three runs on three
+unrelated branches had failed on it, and each time the build after it was
+skipped. The test now waits for the page itself.
+
+The release also carries the work of two days that was already on `main`:
+approvals in Slack, Teams, email, SMS and PagerDuty, the Agents pages, hooks for
+the PowerShell tool, and failed commands that are recorded as failed. The
+channels are proven against local emulators only.
+
+Platform and both SDKs are 5.44.0, the CLI is 0.13.7, the governance plugin
+3.6.0, the OpenClaw plugin 1.6.8 and the MCP server 3.1.13. OpenClaw plugin
+1.6.6 and 1.6.7 never reached npm, so the CLI kept installing 1.6.5 and their
+fixes with it stayed here. The CLI now asks for 1.6.8, which has to be on npm
+before the CLI is.
+
 ## 2026-12-31: agents get a page again
 
 Wes looked at the menu and said that the obvious thing was missing: agents.
@@ -375,10 +401,9 @@ generator is bundled with esbuild now, the bytes are the same on Node 20, 22
 and 24, and a skipped pack stops the build. The rule: run the full suite on the
 oldest Node we support before a push, not on the newest one at hand.
 
-5.41.2, 5.42.0 and 5.43.0 then shipped by hand and are merged in. Each took the
-planned start number again. 5.44.0 is prepared by hand too, with plugin 3.6.0,
-so the platform and the SDKs now start at 5.45.0 and the plugin at 3.7.0. Those
-numbers are free whichever of the two is merged first.
+5.41.2, 5.42.0, 5.43.0 and 5.44.0 then shipped by hand and are merged in. Each
+took the planned start number again. The platform and the SDKs now start at
+5.45.0 and the plugin at 3.7.0.
 
 The third run of the hidden test has the same score on the 42: no miss. Of the
 36 that went through before, 30 are stopped. Then the agent wrote 25 new ones,
@@ -405,7 +430,19 @@ more round of fixes followed, from the kinds alone:
   long list of other products is gone. The count check lets small numbers and
   other people's tools pass.
 
-These fixes are proven by my own tests. The agent has not run its cases on them.
+The fourth run was the last. Of the 25 cases, 21 are stopped now, and none of 21
+ordinary edits was blocked by mistake. Nothing that was stopped before got
+through. Then the agent aimed ten new cases at places where nothing looked, and
+all ten went through. The cheap kinds have a check now, proven by my own tests
+only: names of packages, tools, settings, commands and routes that do not exist,
+a database column without a migration, and code that needs a newer Node or
+Python than we promise. Those checks found real mistakes on their first run.
+Docs still described half a dozen features that version 5 removed, demo data
+named an SDK package that nobody owns, and the SDK types missed a status that
+the server returns. A change marked as breaking now gets a note in the release
+plan, because a major version stays a decision. Four small kinds stay open, such
+as a loose count in a sentence and an option in the platform guide that no
+method has.
 
 The 5.43.0 merge tested the checks from the other side. The version check
 stopped three true comments about what older releases did, and it reads such
