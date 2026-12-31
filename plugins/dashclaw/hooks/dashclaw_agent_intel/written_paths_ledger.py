@@ -30,6 +30,8 @@ from .bash_classifier import (
     _SPEND_URL_RE,
     classify_bash,
 )
+from .command_parser import _split_on_unquoted, parse_command
+from .settings_files import read_file
 
 _SESSION_ID_SAFE_RE = re.compile(r"[^A-Za-z0-9._-]")
 _GIT_BASH_DRIVE_RE = re.compile(r"^/([a-zA-Z])(/|$)")
@@ -285,6 +287,50 @@ def _segment_candidates(seg):
     return out
 
 
+_CD_RE = re.compile(
+    r"""\s*(?:cd|pushd|chdir)(?:\s+--)?\s+(?:"([^"$`\\]+)"|'([^']+)'|((?!-)[^\s"'$`\\*?\[\](){}<>|&;#!]+))"""
+    r"""(?:\s*\d?>\s*/dev/null|\s*2>&1)*\s*\Z""")
+# `cd "$PWD"` goes nowhere.
+_CD_NOWHERE_RE = re.compile(r"""\s*cd\s+"?(?:\$PWD|\$\{PWD\}|\$\(pwd\)|`pwd`)"?\s*\Z""")
+_CHANGES_FOLDER_RE = re.compile(r"(?:\A|[({|&!]|\b(?:then|do|else|if|while|until))\s*(?:cd|pushd|popd|chdir)(?![\w./-])")
+_QUOTED_TEXT_RE = re.compile(r"'[^']*'|\"[^\"]*\"")
+
+
+def exec_candidates_in(command, cwd):
+    """[(path, folder)] for each file a command executes: the path as it is
+    written, and the folder the shell is in at that point. The folder follows
+    `cd folder &&`. It is None after a change of folder that cannot be followed
+    (`cd "$DIR"`): the file is then a different one from what the path says here."""
+    segments = _split_on_unquoted(command, ["&&", "||", ";", "\n"])
+    programs, stages = [], []
+    folder = cwd
+    ran = False  # a program in this && chain, which decides whether the rest runs
+    maybe = False  # `test -d x && cd x` moved the shell, or did not
+    in_document = False
+    for i, (text, _then) in enumerate(segments):
+        before = segments[i - 1][1] if i else ""
+        if before != "&&":
+            folder = None if maybe else folder
+            ran = maybe = False
+        moved = _CD_RE.match(text)
+        if _CD_NOWHERE_RE.match(text):
+            pass
+        elif moved and folder is not None and not in_document and before != "||":
+            target = os.path.expanduser(next(g for g in moved.groups() if g is not None))
+            there = normalize_exec_path(target, folder)
+            folder = there if os.path.isdir(there) else None
+            maybe = ran
+        elif _CHANGES_FOLDER_RE.search(_QUOTED_TEXT_RE.sub('""', text)):
+            folder = None
+        elif text.strip():
+            ran = True
+            parsed = parse_command(text)
+            for part, found in ((dict(parsed, chains=[], pipes=[]), programs), ({"chains": parsed.get("pipes") or [{}]}, stages)):
+                found.extend((cand, folder) for cand in extract_exec_candidates(part))
+        in_document = in_document or "<<" in text
+    return list(dict.fromkeys(programs + stages))
+
+
 def extract_exec_candidates(parsed):
     """Executed-path candidates from parse_command output, per chained/piped
     segment (spec §3.3 step 1). Raw strings — normalization happens at lookup."""
@@ -349,10 +395,9 @@ def grade_script_content(path, cap_bytes=_CONTENT_CAP_BYTES):
     readable=False means missing/oversized/undecodable — the caller applies
     the review-band floor for that case."""
     try:
-        if os.path.getsize(path) > cap_bytes:
+        raw = read_file(path, cap_bytes)
+        if raw is None:
             return {"readable": False, "risk_score": 0, "validations": []}
-        with open(path, "rb") as f:
-            raw = f.read(cap_bytes + 1)
         content = raw.decode("utf-8", errors="replace")
     except OSError:
         return {"readable": False, "risk_score": 0, "validations": []}

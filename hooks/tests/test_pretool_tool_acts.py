@@ -29,6 +29,7 @@ from dashclaw_agent_intel import tool_recognizer  # noqa: E402
 
 # Shaped like real credentials, made up for these tests.
 PW = "Zq7-pl4in" + "Xw"
+GENERATED = "q7Rk2+" + "Lm9Zx4Tv8Bn3Wc6"
 GH_TOKEN = "ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2"
 STRIPE_KEY = "sk_live_" + "placeholder"
 AWS_KEY_ID = "AKIA" + "PLACEHOLDER"
@@ -169,10 +170,10 @@ class TestScrubAndCount(_HookCase):
     def test_value_from_the_project_dotenv_is_recognised_also_url_encoded(self):
         with open(os.path.join(self.dir, ".env"), "w", encoding="utf-8") as f:
             f.write("# comment\nPORT=3000\nNEXTAUTH_URL=http://localhost:3000\n"
-                    "export SESSION_SECRET=\"p@ss/word+with=odd chars\"\nMAIL_PASSWORD=correcthorse9\n")
-        out, found = pre._scrub_and_count("https://x.example/?a=correcthorse9&u=http://localhost:3000")
+                    "export SESSION_SECRET=\"p@ss/word+with=odd chars\"\nMAIL_PASSWORD=%s\n" % GENERATED)
+        out, found = pre._scrub_and_count("https://x.example/?a=%s&u=http://localhost:3000" % GENERATED.replace("+", "%2B"))
         self.assertEqual(found, 1)
-        self.assertNotIn("correcthorse9", out)
+        self.assertNotIn("Lm9Zx4", out)
         self.assertIn("http://localhost:3000", out)  # config, not a credential
 
     def test_dotenv_placeholder_values_are_not_secrets(self):

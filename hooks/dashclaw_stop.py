@@ -132,7 +132,7 @@ AGENT_ID = _argv_agent_id() or os.environ.get("DASHCLAW_AGENT_ID") or "claude-co
 # this hook's awaiting-promotion sweep reads (F2 follow-up: two co-installed
 # hook instances sharing a session_id must never sweep each other's contained
 # actions or dedup keys).
-_INSTANCE_STATE_SUFFIX = hashlib.sha256((BASE_URL + "|" + AGENT_ID).encode("utf-8")).hexdigest()[:12]
+_INSTANCE_STATE_SUFFIX = hashlib.sha256((BASE_URL + "|" + AGENT_ID).encode("utf-8", "replace")).hexdigest()[:12]
 # Opt-in: on text-only turns (tokens present but no tool calls → no action_ids)
 # create a synthetic `action_type='conversation'` action so the spend lands in
 # analytics instead of just in the orphan-tokens drift log. Default off to

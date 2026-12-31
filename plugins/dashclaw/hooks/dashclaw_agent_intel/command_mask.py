@@ -52,7 +52,7 @@ _VARIABLE_HEAD = re.compile(r"(\$\{?(?:\w{1,16}:)?)?(\w*)\Z")
 _QUOTE_MARK = re.compile(r"[\"'\\`^\n]")
 
 
-class _QuoteTracker:
+class QuoteTracker:
     """Tell whether an index is outside quotes. Shells disagree about escapes, and
     a comment may hold a lone apostrophe, so every reading of the text has to
     agree. Indexes must be asked for in ascending order."""
@@ -118,7 +118,7 @@ def scrub_quoted_values(text, keep=None):
     if not match or RUNS_STRINGS.search(text):
         return text
     unclear = _UNCLEAR_QUOTES.search(text)
-    tracker = _QuoteTracker(text)
+    tracker = QuoteTracker(text)
     code = CodeInValues(text)
     out, last = [], 0
     while match:
