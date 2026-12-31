@@ -5,6 +5,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { sevOf } from './internal';
+import { actualActionTypes } from './policy';
 import type { GuardSql, GuardEvalContext } from './types';
 import { getPredictiveSettings, getExternalVerdictConfig } from './caches';
 import type { ExternalVerdictConfig } from './caches';
@@ -99,7 +100,10 @@ export async function runExternalVerdict(
     // operator can see the provider was not asked. Checked before the
     // 'unreadable' posture on purpose: the scope key is plain-text and stays
     // readable when the encrypted URL does not.
-    if (cfg.actionTypes && !cfg.actionTypes.includes(context.action_type || '')) {
+    const { actionTypes } = cfg;
+    // A compound command is sent under the type this provider answers for.
+    const askedType = actionTypes ? actualActionTypes(context).find((t) => actionTypes.includes(t)) : context.action_type;
+    if (actionTypes && !askedType) {
       return {
         provider_id: cfg.providerId,
         posture: cfg.posture,
@@ -131,7 +135,7 @@ export async function runExternalVerdict(
     const identityPayload = {
       org_id: orgId,
       agent_id: context.agent_id || null,
-      action_type: context.action_type || null,
+      action_type: askedType || null,
       declared_goal: context.declared_goal || null,
       act: context.act ?? null,
     };

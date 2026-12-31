@@ -3,10 +3,10 @@
     "generatedAt": "2026-12-30",
     "archiveNote": "UNREACHABLE at runtime, independent of auth/middleware. Next.js App Router treats any path segment starting with an underscore as a private folder (https://nextjs.org/docs/app/building-your-application/routing/colocation#private-folders) and excludes it from route generation entirely. So app/api/_archive/**/route.js files never become live endpoints — a request to /api/_archive/anything 404s before middleware.js or next.config.js are even consulted for that path. Confirmed by reading next.config.js (no rewrites() or redirects() entry references '_archive') and middleware.js in full (zero string matches for '_archive'; its matcher config only lists '/api/:path*' plus specific pages, and none of the demo-mode dispatch tables, PUBLIC_ROUTES, or hosted-public-path checks mention _archive). scripts/lib/route-sql-guard.mjs explicitly skips the '_archive' directory when walking route files, confirming the team already treats it as inert/excluded tooling-side. Net effect: these 48 archived route files are dead code from a routing standpoint — the handlers themselves are syntactically intact and mostly still reference live schema tables (verified goals, milestones, ideas, contacts, interactions, agent_messages, message_threads, shared_docs, context_points, context_entries, calendar_events, snippets, user_observations/preferences/moods/approaches, notification_preferences, workflows, executions, scheduled_jobs, agent_pairings, agent_identities, content, health_snapshots, entities, topics, and feedback all still exist in schema/schema.js), but none of that matters because the folder is never mounted as a route. Un-archiving (renaming _archive -> something routable) would make most of them functional again since they read live tables.",
     "counts": {
-      "total": 480,
+      "total": 486,
       "stable": 341,
       "beta": 26,
-      "experimental": 112,
+      "experimental": 118,
       "archived": 0,
       "deprecated": 1
     }
@@ -1530,7 +1530,8 @@
           "inputs": {
             "pathParams.actionId": "string",
             "body.decision": "'allow'|'deny', required",
-            "body.reasoning": "string, optional (redacted for secrets before storage)"
+            "body.reasoning": "string, optional (redacted for secrets before storage)",
+            "body.via": "'push', optional. Sent by a phone notification button; the answer must then also pass the phone notification channel's rules"
           },
           "response": "{ success: true, action: {...}, security: {clean, findings_count, critical_count, categories} }",
           "errors": "403 Admin access required / APPROVER_IDENTITY_REQUIRED / SELF_APPROVAL_FORBIDDEN (creator approving own action, unless userId==='operator'); 404 Action not found; 400 invalid decision or action not pending_approval (the latter with code 'illegal_transition', current, requested, allowed); 409 already resolved by another a…; SoD also covers deny and lifting a denial (a second principal or 'operator' required), and principal-less (NULL created_by) rows are operator-only",
@@ -1571,6 +1572,62 @@
           "errors": "403 Admin access required / APPROVER_IDENTITY_REQUIRED; 403 GRANT_RISK_CEILING (risk_score >= 70 — a grant could not cover it anyway); 403 GRANT_REFUSED_BY_POLICY (a matched gating rule is marked ungrantable); 400 UNSCOPED_GRANT_REJECTED (the action's shape has no target prefix — F1, governance gap audit 2026-08-05); 400 GRANT_DOES_NOT_COVER_ACTION (the action also touches something outside its own target, so the grant would never match it again); 400 INVALID_TTL; 400 action not pending_approval; 404 Action not found",
           "gotchas": "Scope is server-derived via extractDecisionShape and is the EXACT target — never a folder. Prefix widening on file paths is a fixed bug (targetPrefixOf shortens hosts only), so a grant covers one file, not its directory. A grant applies to a call only when the target and every entry in write_paths are inside it. A path with a parent step below the granted folder is not inside it. When the act carries an HTTP request, its address has to be inside the grant too. The grant is stamped max_risk: 70; since v5.21.0 a grant with no max_risk also defaults to 70 rather than unlimited, which tightens grants created earlier. Coverage is computed with the same grantMatches/grantCoversRisk predicates the guard uses, so the queue and enforcement cannot disagree.",
           "liveVerified": false
+        }
+      ]
+    },
+    {
+      "id": "api-approval-channels",
+      "kind": "api",
+      "segment": "approval-channels",
+      "title": "Approval Channels",
+      "items": [
+        {
+          "id": "get-api-approval-channels",
+          "name": "GET /api/approval-channels",
+          "kind": "api",
+          "status": "experimental",
+          "interface": "GET /api/approval-channels",
+          "purpose": "Every human approval channel for the org: switched on, able to send, able to receive, what it may answer, who its approvers are, which settings are missing, and the callback URL to register with the provider.",
+          "auth": "x-api-key or session; admin role required",
+          "inputs": {},
+          "response": "{ channels: [{ id, label, enabled, canSend, canReceive, answersAny, approvers: [{ id, adminId }], missing, callbackUrl }], admins: [{ id, label }], test, emulator }",
+          "errors": "403 for a non admin",
+          "gotchas": "Credentials are never returned, only the names of the missing settings. answersAny is false on a channel that follows the strict default. Telegram and Discord are configured on the server, not per org, and so is the admin link of their approver.",
+          "file": "app/api/approval-channels/route.ts"
+        },
+        {
+          "id": "post-api-approval-channels",
+          "name": "POST /api/approval-channels",
+          "kind": "api",
+          "status": "experimental",
+          "interface": "POST /api/approval-channels",
+          "purpose": "Send a labelled test approval through every ready channel so an admin can prove the round trip without running an agent.",
+          "auth": "x-api-key or session; admin role required",
+          "inputs": {
+            "body": "{ action: 'test' }"
+          },
+          "response": "The test action and the channels that were attempted",
+          "errors": "403 for a non admin; 409 TEST_APPROVAL_PENDING while one is waiting; 409 NO_CHANNEL_READY when nothing could deliver",
+          "gotchas": "The test is a real pending approval under agent dashclaw-channel-test. It is shown in full and can be answered on every configured channel, also on a strict one, and it ignores routing rules. Answers to it never feed calibration.",
+          "file": "app/api/approval-channels/route.ts"
+        },
+        {
+          "id": "post-api-approval-channels-channel",
+          "name": "POST /api/approval-channels/{channel}",
+          "kind": "api",
+          "status": "experimental",
+          "interface": "POST /api/approval-channels/{channel}",
+          "purpose": "One inbound endpoint for provider callbacks (slack, teams, sms, pagerduty) and for signed approval links (link).",
+          "auth": "Public route. Each provider proves itself: Slack v0 HMAC, Bot Framework JWT plus a one time button token, Twilio HMAC plus a reply code, PagerDuty v1 HMAC. A link request carries an id and a proof bound to one intent.",
+          "inputs": {
+            "path.channel": "slack | teams | sms | pagerduty | link",
+            "query.org": "optional org id for a non default org; it only selects whose secret must verify the request",
+            "body": "the raw provider payload, or { id, intent, proof, reasoning? } for link"
+          },
+          "response": "Whatever the provider expects back. For link: the approval preview, or { outcome }",
+          "errors": "401 for any callback that does not verify; 503 when settings or the replay store cannot be read. Link: 400 malformed, 403 when the request has to be answered in DashClaw, 404 unknown or dead, 409 already answered, 410 expired",
+          "gotchas": "A callback must pass the signature check, the approver allowlist, a replay claim and a single use target claim before it reaches the resolver the dashboard uses. The resolver then checks again that this person may answer this request on this channel. Opening a link never decides anything.",
+          "file": "app/api/approval-channels/[channel]/route.ts"
         }
       ]
     },
@@ -2189,7 +2246,7 @@
           },
           "response": "{ type: 1 } (PONG) for the handshake/unknown-type/unmatched-button cases; { type: 6 } (DEFERRED_UPDATE_MESSAGE) ack for a recognized approve/deny button click",
           "errors": "401 invalid signature or disallowed user (both collapse to the same 401 to avoid an oracle); 400 invalid JSON",
-          "gotchas": "Signature must be verified over the raw body text before JSON.parse (re-serialized JSON breaks it); approval resolution runs asynchronously via next/server after() so the 3-second Discord ack deadline is met; on resolve it edits the original Discord message AND clears any pending Telegram approval notification for the same action (cross-channel resolution); requires DISCORD_APPROVER_ORG_ID env or…",
+          "gotchas": "The signature must be verified over the raw body text before JSON.parse (re-serialized JSON breaks it). Only a direct message to the one configured approver, on a message DashClaw is tracking, is accepted. Approval resolution runs after the response so the 3 second Discord deadline is met. Requires DISCORD_APPROVER_ORG_ID.",
           "file": "app/api/discord/interactions/route.ts"
         }
       ]
@@ -3903,6 +3960,60 @@
       ]
     },
     {
+      "id": "api-push",
+      "kind": "api",
+      "segment": "push",
+      "title": "Push",
+      "items": [
+        {
+          "id": "get-api-push-subscriptions",
+          "name": "GET /api/push/subscriptions",
+          "kind": "api",
+          "status": "experimental",
+          "interface": "GET /api/push/subscriptions",
+          "purpose": "The VAPID public key a browser subscribes with, and how many devices this person has registered.",
+          "auth": "Signed in admin only. API keys, the operator key and OAuth clients are refused.",
+          "inputs": {},
+          "response": "{ publicKey, subscribed }",
+          "errors": "403 for a non admin or a machine credential",
+          "gotchas": "A VAPID key pair is generated and stored encrypted on first use.",
+          "file": "app/api/push/subscriptions/route.ts"
+        },
+        {
+          "id": "post-api-push-subscriptions",
+          "name": "POST /api/push/subscriptions",
+          "kind": "api",
+          "status": "experimental",
+          "interface": "POST /api/push/subscriptions",
+          "purpose": "Register this browser for web push notifications about pending approvals.",
+          "auth": "Signed in admin only. API keys, the operator key and OAuth clients are refused.",
+          "inputs": {
+            "body": "{ subscription } as returned by PushManager.subscribe()"
+          },
+          "response": "{ ok: true }",
+          "errors": "400 for an invalid subscription or an endpoint outside the known push services; 403; 409 when the device is registered to another account",
+          "gotchas": "iPhone needs iOS 16.4 or later and DashClaw added to the Home Screen. At most 10 devices per person.",
+          "file": "app/api/push/subscriptions/route.ts"
+        },
+        {
+          "id": "delete-api-push-subscriptions",
+          "name": "DELETE /api/push/subscriptions",
+          "kind": "api",
+          "status": "experimental",
+          "interface": "DELETE /api/push/subscriptions",
+          "purpose": "Stop notifying this browser.",
+          "auth": "Signed in admin only. API keys, the operator key and OAuth clients are refused.",
+          "inputs": {
+            "body": "{ endpoint }"
+          },
+          "response": "{ ok: true }",
+          "errors": "400 without an endpoint; 403",
+          "gotchas": "A person can only remove their own devices.",
+          "file": "app/api/push/subscriptions/route.ts"
+        }
+      ]
+    },
+    {
       "id": "api-signals",
       "kind": "api",
       "segment": "signals",
@@ -4086,7 +4197,7 @@
             "query.agent_id": "string, optional — deletes agent-specific row only; omitted deletes org-level row (agent_id IS NULL)"
           },
           "response": "{ success: true, deleted: key, agent_id: agentId || null }",
-          "errors": "403 if not admin; 400 if key missing (error message includes 'required'); 500 otherwise.",
+          "errors": "403 if not admin; 403 HUMAN_SESSION_REQUIRED when an API key deletes APPROVAL_APPROVER_LINKS; 400 if key missing (error message includes 'required'); 500 otherwise.",
           "gotchas": "Logs an audit activity entry ('setting.deleted'). Deleting without agent_id only removes the org-default row, not any per-agent overrides.",
           "file": "app/api/settings/route.ts"
         },
@@ -4125,7 +4236,7 @@
             "body.agent_id": "string, optional, default null"
           },
           "response": "{ success: true, key, agent_id } or { success: true, key, agent_id, skipped: true } if the submitted value was a masked placeholder.",
-          "errors": "503 in production if ENCRYPTION_KEY env var is missing; 403 if not admin; 400 if key/category invalid (message includes 'Invalid'/'required'); 500 on encryption failure or other errors.",
+          "errors": "503 in production if ENCRYPTION_KEY env var is missing; 403 if not admin; 403 HUMAN_SESSION_REQUIRED when an API key turns on a DASHCLAW_APPROVALS_ANY_<CHANNEL> switch or changes APPROVAL_APPROVER_LINKS; 400 if key/category invalid (message includes 'Invalid'/'required'); 500 on encryption failure or other errors.",
           "gotchas": "If value contains the literal masked-placeholder string '••••••••' (i.e. the UI echoed back a masked value unedited), the write is silently skipped (skipped:true) rather than overwriting the real secret with the mask. shouldAutoEncrypt() forces encryption for keys it deems sensitive regardless of the 'encrypted' flag passed in. Logs an audit activity entry ('setting.updated').",
           "file": "app/api/settings/route.ts"
         },
@@ -4414,11 +4525,11 @@
           "purpose": "Telegram bot webhook handling inline-keyboard approve/deny callback presses on pending-approval action notifications.",
           "auth": "NOT x-api-key — verifies x-telegram-bot-api-secret-token header (timing-safe compare against TELEGRAM_WEBHOOK_SECRET) plus a sender chat_id allowlist against TELEGRAM_ADMIN_CHAT_ID; public route (lis…",
           "inputs": {
-            "body": "Telegram Update JSON; only callback_query is handled, callback_query.data must match /^(ap|dn):(act_[a-z0-9_-]{1,57})$/"
+            "body": "Telegram Update JSON; only callback_query is handled, callback_query.data must be ap: or dn: followed by a one time button token"
           },
           "response": "{ ok: true } for all handled/ignored cases (Telegram doesn't need the outcome — feedback goes back via editMessageText on the original message)",
           "errors": "401 Unauthorized (bad secret token or sender not the allowlisted admin chat, same status for both to avoid revealing which check failed); 400 Invalid JSON",
-          "gotchas": "TELEGRAM_APPROVER_ORG_ID must be set or it edits the Telegram message with a misconfiguration warning and returns ok; callback is ack'd immediately (answerCallbackQuery) before DB work so Telegram doesn't retry on slow queries; chat_id used for edits is always the trusted admin env var, never the body-provided one; recordApproval returning null (already resolved by another channel) is handled dis…",
+          "gotchas": "Buttons need NEXTAUTH_SECRET and an approver who may answer the request; without them the message links to the review in DashClaw. Only the one configured approver's private chat is accepted. The callback is acknowledged before the approval work so Telegram does not retry on slow queries. Each button token works once and is never given back after a failure.",
           "file": "app/api/telegram/webhook/route.ts"
         }
       ]
@@ -7868,7 +7979,7 @@
           "kind": "setup",
           "status": "stable",
           "interface": "TELEGRAM_BOT_TOKEN / TELEGRAM_ADMIN_CHAT_ID / TELEGRAM_WEBHOOK_SECRET / TELEGRAM_APPROVER_ORG_ID / DASHCLAW_ALERTS_TELEGRAM",
-          "purpose": "Telegram approval bridge; feature off when token unset. `dashclaw install telegram` populates.",
+          "purpose": "Telegram approval bridge; feature off when token unset. `dashclaw install telegram` populates. TELEGRAM_APPROVER_DASHCLAW_USER_ID links the approver to a DashClaw admin, which a strict channel requires before it takes an answer.",
           "required": false
         },
         {
@@ -7877,7 +7988,7 @@
           "kind": "setup",
           "status": "stable",
           "interface": "DISCORD_BOT_TOKEN / DISCORD_PUBLIC_KEY / DISCORD_APPROVER_USER_ID / DISCORD_APPROVER_ORG_ID / DASHCLAW_ALERTS_DISCORD",
-          "purpose": "Discord approval bridge; feature off when token unset.",
+          "purpose": "Discord approval bridge; feature off when token unset. DISCORD_APPROVER_DASHCLAW_USER_ID links the approver to a DashClaw admin, which a strict channel requires before it takes an answer.",
           "required": false
         },
         {

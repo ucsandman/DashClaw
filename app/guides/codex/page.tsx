@@ -90,6 +90,8 @@ policies:
 DISCORD_PUBLIC_KEY=<64-char-hex>
 DISCORD_APPROVER_USER_ID=<numeric-user-id>
 DISCORD_APPROVER_ORG_ID=<your-org-id>
+# Your DashClaw user id, to answer safe requests in Discord
+DISCORD_APPROVER_DASHCLAW_USER_ID=<your-user-id>
 # Kill switch — leave unset or set to true to enable DMs
 # DASHCLAW_ALERTS_DISCORD=false`;
 
@@ -159,7 +161,7 @@ codex hooks trust ~/.codex/config.toml:stop:0:0
       number: 6,
       title: 'Connect Discord (2 minutes)',
       summary:
-        'A Discord bot turns your phone into a one-tap approval surface for risky tool calls. The built-in Discord adapter posts a DM with Approve / Deny buttons when a policy requires human judgment. Same setup as the Claude Code path; ENV-only.',
+        'A Discord bot tells you on your phone when a tool call is waiting. The message is a short summary with a link to the full review in DashClaw. A linked DashClaw admin can approve or deny safe, read only requests in the message itself, and an admin can let Discord answer any request on the Integrations page. Same setup as the Claude Code path.',
       codeTitle: '.env.local (or Vercel env vars)',
       codeBody: discordEnvBlock,
       note: 'Step-by-step Discord Developer Portal walkthrough is printed below.',
@@ -177,7 +179,7 @@ codex hooks trust ~/.codex/config.toml:stop:0:0
       number: 8,
       title: 'See the result in DashClaw',
       summary: 'Open your DashClaw dashboard to confirm the action was recorded under the codex agent id.',
-      note: "Go to /decisions: you should see your tool call in the ledger with agent_id 'codex' and status 'completed'. Approvals that ran through Discord show approved_by starting with 'discord:'.",
+      note: "Go to /decisions: you should see your tool call in the ledger with agent_id 'codex' and status 'completed'. Approvals answered in Discord show the linked DashClaw admin in approved_by, or an id that starts with 'discord:' when nobody is linked.",
     },
   ];
 
@@ -204,8 +206,9 @@ codex hooks trust ~/.codex/config.toml:stop:0:0
 
 ### Verify
 - Trigger a Codex tool call that hits an approval-required policy
-- Your phone's Discord app lights up; tap Approve or Deny
-- The DM edits in place to show APPROVED or DENIED with timestamp`;
+- Discord on your phone shows a direct message; tap Review in DashClaw and decide there
+- To answer safe requests in Discord, set DISCORD_APPROVER_DASHCLAW_USER_ID to Your user ID from Settings
+- The message changes to say it was approved or denied in DashClaw`;
 
   const codexNotesBlock = `## Codex-specific notes
 
@@ -305,6 +308,14 @@ config on first install for full restore.`;
               Discord setup
             </p>
             <MarkdownBody content={discordPortalWalkthrough} className="mt-4" />
+
+            <p className="mt-6 text-sm text-secondary leading-relaxed">
+              Discord is one choice. Approvals can also reach you in Slack, Microsoft Teams, email, SMS, PagerDuty, or Telegram. Each channel answers safe requests only until an admin lets it answer any request. See{' '}
+              <a href="https://github.com/ucsandman/DashClaw/blob/main/docs/approval-channels.md" className="text-brand hover:text-brand-hover">
+                the approval channels guide
+              </a>
+              .
+            </p>
           </section>
         </div>
       </main>

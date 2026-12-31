@@ -86,7 +86,7 @@ const SUPPORT_SURFACES = [
   {
     icon: Inbox,
     title: 'Approvals inbox',
-    desc: 'The primary human surface for recorded work waiting on you. Each item shows the redacted act bound to the decision, its risk, and the available allow or deny controls. A deny can carry a note the agent reads. Resolve from a browser, CLI, phone, Telegram, or Discord when that channel is configured.',
+    desc: 'The primary human surface for recorded work waiting on you. Each item shows the redacted act bound to the decision, its risk, and the available allow or deny controls. A deny can carry a note the agent reads. Resolve from a browser, CLI, or phone. Slack, Microsoft Teams, email, SMS, PagerDuty, Telegram, and Discord can tell you what is waiting and answer the requests that are safe to judge there.',
     href: '/approvals',
   },
   {
@@ -171,7 +171,8 @@ export default function LandingPage() {
               </h1>
               <p className="mt-6 text-lg text-text-secondary leading-relaxed max-w-xl">
                 Let the routine work continue. Review the actions your policies
-                hold, then allow or deny them from the dashboard or phone.
+                hold, then allow or deny them from the dashboard or your phone. The
+                channels your team already uses tell you when one is waiting.
               </p>
 
               <div className="mt-8 flex flex-col sm:flex-row sm:items-center gap-3">

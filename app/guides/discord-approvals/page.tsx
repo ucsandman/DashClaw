@@ -122,7 +122,7 @@ policies:
       number: 5,
       title: 'Set the environment variables on Vercel',
       summary:
-        'Add the bot configuration to the deployment environment. For direct decisions, sign in to DashClaw as the Discord recipient and copy Your user ID from Settings, Setup & Verify, Environment. Set DISCORD_APPROVER_DASHCLAW_USER_ID to that value. The linked account must be a current admin and must differ from the requester.',
+        'Add the bot configuration to the deployment environment. For direct decisions, sign in to DashClaw as the Discord recipient and copy Your user ID from Settings, Setup & Verify, Environment. Set DISCORD_APPROVER_DASHCLAW_USER_ID to that value. On an instance with password sign in the value is usr_local_admin, and that works too. The linked account must be a current admin and must differ from the requester.',
       codeTitle: 'Vercel environment variables',
       codeBody: envVarsBlock,
       note:
@@ -158,7 +158,7 @@ policies:
       number: 10,
       title: 'Trigger an approval and verify',
       summary:
-        'Call guard with a request that a policy holds for approval. For a high-risk request, click Review in DashClaw in the direct message and decide in the approval inbox. A linked admin can decide directly from Discord when DashClaw has complete, bound evidence for an eligible low-risk read-only shell action.',
+        'Call guard with a request that a policy holds for approval. For a high-risk request, click Review in DashClaw in the direct message and decide in the approval inbox. A linked admin can decide directly from Discord when DashClaw has complete, bound evidence for an eligible low-risk read-only shell action: pwd, ls, ls -a or ls -l. To check the round trip without an agent, use Send test approval on the Integrations page.',
       codeTitle: 'Trigger an approval',
       codeBody: verifyCall,
     },
@@ -170,7 +170,8 @@ policies:
   const subhead = (
     <>
       Wire a Discord bot to receive approval summaries and review links in your direct messages.
-      Eligible low-risk requests support direct decisions by a linked DashClaw admin.
+      Eligible low-risk requests support direct decisions by a linked DashClaw admin, and an admin
+      can let Discord answer any request.
     </>
   );
 
@@ -193,7 +194,12 @@ policies:
     {
       symptom: 'The message requires full review',
       cause:
-        'Open the DashClaw link for the full evidence. Complex, sensitive, incomplete, or high-risk requests require a dashboard decision.',
+        'Open the DashClaw link for the full evidence. Discord answers safe requests only until an admin changes it, so complex, sensitive, incomplete, or high-risk requests require a dashboard decision. If a safe request has no buttons either, check that DISCORD_APPROVER_DASHCLAW_USER_ID names a current admin who did not create the request.',
+    },
+    {
+      symptom: 'An older message no longer answers',
+      cause:
+        'Approvals that were waiting while DashClaw was upgraded may need to be answered in DashClaw. A message can also stop answering when the linked admin, the channel setting, or the routing rules change after it was sent.',
     },
     {
       symptom: 'The message says the approval is closed',
@@ -205,7 +211,7 @@ policies:
   const nextSteps = [
     {
       href: '/integrations',
-      label: 'Configure approval routing by agent, deployment environment, category, risk, or policy',
+      label: 'Choose what Discord may answer, and configure approval routing by agent, deployment environment, category, risk, or policy',
     },
     {
       href: '/docs',
@@ -213,7 +219,7 @@ policies:
     },
     {
       href: '/connect',
-      label: 'Set up a second approval surface (CLI, Mobile PWA, Telegram) on /connect',
+      label: 'Set up a second approval surface (CLI, Mobile PWA, or another approval channel) on /connect',
     },
     {
       href: '/#live-demo',
@@ -289,8 +295,25 @@ policies:
             baseUrl={baseUrl}
           />
 
+          {/* What Discord may answer */}
+          <section className="mt-6 rounded-xl border border-border-hover bg-surface-secondary p-6 sm:p-8">
+            <p className="text-xs uppercase tracking-[0.32em] text-tertiary">
+              Let Discord answer any request
+            </p>
+            <p className="mt-4 text-sm text-secondary leading-relaxed">
+              Discord answers safe requests only by default. An admin can change that on the{' '}
+              <Link href="/integrations" className="text-brand hover:text-brand-hover transition-colors">
+                Integrations page
+              </Link>
+              : open the Discord row under Approval channels and choose Any request under Can answer.
+              Discord then receives the full text of every request, and the approver can approve any of
+              them, whatever the risk. Only a signed in admin can turn this on. Nobody can answer a
+              request they created. DashClaw only uses a direct message, never a server channel.
+            </p>
+          </section>
+
           <p className="mt-6 text-sm text-secondary">
-            DashClaw sends to the configured private chats for the request’s organization by default.
+            DashClaw sends to every channel that is set up for the request’s organization by default.
             When custom routing is saved, unmatched requests stay in the Approvals inbox. Machine
             approval webhooks still deliver event metadata and omit the request goal and reason.
           </p>

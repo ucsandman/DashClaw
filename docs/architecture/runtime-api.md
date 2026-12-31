@@ -209,7 +209,7 @@ Two staging media, each with its own basis and its own capability string:
 |---|---|---|---|
 | `file` | `Edit`/`Write`/`MultiEdit` file mutations | git worktree | `allow_contained` |
 | `shell_file_ops` | a shell act the evidence classifier grades as a clean, non-network `apply` operation (no flags, not a `git push`/`pull`/`fetch`) | git worktree | `allow_contained` |
-| `db_branch` | a `sql` act, or a shell act the classifier flags `database` carrying no other effect flag (`ddl` and `whereless` are NOT disqualifying — they are what containment is for) | ephemeral Neon branch of the target database | `allow_contained:db` |
+| `db_branch` | a `sql` act, or a shell act the classifier flags `database` carrying no other effect flag (`ddl` and `whereless` are NOT disqualifying — they are what containment is for; `indirect_client`, a client inside `bash -c`, a loop or `$( )`, is) | ephemeral Neon branch of the target database | `allow_contained:db` |
 
 The server has **no git-repository check and no Neon-account check at all**. Both requirements are enforced entirely **client-side, by the hook**: staging happens in a git worktree or a database branch, so outside a git repository — or with no `NEON_API_KEY`, or against a non-Neon host, or for a command that may reach another server than the branch — the hook simply never advertises the capability for that call and the verdict lands as `require_approval` (RFC [2026-09-04](../rfcs/2026-09-04-database-containment.md)). HTTP calls, payments, message sends, and deploys are never eligible server-side.
 
@@ -395,7 +395,7 @@ The verifier confirms that every operational token (currency amount, date, perce
 | `source_path` | dotted path holding the source-of-truth | `source_of_truth` |
 | `on_violation` | `block` or `require_approval` | `block` |
 
-`require_approval` routes through the existing multi-channel approval flow (dashboard / CLI / Telegram / Discord / PWA — all resolving one decision).
+`require_approval` routes through the existing multi-channel approval flow (dashboard, CLI, PWA, or a configured [approval channel](../approval-channels.md), all resolving one decision).
 
 **Fail-closed.** Any error, ambiguity, or a missing/malformed source-of-truth **blocks**; extraction over-blocks rather than under-blocks. The decision, matched policy, and violations are recorded in the guard-decision ledger (visible in `/decisions`, `/replay/[actionId]`, and the trace) and returned on the response under `non_fabrication`.
 
@@ -483,12 +483,15 @@ stop reserving x402 budget.
 
 ## Optional Approval Channels
 
-`waitForApproval()` resolves via any approval surface that posts to the same `/api/approvals/:actionId` endpoint:
+`waitForApproval()` resolves via any approval surface. The dashboard, CLI and PWA post to `/api/approvals/:actionId`; the approval channels verify their own callbacks and end in the same atomic resolve:
 
 - Dashboard approval queue and action detail surfaces
 - CLI approval flows
 - Mobile PWA approval route at `/approve`
 - Telegram approvals when `TELEGRAM_BOT_TOKEN` and `TELEGRAM_ADMIN_CHAT_ID` are configured
 - Discord/webhook approval bridges when configured
+- Slack, Microsoft Teams, email, SMS and PagerDuty when configured, through `POST /api/approval-channels/[channel]` (see [`../approval-channels.md`](../approval-channels.md))
+
+Every channel is strict by default. It carries fixed descriptions, and it answers a request only when the request is a low risk directory listing and the approver is linked to a current admin who did not create it. An admin can let one channel answer any request with a setting. An answer the channel may not give returns `review_required` and leaves the request pending.
 
 Telegram inbound callbacks hit `POST /api/telegram/webhook`. See [`../telegram-setup.md`](../telegram-setup.md) for setup.

@@ -1,10 +1,20 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { computeActContentHash } from '../../app/lib/act-content-hash';
-import { buildRemoteApprovalPreview, remoteApprovalChannels, remoteApprovalOperator } from '../../app/lib/remoteApprovals';
+import { loadApprovalGate } from '../../app/lib/approval-channels/policy';
+import { buildRemoteApprovalPreview } from '../../app/lib/remoteApprovals';
 import type { SqlTag } from '../../app/lib/types/db';
-import { buildTelegramMessage } from '../../app/lib/telegramApprovals';
-import { buildEmbedPayload } from '../../app/lib/discordApprovals';
+import { buildTelegramMessage, fireTelegramApproval } from '../../app/lib/telegramApprovals';
+import { buildEmbedPayload, fireDiscordApproval } from '../../app/lib/discordApprovals';
 import { parseRemoteApprovalRouting, selectRemoteApprovalDestination } from '../../app/lib/remoteApprovalRouting';
+
+const db = vi.hoisted(() => ({ action: vi.fn(), settings: vi.fn(), guard: vi.fn(), team: vi.fn() }));
+vi.mock('../../app/lib/repositories/actions.repository', () => ({ getActionRecord: db.action }));
+vi.mock('../../app/lib/repositories/settings.repository', () => ({ getSettings: db.settings }));
+vi.mock('../../app/lib/repositories/guardrails.repository', () => ({ getGuardDecisionById: db.guard }));
+vi.mock('../../app/lib/repositories/orgsTeam.repository', () => ({ getTeamOrgAndMembers: db.team }));
+
+const sql = {} as SqlTag;
+const buttons = { allow: 'one-time-allow', deny: 'one-time-deny' };
 
 const action = {
   action_id: 'act_550e8400-e29b-41d4-a716-446655440000',
@@ -33,18 +43,34 @@ const boundShell = (command: string) => {
   };
 };
 
-beforeEach(() => vi.stubEnv('NEXTAUTH_URL', 'https://dashclaw.example'));
-afterEach(() => vi.unstubAllEnvs());
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.stubEnv('NEXTAUTH_URL', 'https://dashclaw.example');
+  vi.stubEnv('TELEGRAM_APPROVER_DASHCLAW_USER_ID', undefined);
+  vi.stubEnv('DISCORD_APPROVER_DASHCLAW_USER_ID', undefined);
+  vi.stubEnv('DASHCLAW_LOCAL_ADMIN_PASSWORD', undefined);
+  db.settings.mockResolvedValue([]);
+  db.team.mockResolvedValue({ org: null, members: [] });
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
 
 it.each(['pwd', 'ls', 'ls -a', 'ls -l'])('enables buttons for a complete bound read-only operation %s', (command) => {
   const bound = boundShell(command);
   const preview = buildRemoteApprovalPreview(bound.action, bound.guard, true);
   expect(preview).toMatchObject({ interactive: true, target: 'Current directory', agent: 'codex' });
-  expect(buildTelegramMessage(bound.action, preview).reply_markup.inline_keyboard.flat()).toEqual([
-    { text: 'Approve', callback_data: 'ap:' + action.action_id },
-    { text: 'Deny', callback_data: 'dn:' + action.action_id },
-    { text: 'Review in DashClaw', url: 'https://dashclaw.example/approvals#approval-' + action.action_id },
+  const review = { text: 'Review in DashClaw', url: 'https://dashclaw.example/approvals#approval-' + action.action_id };
+  // Telegram does not sign the update body, so a button carries a one-time token and never the action id.
+  expect(buildTelegramMessage(bound.action, preview, { buttons }).reply_markup.inline_keyboard.flat()).toEqual([
+    { text: 'Approve', callback_data: 'ap:' + buttons.allow },
+    { text: 'Deny', callback_data: 'dn:' + buttons.deny },
+    review,
   ]);
+  const withoutTokens = buildTelegramMessage(bound.action, preview);
+  expect(withoutTokens.reply_markup.inline_keyboard.flat()).toEqual([review]);
+  expect(withoutTokens.text).toContain('Full review required');
   const payload = buildEmbedPayload(bound.action, preview);
   expect(payload.components[0]?.components.map((button) => button.style)).toEqual([3, 4, 5]);
   expect(payload.allowed_mentions.parse).toEqual([]);
@@ -61,7 +87,8 @@ it('withholds arbitrary goal, agent attribution, target and policy text', () => 
   };
   const preview = buildRemoteApprovalPreview(entry, guard, true);
   expect(preview).toMatchObject({ interactive: false, summary: 'HTTP request', target: 'Endpoint in DashClaw', policyCount: 1 });
-  const telegram = buildTelegramMessage(entry, preview);
+  // Tokens alone do not make a request answerable.
+  const telegram = buildTelegramMessage(entry, preview, { buttons });
   const discord = buildEmbedPayload(entry, preview);
   expect(JSON.stringify([telegram, discord])).not.toContain(privateValue);
   expect(telegram.reply_markup.inline_keyboard.flat().every((button) => !button.callback_data)).toBe(true);
@@ -106,31 +133,78 @@ it('keeps requests in the dashboard when an explicitly selected destination is m
   vi.stubEnv('TELEGRAM_BOT_TOKEN', '<bot-proof>');
   vi.stubEnv('TELEGRAM_APPROVER_ORG_ID', 'org_1');
   vi.stubEnv('DASHCLAW_ALERTS_TELEGRAM', 'true');
-  vi.stubEnv('DISCORD_BOT_TOKEN', undefined);
-  const sql = vi.fn().mockResolvedValue([{
-    value: JSON.stringify([{ category: 'review', destination: 'discord', environment: 'production' }]),
-  }]);
-  expect(await remoteApprovalChannels(sql as unknown as SqlTag, 'org_1', action, null)).toEqual([]);
-  expect(await remoteApprovalChannels(sql as unknown as SqlTag, 'org_other', action, null)).toEqual([]);
-  expect(sql).toHaveBeenCalledTimes(1);
-});
-
-it('permits only a current, linked admin whose DashClaw identity differs from the requester', async () => {
-  vi.stubEnv('DISCORD_APPROVER_DASHCLAW_USER_ID', 'usr_admin');
-  vi.stubEnv('DISCORD_PUBLIC_KEY', '<application-public-key>');
-  vi.stubEnv('DISCORD_BOT_TOKEN', '<bot-proof>');
   vi.stubEnv('DISCORD_APPROVER_USER_ID', '42');
   vi.stubEnv('DISCORD_APPROVER_ORG_ID', 'org_1');
-  const sql = vi.fn((query: TemplateStringsArray) => Promise.resolve(
-    query.join('').includes('FROM users') ? [{ id: 'usr_admin', role: 'admin' }] : [{ id: 'org_1' }],
-  ));
-  const check = (requester: string) => remoteApprovalOperator(sql as unknown as SqlTag, 'org_1', 'discord', { created_by: requester });
+  vi.stubEnv('DISCORD_BOT_TOKEN', undefined);
+  const transport = vi.fn(async (_url: string) => ({ ok: false, status: 503 }));
+  vi.stubGlobal('fetch', transport);
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  db.action.mockResolvedValue(action);
+  const route = (destination: string) => db.settings.mockResolvedValue([{
+    key: 'REMOTE_APPROVAL_ROUTING', value: JSON.stringify([{ category: 'review', destination, environment: 'production' }]),
+  }]);
+  const sendAll = async (orgId: string) => {
+    await fireTelegramApproval(action, sql, orgId);
+    await fireDiscordApproval(action, sql, orgId);
+  };
+
+  route('discord');
+  const gate = await loadApprovalGate(sql, 'org_1', action.action_id);
+  expect([gate!.routedTo('telegram'), gate!.routedTo('discord'), gate!.routedTo('slack')]).toEqual([false, true, false]);
+  await sendAll('org_1');
+  expect(transport).not.toHaveBeenCalled();
+
+  // The same request does go out once the rule names a destination that is set up.
+  route('telegram');
+  await sendAll('org_1');
+  expect(transport.mock.calls.map(([url]) => url)).toEqual(['https://api.telegram.org/bot<bot-proof>/sendMessage']);
+
+  // Another org never reaches the configured chat, nor even has its policy read for it.
+  vi.clearAllMocks();
+  await sendAll('org_other');
+  expect(transport).not.toHaveBeenCalled();
+  expect(db.action).not.toHaveBeenCalled();
+  expect(db.settings).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['discord', 'DISCORD_APPROVER_USER_ID', 'DISCORD_PUBLIC_KEY'],
+  ['telegram', 'TELEGRAM_ADMIN_CHAT_ID', 'TELEGRAM_WEBHOOK_SECRET'],
+] as const)('permits only a current, linked admin whose DashClaw identity differs from the requester on %s', async (channel, approverKey, receiveKey) => {
+  const prefix = channel.toUpperCase();
+  vi.stubEnv(`${prefix}_APPROVER_DASHCLAW_USER_ID`, 'usr_admin');
+  vi.stubEnv(receiveKey, '<receive-proof>');
+  vi.stubEnv(`${prefix}_BOT_TOKEN`, '<bot-proof>');
+  vi.stubEnv(approverKey, '42');
+  vi.stubEnv(`${prefix}_APPROVER_ORG_ID`, 'org_1');
+  vi.stubEnv(`DASHCLAW_ALERTS_${prefix}`, 'true');
+  const bound = boundShell('pwd');
+  db.guard.mockResolvedValue(bound.guard);
+  const members = (role: string) => db.team.mockResolvedValue({ org: null, members: [{ id: 'usr_admin', role }] });
+  const check = async (requester: string | null, { actor = `${channel}:42`, orgId = 'org_1' } = {}) => {
+    db.action.mockResolvedValue({ ...bound.action, guard_decision_id: 'gd_1', created_by: requester });
+    const gate = await loadApprovalGate(sql, orgId, action.action_id);
+    const approver = gate!.approver(channel, actor);
+    expect(gate!.preview(channel, actor).choices).toEqual(approver ? ['allow', 'deny'] : []);
+    return approver;
+  };
+
+  members('admin');
+  expect(await check('usr_requester')).toEqual({ recordedAs: 'usr_admin', adminId: 'usr_admin' });
+  expect(db.team).toHaveBeenCalledWith(sql, 'org_1');
   expect(await check('usr_admin')).toBeNull();
-  expect(await check('discord:42')).toBeNull();
-  expect(sql).not.toHaveBeenCalled();
-  expect(await check('usr_requester')).toBe('usr_admin');
-  sql.mockResolvedValue([{ id: 'usr_admin', role: 'member' }]);
+  expect(await check(`${channel}:42`)).toBeNull();
+  // Without a known requester nobody can be shown to be somebody else.
+  expect(await check(null)).toBeNull();
+  expect(await check('usr_requester', { actor: `${channel}:43` })).toBeNull();
+  expect(await check('usr_requester', { orgId: 'org_other' })).toBeNull();
+
+  members('member');
   expect(await check('usr_requester')).toBeNull();
-  vi.stubEnv('DISCORD_PUBLIC_KEY', undefined);
+  members('admin');
+  vi.stubEnv(`${prefix}_APPROVER_DASHCLAW_USER_ID`, undefined);
+  expect(await check('usr_requester')).toBeNull();
+  vi.stubEnv(`${prefix}_APPROVER_DASHCLAW_USER_ID`, 'usr_admin');
+  vi.stubEnv(receiveKey, undefined);
   expect(await check('usr_requester')).toBeNull();
 });

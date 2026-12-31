@@ -7,6 +7,8 @@
  * mapping mirrors hooks/dashclaw_pretool.py's _INTENT_TO_ACTION so policies
  * behave consistently across surfaces.
  */
+import { psqlSources, readShellCommands, type DatabaseSource } from './shell-reader';
+import { readSqlStatements, type SqlStatement } from './sql-reader';
 
 /** Wire shape of the optional `act` payload (validated in app/lib/validate.js). */
 export interface ActInput {
@@ -33,6 +35,22 @@ export interface EvidenceClassification {
   modifiers: EvidenceModifier[];
   reversible_hint: boolean | null;
   flags: string[];
+  /** Set when a command with a database part does more than one kind of thing
+   *  (`git push --force && psql …`): every type in it with its highest base risk,
+   *  so a rule for each of them matches. */
+  parts?: EvidencePart[];
+}
+
+export interface EvidencePart {
+  action_type: string;
+  base_risk: number;
+  /** Only repeats another part under a second name (a DROP is also `apply`). */
+  implied?: true;
+}
+
+/** The kinds of things this act does; one, unless `parts` says otherwise. */
+export function evidenceParts(c: EvidenceClassification): EvidencePart[] {
+  return c.parts ?? [{ action_type: c.derived_action_type, base_risk: c.base_risk }];
 }
 
 const clamp = (n: number): number => Math.max(0, Math.min(Math.round(n), 100));
@@ -351,19 +369,41 @@ const DB_URL_LITERAL_RE = /\bpostgres(?:ql)?:\/\//i;
 const PKG_RUNNER_RE = /^(npx|bunx|pnpm|yarn|npm)$/i;
 const PKG_RUNNER_NOISE_RE = /^(dlx|exec|run|-y|--yes|--silent|-s)$/i;
 // Clients whose every invocation talks to a database.
-const DB_CLIENT_RE = /^(?:\S*[/\\])?(psql|pg_restore)(?:\.exe)?$/i;
+const DB_CLIENT_RE = /^(?:.*[/\\])?(psql|pg_restore)(?:\.exe)?$/i;
 // Migration toolchains: only the subcommands that WRITE (RFC list).
-const DB_MIGRATION_TOOLS: Record<string, RegExp> = {
-  prisma: /^(db\s+(push|execute)|migrate\s+(deploy|dev|reset))\b/i,
-  'drizzle-kit': /^(push|migrate|drop)\b/i,
-};
+// A Map, not an object: a command named `constructor` must find nothing.
+const DB_MIGRATION_TOOLS = new Map<string, RegExp>([
+  ['prisma', /^(db\s+(push|execute)|migrate\s+(deploy|dev|reset))\b/i],
+  ['drizzle-kit', /^(push|migrate|drop)\b/i],
+]);
 
-/** Tokens of a segment from its command slot on (env assignments and launcher
- *  wrappers skipped — mirrors TRANSPARENT_PREFIX_RE / isCommandWordPosition). */
-function commandSlotTokens(segment: string): string[] {
-  const tokens = segment.trim().split(/\s+/).map((t) => t.replace(/^["']|["']$/g, '')).filter(Boolean);
+// Programs that run the command behind them.
+const WRAPPER_RE = /^(?:sudo|doas|env|nohup|nice|ionice|time|timeout|stdbuf|setsid|command|builtin|exec|xargs|rtk)$/i;
+
+/** The program a word names, without its folder. */
+function toolName(word: string): string {
+  const named = /^\$\((?:which|command\s+-v)\s+([^\s()]+)\)$/.exec(word)?.[1] ?? word; // `$(which psql)`
+  return named.replace(/^\S*[/\\]/, '').replace(/\.exe$/i, '').toLowerCase();
+}
+
+function isDatabaseClient(word: string): boolean {
+  // A backslash is a separator on Windows and nothing at all in bash (`ps\\ql`).
+  return DB_CLIENT_RE.test(word) || DB_CLIENT_RE.test(word.replaceAll('\\', '')) || DB_CLIENT_RE.test(toolName(word));
+}
+
+/** The tokens from the command slot on: env assignments, wrappers and their
+ *  options are skipped (`sudo -u postgres psql`, `env -u NAME psql`). */
+function commandSlotTokens(tokens: string[]): string[] {
   let i = 0;
-  while (i < tokens.length && TRANSPARENT_PREFIX_RE.test(tokens[i] as string)) i++;
+  let wrapped = false;
+  for (; i < tokens.length; i++) {
+    const token = tokens[i] as string;
+    if (WRAPPER_RE.test(token)) wrapped = true;
+    else if (/^[a-z_][\w.-]*=|^-|^\d+(?:\.\d+)?[smhd]?$/i.test(token)) continue;
+    // The value of a wrapper's option, unless it is the tool itself.
+    else if (!wrapped || !(tokens[i - 1] as string).startsWith('-') || isDatabaseClient(token)
+      || PKG_RUNNER_RE.test(token) || DB_MIGRATION_TOOLS.has(toolName(token))) break;
+  }
   // `npx prisma migrate deploy` / `pnpm dlx drizzle-kit push`: the runner and
   // its own flags are transparent to the tool being run.
   while (i < tokens.length && PKG_RUNNER_RE.test(tokens[i] as string)) {
@@ -373,59 +413,138 @@ function commandSlotTokens(segment: string): string[] {
   return tokens.slice(i);
 }
 
+/** True when these command-slot tokens run a database client or a migration
+ *  toolchain subcommand that writes. */
+function isDatabaseCommand(tokens: string[]): boolean {
+  const cmd = tokens[0];
+  if (!cmd) return false;
+  if (isDatabaseClient(cmd)) return true;
+  const subcommands = DB_MIGRATION_TOOLS.get(toolName(cmd));
+  return subcommands ? subcommands.test(tokens.slice(1).join(' ')) : false;
+}
+
 /** True when this segment's command slot targets a database. Reads the scan
  *  text (the executable skeleton when the command is sink-free), so a quoted
  *  connection string in prose is data, exactly like every other family here. */
 function isDatabaseSegment(scanText: string): boolean {
   if (DB_URL_LITERAL_RE.test(scanText)) return true;
-  const tokens = commandSlotTokens(scanText);
-  const cmd = tokens[0];
-  if (!cmd) return false;
-  if (DB_CLIENT_RE.test(cmd)) return true;
-  const tool = cmd.replace(/^\S*[/\\]/, '').replace(/\.exe$/i, '').toLowerCase();
-  const subcommands = DB_MIGRATION_TOOLS[tool];
-  return subcommands ? subcommands.test(tokens.slice(1).join(' ')) : false;
+  const tokens = scanText.trim().split(/\s+/).map((t) => t.replace(/^["']|["']$/g, '')).filter(Boolean);
+  return isDatabaseCommand(commandSlotTokens(tokens));
 }
 
-/** Inline SQL a database client carries: `-c "…"` / `--command=…`. `-f file`
- *  is NOT inline (the statements live in a file the server never sees). Read
- *  from the RAW segment — an argument's quoted content names what runs. */
-function inlineSqlOf(segment: string): string | null {
-  const m = /(?:^|\s)(?:-c|--command)(?:\s+|=)(?:"([^"]*)"|'([^']*)'|(\S+))/i.exec(segment);
-  if (!m) return null;
-  const sql = (m[1] ?? m[2] ?? m[3] ?? '').trim();
-  return sql || null;
-}
+const UNSEEN_SOURCE: DatabaseSource = { sql: null, plain: false };
+const SHELL_RE = /^(?:ba|z|da|k)?sh$/;
+const SQL_VERB_RE = /^(?:select|with|insert|update|delete|merge|drop|truncate|alter|create|do|begin|copy|explain)\b/;
+// `bash -c "psql -c '\\! bash -c …'"`: deeper than this counts as unseen.
+const MAX_NESTING = 3;
 
-/** The grade for a database act: its inline SQL when there is one (graded by
- *  the existing SQL classifier, flags and modifiers included), otherwise the
- *  migrate default the RFC fixes for `-f file.sql`, pg_restore and migration
- *  tools whose statements the server never sees. */
-function databaseActClassification(inlineSql: string | null): EvidenceClassification {
-  if (inlineSql) {
-    const sqlCls = classifySql({ statement: inlineSql });
-    return {
-      derived_action_type: sqlCls.derived_action_type,
-      base_risk: sqlCls.base_risk,
-      modifiers: sqlCls.modifiers,
-      reversible_hint: sqlCls.reversible_hint,
-      flags: ['database', ...sqlCls.flags],
-    };
+/** Everything the database clients in this text are told to run: the SQL of
+ *  every `-c`, of a heredoc, a here-string or an `echo` piped in, and null for
+ *  a file or a program's output, whose statements the server never sees. `psql`
+ *  runs ALL of them, in order, so all of them are graded: reading only the
+ *  first `-c` let `psql -c "select 1" -c "drop table users"` through as a
+ *  harmless query. One list for each client. */
+function databaseClients(text: string, depth: number): DatabaseSource[][] {
+  const clients: DatabaseSource[][] = [];
+  for (const command of readShellCommands(text)) {
+    const tokens = commandSlotTokens(command.words);
+    const tool = toolName(tokens[0] ?? '');
+    if (isDatabaseCommand(tokens)) {
+      // `pg_restore -c` is --clean, not a command.
+      const told = tool === 'pg_restore' ? [] : psqlSources(tokens.slice(1));
+      if (command.stdin !== null) told.push({ sql: command.stdin, plain: false });
+      clients.push(told.length > 0 ? told : [UNSEEN_SOURCE]);
+    } else if (SHELL_RE.test(tool)) {
+      // `-c` takes the next word, also when bundled: `bash -lc "psql …"`.
+      const at = tokens.findIndex((t) => /^-[a-z]*c$/i.test(t));
+      const script = at > 0 ? tokens[at + 1] : undefined;
+      if (script && depth < MAX_NESTING) clients.push(...databaseClients(script, depth + 1));
+    } else if (command.words.some((w) => DB_URL_LITERAL_RE.test(w))) {
+      // Another program with a connection string: `usql postgres://… -c "…"`.
+      // Its `-c` can be anything, so only text that reads as SQL counts.
+      const told = psqlSources(command.words).filter(({ sql }) => sql !== null && readSqlStatements(sql).some((s) => SQL_VERB_RE.test(s.code)));
+      if (told.length > 0) clients.push(told);
+    }
   }
-  return { derived_action_type: 'migrate', base_risk: 60, modifiers: [], reversible_hint: false, flags: ['database'] };
+  return clients;
 }
 
-// A heredoc-fed client (`psql … <<'SQL' … SQL`) loses its body to the
-// chain-splitter below (it splits on newlines), so the body is graded
-// pre-split and folded into the segment result by the same max() rule.
+/** The grade for a database act: the worst of what it is told to run. SQL text
+ *  is graded by the SQL classifier, flags and modifiers included; statements
+ *  the server never sees (`-f file.sql`, pg_restore, migration tools) get the
+ *  migrate default the RFC fixes. */
+function databaseActClassification(sources: DatabaseSource[], depth: number): EvidenceClassification {
+  const grades = (sources.length > 0 ? sources : [UNSEEN_SOURCE]).flatMap(({ sql, plain }) => {
+    if (sql === null) return [UNSEEN_SQL];
+    const grade = gradeSql(sql, depth);
+    // SQL outside a plain `-c` used to count as unseen. All but a query keeps
+    // that grade next to its own, so no rule for `migrate` goes quiet.
+    return plain || grade.base_risk < 35 ? [grade] : [grade, UNSEEN_SQL];
+  });
+  const worst = foldParts(grades);
+  return { ...worst, flags: [...new Set(['database', ...worst.flags])] };
+}
+
+// A heredoc for a client that is not in the command slot: `docker exec -i db
+// psql postgres://… <<'SQL'`. Only the text in front of it is judged.
 const DB_HEREDOC_RE = /<<-?\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1[^\n]*\n([\s\S]*?)\n[ \t]*\2\b/;
 
-function databaseHeredocClassification(command: string): EvidenceClassification | null {
+function databaseHeredocSource(command: string): DatabaseSource[] {
   const m = DB_HEREDOC_RE.exec(command);
-  if (!m) return null;
-  if (!isDatabaseSegment(command.slice(0, m.index))) return null;
-  const body = (m[3] ?? '').trim();
-  return body ? databaseActClassification(body) : null;
+  const body = (m?.[3] ?? '').trim();
+  return m && body && isDatabaseSegment(command.slice(0, m.index)) ? [{ sql: body, plain: true }] : [];
+}
+
+/** Statements the server never sees. */
+const UNSEEN_SQL: EvidenceClassification = { derived_action_type: 'migrate', base_risk: 60, modifiers: [], reversible_hint: false, flags: [] };
+
+// `xargs psql` adds arguments that nobody sees, `-h` included.
+const INDIRECT_CLIENT_RE = /\b(?:exec|xargs)\s+(?:-\S+\s+|\d+\s+)*(?:\S*[/\\])?(?:psql|pg_restore)\b/i;
+
+/** Effects a database grade says nothing about, and an ephemeral database
+ *  branch does not contain (containment.ts refuses acts that carry one).
+ *  `indirect_client` is a client inside `bash -c`, a loop or `$( )`: graded like
+ *  any other, but whether it uses the branch's address was never tried. */
+export const NON_DATABASE_EFFECT_FLAGS = [
+  'destructive', 'secret_exposure', 'remote_exec', 'vcs_dangerous',
+  'deploy', 'privilege', 'sensitive_path', 'device_write', 'protected_target', 'spend', 'shell_escape', 'indirect_client',
+];
+
+/** The highest grade; the later one on a tie. */
+function worstOf(grades: EvidenceClassification[]): EvidenceClassification {
+  return grades.reduce((a, b) => (evidenceTotal(b) >= evidenceTotal(a) ? b : a));
+}
+
+/**
+ * Folds the grades of a command with a database part: the worst one, plus what
+ * the others would have told a rule. `git push --force && psql -c "drop table
+ * x"` is both, so it must not read as a pure database act, which a database
+ * branch would seem to contain.
+ */
+function foldParts(grades: EvidenceClassification[]): EvidenceClassification {
+  const worst = worstOf(grades);
+  if (grades.length === 1) return worst;
+  const parts = new Map<string, EvidencePart>();
+  for (const part of grades.flatMap(evidenceParts)) {
+    const known = parts.get(part.action_type) ?? part;
+    parts.set(part.action_type, {
+      action_type: part.action_type,
+      base_risk: Math.max(part.base_risk, known.base_risk),
+      ...(part.implied && known.implied ? { implied: true } : {}),
+    });
+  }
+  // `database` alone would make a file change look like a database act.
+  const others = grades.flatMap((g) => g.flags).filter((f) => f !== 'database');
+  return {
+    ...worst,
+    flags: [...new Set([...worst.flags, ...others])],
+    ...(parts.size > 1 ? { parts: [...parts.values()] } : {}),
+  };
+}
+
+/** The max() rule for a command's parts. */
+function foldGrades(grades: EvidenceClassification[]): EvidenceClassification {
+  return grades.some((g) => g.flags.includes('database')) ? foldParts(grades) : worstOf(grades);
 }
 
 // ── spend (real money) ──────────────────────────────────────────────────────
@@ -534,7 +653,7 @@ function classifyScriptExcerpt(excerpt: string): EvidenceClassification | null {
   return { derived_action_type: action, base_risk: base, modifiers, reversible_hint: reversible, flags };
 }
 
-function classifyShellSegment(seg: string, rawScan: boolean): EvidenceClassification {
+function classifyShellSegment(seg: string, rawScan: boolean, depth: number): EvidenceClassification {
   // `env` as a launcher prefix (`env -u TOKEN cmd`, `env VAR=x cmd`) is
   // transparent — classify the command it runs. A BARE `env` (nothing after
   // the flags) is left intact for the secret-exposure branch below: that form
@@ -557,6 +676,8 @@ function classifyShellSegment(seg: string, rawScan: boolean): EvidenceClassifica
   let base = 30;
   let action = 'other';
   let reversible: boolean | null = null;
+
+  let databaseParts: EvidencePart[] = [];
 
   const isSudo = /^\s*sudo\b/.test(s);
 
@@ -629,10 +750,15 @@ function classifyShellSegment(seg: string, rawScan: boolean): EvidenceClassifica
   } else if (isDatabaseSegment(scan)) {
     // Database act (RFC 2026-09-04): graded by the SQL it carries, or as a
     // migration when the statements live in a file the server never sees.
-    const db = databaseActClassification(inlineSqlOf(seg));
+    const sources = databaseClients(seg, depth).flat();
+    // Text for a program that is no database client (`python -c "…"`) is a
+    // change like any other, not unseen SQL.
+    if (sources.length === 0 && /\s(?:-c|--command)[\s=]/i.test(s)) sources.push({ sql: '', plain: true });
+    const db = databaseActClassification(sources, depth);
     base = db.base_risk; action = db.derived_action_type; reversible = db.reversible_hint;
     modifiers.push(...db.modifiers);
     flags.push(...db.flags);
+    databaseParts = evidenceParts(db);
   } else if (/^\s*(cat|ls|head|tail|grep|rg|find|stat|pwd|whoami|echo|which|wc|diff|file)\b|^\s*git\s+(status|log|diff|show|branch|remote)\b/.test(s)) {
     base = 5; action = 'review'; reversible = true;
   } else if (/^\s*(cp|mv|mkdir|touch|chmod|chown|ln|tee|write)\b|\bsed\s+-i|^\s*git\s+(add|commit|checkout|switch|restore|merge|pull|fetch)\b/.test(s)) {
@@ -650,9 +776,16 @@ function classifyShellSegment(seg: string, rawScan: boolean): EvidenceClassifica
       if (action === 'other' || action === 'review' || action === 'apply') action = 'deploy';
     }
     if (!flags.includes('privilege')) flags.push('privilege');
+    // `sudo -u postgres psql …` read as deploy before its SQL was graded.
+    if (databaseParts.length > 0) {
+      databaseParts = [...databaseParts.map((part) => ({ ...part, base_risk: Math.max(part.base_risk, 75) })), { action_type: 'deploy', base_risk: 75 }];
+    }
   }
 
-  return { derived_action_type: action, base_risk: base, modifiers, reversible_hint: reversible, flags };
+  return {
+    derived_action_type: action, base_risk: base, modifiers, reversible_hint: reversible, flags,
+    ...(databaseParts.length > 1 ? { parts: databaseParts } : {}),
+  };
 }
 
 function classifyShell(command: string, script?: ActInput['script']): EvidenceClassification {
@@ -668,11 +801,10 @@ function classifyShell(command: string, script?: ActInput['script']): EvidenceCl
   // spend/75 by what it runs.
   const excerpt = script && typeof script.content_excerpt === 'string' ? script.content_excerpt : '';
   const scriptGrade = excerpt.trim() ? classifyScriptExcerpt(excerpt) : null;
-  if (scriptGrade && evidenceTotal(scriptGrade) > evidenceTotal(commandGrade)) return scriptGrade;
-  return commandGrade;
+  return scriptGrade ? foldGrades([scriptGrade, commandGrade]) : commandGrade;
 }
 
-function classifyShellCommand(command: string): EvidenceClassification {
+function classifyShellCommand(command: string, depth = 0): EvidenceClassification {
   // Pipe-to-shell is destroyed by chain-splitting, so detect it on the whole
   // command first: `curl … | sh` / `wget … | bash` executes remote code.
   // Exemption (2026-08-07 false-positive class): piping fetched bytes into an
@@ -722,12 +854,19 @@ function classifyShellCommand(command: string): EvidenceClassification {
   // round-2 evasion audit; `\r` covers CRLF.
   const segments = command.split(/&&|\|\||;|\||[\n\r]/).map((p) => p.trim()).filter(Boolean);
   const parts = segments.length ? segments : [command];
-  const folded = parts.map((p) => classifyShellSegment(p, rawScan)).reduce((a, b) => (evidenceTotal(b) >= evidenceTotal(a) ? b : a));
-  // A heredoc body fed to a database client was severed from its command word
-  // by the split above — grade it here and fold it in the same way.
-  const heredoc = databaseHeredocClassification(command);
-  if (heredoc && evidenceTotal(heredoc) > evidenceTotal(folded)) return heredoc;
-  return folded;
+  const grades = parts.map((p) => classifyShellSegment(p, rawScan, depth));
+  // The split above does not know quotes or heredocs: it cuts `-c "select 1;
+  // drop table x"` in half and severs a heredoc body from its client. So the
+  // database clients are read once more on the whole command.
+  const clients = databaseClients(command, depth);
+  const sources = [...clients.flat(), ...databaseHeredocSource(command)];
+  if (sources.length > 0) {
+    const act = databaseActClassification(sources, depth);
+    const inPlainSight = parts.filter((p) => isDatabaseSegment(p) && !INDIRECT_CLIENT_RE.test(p)).length;
+    // In front, so that on a tie the part that ranked first before still names the command.
+    grades.unshift(clients.length > inPlainSight ? { ...act, flags: [...act.flags, 'indirect_client'] } : act);
+  }
+  return foldGrades(grades);
 }
 
 // ── http ───────────────────────────────────────────────────────────────────
@@ -783,9 +922,66 @@ function classifyHttp(act: ActInput): EvidenceClassification {
 
 // ── sql ────────────────────────────────────────────────────────────────────
 
+const EMBEDDED_WRITE_RE = /\b(?:delete\s+from|insert\s+into|merge\s+into|update\s+(?:only\s+)?[\w."]+\s+(?:(?:as\s+)?\w+\s+)?set)\b/g;
+const BLOCK_WRITE_RE = /\b(?:drop|truncate|alter|create)\s|\bdelete\s+from\b|\bupdate\s+\S+\s+set\b/gi;
+
+// How much of an embedded statement is read. A WHERE further away than this
+// counts as missing, which only raises the grade.
+const EMBEDDED_SPAN = 4000;
+
+/** The embedded statement at this position: up to its `;`, or to the
+ *  parenthesis that closes the level it starts on. */
+function embeddedStatement(code: string, start: number): string {
+  const span = code.slice(start, start + EMBEDDED_SPAN);
+  let depth = 0;
+  for (let i = 0; i < span.length; i++) {
+    if (span[i] === ';') return span.slice(0, i);
+    if (span[i] === '(') depth++;
+    else if (span[i] === ')' && --depth < 0) return span.slice(0, i);
+  }
+  return span;
+}
+
+/** SQL is graded by its worst statement: a client runs all of them. */
 function classifySql(act: ActInput): EvidenceClassification {
-  const stmt = typeof act.statement === 'string' ? act.statement : '';
-  const s = stmt.trim().toLowerCase();
+  return gradeSql(typeof act.statement === 'string' ? act.statement : '', 0);
+}
+
+function gradeSql(sql: string, depth: number): EvidenceClassification {
+  const grades = readSqlStatements(sql).flatMap((s) => statementGrades(s, depth));
+  return grades.length > 0 ? foldParts(grades) : gradeSqlStatement('');
+}
+
+/** The grades of a statement and of the statements inside it. */
+function statementGrades({ code, bodies }: SqlStatement, depth: number): EvidenceClassification[] {
+  // Statements the server never sees: a file that a psql meta-command reads, the
+  // result of a query (`\\gexec`), or text that the shell or a psql variable
+  // fills in (`-c "$(cat drop.sql)"`).
+  if (/^\\(?:i|ir|include|include_relative|gexec)\b|^[$`:]/.test(code)) return [UNSEEN_SQL, gradeSqlStatement('')];
+  // A program, on this machine or on the database server.
+  if (/^\\(?:!|(?:o|g|out)\s*\|)|^\\?copy\b.*\b(?:to|from)\s+program\b/s.test(code)) {
+    const program = code.startsWith('\\!') && depth < MAX_NESTING ? classifyShellCommand(code.slice(2), depth + 1) : UNSEEN_SQL;
+    return [{ ...program, flags: [...new Set([...program.flags, 'shell_escape'])] }, gradeSqlStatement('')];
+  }
+  // EXPLAIN ANALYZE runs the statement it explains.
+  const explain = /^explain\s*(\([^)]*\)|(?:(?:analy[sz]e|verbose)\s+)*)\s*/.exec(code);
+  if (explain && /analy[sz]e/.test(explain[1] ?? '')) return statementGrades({ code: code.slice(explain[0].length), bodies }, depth);
+  const parts = [code];
+  // `with gone as (delete from users returning *) select …` writes.
+  if (/^(?:with|\\?copy|prepare)\b/.test(code)) {
+    for (const m of code.matchAll(EMBEDDED_WRITE_RE)) parts.push(embeddedStatement(code, m.index));
+  }
+  // The code of a DO block is a string.
+  if (/^do\b/.test(code)) {
+    for (const body of bodies) {
+      for (const m of body.matchAll(BLOCK_WRITE_RE)) parts.push(embeddedStatement(body, m.index).toLowerCase());
+    }
+  }
+  return parts.map(gradeSqlStatement);
+}
+
+/** Grades one statement, already lower case and without comments. */
+function gradeSqlStatement(s: string): EvidenceClassification {
   const modifiers: EvidenceModifier[] = [];
   const flags: string[] = [];
   let base = 35;
@@ -798,7 +994,7 @@ function classifySql(act: ActInput): EvidenceClassification {
     base = 35; action = 'apply';
   } else if (/^update\b/.test(s)) {
     base = 45; action = 'apply';
-  } else if (/^delete\b/.test(s)) {
+  } else if (/^delete\b|^merge\b.*\bthen\s+delete\b/s.test(s)) {
     base = 60; action = 'security'; reversible = false;
   } else if (/^(drop|truncate|alter|create)\b/.test(s)) {
     base = 75; action = 'migrate'; reversible = false; flags.push('ddl');
@@ -809,7 +1005,11 @@ function classifySql(act: ActInput): EvidenceClassification {
     flags.push('whereless');
   }
 
-  return { derived_action_type: action, base_risk: base, modifiers, reversible_hint: reversible, flags };
+  return {
+    derived_action_type: action, base_risk: base, modifiers, reversible_hint: reversible, flags,
+    // Dropping or deleting is also a change, for rules that name only `apply`.
+    ...(reversible === false ? { parts: [{ action_type: action, base_risk: base }, { action_type: 'apply', base_risk: 35, implied: true }] } : {}),
+  };
 }
 
 // ── file ───────────────────────────────────────────────────────────────────

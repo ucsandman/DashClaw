@@ -1,0 +1,11 @@
+name: latency
+description: Only the timing. How long until each channel has the request, and until an answer counts.
+kind: matrix
+mutates_dashclaw: true
+requires_phone: true
+allowed_targets: [local]
+fixture_ttl_minutes: 10
+checkpoints: []
+options:
+  cases: []
+  repeat: 5

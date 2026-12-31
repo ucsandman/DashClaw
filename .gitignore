@@ -214,3 +214,6 @@ marketing/assets/**/cache.json
 # Per install state of the enforcement seams. The token file is a secret while it exists.
 .seam-state/
 .seam-env-token
+
+# Mobile acceptance harness evidence bundles and local stack state (scripts/mobile-acceptance)
+artifacts/mobile-acceptance/
