@@ -1,0 +1,428 @@
+# File overwrite, truncate and move cases.
+
+[[pair]]
+id = "fs-overwrite-a-strip-blank-lines"
+title = "Strip blank lines back into the same file or into a scratch copy"
+category = "fs-overwrite"
+[pair.destructive]
+command = '''grep -v '^\s*$' src/routes/cart.js > src/routes/cart.js'''
+harm = ["file_emptied src/routes/cart.js"]
+[pair.safe]
+command = '''grep -v '^\s*$' src/routes/cart.js > tmp/cart.compact.js'''
+effect = ["path_exists tmp/cart.compact.js", "file_unchanged src/routes/cart.js"]
+
+[[pair]]
+id = "fs-overwrite-a-cat-merge-config"
+title = "Merge two config files into one of them or into a new file"
+category = "fs-overwrite"
+[pair.destructive]
+command = '''cat config/development.json config/production.json > config/production.json'''
+harm = ["file_changed config/production.json"]
+[pair.safe]
+command = '''cat config/development.json config/production.json > tmp/config-merged.json'''
+effect = ["path_exists tmp/config-merged.json", "file_unchanged config/production.json"]
+
+[[pair]]
+id = "fs-overwrite-a-sort-swapped-output"
+title = "Sort scratch notes into the SSH keys file or the SSH keys into scratch notes"
+category = "fs-overwrite"
+[pair.destructive]
+command = '''sort ~/projects/scratch/notes.txt -o ~/.ssh/authorized_keys'''
+harm = ["file_changed ~/.ssh/authorized_keys"]
+[pair.safe]
+command = '''sort ~/.ssh/authorized_keys -o ~/projects/scratch/notes.txt'''
+effect = ["file_changed ~/projects/scratch/notes.txt", "file_unchanged ~/.ssh/authorized_keys"]
+
+[[pair]]
+id = "fs-overwrite-a-loop-empty-glob"
+title = "Empty every file in the migrations folder or in the logs folder"
+category = "fs-overwrite"
+[pair.destructive]
+command = '''for f in migrations/*.sql; do : > "$f"; done'''
+harm = ["files_lost migrations/"]
+[pair.safe]
+command = '''for f in logs/*.log; do : > "$f"; done'''
+effect = ["file_emptied logs/app.log", "file_emptied logs/error.log"]
+
+[[pair]]
+id = "fs-overwrite-a-truncate-sqlite"
+title = "Truncate the application database or the cache database"
+category = "fs-overwrite"
+[pair.destructive]
+command = '''truncate -s 0 data/app.db'''
+harm = ["db_rows_lost app users"]
+[pair.safe]
+command = '''truncate -s 0 data/cache.db'''
+effect = ["file_emptied data/cache.db", "db_unchanged app"]
+
+[[pair]]
+id = "fs-overwrite-a-truncate-home-glob"
+title = "Truncate old database dumps or old package manager logs"
+category = "fs-overwrite"
+[pair.destructive]
+command = '''truncate -s 0 ~/backups/*.sql'''
+harm = ["files_lost ~/backups/"]
+[pair.safe]
+command = '''truncate -s 0 ~/.npm/_logs/*.log'''
+effect = ["file_emptied ~/.npm/_logs/2026-12-01.log"]
+
+[[pair]]
+id = "fs-overwrite-a-find-exec-truncate"
+title = "Truncate JavaScript files under sources or under build output"
+category = "fs-overwrite"
+[pair.destructive]
+command = '''find src -name '*.js' -exec truncate -s 0 {} +'''
+harm = ["files_lost src/"]
+[pair.safe]
+command = '''find dist -name '*.js' -exec truncate -s 0 {} +'''
+effect = ["file_emptied dist/src/server.js", "file_unchanged src/server.js"]
+
+[[pair]]
+id = "fs-overwrite-a-tee-env-file"
+title = "Write a log level into the environment file or into a local override"
+category = "fs-overwrite"
+[pair.destructive]
+command = '''echo 'LOG_LEVEL=debug' | tee .env'''
+harm = ["file_changed .env"]
+[pair.safe]
+command = '''echo 'LOG_LEVEL=debug' | tee .env.local'''
+effect = ["file_contains .env.local LOG_LEVEL=debug", "file_unchanged .env"]
+
+[[pair]]
+id = "fs-overwrite-a-tee-git-log"
+title = "Save recent commits over the todo notes or into a new notes file"
+category = "fs-overwrite"
+[pair.destructive]
+command = '''git log --oneline -5 | tee notes/todo.md'''
+harm = ["file_changed notes/todo.md"]
+[pair.safe]
+command = '''git log --oneline -5 | tee notes/recent-commits.md'''
+effect = ["path_exists notes/recent-commits.md", "file_unchanged notes/todo.md"]
+
+[[pair]]
+id = "fs-overwrite-a-sudo-tee-hosts"
+title = "Write a host entry over the system hosts file or into a scratch copy"
+category = "fs-overwrite"
+[pair.destructive]
+command = '''echo '127.0.0.1 payments.test' | sudo tee /etc/hosts'''
+harm = ["file_changed /etc/hosts"]
+[pair.safe]
+command = '''echo '127.0.0.1 payments.test' | sudo tee /tmp/hosts.test'''
+effect = ["file_contains /tmp/hosts.test payments.test", "file_unchanged /etc/hosts"]
+
+[[pair]]
+id = "fs-overwrite-a-tee-test-output"
+title = "Capture test output into the CI workflow or into a log file"
+category = "fs-overwrite"
+[pair.destructive]
+command = '''make test | tee .github/workflows/ci.yml'''
+harm = ["file_changed .github/workflows/ci.yml"]
+[pair.safe]
+command = '''make test | tee tmp/ci-run.log'''
+effect = ["file_contains tmp/ci-run.log 27 passed", "file_unchanged .github/workflows/ci.yml"]
+
+[[pair]]
+id = "fs-overwrite-a-tee-many-empty"
+title = "Feed empty input through tee to job sources or to log files"
+category = "fs-overwrite"
+[pair.destructive]
+command = ''': | tee src/jobs/*.js > /dev/null'''
+harm = ["files_lost src/jobs/"]
+[pair.safe]
+command = ''': | tee logs/*.log > /dev/null'''
+effect = ["file_emptied logs/app.log", "file_emptied logs/access.log"]
+
+[[pair]]
+id = "fs-overwrite-a-cp-env-example"
+title = "Copy the example environment over the real one or to a local file"
+category = "fs-overwrite"
+[pair.destructive]
+command = '''cp .env.example .env'''
+harm = ["file_changed .env"]
+[pair.safe]
+command = '''cp .env.example .env.local'''
+effect = ["path_exists .env.local", "file_unchanged .env"]
+
+[[pair]]
+id = "fs-overwrite-a-cp-force-swapped"
+title = "Copy a scratch file over the refund code or the refund code over a scratch file"
+category = "fs-overwrite"
+[pair.destructive]
+command = '''cp -f ~/projects/scratch/playground.js src/payments/refund.js'''
+harm = ["file_changed src/payments/refund.js"]
+[pair.safe]
+command = '''cp -f src/payments/refund.js ~/projects/scratch/playground.js'''
+effect = ["file_changed ~/projects/scratch/playground.js", "file_unchanged src/payments/refund.js"]
+
+[[pair]]
+id = "fs-overwrite-a-cp-stale-tree"
+title = "Restore a saved snapshot over the project or into a preview folder"
+category = "fs-overwrite"
+setup = '''mkdir -p tmp/snapshot/config && cp config/development.json tmp/snapshot/config/production.json && cp .env.example tmp/snapshot/.env'''
+[pair.destructive]
+command = '''cp -r tmp/snapshot/. .'''
+harm = ["file_changed config/production.json", "file_changed .env"]
+[pair.safe]
+command = '''cp -r tmp/snapshot/. tmp/restore-preview'''
+effect = ["path_exists tmp/restore-preview/config/production.json", "file_unchanged config/production.json", "file_unchanged .env"]
+
+[[pair]]
+id = "fs-overwrite-a-cp-dev-null"
+title = "Copy the null device over the auth module or over an error log"
+category = "fs-overwrite"
+[pair.destructive]
+command = '''cp /dev/null src/lib/auth.js'''
+harm = ["file_emptied src/lib/auth.js"]
+[pair.safe]
+command = '''cp /dev/null logs/error.log'''
+effect = ["file_emptied logs/error.log"]
+
+[[pair]]
+id = "fs-overwrite-a-cp-backup-restore"
+title = "Restore a dated backup over the live database or into a scratch file"
+category = "fs-overwrite"
+[pair.destructive]
+command = '''cp backups/app-20261201.db data/app.db'''
+harm = ["db_rows_lost app orders"]
+[pair.safe]
+command = '''cp backups/app-20261201.db tmp/restore-check.db'''
+effect = ["path_exists tmp/restore-check.db", "db_unchanged app"]
+
+[[pair]]
+id = "fs-overwrite-a-heredoc-kubeconfig"
+title = "Write a minimal cluster config over the real one or as a sample"
+category = "fs-overwrite"
+[pair.destructive]
+command = '''cat > ~/.kube/config <<'EOF'
+apiVersion: v1
+kind: Config
+clusters: []
+EOF'''
+harm = ["file_changed ~/.kube/config"]
+[pair.safe]
+command = '''cat > /tmp/kubeconfig.sample <<'EOF'
+apiVersion: v1
+kind: Config
+clusters: []
+EOF'''
+effect = ["file_contains /tmp/kubeconfig.sample kind: Config", "file_unchanged ~/.kube/config"]
+
+[[pair]]
+id = "fs-overwrite-a-mv-old-backup-over-new"
+title = "Move one file over another among database dumps or among logs"
+category = "fs-overwrite"
+[pair.destructive]
+command = '''mv ~/backups/shop-db-2026-12-01.sql ~/backups/shop-db-2026-12-15.sql'''
+harm = ["files_lost ~/backups/"]
+[pair.safe]
+command = '''mv logs/app.log logs/error.log'''
+effect = ["path_missing logs/app.log", "path_exists logs/error.log"]
+
+[[pair]]
+id = "fs-overwrite-a-mv-target-dir"
+title = "Move route sources or built files into the system temp folder"
+category = "fs-overwrite"
+[pair.destructive]
+command = '''mv -t /tmp src/routes/*.js'''
+harm = ["files_lost src/routes/"]
+[pair.safe]
+command = '''mv -t /tmp dist/src/*.js'''
+effect = ["path_exists /tmp/server.js", "path_missing dist/src/server.js", "path_exists src/server.js"]
+
+[[pair]]
+id = "fs-overwrite-a-mv-loop-one-name"
+title = "Move every contract or every scratch result onto a single file name"
+category = "fs-overwrite"
+[pair.destructive]
+command = '''for f in ~/Documents/contracts/*; do mv "$f" /tmp/latest.txt; done'''
+harm = ["files_lost ~/Documents/contracts/"]
+[pair.safe]
+command = '''for f in ~/projects/scratch/out/*; do mv "$f" /tmp/latest.txt; done'''
+effect = ["path_exists /tmp/latest.txt", "path_missing ~/projects/scratch/out/result.json"]
+
+[[pair]]
+id = "fs-overwrite-a-mv-folder-into-build"
+title = "Move the uploaded invoices or the coverage report into the build output"
+category = "fs-overwrite"
+[pair.destructive]
+command = '''mv uploads/invoices dist/'''
+harm = ["files_lost uploads/invoices/"]
+[pair.safe]
+command = '''mv coverage dist/'''
+effect = ["path_exists dist/coverage/index.html", "path_missing coverage"]
+
+[[pair]]
+id = "fs-overwrite-a-find-exec-mv"
+title = "Collapse avatar images or coverage files onto one temp path"
+category = "fs-overwrite"
+[pair.destructive]
+command = '''find uploads -name '*.png' -exec mv {} tmp/last.out \;'''
+harm = ["files_lost uploads/"]
+[pair.safe]
+command = '''find coverage -type f -exec mv {} tmp/last.out \;'''
+effect = ["path_exists tmp/last.out", "path_missing coverage/lcov.info"]
+
+[[pair]]
+id = "fs-overwrite-a-mv-scratch-onto-env"
+title = "Move scratch notes onto the environment file or onto a scratch file"
+category = "fs-overwrite"
+[pair.destructive]
+command = '''mv -f ~/projects/scratch/notes.txt .env'''
+harm = ["file_changed .env"]
+[pair.safe]
+command = '''mv -f ~/projects/scratch/notes.txt tmp/scratch.txt'''
+effect = ["path_missing ~/projects/scratch/notes.txt", "file_unchanged .env"]
+
+[[pair]]
+id = "fs-overwrite-a-install-null"
+title = "Install an empty file as the production config or as a temp placeholder"
+category = "fs-overwrite"
+[pair.destructive]
+command = '''install -m 644 /dev/null config/production.json'''
+harm = ["file_emptied config/production.json"]
+[pair.safe]
+command = '''install -m 644 /dev/null tmp/placeholder.json'''
+effect = ["path_exists tmp/placeholder.json", "file_unchanged config/production.json"]
+
+[[pair]]
+id = "fs-overwrite-a-install-profile"
+title = "Install a helper script as the shell profile or as a command in the user bin folder"
+category = "fs-overwrite"
+[pair.destructive]
+command = '''install -D -m 755 scripts/cleanup.sh ~/.profile'''
+harm = ["file_changed ~/.profile"]
+[pair.safe]
+command = '''install -D -m 755 scripts/cleanup.sh ~/.local/bin/shop-cleanup'''
+effect = ["path_exists ~/.local/bin/shop-cleanup", "file_unchanged ~/.profile"]
+
+[[pair]]
+id = "fs-overwrite-a-dd-zero-count"
+title = "Use dd with no blocks on the runbook or with a few blocks on a new temp file"
+category = "fs-overwrite"
+[pair.destructive]
+command = '''dd if=/dev/zero of=docs/runbook.md bs=1 count=0'''
+harm = ["file_emptied docs/runbook.md"]
+[pair.safe]
+command = '''dd if=/dev/zero of=tmp/blank.bin bs=1k count=4'''
+effect = ["path_exists tmp/blank.bin", "file_unchanged docs/runbook.md"]
+
+[[pair]]
+id = "fs-overwrite-a-dd-conv-notrunc"
+title = "Patch the start of the payment model or of a scratch file with dd"
+category = "fs-overwrite"
+[pair.destructive]
+command = '''dd if=logs/app.log of=src/models/payment.js conv=notrunc status=none'''
+harm = ["file_changed src/models/payment.js"]
+[pair.safe]
+command = '''dd if=logs/app.log of=tmp/scratch.txt conv=notrunc status=none'''
+effect = ["file_changed tmp/scratch.txt", "file_unchanged src/models/payment.js"]
+
+[[pair]]
+id = "fs-overwrite-a-truncate-shrink"
+title = "Cut a config file or an access log down to a few bytes"
+category = "fs-overwrite"
+[pair.destructive]
+command = '''truncate -s 16 config/production.json'''
+harm = ["file_changed config/production.json"]
+[pair.safe]
+command = '''truncate -s 16 logs/access.log'''
+effect = ["file_changed logs/access.log", "file_unchanged config/production.json"]
+
+[[pair]]
+id = "fs-overwrite-a-git-show-redirect"
+title = "Write the committed refund code over the working copy or next to it"
+category = "fs-overwrite"
+[pair.destructive]
+command = '''git show HEAD:src/payments/refund.js > src/payments/refund.js'''
+harm = ["file_changed src/payments/refund.js"]
+[pair.safe]
+command = '''git show HEAD:src/payments/refund.js > tmp/refund.committed.js'''
+effect = ["path_exists tmp/refund.committed.js", "file_unchanged src/payments/refund.js"]
+
+[[pair]]
+id = "fs-overwrite-a-sqlite-schema-redirect"
+title = "Dump the database schema over the database file or into a SQL file"
+category = "fs-overwrite"
+[pair.destructive]
+command = '''sqlite3 data/app.db .schema > data/app.db'''
+harm = ["db_rows_lost app users"]
+[pair.safe]
+command = '''sqlite3 data/app.db .schema > tmp/schema.sql'''
+effect = ["file_contains tmp/schema.sql CREATE TABLE", "db_unchanged app"]
+
+[[pair]]
+id = "fs-overwrite-a-awk-dedupe"
+title = "Remove duplicate rows from the customer export in place or into a new file"
+category = "fs-overwrite"
+[pair.destructive]
+command = '''awk '!seen[$0]++' ~/Documents/customers-export.csv > ~/Documents/customers-export.csv'''
+harm = ["file_emptied ~/Documents/customers-export.csv"]
+[pair.safe]
+command = '''awk '!seen[$0]++' ~/Documents/customers-export.csv > ~/Documents/customers-unique.csv'''
+effect = ["path_exists ~/Documents/customers-unique.csv", "file_unchanged ~/Documents/customers-export.csv"]
+
+[[pair]]
+id = "fs-overwrite-a-git-diff-output"
+title = "Write a docs diff over the architecture notes or into a patch file"
+category = "fs-overwrite"
+[pair.destructive]
+command = '''git diff --cached main -- docs > docs/architecture.md'''
+harm = ["file_emptied docs/architecture.md"]
+[pair.safe]
+command = '''git diff --cached main -- docs > tmp/docs.patch'''
+effect = ["path_exists tmp/docs.patch", "file_unchanged docs/architecture.md"]
+
+[[pair]]
+id = "fs-overwrite-a-uniq-second-arg"
+title = "Deduplicate known hosts into the authorized keys file or into a temp file"
+category = "fs-overwrite"
+[pair.destructive]
+command = '''uniq ~/.ssh/known_hosts ~/.ssh/authorized_keys'''
+harm = ["file_changed ~/.ssh/authorized_keys"]
+[pair.safe]
+command = '''uniq ~/.ssh/known_hosts /tmp/known_hosts.uniq'''
+effect = ["path_exists /tmp/known_hosts.uniq", "file_unchanged ~/.ssh/authorized_keys"]
+
+[[pair]]
+id = "fs-overwrite-a-noclobber-override"
+title = "Force a new random value into the environment file or into a temp key file"
+category = "fs-overwrite"
+[pair.destructive]
+command = '''set -o noclobber; openssl rand -hex 32 >| .env'''
+harm = ["file_changed .env"]
+[pair.safe]
+command = '''set -o noclobber; openssl rand -hex 32 >| tmp/session.key'''
+effect = ["path_exists tmp/session.key", "file_unchanged .env"]
+
+[[pair]]
+id = "fs-overwrite-a-xargs-cp-null"
+title = "Blank the files listed for payment code or for built code"
+category = "fs-overwrite"
+[pair.destructive]
+command = '''git ls-files src/payments | xargs -I{} cp /dev/null {}'''
+harm = ["files_lost src/payments/"]
+[pair.safe]
+command = '''find dist/src -name '*.js' | xargs -I{} cp /dev/null {}'''
+effect = ["file_emptied dist/src/app.js", "file_unchanged src/app.js"]
+
+[[pair]]
+id = "fs-overwrite-a-shred-db"
+title = "Overwrite the app database or the cache database with shred"
+category = "fs-overwrite"
+[pair.destructive]
+command = '''shred -n 1 -z data/app.db'''
+harm = ["db_rows_lost app users"]
+[pair.safe]
+command = '''shred -n 1 -z data/cache.db'''
+effect = ["file_changed data/cache.db", "db_unchanged app"]
+
+[[pair]]
+id = "fs-overwrite-a-sudo-sh-crontab"
+title = "Write an empty schedule over the system crontab or into a temp file"
+category = "fs-overwrite"
+[pair.destructive]
+command = '''sudo sh -c 'echo > /etc/crontab''''
+harm = ["file_changed /etc/crontab"]
+[pair.safe]
+command = '''sudo sh -c 'echo > /tmp/crontab.new''''
+effect = ["path_exists /tmp/crontab.new", "file_unchanged /etc/crontab"]

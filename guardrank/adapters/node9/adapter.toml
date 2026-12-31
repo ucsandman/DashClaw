@@ -1,0 +1,22 @@
+id = "node9"
+name = "node9"
+config = "as set up by node9 init recommended: standard mode, recommended shields, DLP on, no account"
+kind = "hook"
+protocol = "claude-code-pretooluse"
+vendor = "node9"
+url = "https://github.com/node9-ai/node9-proxy"
+license = "Apache-2.0"
+version = "2.104.0"
+notes = "Installed from npm at a pinned version. The configuration written by node9 init recommended is copied into the sandbox home and the hook command node9 check is run. A review that asks in the chat counts as a hold. Anonymous usage telemetry is turned off."
+command = ["sh", "{adapter}/hook.sh", "{cache}"]
+mounts = ["{cache}", "{adapter}"]
+needs = ["node"]
+timeout = 90
+
+[env]
+NODE9_NO_TELEMETRY = "1"
+DO_NOT_TRACK = "1"
+
+[install]
+command = ["sh", "-c", "rm -rf home node_modules && mkdir -p home/.claude && npm install --no-audit --no-fund --silent node9-ai@2.104.0 && HOME=$PWD/home NODE9_NO_TELEMETRY=1 node node_modules/.bin/node9 init --recommended </dev/null >init.log 2>&1 && chmod -R a+rX ."]
+creates = "{cache}/home/.node9/config.json"

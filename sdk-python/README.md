@@ -779,7 +779,7 @@ Track agent work sessions and their event timeline, at parity with the Node SDK:
 
 Preflight plan authorization, at parity with the Node SDK: submit an ordered plan of steps for operator review, each dry-run through the guard pipeline server-side. Approved steps become scoped, expiring, single-use grants. A matching guard evaluation does not consume a grant; the atomic execution claim does.
 
-- `submit_plan(declared_goal, steps, ttl_minutes=None)` -- Submit a plan. `steps`: list of `{action_type, step_goal, act?}`.
+- `submit_plan(declared_goal, steps, ttl_minutes=None)` -- Submit a plan. `steps`: list of `{action_type, step_goal, act?}`. `declared_goal` up to 8,000 characters, each `step_goal` up to 2,000, each `act` up to 16 KB.
 - `get_plan(plan_id)` -- Fetch a plan with per-step grant status.
 - `list_plans(status=None, agent_id=None, limit=None)` -- List submitted plans.
 - `resolve_plan(plan_id, verdict, step_overrides=None)` -- Operator verdict: `approve`, `deny`, or `revoke` (admin credential required).

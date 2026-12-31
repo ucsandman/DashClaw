@@ -5,7 +5,8 @@
  */
 import { describeAction, plainNotificationLines } from '../plain-language';
 import { IRREVERSIBLE_TEXT } from '../plain-language/types';
-import { buildApprovalPreview, maskSecrets, recordedFacts } from '../plain-language/approval-preview';
+import { buildApprovalPreview, recordedFacts } from '../plain-language/approval-preview';
+import { maskSecrets } from '../plain-language/mask-secrets';
 import type { RemoteApprovalPreview } from '../remoteApprovals';
 import type { ApprovalActionView, ApprovalMessageContent } from './types';
 

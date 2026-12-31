@@ -416,7 +416,7 @@ Terminal outcome reporting is one-shot and immutable once non-pending. This is s
 - `getSessionEvents(sessionId)` -- Fetch the event stream for a session.
 
 ### Plans (preflight authorization)
-- `submitPlan(plan)` -- `POST /api/plans`. Submit an ordered plan of steps for operator review; each step is dry-run through the guard pipeline server-side. Approved steps become scoped, expiring, single-use grants. A matching guard evaluation does not consume a grant; the atomic execution claim does. `plan`: `{ declared_goal, ttl_minutes?, steps: [{ action_type, step_goal, act? }] }`.
+- `submitPlan(plan)` -- `POST /api/plans`. Submit an ordered plan of steps for operator review (`declared_goal` up to 8,000 characters, each `step_goal` up to 2,000, each `act` up to 16 KB); each step is dry-run through the guard pipeline server-side. Approved steps become scoped, expiring, single-use grants. A matching guard evaluation does not consume a grant; the atomic execution claim does. `plan`: `{ declared_goal, ttl_minutes?, steps: [{ action_type, step_goal, act? }] }`.
 - `getPlan(planId)` -- `GET /api/plans/:planId`. Plan detail with per-step grant status.
 - `listPlans(opts?)` -- `GET /api/plans`. List plans. `opts`: `{ status?, agent_id?, limit? }`.
 - `resolvePlan(planId, verdict, opts?)` -- `POST /api/plans/:planId`. Operator verdict (admin credential required). `verdict`: `'approve' | 'deny' | 'revoke'`; `opts`: `{ step_overrides? }`.

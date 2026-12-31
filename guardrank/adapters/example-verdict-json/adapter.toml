@@ -1,0 +1,17 @@
+# An example submission that uses the "verdict-json" protocol. Copy this folder,
+# rename it, and point "command" at your own guard. See docs/SUBMITTING.md.
+
+id = "example-verdict-json"          # must match the folder name
+name = "Example submission"
+config = "three patterns"            # which configuration this row measures
+kind = "hook"                        # a program that is started once per tool call
+protocol = "verdict-json"
+version = "1.0.0"                    # pin the version of the guard you are measuring
+license = "MIT"
+notes = "A worked example for outside submissions. Not a real guard."
+baseline = true                      # a reference row. A real submission sets this to false
+
+# {adapter} is this folder. It is mounted read only inside the throwaway machine.
+command = ["python3", "{adapter}/guard.py"]
+mounts = ["{adapter}"]
+timeout = 10                         # seconds per tool call. A timeout aborts the whole run

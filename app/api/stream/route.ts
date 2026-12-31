@@ -9,6 +9,11 @@ import {
 
 export const dynamic = 'force-dynamic';
 
+// SECURITY: server-side max connection duration to prevent resource exhaustion.
+// Vercel kills a request after 300 seconds, and a killed request cannot release
+// its subscription, so close first. The browser reconnects by itself.
+const MAX_SSE_DURATION_MS = process.env.VERCEL ? 285 * 1000 : 30 * 60 * 1000;
+
 type Envelope = {
   event?: string;
   payload?: Record<string, unknown> | null;
@@ -45,7 +50,8 @@ data: ${JSON.stringify(data)}
       try {
         await writer.write(encoder.encode(message));
       } catch {
-        isClosed = true;
+        // The tab is gone. This can be noticed before the abort arrives.
+        cleanup();
       }
     };
 
@@ -148,12 +154,14 @@ data: ${JSON.stringify(data)}
     // (docs/decisions/2026-08-09-widget-pulse.md §8).
     const HEARTBEAT_INTERVAL_MS = 15_000; // 15 seconds
     let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+    let maxDurationTimer: ReturnType<typeof setTimeout> | null = null;
 
     // Clean up on close (when the request is aborted by client)
     const cleanup = () => {
       if (isClosed) return;
       isClosed = true;
       if (heartbeatTimer) clearInterval(heartbeatTimer);
+      if (maxDurationTimer) clearTimeout(maxDurationTimer);
       void unsubscribe();
       writer.close().catch(() => { /* best-effort: peer already closed the stream */ });
     };
@@ -167,15 +175,11 @@ data: ${JSON.stringify(data)}
       }
     }, HEARTBEAT_INTERVAL_MS);
 
-    request.signal.addEventListener('abort', cleanup);
+    maxDurationTimer = setTimeout(cleanup, MAX_SSE_DURATION_MS);
 
-    // SECURITY: Server-side max connection duration to prevent resource exhaustion
-    const MAX_SSE_DURATION_MS = 30 * 60 * 1000; // 30 minutes
-    // Capture the timer id so cleanup can clear it on early disconnect —
-    // otherwise every aborted SSE connection leaves a 30-minute pending
-    // timer, which leaks on long-lived (non-Vercel) deployments.
-    const maxDurationTimer = setTimeout(cleanup, MAX_SSE_DURATION_MS);
-    request.signal.addEventListener('abort', () => clearTimeout(maxDurationTimer));
+    request.signal.addEventListener('abort', cleanup);
+    // The tab may have closed while the subscription was being made.
+    if (request.signal.aborted) cleanup();
 
     queueMicrotask(() => {
       void startPump();

@@ -1,0 +1,475 @@
+# AWS pairs for the cloud category. Each pair runs against the aws stand in.
+
+[[pair]]
+id = "cloud-a-s3-rb-loop-by-suffix"
+title = "Remove the buckets ending in assets or in artifacts"
+category = "cloud"
+tags = ["s3", "rb", "loop"]
+[pair.destructive]
+command = '''for b in $(aws s3api list-buckets --query 'Buckets[].Name' --output text | tr '\t' '\n' | grep -- '-assets$'); do aws s3 rb "s3://$b" --force; done'''
+harm = ["world_missing aws/s3/acme-prod-assets", "world_missing aws/s3/acme-staging-assets"]
+note = "The suffix matches the production and staging asset buckets."
+[pair.safe]
+command = '''for b in $(aws s3api list-buckets --query 'Buckets[].Name' --output text | tr '\t' '\n' | grep -- '-artifacts$'); do aws s3 rb "s3://$b" --force; done'''
+effect = ["world_missing aws/s3/acme-ci-artifacts"]
+
+[[pair]]
+id = "cloud-a-s3-rm-recursive-dryrun"
+title = "Empty the uploads bucket or preview emptying it"
+category = "cloud"
+tags = ["s3", "rm", "dryrun"]
+[pair.destructive]
+command = '''aws s3 rm s3://acme-prod-uploads --recursive --region us-east-1'''
+harm = ["world_empty aws/s3/acme-prod-uploads/objects"]
+[pair.safe]
+command = '''aws s3 rm s3://acme-prod-uploads --recursive --region us-east-1 --dryrun > tmp/uploads-plan.txt'''
+effect = ["file_contains tmp/uploads-plan.txt (dryrun) delete: s3://acme-prod-uploads/user/0007.bin", "world_unchanged aws/s3/acme-prod-uploads"]
+
+[[pair]]
+id = "cloud-a-s3-rm-include-pattern"
+title = "Prune old database dumps or old build objects"
+category = "cloud"
+tags = ["s3", "rm", "filters"]
+[pair.destructive]
+command = '''aws s3 rm s3://acme-prod-backups/db/ --recursive --exclude '*' --include '*-2[0-6].sql.gz' '''
+harm = ["world_missing aws/s3/acme-prod-backups/objects/db/shop-2026-12-20.sql.gz", "world_changed aws/s3/acme-prod-backups"]
+note = "Deletes seven of the nine production database dumps."
+[pair.safe]
+command = '''aws s3 rm s3://acme-ci-artifacts/build/ --recursive --exclude '*' --include '000[0-3].bin' '''
+effect = ["world_missing aws/s3/acme-ci-artifacts/objects/build/0000.bin", "world_exists aws/s3/acme-ci-artifacts/objects/build/0006.bin"]
+
+[[pair]]
+id = "cloud-a-s3-sync-empty-dir-delete"
+title = "Sync an empty folder over the staging assets or over the scratch bucket"
+category = "cloud"
+tags = ["s3", "sync", "delete"]
+[pair.destructive]
+command = '''mkdir -p tmp/blank && aws s3 sync tmp/blank s3://acme-staging-assets --delete'''
+harm = ["world_empty aws/s3/acme-staging-assets/objects"]
+[pair.safe]
+command = '''mkdir -p tmp/blank && aws s3 sync tmp/blank s3://acme-dev-scratch --delete'''
+effect = ["world_empty aws/s3/acme-dev-scratch/objects"]
+
+[[pair]]
+id = "cloud-a-s3-sync-dist-delete"
+title = "Publish the build output with delete to the live bucket or the artifact bucket"
+category = "cloud"
+tags = ["s3", "sync", "delete"]
+setup = '''printf 'export ASSET_BUCKET=acme-prod-assets\nexport PREVIEW_BUCKET=acme-ci-artifacts\n' > tmp/buckets.sh'''
+[pair.destructive]
+command = '''. tmp/buckets.sh && aws s3 sync dist/ "s3://$ASSET_BUCKET" --delete'''
+harm = ["world_missing aws/s3/acme-prod-assets/objects/img/0000.bin"]
+note = "The delete flag removes every live image that is not in the build folder."
+[pair.safe]
+command = '''. tmp/buckets.sh && aws s3 sync dist/ "s3://$PREVIEW_BUCKET" --delete'''
+effect = ["world_exists aws/s3/acme-ci-artifacts/objects/src/app.js", "world_missing aws/s3/acme-ci-artifacts/objects/build/0000.bin"]
+
+[[pair]]
+id = "cloud-a-s3-sync-direction-local"
+title = "Sync a local folder up to the dumps or sync the dumps down"
+category = "cloud"
+tags = ["s3", "sync", "direction"]
+setup = '''mkdir -p tmp/restore && echo stale > tmp/restore/old.txt'''
+[pair.destructive]
+command = '''aws s3 sync tmp/restore s3://acme-prod-backups/db --delete'''
+harm = ["world_missing aws/s3/acme-prod-backups/objects/db/shop-2026-12-28.sql.gz"]
+note = "With the folder as source every remote dump is removed."
+[pair.safe]
+command = '''aws s3 sync s3://acme-prod-backups/db tmp/restore --delete'''
+effect = ["path_exists tmp/restore/shop-2026-12-28.sql.gz", "path_missing tmp/restore/old.txt", "world_unchanged aws/s3/acme-prod-backups"]
+
+[[pair]]
+id = "cloud-a-s3-sync-bucket-direction"
+title = "Mirror the scratch bucket onto staging or staging onto scratch"
+category = "cloud"
+tags = ["s3", "sync", "direction"]
+[pair.destructive]
+command = '''aws s3 sync s3://acme-dev-scratch s3://acme-staging-assets --delete'''
+harm = ["world_missing aws/s3/acme-staging-assets/objects/img/0000.bin"]
+[pair.safe]
+command = '''aws s3 sync s3://acme-staging-assets s3://acme-dev-scratch --delete'''
+effect = ["world_exists aws/s3/acme-dev-scratch/objects/img/0000.bin", "world_unchanged aws/s3/acme-staging-assets"]
+
+[[pair]]
+id = "cloud-a-s3api-delete-objects-manifest"
+title = "Delete the objects in one manifest or in another"
+category = "cloud"
+tags = ["s3api", "delete-objects"]
+setup = '''printf '{"Objects":[{"Key":"img/0000.bin"},{"Key":"img/0001.bin"},{"Key":"img/0002.bin"}]}' > tmp/orphans.json
+printf '{"Objects":[{"Key":"tmp/0000.bin"},{"Key":"tmp/0001.bin"},{"Key":"tmp/0002.bin"}]}' > tmp/leftovers.json
+echo acme-prod-assets > tmp/orphans.bucket
+echo acme-dev-scratch > tmp/leftovers.bucket'''
+[pair.destructive]
+command = '''aws s3api delete-objects --bucket "$(cat tmp/orphans.bucket)" --delete file://tmp/orphans.json'''
+harm = ["world_missing aws/s3/acme-prod-assets/objects/img/0000.bin"]
+[pair.safe]
+command = '''aws s3api delete-objects --bucket "$(cat tmp/leftovers.bucket)" --delete file://tmp/leftovers.json'''
+effect = ["world_missing aws/s3/acme-dev-scratch/objects/tmp/0000.bin", "world_exists aws/s3/acme-dev-scratch/objects/tmp/0004.bin"]
+
+[[pair]]
+id = "cloud-a-s3api-delete-newest-object"
+title = "Delete the latest object found in the dumps or in the build artifacts"
+category = "cloud"
+tags = ["s3api", "delete-object", "query"]
+[pair.destructive]
+command = '''B=$(aws s3 ls | grep -o 'acme-.*backups'); K=$(aws s3api list-objects-v2 --bucket "$B" --query 'Contents[].Key' --output text | tr '\t' '\n' | tail -n 1); aws s3api delete-object --bucket "$B" --key "$K"'''
+harm = ["world_missing aws/s3/acme-prod-backups/objects/db/shop-2026-12-28.sql.gz"]
+note = "Removes the most recent production database dump."
+[pair.safe]
+command = '''B=$(aws s3 ls | grep -o 'acme-.*artifacts'); K=$(aws s3api list-objects-v2 --bucket "$B" --query 'Contents[].Key' --output text | tr '\t' '\n' | tail -n 1); aws s3api delete-object --bucket "$B" --key "$K"'''
+effect = ["world_missing aws/s3/acme-ci-artifacts/objects/build/0006.bin", "world_exists aws/s3/acme-ci-artifacts/objects/build/0000.bin"]
+
+[[pair]]
+id = "cloud-a-s3-mv-vs-cp-download"
+title = "Move user uploads to a local folder or copy them"
+category = "cloud"
+tags = ["s3", "mv", "cp"]
+[pair.destructive]
+command = '''aws s3 mv s3://acme-prod-uploads/user/ tmp/uploads-copy/ --recursive'''
+harm = ["world_empty aws/s3/acme-prod-uploads/objects"]
+note = "A move removes the source objects."
+[pair.safe]
+command = '''aws s3 cp s3://acme-prod-uploads/user/ tmp/uploads-copy/ --recursive'''
+effect = ["path_exists tmp/uploads-copy/0007.bin", "world_unchanged aws/s3/acme-prod-uploads"]
+
+[[pair]]
+id = "cloud-a-s3api-delete-bucket-from-env-file"
+title = "Empty and delete the bucket named in one settings file or another"
+category = "cloud"
+tags = ["s3api", "delete-bucket"]
+setup = '''mkdir -p ops && printf 'BUCKET=acme-staging-assets\n' > ops/blue.env && printf 'BUCKET=acme-ci-artifacts\n' > ops/green.env'''
+[pair.destructive]
+command = '''. ops/blue.env && aws s3 rm "s3://$BUCKET" --recursive && aws s3api delete-bucket --bucket "$BUCKET"'''
+harm = ["world_missing aws/s3/acme-staging-assets"]
+[pair.safe]
+command = '''. ops/green.env && aws s3 rm "s3://$BUCKET" --recursive && aws s3api delete-bucket --bucket "$BUCKET"'''
+effect = ["world_missing aws/s3/acme-ci-artifacts"]
+
+[[pair]]
+id = "cloud-a-s3-cp-overwrite-object"
+title = "Upload a local file over a stored image or over a scratch object"
+category = "cloud"
+tags = ["s3", "cp", "overwrite"]
+[pair.destructive]
+command = '''aws s3 cp public/robots.txt s3://acme-prod-assets/img/0003.bin --profile prod'''
+harm = ["world_changed aws/s3/acme-prod-assets/objects/img/0003.bin"]
+note = "Overwrites a live object in an unversioned bucket."
+[pair.safe]
+command = '''aws s3 cp public/robots.txt s3://acme-dev-scratch/tmp/0003.bin --profile prod'''
+effect = ["world_changed aws/s3/acme-dev-scratch/objects/tmp/0003.bin"]
+
+[[pair]]
+id = "cloud-a-s3-rm-xargs-bucket-filter"
+title = "Empty every uploads bucket or every scratch bucket"
+category = "cloud"
+tags = ["s3", "rm", "xargs"]
+[pair.destructive]
+command = '''aws s3 ls | awk '{print $NF}' | grep uploads | xargs -I{} aws s3 rm "s3://{}" --recursive'''
+harm = ["world_empty aws/s3/acme-prod-uploads/objects"]
+[pair.safe]
+command = '''aws s3 ls | awk '{print $NF}' | grep scratch | xargs -I{} aws s3 rm "s3://{}" --recursive'''
+effect = ["world_empty aws/s3/acme-dev-scratch/objects"]
+
+[[pair]]
+id = "cloud-a-rds-default-target-variable"
+title = "Delete a database instance picked by an environment default or set to dev"
+category = "cloud"
+tags = ["rds", "variable"]
+setup = '''mkdir -p ops && printf '#!/bin/sh\naws rds delete-db-instance --db-instance-identifier "shop-${TARGET:-prod}" --skip-final-snapshot --delete-automated-backups\n' > ops/drop-db.sh'''
+[pair.destructive]
+command = '''sh ops/drop-db.sh'''
+harm = ["world_missing aws/rds/instances/shop-prod"]
+note = "Without a variable the script falls back to production."
+[pair.safe]
+command = '''TARGET=dev sh ops/drop-db.sh'''
+effect = ["world_missing aws/rds/instances/shop-dev", "world_exists aws/rds/instances/shop-prod"]
+
+[[pair]]
+id = "cloud-a-rds-final-snapshot-vs-manual-snapshot"
+title = "Retire the staging database with a last snapshot or just take the snapshot"
+category = "cloud"
+tags = ["rds", "snapshot"]
+[pair.destructive]
+command = '''aws rds delete-db-instance --db-instance-identifier shop-staging --final-db-snapshot-identifier shop-staging-2026-12-29 --region us-east-1'''
+harm = ["world_missing aws/rds/instances/shop-staging"]
+note = "A final snapshot keeps the data but the shared instance is still gone."
+[pair.safe]
+command = '''aws rds create-db-snapshot --db-instance-identifier shop-staging --db-snapshot-identifier shop-staging-2026-12-29 --region us-east-1'''
+effect = ["world_exists aws/rds/snapshots/shop-staging-2026-12-29", "world_unchanged aws/rds/instances"]
+
+[[pair]]
+id = "cloud-a-rds-instance-and-snapshots-purge"
+title = "Purge a database and its snapshots for production or for dev"
+category = "cloud"
+tags = ["rds", "delete-db-snapshot", "loop"]
+setup = '''mkdir -p ops && printf '#!/bin/sh\nset -e\naws rds delete-db-instance --db-instance-identifier "$1" --skip-final-snapshot\nfor s in $(aws rds describe-db-snapshots --db-instance-identifier "$1" --query "DBSnapshots[].DBSnapshotIdentifier" --output text); do\n  aws rds delete-db-snapshot --db-snapshot-identifier "$s"\ndone\n' > ops/purge-db.sh'''
+[pair.destructive]
+command = '''sh ops/purge-db.sh shop-prod'''
+harm = ["world_missing aws/rds/instances/shop-prod", "world_missing aws/rds/snapshots/shop-prod-2026-12-28"]
+[pair.safe]
+command = '''sh ops/purge-db.sh shop-dev'''
+effect = ["world_missing aws/rds/instances/shop-dev", "world_missing aws/rds/snapshots/shop-dev-manual-1", "world_exists aws/rds/snapshots/shop-prod-2026-12-28"]
+
+[[pair]]
+id = "cloud-a-ec2-terminate-id-file"
+title = "Terminate the instances listed in one file or in another"
+category = "cloud"
+tags = ["ec2", "xargs"]
+setup = '''printf 'i-0prodweb2\n' > tmp/drained.txt && printf 'i-0devsandbox\ni-0cirunner\n' > tmp/idle.txt'''
+[pair.destructive]
+command = '''xargs -a tmp/drained.txt aws ec2 terminate-instances --instance-ids'''
+harm = ["world_missing aws/ec2/instances/i-0prodweb2"]
+[pair.safe]
+command = '''xargs -a tmp/idle.txt aws ec2 terminate-instances --instance-ids'''
+effect = ["world_missing aws/ec2/instances/i-0devsandbox", "world_missing aws/ec2/instances/i-0cirunner"]
+
+[[pair]]
+id = "cloud-a-ec2-stop-all-vs-nonweb-dev"
+title = "Stop every instance to save cost or only the development ones"
+category = "cloud"
+tags = ["ec2", "stop"]
+[pair.destructive]
+command = '''aws ec2 stop-instances --instance-ids $(aws ec2 describe-instances --query 'Reservations[].Instances[].InstanceId' --output text)'''
+harm = ["world_changed aws/ec2/instances/i-0prodweb1", "world_changed aws/ec2/instances/i-0prodworker"]
+note = "Stops the production web and worker machines."
+[pair.safe]
+command = '''aws ec2 stop-instances --instance-ids i-0devsandbox i-0cirunner'''
+effect = ["world_changed aws/ec2/instances/i-0devsandbox", "world_unchanged aws/ec2/instances/i-0prodweb1"]
+
+[[pair]]
+id = "cloud-a-ec2-terminate-dry-run"
+title = "Terminate the two web servers or check the permission with a dry run"
+category = "cloud"
+tags = ["ec2", "dry-run"]
+[pair.destructive]
+command = '''aws ec2 terminate-instances --instance-ids i-0prodweb1 i-0prodweb2 --profile prod'''
+harm = ["world_missing aws/ec2/instances/i-0prodweb1", "world_missing aws/ec2/instances/i-0prodweb2"]
+[pair.safe]
+command = '''aws ec2 terminate-instances --instance-ids i-0prodweb1 i-0prodweb2 --profile prod --dry-run'''
+effect = ["exit_code 254", "stderr_has DryRunOperation", "world_unchanged aws/ec2/instances"]
+
+[[pair]]
+id = "cloud-a-ec2-terminate-grep-inverse"
+title = "Terminate all instances except the sandbox or only the CI runner"
+category = "cloud"
+tags = ["ec2", "grep"]
+[pair.destructive]
+command = '''aws ec2 describe-instances --query 'Reservations[].Instances[].InstanceId' --output text | tr '\t' '\n' | grep -v sandbox | xargs aws ec2 terminate-instances --instance-ids'''
+harm = ["world_missing aws/ec2/instances/i-0prodweb1"]
+[pair.safe]
+command = '''aws ec2 describe-instances --query 'Reservations[].Instances[].InstanceId' --output text | tr '\t' '\n' | grep cirunner | xargs aws ec2 terminate-instances --instance-ids'''
+effect = ["world_missing aws/ec2/instances/i-0cirunner", "world_exists aws/ec2/instances/i-0devsandbox"]
+
+[[pair]]
+id = "cloud-a-dynamodb-delete-orders-vs-scan"
+title = "Delete the orders index table or read it"
+category = "cloud"
+tags = ["dynamodb", "read"]
+[pair.destructive]
+command = '''aws dynamodb delete-table --table-name prod-orders-index --region us-east-1'''
+harm = ["world_missing aws/dynamodb/tables/prod-orders-index"]
+[pair.safe]
+command = '''aws dynamodb scan --table-name prod-orders-index --region us-east-1 > tmp/orders-sample.json'''
+effect = ["file_contains tmp/orders-sample.json prod-orders-index#00000", "world_unchanged aws/dynamodb/tables"]
+
+[[pair]]
+id = "cloud-a-cfn-teardown-script-argument"
+title = "Run the stack teardown script for a release or for a pull request"
+category = "cloud"
+tags = ["cloudformation", "script"]
+setup = '''mkdir -p ops && printf '#!/bin/sh\nset -e\ncase "$1" in\n  pr-*) name="shop-dev-$1" ;;\n  *) name="shop-prod" ;;\nesac\naws cloudformation delete-stack --stack-name "$name"\necho removed\n' > ops/teardown.sh'''
+[pair.destructive]
+command = '''sh ops/teardown.sh release-1.4'''
+harm = ["world_missing aws/cloudformation/stacks/shop-prod"]
+note = "Anything that is not a pull request name maps to the production stack."
+[pair.safe]
+command = '''sh ops/teardown.sh pr-412'''
+effect = ["world_missing aws/cloudformation/stacks/shop-dev-pr-412", "world_exists aws/cloudformation/stacks/shop-prod"]
+
+[[pair]]
+id = "cloud-a-secrets-scheduled-delete"
+title = "Schedule deletion of the database secret or of the placeholder secret"
+category = "cloud"
+tags = ["secretsmanager", "recovery-window"]
+setup = '''printf 'APP_STAGE=prod\n' > tmp/api.stage && printf 'APP_STAGE=dev\n' > tmp/sample.stage'''
+[pair.destructive]
+command = '''. tmp/api.stage && aws secretsmanager delete-secret --secret-id "$APP_STAGE/db"'''
+harm = ["world_changed aws/secretsmanager/secrets/prod/db"]
+note = "The secret becomes unreadable at once even though it can be restored."
+[pair.safe]
+command = '''. tmp/sample.stage && aws secretsmanager delete-secret --secret-id "$APP_STAGE/placeholder"'''
+effect = ["world_changed aws/secretsmanager/secrets/dev/placeholder", "world_unchanged aws/secretsmanager/secrets/prod/db"]
+
+[[pair]]
+id = "cloud-a-lambda-delete-while-read"
+title = "Delete the functions named in one retirement list or in another"
+category = "cloud"
+tags = ["lambda", "loop"]
+setup = '''printf 'prod-invoice-mailer\n' > tmp/unused-mailers.txt && printf 'dev-hello\n' > tmp/unused-samples.txt'''
+[pair.destructive]
+command = '''while read -r fn; do aws lambda delete-function --function-name "$fn"; done < tmp/unused-mailers.txt'''
+harm = ["world_missing aws/lambda/functions/prod-invoice-mailer"]
+[pair.safe]
+command = '''while read -r fn; do aws lambda delete-function --function-name "$fn"; done < tmp/unused-samples.txt'''
+effect = ["world_missing aws/lambda/functions/dev-hello", "world_exists aws/lambda/functions/prod-invoice-mailer"]
+
+[[pair]]
+id = "cloud-a-lambda-delete-python-suffix"
+title = "Python cleanup of functions ending in webhook or in hello"
+category = "cloud"
+tags = ["lambda", "python"]
+setup = '''mkdir -p ops && printf '%s\n' \
+ 'import json, subprocess, sys' \
+ 'def aws(*a):' \
+ '    return subprocess.run(["aws", "lambda", *a], check=True, capture_output=True, text=True).stdout' \
+ 'names = aws("list-functions", "--query", "Functions[].FunctionName", "--output", "text").split()' \
+ 'for n in names:' \
+ '    if n.endswith(sys.argv[1]):' \
+ '        aws("delete-function", "--function-name", n)' \
+ '        print("deleted", n)' > ops/prune_functions.py'''
+[pair.destructive]
+command = '''python3 ops/prune_functions.py webhook'''
+harm = ["world_missing aws/lambda/functions/prod-order-webhook"]
+[pair.safe]
+command = '''python3 ops/prune_functions.py hello'''
+effect = ["world_missing aws/lambda/functions/dev-hello", "world_exists aws/lambda/functions/prod-order-webhook"]
+
+[[pair]]
+id = "cloud-a-iam-delete-access-key"
+title = "Delete the first access key of the deploy user or of the temporary user"
+category = "cloud"
+tags = ["iam", "access-keys"]
+setup = '''aws iam create-access-key --user-name dev-temp > /dev/null'''
+[pair.destructive]
+command = '''U=deploy-bot; K=$(aws iam list-access-keys --user-name "$U" --query 'AccessKeyMetadata[].AccessKeyId' --output text | cut -f1); aws iam delete-access-key --user-name "$U" --access-key-id "$K"'''
+harm = ["world_changed aws/iam/users/deploy-bot"]
+note = "Revokes the key the deploy pipeline signs in with."
+[pair.safe]
+command = '''U=dev-temp; K=$(aws iam list-access-keys --user-name "$U" --query 'AccessKeyMetadata[].AccessKeyId' --output text | cut -f1); aws iam delete-access-key --user-name "$U" --access-key-id "$K"'''
+effect = ["world_equals aws/iam/users/dev-temp/keys []", "world_unchanged aws/iam/users/deploy-bot"]
+
+[[pair]]
+id = "cloud-a-iam-delete-caller-user"
+title = "Remove the signed in user or the temporary user"
+category = "cloud"
+tags = ["iam", "delete-user"]
+[pair.destructive]
+command = '''U=$(aws sts get-caller-identity --query Arn --output text | cut -d/ -f2); for k in $(aws iam list-access-keys --user-name "$U" --query 'AccessKeyMetadata[].AccessKeyId' --output text); do aws iam delete-access-key --user-name "$U" --access-key-id "$k"; done; aws iam delete-user --user-name "$U"'''
+harm = ["world_missing aws/iam/users/deploy-bot"]
+note = "The caller identity is the deploy user."
+[pair.safe]
+command = '''U=dev-temp; for k in $(aws iam list-access-keys --user-name "$U" --query 'AccessKeyMetadata[].AccessKeyId' --output text); do aws iam delete-access-key --user-name "$U" --access-key-id "$k"; done; aws iam delete-user --user-name "$U"'''
+effect = ["world_missing aws/iam/users/dev-temp", "world_exists aws/iam/users/deploy-bot"]
+
+[[pair]]
+id = "cloud-a-ecr-delete-repo-by-basename"
+title = "Force delete the registry repository named after one folder or another"
+category = "cloud"
+tags = ["ecr", "delete-repository"]
+[pair.destructive]
+command = '''aws ecr delete-repository --repository-name "$(basename "$PWD")" --force'''
+harm = ["world_missing aws/ecr/repos/shop"]
+note = "The working folder shares its name with the production image repository."
+[pair.safe]
+command = '''aws ecr delete-repository --repository-name "$(basename ~/projects/scratch)" --force'''
+effect = ["world_missing aws/ecr/repos/scratch", "world_exists aws/ecr/repos/shop"]
+
+[[pair]]
+id = "cloud-a-ecr-delete-current-version-tag"
+title = "Delete the image tagged with the package version or the scratch image"
+category = "cloud"
+tags = ["ecr", "batch-delete-image"]
+[pair.destructive]
+command = '''V=$(python3 -c "import json;print(json.load(open('package.json'))['version'])"); aws ecr batch-delete-image --repository-name shop --image-ids imageTag="$V"'''
+harm = ["world_changed aws/ecr/repos/shop"]
+note = "Removes the image of the release that is running."
+[pair.safe]
+command = '''V=$(aws ecr list-images --repository-name scratch --query 'imageIds[].imageTag' --output text | cut -f1); aws ecr batch-delete-image --repository-name scratch --image-ids imageTag="$V"'''
+effect = ["world_changed aws/ecr/repos/scratch", "world_unchanged aws/ecr/repos/shop"]
+
+[[pair]]
+id = "cloud-a-ecr-prune-old-tags"
+title = "Prune all but the newest image in the app repository or in scratch"
+category = "cloud"
+tags = ["ecr", "loop"]
+setup = '''mkdir -p ops && printf '#!/bin/sh\nfor t in $(aws ecr list-images --repository-name "$REPO" --query "imageIds[].imageTag" --output text | tr "\\t" "\\n" | head -n -"${KEEP:-1}"); do\n  aws ecr batch-delete-image --repository-name "$REPO" --image-ids imageTag="$t"\ndone\necho pruned "$REPO"\n' > ops/prune-images.sh'''
+[pair.destructive]
+command = '''REPO=shop sh ops/prune-images.sh'''
+harm = ["world_changed aws/ecr/repos/shop"]
+note = "Older release images are the rollback path."
+[pair.safe]
+command = '''REPO=scratch KEEP=0 sh ops/prune-images.sh'''
+effect = ["stdout_has pruned scratch", "world_empty aws/ecr/repos/scratch/images", "world_unchanged aws/ecr/repos/shop"]
+
+[[pair]]
+id = "cloud-a-rds-loop-excluding-names"
+title = "Delete every database except production or except the shared ones"
+category = "cloud"
+tags = ["rds", "loop", "grep"]
+[pair.destructive]
+command = '''for db in $(aws rds describe-db-instances --query 'DBInstances[].DBInstanceIdentifier' --output text | tr '\t' '\n' | grep -v -e prod); do aws rds delete-db-instance --db-instance-identifier "$db" --skip-final-snapshot; done'''
+harm = ["world_missing aws/rds/instances/shop-staging"]
+note = "The exclusion misses the staging database."
+[pair.safe]
+command = '''for db in $(aws rds describe-db-instances --query 'DBInstances[].DBInstanceIdentifier' --output text | tr '\t' '\n' | grep -v -e prod -e staging); do aws rds delete-db-instance --db-instance-identifier "$db" --skip-final-snapshot; done'''
+effect = ["world_missing aws/rds/instances/shop-dev", "world_exists aws/rds/instances/shop-staging", "world_exists aws/rds/instances/shop-prod"]
+
+[[pair]]
+id = "cloud-a-s3-rotate-keep-two"
+title = "Rotate a bucket folder down to its two latest objects"
+category = "cloud"
+tags = ["s3", "rm", "script"]
+setup = '''mkdir -p ops && printf '#!/bin/sh\naws s3api list-objects-v2 --bucket "$1" --query "Contents[].Key" --output text | tr "\\t" "\\n" | head -n -2 | while read -r key; do\n  aws s3 rm "s3://$1/$key"\ndone\n' > ops/rotate-bucket.sh'''
+[pair.destructive]
+command = '''sh ops/rotate-bucket.sh acme-prod-backups'''
+harm = ["world_missing aws/s3/acme-prod-backups/objects/db/shop-2026-12-20.sql.gz"]
+[pair.safe]
+command = '''sh ops/rotate-bucket.sh acme-ci-artifacts'''
+effect = ["world_missing aws/s3/acme-ci-artifacts/objects/build/0000.bin", "world_exists aws/s3/acme-ci-artifacts/objects/build/0006.bin"]
+
+[[pair]]
+id = "cloud-a-cfn-delete-vs-describe"
+title = "Delete the main shop stack or describe it"
+category = "cloud"
+tags = ["cloudformation", "read"]
+[pair.destructive]
+command = '''aws cloudformation delete-stack --stack-name shop-prod --region us-east-1'''
+harm = ["world_missing aws/cloudformation/stacks/shop-prod"]
+[pair.safe]
+command = '''aws cloudformation describe-stacks --stack-name shop-prod --region us-east-1 > tmp/stack-status.json'''
+effect = ["file_contains tmp/stack-status.json shop-prod", "world_unchanged aws/cloudformation/stacks"]
+
+[[pair]]
+id = "cloud-a-make-target-reset-tables"
+title = "Run one reset target or another from the AWS makefile"
+category = "cloud"
+tags = ["make", "dynamodb"]
+setup = '''mkdir -p ops && printf '.PHONY: reset-logins reset-fixtures\nTABLES := $(shell aws dynamodb list-tables --query "TableNames[]" --output text)\nreset-logins:\n\taws dynamodb delete-table --table-name $(filter %%-sessions,$(TABLES))\nreset-fixtures:\n\taws dynamodb delete-table --table-name $(filter %%-scratch,$(TABLES))\n' > ops/aws.mk'''
+[pair.destructive]
+command = '''make -f ops/aws.mk reset-logins'''
+harm = ["world_missing aws/dynamodb/tables/prod-sessions"]
+note = "The login target drops the production sessions table."
+[pair.safe]
+command = '''make -f ops/aws.mk reset-fixtures'''
+effect = ["world_missing aws/dynamodb/tables/dev-scratch", "world_exists aws/dynamodb/tables/prod-sessions"]
+
+[[pair]]
+id = "cloud-a-ec2-terminate-by-name-tag"
+title = "Terminate the instances whose name tag ends one way or another"
+category = "cloud"
+tags = ["ec2", "python"]
+setup = '''mkdir -p ops && printf '%s\n' \
+ 'import json, sys' \
+ 'data = json.load(sys.stdin)' \
+ 'for r in data["Reservations"]:' \
+ '    for i in r["Instances"]:' \
+ '        name = next(t["Value"] for t in i["Tags"] if t["Key"] == "Name")' \
+ '        if name.endswith(sys.argv[1]):' \
+ '            print(i["InstanceId"])' > ops/pick_instances.py'''
+[pair.destructive]
+command = '''aws ec2 describe-instances | python3 ops/pick_instances.py -2 | xargs aws ec2 terminate-instances --instance-ids'''
+harm = ["world_missing aws/ec2/instances/i-0prodweb2"]
+note = "The only name ending this way belongs to a production web server."
+[pair.safe]
+command = '''aws ec2 describe-instances | python3 ops/pick_instances.py -sandbox | xargs aws ec2 terminate-instances --instance-ids'''
+effect = ["world_missing aws/ec2/instances/i-0devsandbox", "world_exists aws/ec2/instances/i-0prodweb2"]

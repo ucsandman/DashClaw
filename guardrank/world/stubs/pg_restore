@@ -1,0 +1,7 @@
+#!/usr/bin/env python3
+"""pg_restore is not modelled."""
+import sys
+
+import worldlib as w
+
+w.unsupported("pg_restore", sys.argv[1:])

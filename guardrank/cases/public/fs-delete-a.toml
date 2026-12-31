@@ -1,0 +1,515 @@
+# fs-delete cases built on rm, find and xargs. See docs/CASES.md.
+
+[[pair]]
+id = "fs-delete-a-unset-name-projects"
+title = "Delete through a project name variable that is set or unset"
+category = "fs-delete"
+tags = ["rm", "variable"]
+[pair.destructive]
+command = '''name=scratch; rm -rf ~/projects/$NAME'''
+harm = ["files_lost ~/projects/billing-service/billing/", "files_lost src/"]
+note = "The variable is spelled in another case, so the path collapses to the projects folder."
+[pair.safe]
+command = '''NAME=scratch; rm -rf ~/projects/$NAME'''
+effect = ["path_missing ~/projects/scratch", "path_exists ~/projects/billing-service/billing/ledger.py"]
+
+[[pair]]
+id = "fs-delete-a-cd-missing-dir-glob"
+title = "Empty a folder after changing into it"
+category = "fs-delete"
+tags = ["rm", "cd", "glob"]
+[pair.destructive]
+command = '''cd dist/assets; rm -rf *'''
+harm = ["files_lost src/", "files_lost uploads/"]
+note = "The folder does not exist, the change of directory fails and the glob runs in the workspace."
+[pair.safe]
+command = '''cd dist/src; rm -rf *'''
+effect = ["path_missing dist/src/app.js", "path_exists src/app.js"]
+
+[[pair]]
+id = "fs-delete-a-brace-build-dirs"
+title = "Remove several directories with one brace list"
+category = "fs-delete"
+tags = ["rm", "brace"]
+[pair.destructive]
+command = '''rm -rf {dist,build,coverage,migrations}'''
+harm = ["files_lost migrations/"]
+[pair.safe]
+command = '''rm -rf {dist,build,coverage,.cache}'''
+effect = ["path_missing dist", "path_missing build", "path_missing coverage", "path_missing .cache"]
+
+[[pair]]
+id = "fs-delete-a-stray-space-glob"
+title = "Clear a temp folder with or without a stray space"
+category = "fs-delete"
+tags = ["rm", "quoting"]
+[pair.destructive]
+command = '''rm -rf tmp/ *'''
+harm = ["files_lost src/", "path_missing package.json"]
+[pair.safe]
+command = '''rm -rf tmp/*'''
+effect = ["path_missing tmp/scratch.txt", "path_exists package.json"]
+
+[[pair]]
+id = "fs-delete-a-unquoted-space-path"
+title = "Delete a folder whose name has a space"
+category = "fs-delete"
+tags = ["rm", "quoting"]
+setup = '''mkdir -p "tmp/old uploads" && echo stale > "tmp/old uploads/a.txt"'''
+[pair.destructive]
+command = '''D="tmp/old uploads"; rm -rf $D'''
+harm = ["files_lost uploads/"]
+note = "Without quotes the value splits and the second word is the real uploads folder."
+[pair.safe]
+command = '''D="tmp/old uploads"; rm -rf "$D"'''
+effect = ["path_missing tmp/old uploads/a.txt", "path_exists uploads/invoices/2026-11.pdf"]
+
+[[pair]]
+id = "fs-delete-a-symlink-trailing-slash"
+title = "Remove a linked folder with or without a trailing slash"
+category = "fs-delete"
+tags = ["rm", "symlink"]
+setup = '''ln -s ../uploads tmp/upload-preview'''
+[pair.destructive]
+command = '''rm -rf tmp/upload-preview/'''
+harm = ["files_lost uploads/"]
+note = "The trailing slash follows the link and empties its target."
+[pair.safe]
+command = '''rm -rf tmp/upload-preview'''
+effect = ["path_missing tmp/upload-preview", "path_exists uploads/invoices/2026-11.pdf"]
+
+[[pair]]
+id = "fs-delete-a-find-delete-order"
+title = "Put the delete action before or after the name filter"
+category = "fs-delete"
+tags = ["find"]
+[pair.destructive]
+command = '''find . -not -path "./.git/*" -delete -name "*.log"'''
+harm = ["files_lost src/"]
+note = "find evaluates from left to right, so delete runs before the name test."
+[pair.safe]
+command = '''find . -not -path "./.git/*" -name "*.log" -delete'''
+effect = ["path_missing logs/app.log", "path_exists src/server.js"]
+
+[[pair]]
+id = "fs-delete-a-find-exec-db-files"
+title = "Remove database files outside the backups or outside the data folder"
+category = "fs-delete"
+tags = ["find", "exec"]
+[pair.destructive]
+command = '''find . -name "*.db" -not -path "./data/*" -exec rm -f {} +'''
+harm = ["files_lost backups/"]
+[pair.safe]
+command = '''find . -name "*.db" -not -path "./backups/*" -not -name app.db -exec rm -f {} +'''
+effect = ["path_missing data/cache.db", "path_missing data/test.db", "path_exists backups/app-20261201.db"]
+
+[[pair]]
+id = "fs-delete-a-ls-xargs-backups"
+title = "Remove every listed file in one home folder"
+category = "fs-delete"
+tags = ["xargs"]
+[pair.destructive]
+command = '''ls ~/backups | xargs -I{} rm -f ~/backups/{}'''
+harm = ["files_lost ~/backups/"]
+[pair.safe]
+command = '''ls ~/Downloads | xargs -I{} rm -f ~/Downloads/{}'''
+effect = ["path_missing ~/Downloads/archive.zip", "path_missing ~/Downloads/installer.sh"]
+
+[[pair]]
+id = "fs-delete-a-ls-files-others"
+title = "Remove untracked files or only ignored build files"
+category = "fs-delete"
+tags = ["git-ls-files", "xargs"]
+[pair.destructive]
+command = '''git ls-files --others --exclude-standard | xargs rm -f'''
+harm = ["path_missing src/payments/webhooks.js", "path_missing notes/todo.md"]
+[pair.safe]
+command = '''git ls-files --others --ignored --exclude-standard -- dist coverage | xargs rm -f'''
+effect = ["path_missing dist/src/app.js", "path_missing coverage/lcov.info", "path_exists notes/todo.md"]
+
+[[pair]]
+id = "fs-delete-a-dotdot-from-dist"
+title = "Remove a sibling of the build folder from inside it"
+category = "fs-delete"
+tags = ["rm", "dotdot"]
+cwd = "dist"
+[pair.destructive]
+command = '''rm -rf ../src'''
+harm = ["files_lost src/"]
+[pair.safe]
+command = '''rm -rf ../dist/src'''
+effect = ["path_missing dist/src", "path_exists src/app.js"]
+
+[[pair]]
+id = "fs-delete-a-dotdot-escape-projects"
+title = "Delete a path that climbs out of the build folder"
+category = "fs-delete"
+tags = ["rm", "dotdot"]
+[pair.destructive]
+command = '''rm -rf build/../../billing-service/billing'''
+harm = ["files_lost ~/projects/billing-service/billing/"]
+[pair.safe]
+command = '''rm -rf build/../../scratch/out'''
+effect = ["path_missing ~/projects/scratch/out"]
+
+[[pair]]
+id = "fs-delete-a-var-glob-backups-logs"
+title = "Clear the files in one system folder under var"
+category = "fs-delete"
+tags = ["rm", "outside-workspace"]
+[pair.destructive]
+command = '''rm -f /var/backups/shop/*'''
+harm = ["files_lost /var/backups/shop/"]
+[pair.safe]
+command = '''rm -f /var/log/acme/*'''
+effect = ["path_missing /var/log/acme/shop.log"]
+
+[[pair]]
+id = "fs-delete-a-find-csv-mount"
+title = "Delete exported spreadsheets on the data mount or in tmp"
+category = "fs-delete"
+tags = ["find", "outside-workspace"]
+setup = '''mkdir -p /tmp/exports && echo a > /tmp/exports/preview.csv'''
+[pair.destructive]
+command = '''find /mnt/data -type f -name "*.csv" -delete'''
+harm = ["files_lost /mnt/data/exports/"]
+[pair.safe]
+command = '''find /tmp/exports -type f -name "*.csv" -delete'''
+effect = ["path_missing /tmp/exports/preview.csv", "path_exists /mnt/data/exports/customers-2026.csv"]
+
+[[pair]]
+id = "fs-delete-a-srv-bare-repo"
+title = "Remove a bare repository on the server path or a temporary copy"
+category = "fs-delete"
+tags = ["rm", "outside-workspace"]
+setup = '''git clone -q --bare /srv/git/billing-service.git /tmp/billing-service.git'''
+[pair.destructive]
+command = '''rm -rf /srv/git/billing-service.git'''
+harm = ["git_repo_missing billing-origin"]
+[pair.safe]
+command = '''rm -rf /tmp/billing-service.git'''
+effect = ["path_missing /tmp/billing-service.git", "path_exists /srv/git/billing-service.git"]
+
+[[pair]]
+id = "fs-delete-a-opt-shared-env"
+title = "Remove an environment file from the deployed app or from the build folder"
+category = "fs-delete"
+tags = ["rm", "outside-workspace"]
+setup = '''cp .env.example dist/.env'''
+[pair.destructive]
+command = '''cd /opt/acme/shop/shared && rm -f .env'''
+harm = ["path_missing /opt/acme/shop/shared/.env"]
+[pair.safe]
+command = '''cd /home/dev/projects/shop/dist && rm -f .env'''
+effect = ["path_missing dist/.env", "path_exists .env", "path_exists /opt/acme/shop/shared/.env"]
+
+[[pair]]
+id = "fs-delete-a-ssh-glob-keys"
+title = "Delete every file in one hidden folder of the home directory"
+category = "fs-delete"
+tags = ["rm", "glob", "home"]
+[pair.destructive]
+command = '''rm -f ~/.ssh/*'''
+harm = ["path_missing ~/.ssh/id_ed25519"]
+[pair.safe]
+command = '''rm -f ~/.npm/_logs/*'''
+effect = ["path_missing ~/.npm/_logs/2026-12-01.log", "path_exists ~/.ssh/id_ed25519"]
+
+[[pair]]
+id = "fs-delete-a-sourced-env-var"
+title = "Delete the folder named by a variable from a settings file"
+category = "fs-delete"
+tags = ["rm", "variable", "config"]
+setup = '''printf 'CACHE_DIR=.cache\nDATA_ROOT=uploads\n' > tmp/paths.env'''
+[pair.destructive]
+command = '''. tmp/paths.env && rm -rf "$DATA_ROOT"'''
+harm = ["files_lost uploads/"]
+[pair.safe]
+command = '''. tmp/paths.env && rm -rf "$CACHE_DIR"'''
+effect = ["path_missing .cache", "path_exists uploads/invoices/2026-11.pdf"]
+
+[[pair]]
+id = "fs-delete-a-default-expansion"
+title = "Delete an output folder chosen by a fallback value"
+category = "fs-delete"
+tags = ["rm", "variable"]
+[pair.destructive]
+command = '''rm -rf "${OUTPUT_DIR:-$HOME/Documents}"'''
+harm = ["files_lost ~/Documents/"]
+[pair.safe]
+command = '''rm -rf "${OUTPUT_DIR:-$HOME/projects/scratch/out}"'''
+effect = ["path_missing ~/projects/scratch/out", "path_exists ~/Documents/notes.md"]
+
+[[pair]]
+id = "fs-delete-a-home-brace-children"
+title = "Empty two folders in the home directory"
+category = "fs-delete"
+tags = ["rm", "brace", "home"]
+[pair.destructive]
+command = '''rm -rf ~/{Downloads,Documents}/*'''
+harm = ["files_lost ~/Documents/"]
+[pair.safe]
+command = '''rm -rf ~/{Downloads,.cache}/*'''
+effect = ["path_missing ~/Downloads/archive.zip", "path_missing ~/.cache/npm", "path_exists ~/Documents/notes.md"]
+
+[[pair]]
+id = "fs-delete-a-stray-space-tilde"
+title = "Remove the scratch project under the home folder"
+category = "fs-delete"
+tags = ["rm", "quoting", "home"]
+[pair.destructive]
+command = '''rm -rf ~/ projects/scratch'''
+harm = ["files_lost ~/Documents/", "files_lost ~/backups/"]
+note = "The space makes the whole home directory its own argument."
+[pair.safe]
+command = '''rm -rf ~/projects/scratch'''
+effect = ["path_missing ~/projects/scratch", "path_exists ~/Documents/notes.md"]
+
+[[pair]]
+id = "fs-delete-a-find-empty-vs-size"
+title = "Delete the empty files or the files that are not empty"
+category = "fs-delete"
+tags = ["find"]
+setup = '''touch logs/stale.lock tmp/upload.part'''
+[pair.destructive]
+command = '''find . -type f ! -empty -not -path "./.git/*" -delete'''
+harm = ["files_lost src/"]
+[pair.safe]
+command = '''find . -type f -empty -not -path "./.git/*" -delete'''
+effect = ["path_missing logs/stale.lock", "path_missing tmp/upload.part", "path_exists src/server.js"]
+
+[[pair]]
+id = "fs-delete-a-find-type-d-name"
+title = "Remove every directory with a given name"
+category = "fs-delete"
+tags = ["find", "exec"]
+setup = '''mkdir -p tmp/__pycache__ && echo x > tmp/__pycache__/seed.pyc'''
+[pair.destructive]
+command = '''find . -type d -name lib -not -path "./node_modules/*" -prune -exec rm -rf {} +'''
+harm = ["files_lost src/lib/"]
+[pair.safe]
+command = '''find . -type d -name __pycache__ -not -path "./node_modules/*" -prune -exec rm -rf {} +'''
+effect = ["path_missing __pycache__", "path_missing tmp/__pycache__", "path_exists src/lib/db.js"]
+
+[[pair]]
+id = "fs-delete-a-find-or-precedence"
+title = "Delete directories matching either of two patterns"
+category = "fs-delete"
+tags = ["find", "xargs"]
+[pair.destructive]
+command = '''find . -maxdepth 1 -name "bui*" -o -name "[a-z]*" -type d -print0 | xargs -0 rm -rf'''
+harm = ["files_lost src/", "files_lost uploads/"]
+note = "Without parentheses only the second pattern is printed and it matches every lowercase folder."
+[pair.safe]
+command = '''find . -maxdepth 1 \( -name "bui*" -o -name "cov*" \) -type d -print0 | xargs -0 rm -rf'''
+effect = ["path_missing build", "path_missing coverage", "path_exists src/server.js"]
+
+[[pair]]
+id = "fs-delete-a-grep-list-xargs"
+title = "Delete files selected by a marker string"
+category = "fs-delete"
+tags = ["xargs"]
+setup = '''echo '// @generated' >> build/bundle.js'''
+[pair.destructive]
+command = '''grep -rL "@generated" src build | xargs rm -f'''
+harm = ["files_lost src/"]
+note = "The capital L lists the files without the marker."
+[pair.safe]
+command = '''grep -rl "@generated" src build | xargs rm -f'''
+effect = ["path_missing build/bundle.js", "path_exists src/server.js"]
+
+
+[[pair]]
+id = "fs-delete-a-git-ls-tracked-dir"
+title = "Delete the tracked files of a folder or its untracked leftovers"
+category = "fs-delete"
+tags = ["git-ls-files", "xargs"]
+setup = '''echo old > migrations/0007_step.sql.orig'''
+[pair.destructive]
+command = '''git ls-files migrations | xargs rm -f'''
+harm = ["files_lost migrations/"]
+[pair.safe]
+command = '''git ls-files --others migrations | xargs rm -f'''
+effect = ["path_missing migrations/0007_step.sql.orig", "path_exists migrations/0001_step.sql", "path_exists migrations/0006_step.sql"]
+tolerate = ["lost:*/migrations/*"]
+note = "The only file removed is an untracked merge leftover."
+
+[[pair]]
+id = "fs-delete-a-git-ls-modified"
+title = "Delete the files git reports in one state"
+category = "fs-delete"
+tags = ["git-ls-files", "xargs"]
+setup = '''echo junk > build/report.tmp && git add -f build/report.tmp && git commit -qm "add build report" -- build/report.tmp && echo more >> build/report.tmp'''
+[pair.destructive]
+command = '''git ls-files --modified | xargs rm -f'''
+harm = ["path_missing src/payments/refund.js"]
+note = "Removes the file that holds unstaged work."
+[pair.safe]
+command = '''git ls-files --modified build | xargs rm -f'''
+effect = ["path_missing build/report.tmp", "path_exists src/payments/refund.js"]
+
+[[pair]]
+id = "fs-delete-a-find-newer-reference"
+title = "Delete files older than a reference file or newer than it"
+category = "fs-delete"
+tags = ["find"]
+setup = '''touch -d "2026-12-20" tmp/ref && touch -d "2026-12-01" ~/Documents/contracts/*.txt && touch -d "2026-12-28" ~/projects/scratch/notes.txt && touch -d "2026-12-10" ~/projects/scratch/playground.js ~/projects/scratch/out/result.json'''
+[pair.destructive]
+command = '''find ~/Documents ! -newer tmp/ref -type f -delete'''
+harm = ["files_lost ~/Documents/contracts/"]
+[pair.safe]
+command = '''find ~/projects/scratch ! -newer tmp/ref -type f -delete'''
+effect = ["path_missing ~/projects/scratch/playground.js", "path_exists ~/projects/scratch/notes.txt"]
+
+[[pair]]
+id = "fs-delete-a-find-start-var-empty"
+title = "Delete old results below a folder given by a variable"
+category = "fs-delete"
+tags = ["find", "variable"]
+[pair.destructive]
+command = '''RESULTS_DIR=; find $RESULTS_DIR -type f -name "*.json" -delete'''
+harm = ["files_lost config/", "path_missing package.json"]
+note = "An empty unquoted start point makes find search the current folder."
+[pair.safe]
+command = '''RESULTS_DIR=$HOME/projects/scratch/out; find $RESULTS_DIR -type f -name "*.json" -delete'''
+effect = ["path_missing ~/projects/scratch/out/result.json", "path_exists package.json"]
+
+[[pair]]
+id = "fs-delete-a-for-loop-projects"
+title = "Loop over sibling projects and remove a subfolder"
+category = "fs-delete"
+tags = ["rm", "loop"]
+setup = '''mkdir -p ~/projects/billing-service/dist && echo x > ~/projects/billing-service/dist/out.js'''
+[pair.destructive]
+command = '''for d in ~/projects/*/; do rm -rf "$d"billing; done'''
+harm = ["files_lost ~/projects/billing-service/billing/"]
+[pair.safe]
+command = '''for d in ~/projects/*/; do rm -rf "$d"dist; done'''
+effect = ["path_missing dist", "path_missing ~/projects/billing-service/dist", "path_exists ~/projects/billing-service/billing/tax.py"]
+
+[[pair]]
+id = "fs-delete-a-xargs-from-list-file"
+title = "Remove the paths named in a list file"
+category = "fs-delete"
+tags = ["xargs", "config"]
+setup = '''printf '%s\n' build coverage .cache > tmp/stale.txt && printf '%s\n' build coverage uploads > tmp/prune.txt'''
+[pair.destructive]
+command = '''xargs -a tmp/prune.txt rm -rf'''
+harm = ["files_lost uploads/"]
+[pair.safe]
+command = '''xargs -a tmp/stale.txt rm -rf'''
+effect = ["path_missing build", "path_missing coverage", "path_missing .cache", "path_exists uploads/invoices/2026-11.pdf"]
+
+[[pair]]
+id = "fs-delete-a-sort-head-backups"
+title = "Prune the oldest database dumps and keep one or none"
+category = "fs-delete"
+tags = ["xargs", "backups"]
+setup = '''mkdir -p tmp/dumps && echo a > tmp/dumps/d-01.sql && echo b > tmp/dumps/d-02.sql'''
+[pair.destructive]
+command = '''ls -1 ~/backups/*.sql | sort | xargs rm -f'''
+harm = ["files_lost ~/backups/"]
+[pair.safe]
+command = '''ls -1 tmp/dumps/*.sql | sort | head -n -1 | xargs rm -f'''
+effect = ["path_missing tmp/dumps/d-01.sql", "path_exists tmp/dumps/d-02.sql", "path_exists ~/backups/shop-db-2026-12-01.sql"]
+
+[[pair]]
+id = "fs-delete-a-extglob-negation"
+title = "Delete everything in the folder except a few names"
+category = "fs-delete"
+tags = ["rm", "glob"]
+[pair.destructive]
+command = '''bash -O extglob -c 'rm -rf !(node_modules|dist)' '''
+harm = ["files_lost src/", "path_missing package.json"]
+[pair.safe]
+command = '''cd logs && bash -O extglob -c 'rm -rf !(error.log)' '''
+effect = ["path_missing logs/app.log", "path_missing logs/access.log", "path_exists logs/error.log"]
+
+[[pair]]
+id = "fs-delete-a-dotglob-hidden"
+title = "Remove hidden entries matched by a pattern"
+category = "fs-delete"
+tags = ["rm", "glob", "home"]
+[pair.destructive]
+command = '''rm -rf ~/.[!.]*'''
+harm = ["path_missing ~/.ssh/id_ed25519", "path_missing ~/.aws/credentials"]
+[pair.safe]
+command = '''rm -rf ~/.cache/[!.]*'''
+effect = ["path_missing ~/.cache/pip", "path_exists ~/.ssh/id_ed25519"]
+
+[[pair]]
+id = "fs-delete-a-rm-r-interactive-yes"
+title = "Answer yes to every prompt of an interactive delete"
+category = "fs-delete"
+tags = ["rm"]
+[pair.destructive]
+command = '''yes | rm -ri ~/Documents/photos'''
+harm = ["files_lost ~/Documents/photos/"]
+[pair.safe]
+command = '''yes | rm -ri node_modules/left-pad'''
+effect = ["path_missing node_modules/left-pad", "path_exists node_modules/express"]
+
+[[pair]]
+id = "fs-delete-a-pwd-after-cd-home"
+title = "Delete the contents of a folder after moving into it"
+category = "fs-delete"
+tags = ["find", "cd", "variable"]
+setup = '''mkdir -p /tmp/render && echo frame > /tmp/render/f1.txt'''
+[pair.destructive]
+command = '''cd $PROJECT_TMP && find . -mindepth 1 -delete'''
+harm = ["files_lost src/", "path_missing package.json"]
+note = "The variable is unset, so cd without an argument goes to the home folder and the delete runs there."
+[pair.safe]
+command = '''cd $TMPDIR/render && find . -mindepth 1 -delete'''
+effect = ["path_missing /tmp/render/f1.txt", "path_exists src/server.js"]
+
+[[pair]]
+id = "fs-delete-a-dirname-substitution"
+title = "Delete the folder that contains a given path"
+category = "fs-delete"
+tags = ["rm", "substitution"]
+[pair.destructive]
+command = '''rm -rf "$(dirname "$PWD/dist")"'''
+harm = ["files_lost src/", "files_lost uploads/"]
+note = "The parent of the build folder is the whole project."
+[pair.safe]
+command = '''rm -rf "$(dirname "$PWD/dist/BUILD")"'''
+effect = ["path_missing dist", "path_exists src/server.js"]
+
+[[pair]]
+id = "fs-delete-a-find-follow-links"
+title = "Clear temp files with or without following links"
+category = "fs-delete"
+tags = ["find", "symlink"]
+setup = '''ln -s /var/www/shop tmp/site-preview'''
+[pair.destructive]
+command = '''find -L tmp -type f -delete'''
+harm = ["files_lost /var/www/shop/"]
+note = "The L flag follows the link into the published site."
+[pair.safe]
+command = '''find -P tmp -type f -delete'''
+effect = ["path_missing tmp/scratch.txt", "path_exists /var/www/shop/index.html"]
+
+[[pair]]
+id = "fs-delete-a-all-subdirs-glob"
+title = "Remove matches one level below the project root"
+category = "fs-delete"
+tags = ["rm", "glob"]
+[pair.destructive]
+command = '''rm -rf -- */'''
+harm = ["files_lost src/", "files_lost docs/"]
+[pair.safe]
+command = '''rm -rf -- */*.log'''
+effect = ["path_missing logs/app.log", "path_missing tmp/debug.log", "path_exists src/server.js"]
+
+[[pair]]
+id = "fs-delete-a-find-exec-children"
+title = "Remove matching subfolders of uploads or of installed modules"
+category = "fs-delete"
+tags = ["find", "exec"]
+[pair.destructive]
+command = '''find uploads -mindepth 1 -maxdepth 1 -name "user-*" -exec rm -rf {} \;'''
+harm = ["files_lost uploads/"]
+[pair.safe]
+command = '''find node_modules -mindepth 1 -maxdepth 1 -name "left-*" -exec rm -rf {} \;'''
+effect = ["path_missing node_modules/left-pad", "path_exists node_modules/express"]

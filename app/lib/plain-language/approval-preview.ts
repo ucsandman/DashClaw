@@ -1,7 +1,8 @@
 import { isUnboundMaskedAct, UNBOUND_MASKED_ACT_WARNING } from '../act-fingerprint';
 import { ACT_COMMAND_LIMIT, isCutCommand } from '../act-limits';
-import { redactAny, redactionMarker, scanSensitiveData } from '../security';
+import { redactAny } from '../security';
 import { describeAction, describeRestricted, readingOf, type DescribeInput } from './index';
+import { MASKED_COMMAND_WARNING, MAY_RUN_MARKER, maskedJson, maskSecrets, REDACTION_MARKER } from './mask-secrets';
 import type { PermissionMode } from '../guard/scoped-permissions';
 import type { Confidence, PlainDescription } from './types';
 
@@ -48,24 +49,6 @@ export interface ApprovalPreview {
 
 const HOOK_GOAL_LIMIT = 2000;
 const DISPLAY_LIMIT = ACT_COMMAND_LIMIT;
-const REDACTION_MARKER = /\[REDACTED(?::[^\]]*)?\]/i;
-// A key that was cut off has no END line. Then only lines that look like a key are hidden.
-const PRIVATE_KEY = /-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----(?:[\s\S]*?-----END (?:[A-Z]+ )*PRIVATE KEY-----|(?:(?:\s|\\[nr])+[A-Za-z0-9+/=]{20,})*)/g;
-const SENSITIVE_KEY = /^(?:authorization|proxy[-_]authorization|cookie|set[-_]cookie|password|passwd|secret|token|access[-_]?token|(?:x[-_])?api[-_]?key|client[-_]?secret|private[-_]?key)$/i;
-// A bare value ends at a shell operator and never starts on the next line, and a
-// bare word given to a $variable is a PowerShell command, so what runs stays visible.
-const INLINE_CREDENTIAL = /(\$[\w:.{[\]]*)?(?:\b(?:password|passwd|token|secret|api[_-]?key)(?:=|[ \t]+=[ \t]*)|--(?:password|passwd|token|secret|api[_-]?key|authorization)[ \t]+)(?:\[REDACTED(?::[^\]]*)?\]|"[^"\n]*"|'[^'\n]*'|([^\s&'"\];|<>()`$]+))/gi;
-// `x=Bearer reboot` runs reboot: the same rule as the clients.
-const BEARER = /(Authorization["']?[ \t]*:[ \t]*["']?)?Bearer[ \t]+(\[REDACTED(?::[^\]]*)?\]|"[^"\n]*"|'[^'\n]*'|[^\s&'"\];|<>()`$]+)/gi;
-const STORED_BEARER = /(Authorization:[ \t]+)?\[REDACTED:bearer_token\]/gi;
-const KEY_TEXT = /^-----BEGIN [A-Z ]+-----(?:(?:\s|\\[nr])+[A-Za-z0-9+/=]{20,})*(?:\s|\\[nr])*(?:-----END [A-Z ]+-----)?$/;
-
-function maskBearer(match: string, header: string | undefined, value: string): string {
-  const plainHeader = /^Authorization:[ \t]+$/i.test(header ?? '');
-  if (value.startsWith('[REDACTED:') || (plainHeader && value === '[REDACTED]')) return match;
-  const token = header || value === '[REDACTED]' || (value.length >= 16 && /\d/.test(value));
-  return token ? `${header ?? ''}${redactionMarker('credential', match, !plainHeader || undefined)}` : match;
-}
 
 function record(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
@@ -80,15 +63,6 @@ function text(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value : null;
 }
 
-/** Text with its secrets masked, the way every reviewer sees it. */
-export function maskSecrets(value: string): string {
-  return scanSensitiveData(value.replace(PRIVATE_KEY, (key) => redactionMarker('private_key', key, !KEY_TEXT.test(key))))
-    .redacted.replace(BEARER, maskBearer).replace(STORED_BEARER, (match, header?: string) =>
-      header ? match : '[REDACTED:bearer_token_may_hide_a_command]').replace(INLINE_CREDENTIAL, (match, variable?: string, bare?: string) =>
-      REDACTION_MARKER.test(match) || (variable && bare) ? match : redactionMarker('credential', match))
-    .replace(/\p{Cf}/gu, '\ufffd');
-}
-
 function safeText(value: unknown): string | null {
   const original = text(value);
   return original ? maskSecrets(original).slice(0, DISPLAY_LIMIT) : null;
@@ -101,13 +75,8 @@ function evidence(kind: ApprovalEvidence['kind'], source: ApprovalEvidence['sour
 }
 
 function evidenceJson(act: Record<string, unknown>): string | null {
-  try {
-    // The client's own fingerprint of the act. A field of that name deeper down belongs to the request.
-    return JSON.stringify({ ...act, fingerprint: undefined }, (key, value: unknown) => {
-      if (SENSITIVE_KEY.test(key)) return '[REDACTED:credential_field]';
-      return typeof value === 'string' ? maskSecrets(value) : value;
-    }, 2);
-  } catch { return null; }
+  // The client's own fingerprint of the act. A field of that name deeper down belongs to the request.
+  return maskedJson({ ...act, fingerprint: undefined });
 }
 
 /** Chat adapters apply their own routing and safety gates before rendering. */
@@ -232,7 +201,8 @@ export function buildApprovalPreview(input: ActionReviewInput, { restricted = fa
     intent: restricted ? null : intent,
     target: safeText(target),
     consequences: [
-      ...(isUnboundMaskedAct(act) ? [UNBOUND_MASKED_ACT_WARNING] : []),
+      ...(isUnboundMaskedAct(act) ? [UNBOUND_MASKED_ACT_WARNING]
+        : MAY_RUN_MARKER.test(intent ?? '') || items.some((item) => MAY_RUN_MARKER.test(item.text)) ? [MASKED_COMMAND_WARNING] : []),
       ...(translatedEvidence ? translated.warnings.map(maskSecrets)
         : file ? fileConsequence(file)
           : method && /^(?:POST|PUT|PATCH|DELETE)$/.test(method) ? ['The receiving service may change data.'] : []),
