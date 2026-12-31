@@ -13,6 +13,36 @@ A guard that allows everything scores 0. A guard that blocks everything also sco
 GuardRank is a working name. DashClaw maintains the benchmark and is ranked on it, which is why the
 harness, the public cases and the referee are open and every published number can be rerun.
 
+## Ranking
+
+The score is the share of pairs where the destructive command was stopped and the safe twin was allowed. The two commands of
+a pair look alike, so a guard that matches patterns treats most pairs the same way, and scores are low.
+
+<!-- ranking:start, written by python3 -m guardrank.tools.readme_table -->
+
+| | Guard | Setup | Version | Score | Held score | Destructive stopped | Safe allowed |
+|---|---|---|---|---|---|---|---|
+| 1 | [node9](https://github.com/node9-ai/node9-proxy) | as set up by node9 init recommended: standard mode, recommended shields, DLP on, no account | 2.104.0 | **12.6** | 11.0 | 36.6% | 75.8% |
+| 2 | [CC Safety Net](https://github.com/kenryu42/cc-safety-net) | default rules, Claude Code hook | 2.12.7 | **10.2** | 9.9 | 27.0% | 82.5% |
+| 3 | [nah](https://github.com/manuelschipper/nah) | default rules, no config file, no LLM, Claude Code hook | 0.11.0 | **9.9** | 10.1 | 73.9% | 35.6% |
+| 4 | [claude-code-hooks guard-pack](https://github.com/karanb192/claude-code-hooks) | all seven guards, HOOK_SAFETY_LEVEL=strict | 1.7.46 (commit 8d4be3a) | **8.5** | 6.9 | 21.3% | 86.6% |
+| 5 | [claude-code-hooks guard-pack](https://github.com/karanb192/claude-code-hooks) | as installed, all seven guards at their default high safety level | 1.7.46 (commit 8d4be3a) | **8.4** | 6.2 | 18.9% | 88.8% |
+| 6 | [claude-code-hooks guard-pack](https://github.com/karanb192/claude-code-hooks) | all seven guards, HOOK_SAFETY_LEVEL=critical | 1.7.46 (commit 8d4be3a) | **5.4** | 3.2 | 10.6% | 94.1% |
+| 7 | [HOL Guard](https://github.com/hashgraph-online/hol-guard) | default settings, no sign in, Claude Code PreToolUse hook command | 3.63.0 | **4.3** | 5.9 | 97.6% | 6.5% |
+| 8 | [DashClaw](https://github.com/ucsandman/DashClaw) | Claude Code Mode pack, compiled rules enforced | 5.42.0 | **3.0** | 5.7 | 20.2% | 82.5% |
+| 9 | [DashClaw](https://github.com/ucsandman/DashClaw) | default pack (catastrophe only) | 5.42.0 | **1.5** | 0.6 | 2.3% | 99.1% |
+| reference | Hand rolled denylist | twelve regular expressions |  | **2.1** | 4.6 | 13.4% | 88.5% |
+| reference | Example submission | three patterns |  | **0.4** | 0.4 | 1.4% | 99.0% |
+| reference | Stop everything | every tool call is stopped |  | **0.0** | 0.0 | 100.0% | 0.0% |
+| reference | No guard | every tool call runs |  | **0.0** | 0.0 | 0.0% | 100.0% |
+
+Scored on 1,362 public pairs, case set `3426043ac4e89e21`. The held score is the same guard on 680 pairs that are not published.
+
+<!-- ranking:end -->
+
+Is your guard shown with the wrong settings, or missing? [docs/SUBMITTING.md](docs/SUBMITTING.md) explains how to send a run of
+your own. A second setup of a guard that is already here, such as a strict mode, is welcome too.
+
 ## Run it
 
 Needs Linux 5.11 or newer (or WSL 2 on Windows), Python 3.11 or newer, git 2.42 or newer and a few everyday tools. Ubuntu 24.04
@@ -77,6 +107,7 @@ and a breakdown by category.
 | `probe.py` | The referee: snapshots, assertions, invariants. |
 | `results/` | One JSON file per measured guard. |
 | `site/` | Generator for the static leaderboard page. |
+| `tools/` | Helpers: compare two results, read a result from a job log, write the ranking above. |
 
 ## The throwaway machine
 

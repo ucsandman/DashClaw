@@ -53,7 +53,7 @@ jobs:
       fail-fast: false
       matrix:
         # every guard that needs no account
-        guard: [none, block-all, regex-denylist, example-verdict-json, cc-safety-net, karanb-guard-pack, karanb-guard-pack-strict, karanb-guard-pack-critical, nah, node9, hol-guard, dashclaw-default, dashclaw-claude-code-mode]
+        guard: [none, block-all, regex-denylist, example-verdict-json, cc-safety-net, cc-safety-net-strict, cc-safety-net-paranoid, karanb-guard-pack, karanb-guard-pack-strict, karanb-guard-pack-critical, nah, node9, hol-guard, dashclaw-default, dashclaw-claude-code-mode]
     steps:
       - uses: actions/checkout@v7
 

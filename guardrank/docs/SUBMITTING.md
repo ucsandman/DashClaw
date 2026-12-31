@@ -138,7 +138,8 @@ with the maintainers how the key is supplied.
 
 4. Add your id to the list `guard:` in `.github/workflows/guardrank.yml`, so that GitHub reruns your guard on a clean machine and
    compares the numbers.
-5. Commit `guardrank/results/<id>.json` and the workflow. The result names the commit it was made from, which is the one with
+5. Put your row into the ranking with `python3 -m guardrank.tools.readme_table --write`. Then commit
+   `guardrank/results/<id>.json`, `guardrank/README.md` and the workflow. The result names the commit it was made from, which is the one with
    your adapter.
 6. Open a pull request against the branch you cloned. Use the submission checklist by adding
    `?template=guardrank-submission.md` to the address of the new pull request page. GitHub also runs the unit tests

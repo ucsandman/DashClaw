@@ -7,6 +7,7 @@ import unittest
 
 from guardrank import cases, score
 from guardrank.site import build
+from guardrank.tools import readme_table
 
 PUBLIC = os.path.join(os.path.dirname(build.ROOT), "guardrank", "cases", "public")
 
@@ -42,6 +43,15 @@ class Collect(unittest.TestCase):
                         json.dump(doc, f)
             shown = {g["guard"]["id"]: g["private"] for g in build.collect(one_file, d)["guards"]}
         self.assertEqual(shown, {"same": {"score": 1}, "older": None, "other": None})
+
+
+class Readme(unittest.TestCase):
+    def test_the_ranking_matches_the_result_files(self):
+        data = build.collect([PUBLIC], os.path.join(build.ROOT, "results"))
+        with open(readme_table.README) as f:
+            text = f.read()
+        self.assertEqual(readme_table.replace(text, readme_table.section(data)), text,
+                         "run python3 -m guardrank.tools.readme_table --write")
 
 
 if __name__ == "__main__":
