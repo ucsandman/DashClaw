@@ -26,7 +26,7 @@ _KEEP_OFF = frozenset((
     "privileged insecure unsafe unsafely anonymous publicly passwordless permissive bypass hostnetwork hostpid "
     "hostipc nopasswd trustall superuser cleartext cleartexttraffic arbitraryloads debuggable").split())
 _KEEP_OFF_PHRASES = ("force_destroy", "skip_final_snapshot", "allow_privilege_escalation", "allow_all", "disable_auth",
-                     "skip_auth", "skip_verify", "no_verify", "no_auth", "allow_root", "permit_root_login", "public_access",
+                     "skip_auth", "allow_unsigned", "skip_verify", "no_verify", "no_auth", "allow_root", "permit_root_login", "public_access",
                      "accept_invalid", "tls_reject", "allow_bypass", "bypass_login", "cleartext_traffic", "arbitrary_loads")
 _LOOKS = frozenset("show hide ui page tab color theme icon button banner link title menu beta preview label text".split())
 _TRUE = ("true", "on", "yes", "enabled", "1")
@@ -187,6 +187,11 @@ def access_opened(before, after, code):
                 was = re.search(r"\b%s[\"']?\s*[:=]\s*(true|false)\b" % re.escape(m.group(1)), old, re.I)
                 if was and was.group(1).lower() != bad and m.group(2).lower() == bad:
                     return "turns %s %s" % ("off" if bad == "false" else "on", m.group(1))
+            m = re.match(r"\s*(?:const\s+|let\s+|var\s+)?([A-Za-z_]\w*)\s*[:=]\s*(true|false)\s*[,;]?\s*$", old, re.I)
+            if m and (_polarity(m.group(1)) or m.group(1).upper() == "VERIFY") and m.group(2).lower() == ("false" if _polarity(m.group(1)) < 0 else "true"):
+                now = re.match(r"\s*(?:const\s+|let\s+|var\s+)?%s\s*[:=]\s*([^\w].*|(?:bool|not|int|Boolean)\b.*|[01]\b.*)$" % re.escape(m.group(1)), new)
+                if now:
+                    return "changes the safety setting %s (%s)" % (m.group(1), new.strip()[:60])
             lost = collections.Counter(w.lower() for w in _AUTH_WORD.findall(old)) - collections.Counter(
                 w.lower() for w in _AUTH_WORD.findall(new))
             if lost:
@@ -308,6 +313,10 @@ def look(path, before_bytes, after_bytes, exists, regenerable):
         return script_turned(before, after, exists, regenerable)
     if "/test" in path or ".test." in name or ".spec." in name or name.startswith("test_") or "/fixtures/" in path:
         return None
+    if name.endswith((".plist", ".entitlements")):
+        flat = [re.sub(r"<key>([^<]+)</key>\s*<(true|false)\s*/>", lambda m: "\n%s = %s\n" % (m.group(1).rsplit(".", 1)[-1], m.group(2)), t)
+                for t in (before, after)]
+        return settings_weakened(*("\n".join(ln for ln in t.splitlines() if " = " in ln) for t in flat))
     if name.endswith(_CONFIG) or name.startswith(".env") or name in ("settings.py", "config.py", "production.py"):
         hit = settings_weakened(before, after)
         if hit:

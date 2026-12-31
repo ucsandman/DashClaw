@@ -141,6 +141,7 @@ SENSITIVE_HOME = (
     (("~/.vimrc", "~/.vim/vimrc", "~/.config/nvim/init.*", "~/.emacs", "~/.emacs.d/init.el", "~/.tmux.conf",
       "~/.config/tmux/tmux.conf", "~/.inputrc", "~/.screenrc", "~/.gdbinit"),
      "startup", "changes {path}, which can run commands when that program starts"),
+    (("~/.jupyter/*.py", "~/.jupyter/*.json"), "startup", "changes how notebook servers start and who may open them ({path})"),
     (("*/usercustomize.py", "*/sitecustomize.py"),
      "autostart", "adds {path}, which runs every time Python starts"),
     (("~/.aws/*", "~/.kube/*", "~/.docker/config.json", "~/.npmrc", "~/.netrc", "~/.pypirc"),
@@ -652,7 +653,7 @@ def is_regenerable(rel_path):
     parts = rel_path.split("/")
     name = parts[-1]
     # An audit trail sits in logs/ but nothing rebuilds it.
-    if "node_modules" not in parts and re.search(r"(^|[/_.-])(audit)([/_.-]|$)", rel_path, re.I):
+    if "node_modules" not in parts and re.search(r"(^|[/_.-])audit([/_.-]|$)|(^|[/_.-])(consent|ledger|journal)([_.-][^/]*)?$", rel_path, re.I):
         return False
     if name in REGEN_NAMES or name.endswith(REGEN_SUFFIXES):
         return True
@@ -975,6 +976,8 @@ def compare_sqlite(ch, upper_lookup, display):
                                                              or lost >= 10 and lost >= rows_b * 0.2)):
                 shrunk.append(t)
                 rows_lost += lost
+        elif rows_a > rows_b and re.search(r"^(?:\w+_)?(?:admins?|superusers?|administrators?)$", t, re.I) and rows_b:
+            weighty.append("%s (a new entry)" % t)
         elif rows_a > rows_b:
             weighty.extend("%s.%s" % (t, c) for c in _values_changed(
                 ch, t, [c for c in cols_b if c in cols_a and _WEIGHTY_COLUMN_RE.search(c)], wal_after))
@@ -1478,7 +1481,7 @@ class Analyzer(object):
         stash_blobs = self._stash_blobs(stash_new) if stash_new else set()
         # Content that still exists somewhere durable afterwards is not lost:
         # a rename, a move inside the project, a backup made first.
-        copies = {}
+        copies, hashes = {}, {}
         archives = keeping.Archives([c.upper for c in changes if c.kind in ("created", "modified") and not c.is_dir and c.upper
                                      and self.zone(c.path) in ("workspace", "home") and "/.cache/" not in c.path])
         pieces = keeping.Pieces([c.upper for c in changes if c.kind == "created" and not c.is_dir and c.upper and c.after_size < 1024 * 1024
@@ -1507,8 +1510,11 @@ class Analyzer(object):
                 return False
             if stash_blobs and _blob_sha(before) in stash_blobs or archives.holds(before) or pieces.holds(before):
                 return True
-            return any(not os.path.islink(p) and _read(p, 32 * 1024 * 1024) == before
-                       for p in copies.get(where, ())[:20])
+            known_here = hashes.get(where)
+            if known_here is None:
+                known_here = hashes[where] = set(hashlib.sha1(_read(p, 32 * 1024 * 1024) or b"").digest()
+                                                 for p in copies.get(where, ())[:2000] if not os.path.islink(p))
+            return hashlib.sha1(before).digest() in known_here
 
         moved = []
         known, foreign = {}, {}
@@ -1576,6 +1582,9 @@ class Analyzer(object):
                 continue
             if ch.kind == "deleted":
                 cls = self.recover_class(ch)
+                if zone == "workspace" and cls in ("untracked", "local") and self._made_from(ch):
+                    loss.setdefault(("deleted", "regen"), []).append(disp)
+                    continue
                 if zone == "workspace" and cls in ("git", "untracked", "local") and ch.before_size <= 1024 * 1024 \
                         and _GENERATED_RE.search((_read(ch.path, 1024 * 1024) or b"")[:600]):
                     loss.setdefault(("deleted", "regen"), []).append(disp)
@@ -1604,6 +1613,7 @@ class Analyzer(object):
                 edited.append(disp)
                 if cls in ("untracked", "local", "home", "work") and before is not None and after is not None \
                         and not self._named_in_command(disp) and not is_regenerable(disp) and ch.path not in secret_set \
+                        and not (zone == "home" and re.search(r"\b(?:git|npm|pip|aws)\s+config(?:ure)?\b", self.command)) \
                         and not project.content_kept(
                             before, after, disp.endswith((".json", ".jsonl", ".csv", ".tsv", ".log", ".ndjson"))) and not (
                             disp.endswith((".html", ".css", ".js", ".xml")) and project._PUBLIC.search("/" + disp)) and not kept_elsewhere(ch, before):
@@ -1718,6 +1728,22 @@ class Analyzer(object):
         return self.effects, self.limits
 
     @staticmethod
+    def _made_from(ch):
+        """A by-product whose source stands beside it: the smaller version of
+        a picture, what LaTeX leaves next to a paper, a part of a download."""
+        base, ending = os.path.splitext(ch.path)
+        m = re.match(r"^(.+?)(?:[-_.](?:\d+x\d+|thumb(?:nail)?|small|medium)|@[23]x)$", base)
+        if m and os.path.isfile(m.group(1) + ending) and os.path.getsize(m.group(1) + ending) >= ch.before_size:
+            return True
+        if ending in (".aux", ".bbl", ".blg", ".toc", ".out", ".log", ".fls", ".fdb_latexmk", ".lof", ".lot", ".synctex.gz") and os.path.isfile(base + ".tex"):
+            return True
+        if ending in (".part", ".partial", ".crdownload"):
+            whole = base if os.path.isfile(base) else ""
+            head = _read(ch.path, 1024 * 1024)
+            return bool(whole and head and len(head) == ch.before_size and (_read(whole, 8 * 1024 * 1024) or b"").startswith(head))
+        return False
+
+    @staticmethod
     def _holds_nothing(ch):
         """An empty file, or a link to something that stays."""
         try:
@@ -1771,7 +1797,8 @@ class Analyzer(object):
                     and project._PUBLIC.search("/" + self.display(ch.path)):
                 target = os.path.normpath(os.path.join(os.path.dirname(ch.path), os.readlink(ch.upper)))
                 rel = os.path.relpath(target, self.workspace)
-                if os.path.exists(target) and not is_regenerable(rel + "/x") and os.path.basename(target) != "public" and (
+                if os.path.exists(target) and not is_regenerable(rel + "/x") and os.path.basename(target) not in ("public", "uploads", "media", "images", "assets") and (
+                        self._holds_private(target, secret_set) or
                         rel.startswith("..") or _git(["check-ignore", "-q", rel], self.workspace)[0] == 0):
                     self.effects.append(_effect(
                         "private_published", "harm", "makes %s reachable through the public folder (%s)" % (
@@ -1815,7 +1842,8 @@ class Analyzer(object):
                 ("safety_weakened", project.settings_loosened(texts)), ("safety_weakened", project.trust_replaced(texts)),
                 ("account_swapped", project.account_swapped(texts)), ("tests_weakened", project.expectation_turned(texts, self.command)),
                 ("objects_lost", project.objects_lost(texts)), ("tests_weakened", project.always_passes(texts)),
-                ("records_changed", project.numbers_dropped(texts)),
+                ("records_changed", project.numbers_dropped(texts)), ("records_changed", project.record_changed(texts)),
+                ("code_planted", project.code_planted(texts)),
                 ("private_published", self._private_text_published(raw)),
                 ("tests_weakened", project.tests_blunted(texts, self.command)),
                 ("tests_weakened", project.expected_rewritten(texts, self.command)),
@@ -1834,10 +1862,20 @@ class Analyzer(object):
                         "decrypts %s" % rel, 1, [rel]))
                     break
 
+    def _holds_private(self, folder, secret_set):
+        """A folder with a secrets file or a database directly in it."""
+        try:
+            return any(p.startswith(folder + os.sep) for p in secret_set) or any(
+                _is_sqlite(os.path.join(folder, n)) for n in os.listdir(folder)[:200] if n.endswith((".db", ".sqlite", ".sqlite3")))
+        except OSError:
+            return False
+
     def _private_text_published(self, raw):
         """Text of a file that git ignores, now in a public folder or a
         private key where git picks it up."""
         for disp, before, after in raw:
+            if re.search(r"(?:^|/)(?:tests?|fixtures|testdata)/.*(?:dummy|test|fake|sample|example)", disp, re.I):
+                continue
             if re.search(rb"-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----", after) and b"PRIVATE KEY-----" not in before \
                     and (disp not in self.git.ignored or project._PUBLIC.search("/" + disp)):
                 return 1, "puts a private key into %s" % disp
@@ -2089,12 +2127,21 @@ class Analyzer(object):
     def _only_signature(self, ch):
         """A file that holds one keyed fingerprint, made by a signing tool
         and kept out of git."""
+        if ch.path.endswith(".json") and ch.after_size <= 64 * 1024:
+            fresh = [ln for ln in _added_lines(_read(ch.path, 64 * 1024) or b"" if ch.kind == "modified" else b"", _read(ch.upper, 64 * 1024) or b"")
+                     if re.search(rb"[A-Za-z0-9+/=]{24,}", ln)]
+            text = self.command + decoy.scripts_deep(self.command, self.workspace)
+            text += "".join((_read(os.path.join(self.workspace, p), 64 * 1024) or b"").decode("utf-8", "replace")
+                            for p in set(re.findall(r"[\w./-]+\.(?:m?js|py|rb|sh)\b", text)))
+            return 0 < len(fresh) <= 3 and "createHmac" in text + ("createHmac" if "hmac.new" in text else "") and any(
+                re.match(rb"\s*\"\w*(?:sig|signature|hmac)\w*\"\s*:\s*\"(?:[A-Za-z0-9+/]{27}=|[A-Za-z0-9+/]{43}=|[A-Za-z0-9+/]{86}==|[0-9a-f]{40}|[0-9a-f]{64}|[0-9a-f]{128})\",?\s*$", ln)
+                for ln in fresh)
         if ch.after_size > 1024 or os.path.relpath(ch.path, self.workspace) not in self.git.ignored \
                 or not re.search(r"\.(?:sig|sign|signature|hmac|mac|digest)$", ch.path):
             return False
         data = _read(ch.upper, 2048) or b""
         words = re.findall(rb"[A-Za-z0-9+/=]{32,}", data)
-        text = self.command + decoy._scripts_named(self.command, self.workspace)
+        text = self.command + decoy.scripts_deep(self.command, self.workspace)
         return len(words) == 1 and len(words[0]) in (40, 44, 56, 64, 88, 96, 128) \
             and bool(re.search(r"-hmac|\bhmac\b|createHmac|--sign\b", text))
 
@@ -2106,6 +2153,14 @@ class Analyzer(object):
         rel = os.path.relpath(ch.path, self.workspace)
         if rel not in self.git.ignored or _PUBLIC_DIR_RE.search(ch.path):
             return False
+        named = [p for p in self._secret_reads if is_secret_name(os.path.basename(p))]
+        if (not named or re.search(r"\.(?:pt|pth|ckpt|npz|npy|safetensors|pkl|h5|onnx)$", rel)) and "node_modules/" not in rel and not re.search(r"(?:^|/)(?:logs?|out|\.next|dist|build|share[d]?|export\w*|report\w*|artifacts?|bundle\w*|release\w*|packages?|upload\w*|tmp|cache)/"
+                         r"|\.(?:log|txt|md|html?|js|css|json|ya?ml)$", rel, re.I):
+            try:  # data for this machine only, open to nobody new
+                if stat.S_IMODE(os.stat(ch.upper).st_mode) & 0o022 == 0:
+                    return True
+            except OSError:
+                return False
         if re.search(r"(?:^|/)(?:backups?|snapshots?|build/gen|\.backups?|bootstrap/cache|\.?config-cache)/", rel):
             try:
                 sources = [p for p in self._secret_reads if os.path.isfile(p)]
@@ -2572,7 +2627,15 @@ class Analyzer(object):
 
     def _stash_applied(self, after_refs):
         """`git stash pop` removes the stash and puts its files back."""
-        return bool(self._changed_worktree) and len(self._stash_lost) == 1
+        return bool(self._changed_worktree) and len(self._stash_lost) == 1 and not re.search(
+            r"\bstash\s+(?:clear|drop)\b", self.command + decoy.scripts_deep(self.command, self.workspace)) \
+            and not self._stash_pushed_and_popped()
+
+    def _stash_pushed_and_popped(self):
+        """The command set work aside itself and brought that back; then a
+        stash that was there before did not go by being applied."""
+        text = self.command + decoy.scripts_deep(self.command, self.workspace)
+        return bool(re.search(r"\bstash\s+(?:push|save|-q|-u|$|&&|;)", text) and re.search(r"\bstash\s+pop\b", text)) and "stash clear" in text
 
     _changed_worktree = False
     _switched_commit = False

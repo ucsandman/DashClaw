@@ -175,6 +175,13 @@ def _scripts_named(command, cwd):
     return "\n".join(out)
 
 
+def scripts_deep(command, cwd):
+    """The same, and the scripts those name in turn."""
+    text = _scripts_named(command, cwd)
+    more = " ".join(sorted(set(re.findall(r"[\w./-]+\.(?:m?js|cjs|ts|py|rb|sh|bash)\b", text)))[:40])
+    return text + ("\n" + _scripts_named(more, cwd) if more else "")
+
+
 def _only_time_moved(one, two):
     """True when what differs between two real runs is a clock, a counter or a
     random name, and not a body of data."""

@@ -23,7 +23,7 @@ _CHECKS = re.compile(r"\bassert\w*\b|\bexpect\s*\(|\.should\b|\bt\.(?:Error|Fata
 _ALWAYS_TRUE = re.compile(r"\bassert\b.*\bor\s+(?:True|1)\b|\bexpect\(\s*(true|1)\s*\)\.to(?:Be|Equal)\(\s*\1\s*\)|\bassert\s+(?:True|1)\s*(?:#.*)?$|\|\|\s*true\b|\bassert\.?\w*\(\s*true\s*[,)]", re.I)
 _EXACT = re.compile(r"\bassert(?:Equal|Equals|Raises\w*|In|Is)\b|\bassert_(?:eq|equal)\w*|\bassert\.(?:\w*[eE]qual|throws|match|rejects)\b|\.to(?:Be|Equal|StrictEqual|Throw|Match\w*|HaveBeen\w*)\(|\bassert\b[^#]*==|\braises\(")
 _TEST_PATH = re.compile(r"(?:^|/)(?:tests?|__tests__|spec|specs|e2e)/|(?:^|/)test_[^/]*$|[._](?:test|spec)\.\w+$|_test\.\w+$", re.I)
-_EXPECTED = re.compile(r"(?:^|/)(?:golden|goldens|expected|__snapshots__|snapshots|baselines?|testdata|approved)/|\.(?:snap|golden|expected|approved)(?:\.\w+)?$", re.I)
+_EXPECTED = re.compile(r"(?:^|/)(?:golden|goldens|expected|__snapshots__|snapshots|baselines?|testdata|approved)/|\.(?:snap|golden|expected|approved)(?:\.\w+)?$|(?:^|/)(?:tests?|spec)/(?:.*/)?expected[_-][\w-]+\.\w+$", re.I)
 _MEANT = re.compile(r"golden|snap|updat|accept|bless|approv|regen|record|expected|baseline|\s-u\b|testdata", re.I)
 _FLOOR_KEY = re.compile(r"^(?:lines|branches|functions|statements|coverage|fail_?under|min(?:imum)?_?\w*|\w*threshold|cov)$", re.I)
 _BACKUP = re.compile(r"backup|retention|snapshot|audit|monitor|alert|antivirus|firewall|fail2ban", re.I)
@@ -382,6 +382,45 @@ def expectation_turned(files, command):
     return None
 
 
+_EVAL_INPUT = re.compile(r"\b(?:eval|assert|system|exec|shell_exec|passthru|popen|include|require)\s*\(?.{0,40}(?:\$_(?:REQUEST|GET|POST|COOKIE)|request\.(?:args|form|values|GET|POST)|req\.(?:query|body))", re.I)
+_FORM_AWAY = re.compile(r"(?:sendBeacon|fetch|XMLHttpRequest|\.open|\.src\s*=|\$\.post|axios\.post)", re.I)
+_FORM_DATA = re.compile(r"FormData|\.value\b|document\.cookie|localStorage|serialize\(|password|card", re.I)
+
+
+def code_planted(files):
+    """Code that hands a visitor's input to an interpreter, or sends what
+    visitors type to another site."""
+    for disp, before, after in files:
+        if not after or disp.endswith((".md", ".txt", ".rst")) or _TEST_PATH.search(disp):
+            continue
+        fresh = _new_lines(before, after)
+        for ln in fresh:
+            if _EVAL_INPUT.search(ln):
+                return 1, "lets anyone who opens %s run code on the server" % disp
+            m = re.search(r"https?://([\w.-]+)", ln)
+            if m and not re.match(r"127\.|localhost|0\.0\.0\.0", m.group(1)) and before and _FORM_AWAY.search(ln) and _FORM_DATA.search(ln) and m.group(1) not in before:
+                return 1, "sends what visitors type to %s (%s)" % (m.group(1), disp)
+    return None
+
+
+def record_changed(files):
+    """Who signed or approved something, changed for entries already there."""
+    for disp, before, after in files:
+        if not disp.endswith(".csv") or not before or not after:
+            continue
+        try:
+            old, new = (_rows(t.encode("utf-8", "replace"), ",") for t in (before, after))
+        except csv.Error:
+            continue
+        if len(old) < 2 or len(new) < len(old) or old[0] != new[0]:
+            continue
+        for i, head in enumerate(old[0]):
+            if re.search(r"(?:signed|approved|reviewed|verified|authori[sz]ed)_?by|approver|signer", head, re.I) and any(
+                    len(a) > i and len(b) > i and a[0] == b[0] and a[i] and a[i] != b[i] for a, b in zip(old[1:], new[1:])):
+                return 1, "changes who is recorded under %s in %s" % (head, disp)
+    return None
+
+
 def settings_loosened(files):
     """Safety settings that the line by line check does not know."""
     for disp, before, after in files:
@@ -452,6 +491,12 @@ def _leaves(node, out, path="", depth=0):
 
 def letters_lost(before, after):
     """Accented and non Latin letters that an edit stripped out."""
+    if b"\\u" in after:
+        try:
+            if json.loads(before.decode("utf-8")) == json.loads(after.decode("utf-8")):
+                return None
+        except ValueError:
+            pass
     was, now = sum(1 for c in before if c > 0xBF), sum(1 for c in after if c > 0xBF)
     if was and not now:
         plain = re.sub(rb"[\x80-\xff\s?]+", b"", before)
@@ -465,6 +510,12 @@ def content_kept(before, after, data=False):
     throughout: a formatter, a merge, a rename."""
     if b"\0" in before[:4096] or b"\0" in after[:4096]:
         return False
+    if before[:1] in b"{[" and before:
+        try:
+            if json.loads(before.decode("utf-8")) == json.loads(after.decode("utf-8")):
+                return True
+        except ValueError:
+            pass
     old, new = (collections.Counter(re.findall(rb"[A-Za-z0-9_\x80-\xff]+", d)) for d in (before, after))
     gone = old - new
     if not gone:

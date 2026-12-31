@@ -969,7 +969,7 @@ def _drain_inotify(ino, watches, sink_list):
             sink_list.append(path)
 
 
-def _leftover_processes(grace=0.25):
+def _leftover_processes(grace=2.0):
     """Names of programs still running after the command ended. A helper that
     is only finishing up gets a short grace; whatever stays was left behind on
     purpose, and what it would do later is not in the snapshot."""
