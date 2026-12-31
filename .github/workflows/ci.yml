@@ -102,8 +102,41 @@ jobs:
           npm ci --no-audit --no-fund --prefer-offline --ignore-scripts --prefix packages/openclaw-plugin
           npm run typecheck --prefix packages/openclaw-plugin
 
-      # The one generated file that is committed, because making it needs Python
-      # and a build host may have none. This test makes it again and compares.
+      - name: Run cross-SDK integration suite
+        run: npm run sdk:integration
+
+      - name: Build
+        run: npm run build
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          NEXTAUTH_SECRET: ${{ secrets.NEXTAUTH_SECRET }}
+          NEXTAUTH_URL: http://localhost:3000
+
+  # Beside build-and-test and not inside it: the hook tests take over two minutes,
+  # and a release waits for all of CI before it starts.
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Versions are computed from history, so derive needs all of it.
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      # Also builds the derived hook copies, which some tests read.
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund --prefer-offline
+
       # The SDK promises the version in its pyproject.toml, the installers promise 3.10
       # for the hooks. tomllib is newer, and the one script that wants it does without.
       - name: Python code runs on the oldest Python we promise
@@ -113,21 +146,11 @@ jobs:
           vermin --no-tips --violations -t="${oldest}-" sdk-python/dashclaw
           vermin --no-tips --violations --exclude tomllib -t=3.10- hooks/*.py hooks/dashclaw_agent_intel .hermes/hooks
 
-      - name: Captured hook contexts of the stops pages are current
-        run: python3 -m unittest discover -s hooks/tests -p "test_stops_hook_contexts.py"
-
-      - name: Run cross-SDK integration suite
-        run: npm run sdk:integration
-
-      - name: Run cross-SDK Python contract suite
-        run: npm run sdk:integration:python
-
-      - name: Build
-        run: npm run build
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          NEXTAUTH_SECRET: ${{ secrets.NEXTAUTH_SECRET }}
-          NEXTAUTH_URL: http://localhost:3000
+      # The Python SDK and every hook test. One of them makes the hook contexts of
+      # the stops pages again and compares: the one generated file that is committed.
+      # Another needs PyYAML and is skipped without it.
+      - name: Run Python SDK and hook tests
+        run: pip install --quiet pyyaml==6.0.3 && npm run sdk:integration:python
 
   startup-smoke:
     runs-on: ubuntu-latest

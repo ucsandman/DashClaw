@@ -444,6 +444,13 @@ plan, because a major version stays a decision. Four small kinds stay open, such
 as a loose count in a sentence and an option in the platform guide that no
 method has.
 
+The last look before review was at the clock, and it found two mistakes of mine.
+I had written that CI takes four to six minutes. The suite has grown since, and
+it took up to nine and a half, which used up most of the 15 minutes a release
+may take. And I had written that most hook tests do not run in CI. They do,
+under the name of the Python SDK suite, and that step was the slow one. It is a
+job of its own now, next to the others.
+
 The 5.43.0 merge tested the checks from the other side. The version check
 stopped three true comments about what older releases did, and it reads such
 sentences now. The comparison of hand kept tables found that the secret mask for
