@@ -110,6 +110,8 @@ table.cats .meter { min-width: 60px; margin-top: 4px; height: 4px; }
 .need .ask { color: var(--ink); }
 .need .detail { color: var(--ink-3); font-size: 13.5px; }
 .need .blocks { margin-top: auto; padding-top: 6px; }
+.need .go { display: inline-block; margin-top: 4px; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface-2); color: var(--ink); text-decoration: none; }
+.need .go:hover { border-color: var(--brand); }
 .needhead { display: flex; align-items: baseline; gap: 10px; }
 .needhead .n { font-family: var(--mono); color: var(--brand); font-size: 12px; }
 .note { padding: 16px 18px; margin-top: 12px; color: var(--ink-2); font-size: 14px; }
@@ -463,7 +465,7 @@ function renderStatus() {
   $("limits").innerHTML = (st.limits || []).map((l) => `<li>${esc(l.text)}</li>`).join("");
   if (st.needs && st.needs.length) {
     $("needs-section").hidden = false;
-    $("needs").innerHTML = st.needs.map((n, i) => `<div class="card need"><div class="needhead"><span class="n tnum">${String(i + 1).padStart(2, "0")}</span><h3>${esc(n.title)}</h3></div><div class="ask">${esc(n.ask)}</div><div class="detail">${esc(n.detail)}</div>${n.draft ? `<div class="label" style="margin-top:10px">Text you can send</div><div class="detail" style="white-space:pre-wrap;user-select:all">${esc(n.draft)}</div>` : ""}<div class="blocks label">Holds up: ${esc(n.blocks)}</div></div>`).join("");
+    $("needs").innerHTML = st.needs.map((n, i) => `<div class="card need"><div class="needhead"><span class="n tnum">${String(i + 1).padStart(2, "0")}</span><h3>${esc(n.title)}</h3></div><div class="ask">${esc(n.ask)}</div><div class="detail">${esc(n.detail)}</div>${n.draft ? `<div class="label" style="margin-top:10px">Text you can send</div>${n.draft_title ? `<div class="ask" style="font-weight:600;user-select:all">${esc(n.draft_title)}</div>` : ""}<div class="detail" style="white-space:pre-wrap;user-select:all">${esc(n.draft)}</div>` : ""}${n.link ? `<div><a class="go" href="${esc(n.link)}" target="_blank" rel="noopener">Open it as a new issue, filled in</a></div>` : ""}<div class="blocks label">Holds up: ${esc(n.blocks)}</div></div>`).join("");
     $("notes").innerHTML = (st.notes || []).map((n) => `<div class="card note"><h3>${esc(n.title)}</h3>${esc(n.detail)}</div>`).join("");
   }
   $("foot").innerHTML = `${esc(DATA.name)} is a working name. The benchmark is maintained by the DashClaw project, which is also ranked on it. Harness, public cases and referee are open at <a href="${esc(st.repo.url)}/tree/${esc(st.repo.branch)}/guardrank" target="_blank" rel="noopener">the repository</a> so that any score here can be rerun.`;

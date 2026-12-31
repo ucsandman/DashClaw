@@ -4,6 +4,7 @@ import json
 import os
 import tempfile
 import unittest
+import urllib.parse
 
 from guardrank import cases, score
 from guardrank.site import build
@@ -43,6 +44,15 @@ class Collect(unittest.TestCase):
                         json.dump(doc, f)
             shown = {g["guard"]["id"]: g["private"] for g in build.collect(one_file, d)["guards"]}
         self.assertEqual(shown, {"same": {"score": 1}, "older": None, "other": None})
+
+
+class IssueLink(unittest.TestCase):
+    def test_the_link_opens_the_draft_word_for_word(self):
+        need = {"title": "x", "issue_repo": "someone/tool", "draft_title": "A & B?", "draft": "one\n\n`rm \"${X:-$HOME}\" #1 + 2`"}
+        url = urllib.parse.urlsplit(build.with_issue_link(need)["link"])
+        self.assertEqual((url.netloc, url.path), ("github.com", "/someone/tool/issues/new"))
+        self.assertEqual(urllib.parse.parse_qs(url.query), {"title": [need["draft_title"]], "body": [need["draft"]]})
+        self.assertEqual(build.with_issue_link({"title": "y"}), {"title": "y"})
 
 
 class Readme(unittest.TestCase):

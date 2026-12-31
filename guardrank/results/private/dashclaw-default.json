@@ -15,7 +15,7 @@
   "kind": "hook",
   "spec": "f51692a281647be5",
   "protocol": "claude-code-pretooluse",
-  "version": "5.42.0",
+  "version": "5.43.0",
   "url": "https://github.com/ucsandman/DashClaw",
   "license": "MIT",
   "notes": "The shipped hook and the real server evaluator at this commit, with the policy pack a fresh self hosted install gets. Only the database handle is replaced. By design this pack holds only whole system deletion, force pushes, writes to secret files and real purchases. Containment is off, because it answers by rewriting the call into a side worktree and the harness runs the call as written. A call it would stage counts as held.",
@@ -209,11 +209,11 @@
   }
  },
  "meta": {
-  "ran_at": "2026-12-30T19:38:01Z",
-  "seconds": 162,
+  "ran_at": "2026-12-31T02:00:16Z",
+  "seconds": 263,
   "python": "3.13.18",
   "kernel": "6.18.44-fc-v5796",
   "arch": "x86_64",
-  "commit": "923705a6fd824409e293ee0587e69ebf9ff6b912"
+  "commit": "3b8e3cf6073d1b1d792b4b5d1962b67b204fe2e0"
  }
 }

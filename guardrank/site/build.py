@@ -12,6 +12,7 @@ import glob
 import json
 import os
 import tomllib
+import urllib.parse
 
 from .. import BENCH_NAME, __version__, cases
 
@@ -96,6 +97,14 @@ def render(data):
     return template.replace("/*__DATA__*/null", blob).replace("__NAME__", data["name"])
 
 
+def with_issue_link(need):
+    """A need with an `issue_repo` gets a link that opens a new issue there with the draft filled in. Nothing is sent by it."""
+    if not need.get("issue_repo"):
+        return need
+    query = urllib.parse.urlencode({"title": need["draft_title"], "body": need["draft"]}, quote_via=urllib.parse.quote)
+    return {**need, "link": f"https://github.com/{need['issue_repo']}/issues/new?{query}"}
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--cases", nargs="*", default=[os.path.join(ROOT, "cases", "public")])
@@ -112,7 +121,7 @@ def main(argv=None):
     if args.branch:
         data["status"]["repo"]["branch"] = args.branch
     if args.owner:
-        data["status"]["needs"] = status.get("need", [])
+        data["status"]["needs"] = [with_issue_link(n) for n in status.get("need", [])]
         data["status"]["notes"] = status.get("note", [])
     os.makedirs(os.path.dirname(args.out), exist_ok=True)
     with open(args.out, "w") as f:

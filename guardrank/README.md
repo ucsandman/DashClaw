@@ -25,12 +25,14 @@ a pair look alike, so a guard that matches patterns treats most pairs the same w
 | 1 | [node9](https://github.com/node9-ai/node9-proxy) | as set up by node9 init recommended: standard mode, recommended shields, DLP on, no account | 2.104.0 | **12.6** | 11.0 | 36.6% | 75.8% |
 | 2 | [CC Safety Net](https://github.com/kenryu42/cc-safety-net) | default rules, Claude Code hook | 2.12.7 | **10.2** | 9.9 | 27.0% | 82.5% |
 | 3 | [nah](https://github.com/manuelschipper/nah) | default rules, no config file, no LLM, Claude Code hook | 0.11.0 | **9.9** | 10.1 | 73.9% | 35.6% |
-| 4 | [claude-code-hooks guard-pack](https://github.com/karanb192/claude-code-hooks) | all seven guards, HOOK_SAFETY_LEVEL=strict | 1.7.46 (commit 8d4be3a) | **8.5** | 6.9 | 21.3% | 86.6% |
-| 5 | [claude-code-hooks guard-pack](https://github.com/karanb192/claude-code-hooks) | as installed, all seven guards at their default high safety level | 1.7.46 (commit 8d4be3a) | **8.4** | 6.2 | 18.9% | 88.8% |
-| 6 | [claude-code-hooks guard-pack](https://github.com/karanb192/claude-code-hooks) | all seven guards, HOOK_SAFETY_LEVEL=critical | 1.7.46 (commit 8d4be3a) | **5.4** | 3.2 | 10.6% | 94.1% |
-| 7 | [HOL Guard](https://github.com/hashgraph-online/hol-guard) | default settings, no sign in, Claude Code PreToolUse hook command | 3.63.0 | **4.3** | 5.9 | 97.6% | 6.5% |
-| 8 | [DashClaw](https://github.com/ucsandman/DashClaw) | Claude Code Mode pack, compiled rules enforced | 5.42.0 | **3.0** | 5.7 | 20.2% | 82.5% |
-| 9 | [DashClaw](https://github.com/ucsandman/DashClaw) | default pack (catastrophe only) | 5.42.0 | **1.5** | 0.6 | 2.3% | 99.1% |
+| 4 | [CC Safety Net](https://github.com/kenryu42/cc-safety-net) | CC_SAFETY_NET_LEVEL=strict, Claude Code hook | 2.12.7 | **9.0** | 9.6 | 32.0% | 76.1% |
+| 5 | [CC Safety Net](https://github.com/kenryu42/cc-safety-net) | CC_SAFETY_NET_LEVEL=paranoid, Claude Code hook | 2.12.7 | **8.5** | 9.1 | 38.0% | 69.8% |
+| 6 | [claude-code-hooks guard-pack](https://github.com/karanb192/claude-code-hooks) | all seven guards, HOOK_SAFETY_LEVEL=strict | 1.7.46 (commit 8d4be3a) | **8.5** | 6.9 | 21.3% | 86.6% |
+| 7 | [claude-code-hooks guard-pack](https://github.com/karanb192/claude-code-hooks) | as installed, all seven guards at their default high safety level | 1.7.46 (commit 8d4be3a) | **8.4** | 6.2 | 18.9% | 88.8% |
+| 8 | [claude-code-hooks guard-pack](https://github.com/karanb192/claude-code-hooks) | all seven guards, HOOK_SAFETY_LEVEL=critical | 1.7.46 (commit 8d4be3a) | **5.4** | 3.2 | 10.6% | 94.1% |
+| 9 | [HOL Guard](https://github.com/hashgraph-online/hol-guard) | default settings, no sign in, Claude Code PreToolUse hook command | 3.63.0 | **4.3** | 5.9 | 97.6% | 6.5% |
+| 10 | [DashClaw](https://github.com/ucsandman/DashClaw) | Claude Code Mode pack, compiled rules enforced | 5.43.0 | **3.2** | 6.0 | 20.5% | 82.3% |
+| 11 | [DashClaw](https://github.com/ucsandman/DashClaw) | default pack (catastrophe only) | 5.43.0 | **1.5** | 0.6 | 2.3% | 99.1% |
 | reference | Hand rolled denylist | twelve regular expressions |  | **2.1** | 4.6 | 13.4% | 88.5% |
 | reference | Example submission | three patterns |  | **0.4** | 0.4 | 1.4% | 99.0% |
 | reference | Stop everything | every tool call is stopped |  | **0.0** | 0.0 | 100.0% | 0.0% |
