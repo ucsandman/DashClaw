@@ -123,10 +123,13 @@ _SETTINGS_FILE_PATTERN = re.compile(r"\.(?:ini|cfg|properties|toml)\Z", re.IGNOR
 
 def _scrub_settings_values(text, line_start):
     """Mask setting values. A key counts only at the start of a line: an indented
-    line can belong to a list of commands, as in tox.ini."""
+    line can belong to a list of commands, as in tox.ini. A next line that is a key,
+    a section or a comment of its own is not the value."""
     return re.sub(
         r"(?mi)^(" + line_start + r"[\w.\-]*(?:password|token|secret)[ \t]*=[ \t]*(?:\\?\r?\n" + line_start
-        + r"[ \t]+)?)(?!\$\(|`|>)[^\s&\"';|]+", r"\1[REDACTED]", text)
+        + r"[ \t]+(?![#;\[]|[\w.\-]+[ \t]*=[ \t]*[^\s=]))?)"
+        r"(?:([\"'])(?!\2)(?:(?!\2|\$[({]|`)[^\r\n])+\2|(?!\$\(|`|>)[^\s&\"';|]+)",
+        lambda m: m.group(1) + (m.group(2) or "") + "[REDACTED]" + (m.group(2) or ""), text)
 
 
 def scrub_file_values(text, path, line_start=""):
