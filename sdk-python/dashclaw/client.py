@@ -295,20 +295,20 @@ _SECRET_NAME_PATTERN = re.compile(
     r"(?:pass(?:word|wd|phrase|code)s?|(?:^|[^a-z]|db|user|root|admin|smtp|redis|mysql)pass|pwd|secrets?|"
     r"api_?keys?|access_?keys?|private_?keys?|credentials?|creds|"
     r"(?:encryption|signing|master|session|service|deploy|account|storage)_?key|"
-    r"authorization|bearer|token|jwt|cookies?|(?:^|_)(?:otp|totp|cvv|cvc))$|"
+    r"authorization|bearer|token|jwt|cookies?|(?:^|_)(?:otp|totp|cvv|cvc))\Z|"
     r"(?:secret|token|password|api_?key|private_?key|access_?key)_", re.IGNORECASE)
 _SECRET_TOKENS_PATTERN = re.compile(
-    r"(?:api|access|refresh|auth|bot|bearer|session|secret|personal|deploy)_tokens$", re.IGNORECASE)
+    r"(?:api|access|refresh|auth|bot|bearer|session|secret|personal|deploy)_tokens\Z", re.IGNORECASE)
 _NOT_SECRET_NAME_PATTERN = re.compile(
     r"^(?:next|prev|previous|page|continuation|pagination|sync|resume|start|end|max|min|num|total|"
-    r"input|output|prompt|completion|cache|csrf)(?:_?page)?_?tokens?$|tokens$|"
+    r"input|output|prompt|completion|cache|csrf)(?:_?page)?_?tokens?\Z|tokens\Z|"
     r"_(?:count|limit|type|budget|usage|id|ids|name|names|arn|path|file|version|url|uri|endpoint|"
     r"header|field|param|env|var|prefix|length|expiry|expires|expires_in|ttl|scopes?|stdin|"
     r"policy|reset|rotation|manager|store|hint|strength|rules?|required|enabled|status|mode|format|"
-    r"algorithm|provider|engine|symbol|address|decimals|amount|index|in|out|at)$", re.IGNORECASE)
+    r"algorithm|provider|engine|symbol|address|decimals|amount|index|in|out|at)\Z", re.IGNORECASE)
 _ENV_KEY_NAME_PATTERN = re.compile(
-    r"^(?!.*(?:PUBLIC|PUBLISHABLE|ANON|PRIMARY|FOREIGN|SORT|CACHE|PARTITION|ISSUE|OBJECT|HOT|ROW)_KEY$)"
-    r"[A-Z][A-Z0-9_]{0,80}_KEY$")
+    r"^(?!.*(?:PUBLIC|PUBLISHABLE|ANON|PRIMARY|FOREIGN|SORT|CACHE|PARTITION|ISSUE|OBJECT|HOT|ROW)_KEY\Z)"
+    r"[A-Z][A-Z0-9_]{0,80}_KEY\Z")
 _JSON_TOKEN_PATTERN = re.compile(r"\"((?:[^\"\\]|\\[\s\S])*)(\"|\\?\Z)([ \t\r\n]*:)?|-?[0-9][0-9.eE+-]*|[{}\[\]]")
 _REFERENCE_PATTERN = re.compile(r"(?:\$[A-Za-z0-9_]+|\$\{[A-Za-z0-9_]+\}|\[REDACTED\])?")
 _JSON_TYPE_NAMES = ("string", "object", "number", "integer", "boolean", "array", "null")
