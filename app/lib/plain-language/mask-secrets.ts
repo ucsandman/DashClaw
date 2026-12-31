@@ -21,7 +21,7 @@ const NAME_HIDDEN = /\[REDACTED:(api_key_generic|aws_secret_key)\]/gi;
 const HIDDEN_NAMES: Record<string, RegExp> = { api_key_generic: /api_?key$/, aws_secret_key: /secret_?(?:access)?_?key$/ };
 // A mark that a client or the server put behind a name: `token="[REDACTED]"`. An
 // option such as `--token=` is no variable. "\nTOKEN" starts with an escape.
-const NAMED_MARK = /((?:\\[A-Za-z]|(?<![\w-]))(\w+)[ \t]*=[ \t]*["']?)\[REDACTED(?::(\w+))?\]/gi;
+const NAMED_MARK = /((?:\\[A-Za-z]|(?<![\w-]))(\w+)[ \t]*=[ \t]*["'`]?)\[REDACTED(?::(\w+))?\]/gi;
 
 function maskBearer(match: string, header: string | undefined, value: string): string {
   const plainHeader = /^Authorization:[ \t]+$/i.test(header ?? '');

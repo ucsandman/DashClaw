@@ -21,15 +21,17 @@ const TOKENS = new RegExp(raw`(\\[nr]|[;|&\r\n(){}\x60])|\$\{[!#]?${SCOPE}(\w+)[
 // The text itself is handed to something that runs text.
 const PIPED_TO = raw`\|[^|;&\n]{0,200}?\b`;
 const RUNS_TEXT = new RegExp([
-  raw`\b(?:eval|iex|invoke-expression|scriptblock|printenv)\b`,
+  raw`\b(?:eval|iex|invoke-expression|scriptblock|printenv|runpy)\b`,
   raw`${PIPED_TO}(?:(?:ba|z|da|k|c|fi|s)?sh|crontab|parallel)\b`,
   raw`${PIPED_TO}(?:cmd|powershell|pwsh|python[\d.]{0,5}|node|perl|ruby)(?:\.exe)?\s{0,8}-?\s{0,8}(?:$|[;|&)\n])`,
   raw`(?:\bsource|\.|sh)\s{1,8}<\(`,
-  raw`\b(?:exec\w*|\w*system|popen\w*|spawn\w*|run|call|check_output|check_call|getoutput|\w*subprocess\w*|shell_exec|passthru|Function|compile)\s{0,8}\(`,
+  raw`\b(?:exec\w*|\w*system|popen\w*|spawn\w*|(?<!\b(?:asyncio|uvicorn)\.)run|call|check_output|check_call|getoutput|\w*subprocess\w*|shell_exec|passthru|runIn\w*Context|FunctionType)\s{0,8}\(`,
   raw`\b(?:system|exec)\s{1,8}\$?ENV\b`,
   // A name that stands for another name.
   raw`\$\{!|\b(?:declare|local|typeset)\s{1,8}-n\b`,
 ].join('|'), 'i');
+// JavaScript's `Function(text)`. `function (` is in every script.
+const FUNCTION_FROM_TEXT = /\bFunction\s{0,8}\(/;
 // Before the first word of a simple command: keywords, `A=b`, and `bash -c "`.
 const PREFIXES = /^\s*(?:(?:(?:if|then|do|else|elif|while|until|!|time|export|set|local|declare|readonly|\$?[\w:.]+\+?=(?:"[^"]*"|'[^']*'|[^\s"']*))\s+|(?:[\w./-]*\/)?(?:ba|z|da|k)?sh(?:\.exe)?\s+-\w*c\s+)["']?)*/;
 
@@ -47,6 +49,9 @@ const GIVEN_TO_IN_QUOTES = new RegExp(raw`([\w-]+)\\?["']?:\s{1,8}\\?["']?${SCHE
 const SECRET_OPTION = /\s--?[\w-]{0,40}(?:token|password|passwd|pass|pwd|secret|key|auth)\s{1,8}\\?["']?$/i;
 const LOGIN_OPTION = /\s(?:-u|--user)[\s=]{0,8}\\?["']?[^\s"':]{0,80}:$/;
 const IN_ADDRESS = /\b[a-z][a-z0-9+.-]{1,20}:\/\/[^\s"']*$/i;
+// A JavaScript text such as `Bearer ${x}`, after a character that no command stands behind.
+const BEFORE_TEMPLATE = /(?:[(,:=[?+]|\breturn)\s{0,8}`$/;
+const TEMPLATE = new RegExp(raw`^(?:(?:Bearer|Basic|token)\s|([\w-]+):\s{0,8}${SCHEME}|(https?:\/\/[^\s"']*))$`, 'i');
 const TESTED = /^(?:\[\[?|test|-not)\s/;
 const LOGIN = /^(?:(?:docker|podman|helm)\s+(?:registry\s+)?login\s|mysql\w*\s(?:[^"']*\s)?-p["']?$)/;
 const PRINTED = /^(?:echo|printf|write-output|write-host)\s/i;
@@ -63,7 +68,7 @@ function hasOpenQuote(text: string): boolean {
 }
 
 /** `null` when this use may run the value. Otherwise the variable that gets the value, or an empty text. */
-function harmlessUse(head: string, after: string, inSubstitution: boolean, passesTextOn: () => boolean): string | null {
+function harmlessUse(before: string, head: string, after: string, inSubstitution: boolean, passesTextOn: () => boolean): string | null {
   const command = head.replace(PREFIXES, '').trimStart();
   const near = head.slice(-100);
   const secret = (name: string | undefined) => name !== undefined && SECRET_NAME.test(name) && !RUNS_ITS_VALUE.test(name);
@@ -71,6 +76,8 @@ function harmlessUse(head: string, after: string, inSubstitution: boolean, passe
   const assigned = ASSIGNED.exec(command);
   const variable = assigned?.[1] ?? assigned?.[2];
   if (variable) return RUNS_ITS_VALUE.test(variable) ? null : variable.toLowerCase();
+  const template = BEFORE_TEMPLATE.test(before) ? TEMPLATE.exec(head) : null;
+  if (template && (template[1] ? secret(template[1]) : !RUNS_ITS_VALUE.test(template[2] ?? ''))) return '';
   // The first word of the command.
   if (!/\s/.test(command) || /(?:^|\s)alias\b/i.test(command)) return null;
   const given = CONTAINER.test(command) ? ENV_OPTION.exec(near)?.[1] : undefined;
@@ -114,7 +121,7 @@ export function namesThatRun(text: string): RunningNames {
     used.add(name);
     if (running.has(name)) continue;
     const receiver = token.index - start > LOOK_BACK ? null
-      : harmlessUse(text.slice(start, token.index), after, depth > 0 || inBackticks, passesTextOn);
+      : harmlessUse(text.slice(Math.max(0, start - 20), start), text.slice(start, token.index), after, depth > 0 || inBackticks, passesTextOn);
     if (receiver === null) running.add(name);
     else if (receiver && receiver !== name) {
       const sources = givenTo.get(receiver);
@@ -123,7 +130,7 @@ export function namesThatRun(text: string): RunningNames {
   }
   // `x=$token; $x` runs the token as well. A Set also visits what is added on the way.
   for (const name of running) for (const source of givenTo.get(name) ?? []) running.add(source);
-  const runsText = RUNS_TEXT.test(text);
+  const runsText = RUNS_TEXT.test(text) || FUNCTION_FROM_TEXT.test(text);
   let words: Map<string, number> | undefined;
   const count = (name: string) => {
     if (!words) {
