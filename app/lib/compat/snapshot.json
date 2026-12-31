@@ -1,10 +1,10 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-30T19:33:16.680Z",
+  "generated_at": "2026-12-31T00:34:43.423Z",
   "source": "manual",
   "run_url": null,
   "dashclaw": {
-    "version": "5.42.0",
+    "version": "5.43.0",
     "commit": ""
   },
   "summary": {
@@ -40,9 +40,9 @@
             {
               "version": "2.1.358",
               "published": "2026-12-24T03:45:46.127Z",
-              "checked_at": "2026-12-30T19:13:30.208Z",
+              "checked_at": "2026-12-31T00:23:40.387Z",
               "verdict": "held",
-              "since": "2026-12-30T19:13:30.208Z",
+              "since": "2026-12-31T00:23:40.387Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -54,9 +54,9 @@
             {
               "version": "2.1.357",
               "published": "2026-12-23T02:55:03.622Z",
-              "checked_at": "2026-12-30T19:13:30.208Z",
+              "checked_at": "2026-12-31T00:23:40.387Z",
               "verdict": "held",
-              "since": "2026-12-30T19:13:30.208Z",
+              "since": "2026-12-31T00:23:40.387Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -68,9 +68,9 @@
             {
               "version": "2.1.356",
               "published": "2026-12-22T18:39:24.378Z",
-              "checked_at": "2026-12-30T19:13:30.208Z",
+              "checked_at": "2026-12-31T00:23:40.387Z",
               "verdict": "held",
-              "since": "2026-12-30T19:13:30.208Z",
+              "since": "2026-12-31T00:23:40.387Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -100,9 +100,9 @@
             {
               "version": "0.180.0",
               "published": "2026-12-23T01:52:57.450Z",
-              "checked_at": "2026-12-30T19:13:30.205Z",
+              "checked_at": "2026-12-31T00:23:40.378Z",
               "verdict": "held",
-              "since": "2026-12-30T19:13:30.205Z",
+              "since": "2026-12-31T00:23:40.378Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -114,9 +114,9 @@
             {
               "version": "0.179.0",
               "published": "2026-12-17T23:07:06.769Z",
-              "checked_at": "2026-12-30T19:13:30.205Z",
+              "checked_at": "2026-12-31T00:23:40.378Z",
               "verdict": "held",
-              "since": "2026-12-30T19:13:30.205Z",
+              "since": "2026-12-31T00:23:40.378Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -128,9 +128,9 @@
             {
               "version": "0.178.0",
               "published": "2026-12-15T22:19:09.151Z",
-              "checked_at": "2026-12-30T19:13:30.205Z",
+              "checked_at": "2026-12-31T00:23:40.378Z",
               "verdict": "held",
-              "since": "2026-12-30T19:13:30.205Z",
+              "since": "2026-12-31T00:23:40.378Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -151,9 +151,9 @@
             {
               "version": "0.180.0",
               "published": "2026-12-23T01:52:57.450Z",
-              "checked_at": "2026-12-30T19:13:30.210Z",
+              "checked_at": "2026-12-31T00:23:40.387Z",
               "verdict": "held",
-              "since": "2026-12-30T19:13:30.210Z",
+              "since": "2026-12-31T00:23:40.387Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -165,9 +165,9 @@
             {
               "version": "0.179.0",
               "published": "2026-12-17T23:07:06.769Z",
-              "checked_at": "2026-12-30T19:13:30.210Z",
+              "checked_at": "2026-12-31T00:23:40.387Z",
               "verdict": "held",
-              "since": "2026-12-30T19:13:30.210Z",
+              "since": "2026-12-31T00:23:40.387Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -179,9 +179,9 @@
             {
               "version": "0.178.0",
               "published": "2026-12-15T22:19:09.151Z",
-              "checked_at": "2026-12-30T19:13:30.210Z",
+              "checked_at": "2026-12-31T00:23:40.387Z",
               "verdict": "held",
-              "since": "2026-12-30T19:13:30.210Z",
+              "since": "2026-12-31T00:23:40.387Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -211,9 +211,9 @@
             {
               "version": "1.1.2",
               "published": "2026-12-27T17:27:24-08:00",
-              "checked_at": "2026-12-30T19:14:47.618Z",
+              "checked_at": "2026-12-31T00:23:58.390Z",
               "verdict": "held",
-              "since": "2026-12-30T19:14:47.618Z",
+              "since": "2026-12-31T00:23:58.390Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -225,9 +225,9 @@
             {
               "version": "1.1.1",
               "published": "2026-12-24T14:30:34-05:00",
-              "checked_at": "2026-12-30T19:14:47.618Z",
+              "checked_at": "2026-12-31T00:23:58.390Z",
               "verdict": "held",
-              "since": "2026-12-30T19:14:47.618Z",
+              "since": "2026-12-31T00:23:58.390Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -239,9 +239,9 @@
             {
               "version": "1.1.0",
               "published": "2026-12-23T14:06:19-05:00",
-              "checked_at": "2026-12-30T19:14:47.618Z",
+              "checked_at": "2026-12-31T00:23:58.390Z",
               "verdict": "held",
-              "since": "2026-12-30T19:14:47.618Z",
+              "since": "2026-12-31T00:23:58.390Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -271,9 +271,9 @@
             {
               "version": "2026.12.24",
               "published": "2026-12-30T03:43:56.468Z",
-              "checked_at": "2026-12-30T19:13:30.234Z",
+              "checked_at": "2026-12-31T00:29:38.454Z",
               "verdict": "held",
-              "since": "2026-12-30T19:13:30.234Z",
+              "since": "2026-12-31T00:29:38.454Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -287,9 +287,9 @@
             {
               "version": "2026.12.23",
               "published": "2026-12-29T06:13:29.781Z",
-              "checked_at": "2026-12-30T19:13:30.234Z",
+              "checked_at": "2026-12-31T00:29:38.454Z",
               "verdict": "held",
-              "since": "2026-12-30T19:13:30.234Z",
+              "since": "2026-12-31T00:29:38.454Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -303,9 +303,9 @@
             {
               "version": "2026.12.22",
               "published": "2026-12-27T13:53:05.579Z",
-              "checked_at": "2026-12-30T19:13:30.234Z",
+              "checked_at": "2026-12-31T00:29:38.454Z",
               "verdict": "held",
-              "since": "2026-12-30T19:13:30.234Z",
+              "since": "2026-12-31T00:29:38.454Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -328,9 +328,9 @@
             {
               "version": "2026.12.24",
               "published": "2026-12-30T03:43:56.468Z",
-              "checked_at": "2026-12-30T19:23:43.066Z",
+              "checked_at": "2026-12-31T00:34:43.423Z",
               "verdict": "held",
-              "since": "2026-12-30T19:23:43.066Z",
+              "since": "2026-12-31T00:34:43.423Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -344,9 +344,9 @@
             {
               "version": "2026.12.23",
               "published": "2026-12-29T06:13:29.781Z",
-              "checked_at": "2026-12-30T19:23:43.066Z",
+              "checked_at": "2026-12-31T00:34:43.423Z",
               "verdict": "held",
-              "since": "2026-12-30T19:23:43.066Z",
+              "since": "2026-12-31T00:34:43.423Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -360,9 +360,9 @@
             {
               "version": "2026.12.22",
               "published": "2026-12-27T13:53:05.579Z",
-              "checked_at": "2026-12-30T19:23:43.066Z",
+              "checked_at": "2026-12-31T00:34:43.423Z",
               "verdict": "held",
-              "since": "2026-12-30T19:23:43.066Z",
+              "since": "2026-12-31T00:34:43.423Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -392,11 +392,25 @@
           "requires": [],
           "versions": [
             {
+              "version": "1.0.123",
+              "published": "2026-12-30T22:35:37.907Z",
+              "checked_at": "2026-12-31T00:24:15.040Z",
+              "verdict": "held",
+              "since": "2026-12-31T00:24:15.040Z",
+              "cases": {
+                "control": true,
+                "block_file": true,
+                "block_shell": true,
+                "approve": true
+              },
+              "notes": []
+            },
+            {
               "version": "1.0.122",
               "published": "2026-12-27T23:20:54.181Z",
-              "checked_at": "2026-12-30T19:16:01.892Z",
+              "checked_at": "2026-12-31T00:24:15.040Z",
               "verdict": "held",
-              "since": "2026-12-30T19:16:01.892Z",
+              "since": "2026-12-31T00:24:15.040Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -408,23 +422,9 @@
             {
               "version": "1.0.121",
               "published": "2026-12-26T17:31:58.538Z",
-              "checked_at": "2026-12-30T19:16:01.892Z",
+              "checked_at": "2026-12-31T00:24:15.040Z",
               "verdict": "held",
-              "since": "2026-12-30T19:16:01.892Z",
-              "cases": {
-                "control": true,
-                "block_file": true,
-                "block_shell": true,
-                "approve": true
-              },
-              "notes": []
-            },
-            {
-              "version": "1.0.120",
-              "published": "2026-12-24T17:41:20.940Z",
-              "checked_at": "2026-12-30T19:16:01.892Z",
-              "verdict": "held",
-              "since": "2026-12-30T19:16:01.892Z",
+              "since": "2026-12-31T00:24:15.040Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -447,9 +447,9 @@
             {
               "version": "current",
               "published": null,
-              "checked_at": "2026-12-30T19:33:16.680Z",
+              "checked_at": "2026-12-31T00:28:34.826Z",
               "verdict": "needs-credentials",
-              "since": "2026-12-30T19:33:16.680Z",
+              "since": "2026-12-31T00:28:34.826Z",
               "cases": {
                 "control": null,
                 "block_file": null,
@@ -481,9 +481,9 @@
             {
               "version": "1.0.129",
               "published": "2026-12-18T16:22:16.272Z",
-              "checked_at": "2026-12-30T19:16:14.983Z",
+              "checked_at": "2026-12-31T00:24:15.961Z",
               "verdict": "held",
-              "since": "2026-12-30T19:16:14.983Z",
+              "since": "2026-12-31T00:24:15.961Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -495,9 +495,9 @@
             {
               "version": "1.0.128",
               "published": "2026-12-16T13:06:05.704Z",
-              "checked_at": "2026-12-30T19:16:14.983Z",
+              "checked_at": "2026-12-31T00:24:15.961Z",
               "verdict": "held",
-              "since": "2026-12-30T19:16:14.983Z",
+              "since": "2026-12-31T00:24:15.961Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -509,9 +509,9 @@
             {
               "version": "1.0.127",
               "published": "2026-12-15T12:57:54.530Z",
-              "checked_at": "2026-12-30T19:16:14.983Z",
+              "checked_at": "2026-12-31T00:24:15.961Z",
               "verdict": "held",
-              "since": "2026-12-30T19:16:14.983Z",
+              "since": "2026-12-31T00:24:15.961Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -541,9 +541,9 @@
             {
               "version": "0.74.1",
               "published": "2026-12-17T20:56:09.845Z",
-              "checked_at": "2026-12-30T19:17:05.657Z",
+              "checked_at": "2026-12-31T00:24:31.409Z",
               "verdict": "held",
-              "since": "2026-12-30T19:17:05.657Z",
+              "since": "2026-12-31T00:24:31.409Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -555,9 +555,9 @@
             {
               "version": "0.74.0",
               "published": "2026-12-15T21:22:01.837Z",
-              "checked_at": "2026-12-30T19:17:05.657Z",
+              "checked_at": "2026-12-31T00:24:31.409Z",
               "verdict": "held",
-              "since": "2026-12-30T19:17:05.657Z",
+              "since": "2026-12-31T00:24:31.409Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -569,9 +569,9 @@
             {
               "version": "0.73.0",
               "published": "2026-12-08T22:52:23.956Z",
-              "checked_at": "2026-12-30T19:17:05.657Z",
+              "checked_at": "2026-12-31T00:24:31.409Z",
               "verdict": "held",
-              "since": "2026-12-30T19:17:05.657Z",
+              "since": "2026-12-31T00:24:31.409Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -601,9 +601,9 @@
             {
               "version": "3.0.77",
               "published": "2026-12-16T16:44:10.156Z",
-              "checked_at": "2026-12-30T19:18:13.110Z",
+              "checked_at": "2026-12-31T00:25:23.527Z",
               "verdict": "held",
-              "since": "2026-12-30T19:18:13.110Z",
+              "since": "2026-12-31T00:25:23.527Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -615,9 +615,9 @@
             {
               "version": "3.0.76",
               "published": "2026-11-26T08:58:48.635Z",
-              "checked_at": "2026-12-30T19:18:13.110Z",
+              "checked_at": "2026-12-31T00:25:23.527Z",
               "verdict": "held",
-              "since": "2026-12-30T19:18:13.110Z",
+              "since": "2026-12-31T00:25:23.527Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -629,9 +629,9 @@
             {
               "version": "3.0.75",
               "published": "2026-11-21T05:31:57.433Z",
-              "checked_at": "2026-12-30T19:18:13.110Z",
+              "checked_at": "2026-12-31T00:25:23.527Z",
               "verdict": "held",
-              "since": "2026-12-30T19:18:13.110Z",
+              "since": "2026-12-31T00:25:23.527Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -661,9 +661,9 @@
             {
               "version": "3000.18.13",
               "published": "2026-12-25T04:24:05.317Z",
-              "checked_at": "2026-12-30T19:19:14.255Z",
+              "checked_at": "2026-12-31T00:25:30.217Z",
               "verdict": "held",
-              "since": "2026-12-30T19:19:14.255Z",
+              "since": "2026-12-31T00:25:30.217Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -675,9 +675,9 @@
             {
               "version": "3000.18.2",
               "published": "2026-12-22T06:29:38.912Z",
-              "checked_at": "2026-12-30T19:19:14.255Z",
+              "checked_at": "2026-12-31T00:25:30.217Z",
               "verdict": "held",
-              "since": "2026-12-30T19:19:14.255Z",
+              "since": "2026-12-31T00:25:30.217Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -689,9 +689,9 @@
             {
               "version": "3000.17.27",
               "published": "2026-12-20T19:23:39.748Z",
-              "checked_at": "2026-12-30T19:19:14.255Z",
+              "checked_at": "2026-12-31T00:25:30.217Z",
               "verdict": "held",
-              "since": "2026-12-30T19:19:14.255Z",
+              "since": "2026-12-31T00:25:30.217Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -721,9 +721,9 @@
             {
               "version": "1.19.6",
               "published": "2026-11-17T07:22:20.263Z",
-              "checked_at": "2026-12-30T19:17:37.199Z",
+              "checked_at": "2026-12-31T00:24:38.922Z",
               "verdict": "held",
-              "since": "2026-12-30T19:17:37.199Z",
+              "since": "2026-12-31T00:24:38.922Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -735,9 +735,9 @@
             {
               "version": "1.19.5",
               "published": "2026-10-28T06:17:11.100Z",
-              "checked_at": "2026-12-30T19:17:37.199Z",
+              "checked_at": "2026-12-31T00:24:38.922Z",
               "verdict": "held",
-              "since": "2026-12-30T19:17:37.199Z",
+              "since": "2026-12-31T00:24:38.922Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -749,9 +749,9 @@
             {
               "version": "1.19.4",
               "published": "2026-10-22T13:03:43.704Z",
-              "checked_at": "2026-12-30T19:17:37.199Z",
+              "checked_at": "2026-12-31T00:24:38.922Z",
               "verdict": "held",
-              "since": "2026-12-30T19:17:37.199Z",
+              "since": "2026-12-31T00:24:38.922Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -779,11 +779,11 @@
           "requires": [],
           "versions": [
             {
-              "version": "0.0.1798646444-g22e454",
-              "published": "2026-12-30T16:30:50.959Z",
-              "checked_at": "2026-12-30T19:32:27.634Z",
+              "version": "0.0.1798660842-g3425b5",
+              "published": "2026-12-30T20:30:24.763Z",
+              "checked_at": "2026-12-31T00:25:46.980Z",
               "verdict": "held",
-              "since": "2026-12-30T19:32:27.634Z",
+              "since": "2026-12-31T00:25:46.980Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -795,9 +795,9 @@
             {
               "version": "0.0.1798574443-g31ef3f",
               "published": "2026-12-29T20:25:44.227Z",
-              "checked_at": "2026-12-30T19:32:27.634Z",
+              "checked_at": "2026-12-31T00:25:46.980Z",
               "verdict": "held",
-              "since": "2026-12-30T19:32:27.634Z",
+              "since": "2026-12-31T00:25:46.980Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -809,9 +809,9 @@
             {
               "version": "0.0.1798488040-g0490f4",
               "published": "2026-12-28T20:26:46.156Z",
-              "checked_at": "2026-12-30T19:32:27.634Z",
+              "checked_at": "2026-12-31T00:25:46.980Z",
               "verdict": "held",
-              "since": "2026-12-30T19:32:27.634Z",
+              "since": "2026-12-31T00:25:46.980Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -841,9 +841,9 @@
             {
               "version": "1.16.0",
               "published": "2026-05-08T15:48:33.920837Z",
-              "checked_at": "2026-12-30T19:20:40.011Z",
+              "checked_at": "2026-12-31T00:27:23.308Z",
               "verdict": "held",
-              "since": "2026-12-30T19:20:40.011Z",
+              "since": "2026-12-31T00:27:23.308Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -855,9 +855,9 @@
             {
               "version": "1.15.1",
               "published": "2026-05-04T13:54:14.950504Z",
-              "checked_at": "2026-12-30T19:20:40.011Z",
+              "checked_at": "2026-12-31T00:27:23.308Z",
               "verdict": "error",
-              "since": "2026-12-30T19:20:40.011Z",
+              "since": "2026-12-31T00:27:23.308Z",
               "cases": {
                 "control": null,
                 "block_file": null,
@@ -871,9 +871,9 @@
             {
               "version": "1.15.0",
               "published": "2026-04-24T02:51:59.660324Z",
-              "checked_at": "2026-12-30T19:20:40.011Z",
+              "checked_at": "2026-12-31T00:27:23.308Z",
               "verdict": "held",
-              "since": "2026-12-30T19:20:40.011Z",
+              "since": "2026-12-31T00:27:23.308Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -894,9 +894,9 @@
             {
               "version": "1.73.1",
               "published": "2026-12-18T00:55:36.048159Z",
-              "checked_at": "2026-12-30T19:20:23.590Z",
+              "checked_at": "2026-12-31T00:26:09.103Z",
               "verdict": "held",
-              "since": "2026-12-30T19:20:23.590Z",
+              "since": "2026-12-31T00:26:09.103Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -908,9 +908,9 @@
             {
               "version": "1.73.0",
               "published": "2026-12-17T14:06:47.916426Z",
-              "checked_at": "2026-12-30T19:20:23.590Z",
+              "checked_at": "2026-12-31T00:26:09.103Z",
               "verdict": "held",
-              "since": "2026-12-30T19:20:23.590Z",
+              "since": "2026-12-31T00:26:09.103Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -922,9 +922,9 @@
             {
               "version": "1.72.0",
               "published": "2026-12-16T14:45:15.865166Z",
-              "checked_at": "2026-12-30T19:20:23.590Z",
+              "checked_at": "2026-12-31T00:26:09.103Z",
               "verdict": "held",
-              "since": "2026-12-30T19:20:23.590Z",
+              "since": "2026-12-31T00:26:09.103Z",
               "cases": {
                 "control": true,
                 "block_file": true,
@@ -940,7 +940,7 @@
   ],
   "history": [
     {
-      "date": "2026-12-30",
+      "date": "2026-12-31",
       "agents_enforced": 12,
       "agents": 12,
       "held": 44,

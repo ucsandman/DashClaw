@@ -354,9 +354,10 @@ A second one showed on 30 December: a hook process that was still running wrote
 into the sandbox while it was being deleted, the delete failed, and the results of
 that agent were lost. A folder that stays behind is now reported and nothing more.
 
-The table in the app comes from a run of 30 December on 5.42.0 with everything
+The table in the app comes from a run of 31 December on 5.43.0 with everything
 above: all twelve agents held on every version that starts, 44 of 44. Without a
-hook the forbidden write happened in all 44.
+hook the forbidden write happened in all 44. The five indirect ways of the final
+check held as well on the newest version of each program.
 
 Left for Wes: the merge, and publishing the CLI and the OpenClaw plugin 1.7.0.
 Until that plugin is on npm, OpenClaw users keep the old behavior.
