@@ -250,7 +250,7 @@ describe('with the switch on', () => {
 
   it('puts the plain-language sentence and its warnings before the Request line, exact command still present', async () => {
     const { text } = await sendRow({ declared_goal: 'Bash: rm -rf /tmp/build' });
-    const at = ['Deletes /tmp/build and everything inside it.', 'Deleted files do not go to the Recycle Bin.', 'Request: Bash: rm -rf /tmp/build']
+    const at = ['Removes "/tmp/build" in a temporary folder and everything in it (rm).', 'Deleted files do not go to the Recycle Bin.', 'Request: Bash: rm -rf /tmp/build']
       .map((line) => text.indexOf(line));
     expect(at[0]).toBeGreaterThan(-1);
     expect(at).toEqual([...at].sort((a, b) => a - b));

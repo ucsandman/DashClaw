@@ -84,8 +84,9 @@ export async function GET(request: Request) {
  * Body: { hours: 1|4|8|24, reason?: string }
  *
  * While paused, a require_approval verdict proceeds instead of waiting for a
- * human. Blocks are untouched, and a verdict raised by an `ungrantable` rule
- * still interrupts — see applyApprovalPause in app/lib/guard/evaluate.ts.
+ * human. Blocks are untouched, and a hold from a Short List or `ungrantable`
+ * rule, or on a destructive act, still interrupts: see applyApprovalPause in
+ * app/lib/guard/evaluate.grants.ts.
  * Policies are NOT modified, so expiry restores the prior posture exactly.
  */
 export async function POST(request: Request) {

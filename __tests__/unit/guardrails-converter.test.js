@@ -39,6 +39,15 @@ describe('convertPolicy', () => {
     expect(result.applies_to.tools).toEqual(['*']);
   });
 
+  it('keeps threshold 0 and the flags of a line keyed on evidence flags', () => {
+    const rule = (rules) => convertPolicy({ name: 'x', policy_type: 'risk_threshold', rules }).rule;
+    expect(rule({ threshold: 0, action: 'require_approval', only_evidence_flags: ['effect_delete'] })).toEqual({
+      block: true, _dashclaw_type: 'risk_threshold', _threshold: 0, _only_evidence_flags: ['effect_delete'], _action: 'require_approval',
+    });
+    // An ordinary score line is exported as before.
+    expect(rule({})).toEqual({ block: true, _dashclaw_type: 'risk_threshold', _threshold: 80, _action: 'block' });
+  });
+
   it('converts rate_limit policy', () => {
     const result = convertPolicy({
       id: 'gp_3',

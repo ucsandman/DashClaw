@@ -1,6 +1,6 @@
 // __tests__/unit/policy-contract.test.ts
 import { describe, expect, it } from 'vitest';
-import { buildContract } from '@/lib/policy-modes/contract';
+import { buildContract, describePolicyScope } from '@/lib/policy-modes/contract';
 import { compileMode } from '@/lib/policy-modes';
 
 function asRows(modeId: string) {
@@ -57,6 +57,20 @@ describe('buildContract', () => {
     expect(c.blocks.some((s) => s.text.includes('(blocked)'))).toBe(true);
     expect(c.interrupts.some((s) => s.text.includes('protected paths'))).toBe(false);
     expect(c.silent.some((s) => s.text.includes('protected paths'))).toBe(false);
+  });
+
+  it('a git_push rule says which pushes it covers', () => {
+    const scope = (policy_type: string, rules: Record<string, unknown>) => describePolicyScope({ id: 'gp_g', name: 'g', policy_type, rules });
+    const branches = ['main', 'master', 'trunk', 'production', 'release/*'];
+    expect(scope('require_approval', { action: 'require_approval', git_push: { force: true, branches } }))
+      .toBe('force pushes over main, master, trunk, production or a release branch');
+    expect(scope('block_action_type', { git_push: { branches: ['main'] } })).toBe('pushes to main');
+    expect(scope('require_approval', { git_push: { force: true } })).toBe('force pushes to any branch');
+    expect(scope('require_approval', { git_push: { force: true }, action_types: ['deploy'] }))
+      .toBe('force pushes to any branch, when the action is one of: deploy');
+    expect(scope('block_action_type', { git_push: { branches: ['main'] }, target_prefix: 'github.com/acme/' }))
+      .toBe('pushes to main on github.com/acme/');
+    expect(scope('require_approval', { action_types: ['deploy'] })).toBe('action is one of: deploy');
   });
 
   it('require_approval with missing action_types lands in custom', () => {

@@ -5,7 +5,8 @@
 
 import { computeActContentHash } from '../act-content-hash';
 import { isUnboundMaskedAct, UNBOUND_MASKED_ACT_REASON } from '../act-fingerprint';
-import { grantMatches, grantCoversOnlyPart, grantIsExpired, grantCoversRisk, grantMaxRisk, commandShapeKey } from '../policy-shapes';
+import { readAsDestructive } from '../grantable';
+import { grantMatches, grantCoversOnlyPart, grantIsExpired, grantCoversRisk, grantMaxRisk, commandShapeKey, exceptedShape } from '../policy-shapes';
 import { INTERRUPTION_BUDGET_DEFAULTS } from '../posture/loosening';
 import type { GuardEvalContext, PolicyRow, PolicyRules } from './types';
 import { actualActionTypes, evaluatePolicy, isKnownPolicyType, otherActionTypes } from './policy';
@@ -54,12 +55,10 @@ export async function runLocalPolicies(
       continue;
     }
 
-    if (Array.isArray(rules.shape_exceptions) && rules.shape_exceptions.length > 0) {
-      const shape = commandShapeKey(context.declared_goal);
-      if (shape && rules.shape_exceptions.includes(shape)) {
-        acc.warnings.push(`Policy "${policy.name}" skipped: shape "${shape}" is an exception you added`);
-        continue;
-      }
+    const excepted = exceptedShape(rules, context);
+    if (excepted) {
+      acc.warnings.push(`Policy "${policy.name}" skipped: shape "${excepted}" is an exception you added`);
+      continue;
     }
 
     const result = await evaluatePolicy(policy, rules, context, sql, orgId, adjustedRiskScore);
@@ -78,10 +77,36 @@ export async function runLocalPolicies(
     // and whether the operator marked it ungrantable, so the grant post-pass
     // can refuse to clear it. Blocks need no entry — grants never touch them.
     if (result.action === 'warn' || result.action === 'require_approval') {
-      acc.gatingPolicies.push({ id: policy.id, name: policy.name, ungrantable: rules.ungrantable === true });
+      acc.gatingPolicies.push(gatingEntry(policy, rules, result.action));
     }
     raiseDecision(acc, result.action);
   }
+}
+
+/** The gating ledger's record of one policy that raised warn or require_approval. */
+export function gatingEntry(
+  policy: { id: string; name: string },
+  rules: { ungrantable?: unknown; short_list?: unknown },
+  action: string,
+): GuardAccumulator['gatingPolicies'][number] {
+  return {
+    id: policy.id,
+    name: policy.name,
+    ungrantable: rules.ungrantable === true,
+    shortListHold: rules.short_list === true && action === 'require_approval',
+  };
+}
+
+/**
+ * Did the guard read this act as destructive in a way its action type does not
+ * say? A standing grant and a plan step without an exact act name a type, a
+ * goal and a target, and the last two are the agent's own words. "Migrate" does
+ * say that tables can go, so there a person knew what they allowed.
+ */
+function outgrowsItsType(context: GuardEvalContext): boolean {
+  if (!readAsDestructive(context)) return false;
+  const effects = (context.evidence_flags ?? []).filter((f) => f === 'protected_target' || (f.startsWith('effect_') && f !== 'effect_stop' && f !== 'effect_gray'));
+  return context.action_type !== 'migrate' || effects.some((f) => f !== 'effect_db_destroy' && f !== 'effect_db_change');
 }
 
 /**
@@ -111,6 +136,10 @@ export function applyAllowGrants(
   const ungrantable = acc.gatingPolicies.find((g) => g.ungrantable);
   if (ungrantable) {
     acc.warnings.push(`${ungrantable.name}: marked ungrantable — allow_grant policies cannot clear this verdict`);
+    return;
+  }
+  if (outgrowsItsType(context)) {
+    acc.warnings.push('A standing grant does not cover everything this action does: the guard read it as destructive');
     return;
   }
   for (const policy of policies) {
@@ -157,6 +186,25 @@ export function applyAllowGrants(
   }
 }
 
+/** Why no scoped permission may clear this verdict, or null when one may. */
+function scopedGrantRefusal(context: GuardEvalContext, acc: GuardAccumulator): string | null {
+  const listed = acc.gatingPolicies.find((gate) => gate.shortListHold && gate.scopedGrantEligible !== true);
+  if (listed) return `${listed.name}: on the Short List, so a scoped permission does not cover it`;
+  if (readAsDestructive(context)) return 'This action is destructive, so a scoped permission does not cover it';
+  return null;
+}
+
+/** Is this policy a scoped permission for exactly this request, whatever its term? */
+function coversBinding(policy: PolicyRow, binding: NonNullable<ReturnType<typeof permissionBinding>>): boolean {
+  if (policy.policy_type !== 'allow_grant') return false;
+  try {
+    const rules = JSON.parse(policy.rules);
+    return Boolean(rules) && Boolean(permissionMode(rules.mode)) && samePermissionBinding(rules, binding);
+  } catch {
+    return false;
+  }
+}
+
 /** Scoped standing authority is selected here and checked again at the claim. */
 export async function applyScopedAllowGrants(
   policies: PolicyRow[],
@@ -182,6 +230,16 @@ export async function applyScopedAllowGrants(
     } catch {
       acc.warnings.push('Current task assignment could not be verified');
     }
+  }
+
+  // The same holds an approval pause leaves standing. A permission stands for
+  // requests nobody has seen yet, so it never answers for a Short List line or
+  // for an act the guard itself read as destructive. The one listed rule it may
+  // clear is the execution profile, which asks for exactly this permission.
+  const refusal = scopedGrantRefusal(context, acc);
+  if (refusal && policies.some((policy) => coversBinding(policy, binding))) {
+    acc.warnings.push(refusal);
+    return;
   }
 
   for (const policy of policies) {
@@ -225,12 +283,19 @@ export async function applyScopedAllowGrants(
  * operators do anyway: they get relief without deleting their policy set, and
  * the posture restores itself instead of depending on anyone remembering.
  *
- * Four things it deliberately does NOT do:
+ * What it deliberately does NOT do:
  *  - It never touches `block`. Blocks are absolute (MAINTAINER.md §1), so this
  *    pass returns early on anything that is not exactly require_approval.
  *  - It never clears a verdict raised by an `ungrantable` rule (F1), so
  *    control-plane and catastrophe interruptions still reach a human. Opening
  *    those would make the pause a wider hole than the whole grant pile.
+ *  - It never clears a hold from a rule marked `short_list`. /policies promises
+ *    "A pause cannot lift a Short List hold"; the rules on that list are the few
+ *    the operator chose to be interrupted by. Interrupting rules older than the
+ *    mark, and questions the calibration controller adds, are what it relieves.
+ *  - It never clears a hold on an act the guard itself read as destructive,
+ *    whatever rule raised it: "stop asking me for an hour" is not consent to
+ *    drop a table.
  *  - It never edits a policy row. Configuration is untouched, so expiry
  *    restores the exact prior posture with nothing to reconcile.
  *  - It never claims a human approved anything. The downgrade is stamped onto
@@ -254,6 +319,16 @@ export async function applyApprovalPause(deps: GuardPhaseDeps, acc: GuardAccumul
   try {
     const pause = await getActiveApprovalPause(deps.sql, deps.orgId);
     if (!pause) return;
+    // Said only while a pause is live: the operator will wonder why this one still asked.
+    const listed = acc.gatingPolicies.find((g) => g.shortListHold);
+    if (listed) {
+      acc.warnings.push(`${listed.name}: on the Short List, so the approval pause does not cover it`);
+      return;
+    }
+    if (readAsDestructive(deps.context)) {
+      acc.warnings.push('This action is destructive, so the approval pause does not cover it');
+      return;
+    }
     acc.warnings.push(
       `Approval pause active until ${pause.until}${pause.actor ? ` (set by ${pause.actor})` : ''} — ` +
       'require_approval proceeded WITHOUT human review. No human approved this action.'
@@ -300,6 +375,8 @@ export async function applyApprovalPause(deps: GuardPhaseDeps, acc: GuardAccumul
  *    disarm BY FIRING IT is not a rule; catastrophe and control-plane
  *    interruptions keep reaching a human however noisy they get. Those surface
  *    as a proposal on /policies instead, where one click deactivates them.
+ *  - It never demotes an act the guard itself read as destructive (evidence
+ *    flag `effect_stop` or `protected_target`), whatever rule held it.
  *  - It never counts an ask a person denied. Being told no is an answer, so
  *    repeating a denied command cannot earn the downgrade.
  *  - It never demotes when ANY gating policy is under budget. One healthy rule
@@ -340,6 +417,7 @@ export function demoteToWarn(
 export async function applyInterruptionBudget(deps: GuardPhaseDeps, acc: GuardAccumulator): Promise<void> {
   if (acc.highestDecision !== 'require_approval') return;
   if (acc.gatingPolicies.length === 0) return;
+  if (readAsDestructive(deps.context)) return;
   // F1: an ungrantable rule is never auto-relaxed, however loud it gets. The
   // warning keeps the over-budget condition visible in the decision record so
   // the ledger explains why nothing was relaxed.
@@ -596,6 +674,11 @@ export async function applyPlanStepGrant(deps: GuardPhaseDeps, acc: GuardAccumul
     const others = otherActionTypes(context);
     if (others.length > 0 && !grant.act_content_hash) {
       acc.warnings.push(`Plan ${grant.plan_id} step ${grant.seq} covers ${context.action_type}, but this command also does: ${others.join(', ')}`);
+      return null;
+    }
+    // The person who approved such a step saw a goal, not this act.
+    if (!grant.act_content_hash && (outgrowsItsType(context) || acc.gatingPolicies.some((gate) => gate.ungrantable))) {
+      acc.warnings.push(`Plan ${grant.plan_id} step ${grant.seq} was approved without the exact action, so it does not cover this one`);
       return null;
     }
     acc.executionAuthorization = { kind: 'plan', id: String(grant.step_id) };

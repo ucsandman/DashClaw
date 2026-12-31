@@ -3,6 +3,8 @@
  * Absorbed from dashclaw-guardrails/packages/guardrailgen-js/src/converters/dashclaw-to-yaml.js
  */
 
+import { keyedOnEvidenceFlags } from '../effect-phrases';
+
 /** DashClaw policy object from guard_policies table (untrusted/loosely-typed). */
 export interface DashClawPolicy {
   id?: string;
@@ -70,6 +72,11 @@ function convertRule(policyType: string, rules: Record<string, unknown>): Record
     case 'block_action_type':
       return { block: true };
     case 'risk_threshold':
+      // Keyed on evidence flags: 0 is a real threshold (every score reaches it)
+      // and the flags are the condition, so the export has to carry both.
+      if (keyedOnEvidenceFlags(rules)) {
+        return { block: true, _dashclaw_type: 'risk_threshold', _threshold: rules.threshold ?? 80, _only_evidence_flags: rules.only_evidence_flags, _action: rules.action || 'block' };
+      }
       return { block: true, _dashclaw_type: 'risk_threshold', _threshold: rules.threshold || 80, _action: rules.action || 'block' };
     case 'rate_limit':
       return { block: true, _dashclaw_type: 'rate_limit', _max_actions: rules.max_actions || 50, _window_minutes: rules.window_minutes || 60 };

@@ -17,6 +17,7 @@ import {
   buildHookEnv,
   mergeClaudeSettings,
   isManagedHookEntry,
+  HOOK_EVENTS,
   DEFAULT_HOSTED_TRIAL_URL,
 } from '../../lib/claude/install.js';
 
@@ -266,6 +267,46 @@ describe('installClaude', () => {
     assert.equal(settings.hooks.Stop.filter(isManagedHookEntry).length, 1);
     // The SessionStart probe + scope_sync entries are also deduped, not duplicated.
     assert.equal(settings.hooks.SessionStart.filter(isManagedHookEntry).length, 2);
+  });
+
+  it('re-install moves an old install to the current matcher and touches only our hooks', async () => {
+    const home = makeTempHome();
+    const settingsPath = path.join(home, '.claude', 'settings.json');
+    fs.mkdirSync(path.dirname(settingsPath), { recursive: true });
+    const old = 'Agent|Task|Workflow|Bash|Edit|Write|MultiEdit|Skill|mcp__.*';
+    const ours = (script) => ({ type: 'command', command: `python3 "/old/${script}" --agent-id "claude-code"` });
+    const mine = { type: 'command', command: 'my-lint.sh', timeout: 5 };
+    // Names that only look like ours.
+    const lookalikes = ['/me/my_dashclaw_notes.sh', 'python3 /me/my_dashclaw_pretool.py', '/me/dashclaw_metrics.py', '/me/enforcement_liveness_probe.py.bak']
+      .map((command) => ({ type: 'command', command }));
+    fs.writeFileSync(settingsPath, JSON.stringify({
+      hooks: {
+        PreToolUse: [
+          { matcher: old, hooks: [ours('dashclaw_pretool.py'), mine] }, // the user's hook shares our group
+          { matcher: 'Read', hooks: [mine] },
+        ],
+        PostToolUse: [{ matcher: old, hooks: [ours('dashclaw_posttool.py')] }],
+        Stop: [{ hooks: [ours('dashclaw_stop.py'), ...lookalikes] }],
+        SessionStart: [{ hooks: [ours('dashclaw_session_digest.py')] }], // retired script
+        Notification: [{ hooks: [mine] }],
+      },
+    }));
+
+    await installClaude({ ...BASE_OPTS, homeDir: home });
+    const { hooks } = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+    assert.deepEqual(hooks.PreToolUse.slice(0, 2), [
+      { matcher: old, hooks: [mine] },
+      { matcher: 'Read', hooks: [mine] },
+    ]);
+    assert.equal(hooks.PreToolUse.length, 3);
+    assert.equal(hooks.PreToolUse[2].matcher, HOOK_EVENTS.PreToolUse.matcher);
+    assert.match(hooks.PreToolUse[2].matcher, /PowerShell.*NotebookEdit.*WebFetch/);
+    assert.equal(hooks.PostToolUse.length, 1);
+    assert.equal(hooks.PostToolUse[0].matcher, HOOK_EVENTS.PostToolUse.matcher);
+    assert.deepEqual(hooks.Stop[0], { hooks: lookalikes });
+    assert.equal(hooks.Stop.length, 2);
+    assert.ok(!JSON.stringify(hooks.SessionStart).includes('dashclaw_session_digest.py'));
+    assert.deepEqual(hooks.Notification, [{ hooks: [mine] }]);
   });
 
   it('preserves user-authored hook entries and other settings keys', async () => {

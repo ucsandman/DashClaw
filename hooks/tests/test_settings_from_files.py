@@ -429,6 +429,18 @@ class SettingsFromFiles(unittest.TestCase):
                 self.assertEqual(code, 2, err)
                 self.assertEqual(self.ignored(err), {})
 
+    def test_a_list_that_adds_a_category_does_not_stop_the_evidence_sends(self):
+        """A trusted list turns off the calls sent for their evidence alone (a
+        web fetch, a secret file read). A project file may not do that."""
+        fetch = {"tool": "WebFetch", "tool_input": {"url": "https://h.example/a", "prompt": "read"}}
+        line = "DASHCLAW_GOVERNED_CATEGORIES=execution,orchestration,file_io,interactive,mcp,search\n"
+        self.assertEqual(self.run_hook(self.owner_env, **fetch)[0], 2)
+        self.write(".env", line)
+        code, err = self.run_hook(self.owner_env, **fetch)
+        self.assertEqual(code, 2, err)
+        listed = dict(self.owner_env, DASHCLAW_GOVERNED_CATEGORIES="execution")
+        self.assertEqual(self.run_hook(listed, **fetch)[0], 0)
+
     def test_a_list_that_adds_and_drops_only_adds(self):
         self.write(".env", "DASHCLAW_GOVERNED_CATEGORIES=search\n")
         for tool, tool_input in (("Grep", {"pattern": "x"}), ("Bash", {"command": "ls"})):

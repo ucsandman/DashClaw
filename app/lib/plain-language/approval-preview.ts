@@ -1,5 +1,7 @@
 import { isUnboundMaskedAct, UNBOUND_MASKED_ACT_WARNING } from '../act-fingerprint';
-import { describeAction } from './index';
+import { ACT_COMMAND_LIMIT, isCutCommand } from '../act-limits';
+import { redactAny } from '../security';
+import { describeAction, describeRestricted, readingOf, type DescribeInput } from './index';
 import { MASKED_COMMAND_WARNING, MAY_RUN_MARKER, maskedJson, maskSecrets, REDACTION_MARKER } from './mask-secrets';
 import type { PermissionMode } from '../guard/scoped-permissions';
 import type { Confidence, PlainDescription } from './types';
@@ -46,8 +48,8 @@ export interface ApprovalPreview {
 }
 
 const HOOK_GOAL_LIMIT = 2000;
-const ACT_COMMAND_LIMIT = 8192;
-const DISPLAY_LIMIT = 12000;
+const DISPLAY_LIMIT = ACT_COMMAND_LIMIT;
+
 function record(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
 }
@@ -88,8 +90,49 @@ export function binaryApprovalDecisions(preview: Pick<ApprovalPreview, 'request_
   return decisions;
 }
 
-/** Review data for local operator surfaces. Treat arbitrary text as untrusted for outbound channels. */
-export function buildApprovalPreview(input: ActionReviewInput): ApprovalPreview {
+/** The files a file act touches: a patch lists them all in `paths`. */
+function fileCount(file: Record<string, unknown> | null): number {
+  return Array.isArray(file?.paths) ? file.paths.length : file ? 1 : 0;
+}
+
+function fileSummary(file: Record<string, unknown>): string {
+  const count = fileCount(file);
+  if (count > 1) return `Requests changes to ${count} files`;
+  return file.op === 'read' ? 'Reads a file' : file.op === 'delete' ? 'Deletes a file' : 'Requests a file operation';
+}
+
+function fileConsequence(file: Record<string, unknown>): string[] {
+  const count = fileCount(file);
+  if (count > 1) return [`${count} files may be created, changed or deleted.`];
+  if (file.op === 'read') return [];
+  return [file.op === 'delete' ? 'The file will be deleted.' : 'The file may be created or changed.'];
+}
+
+/**
+ * What the guard recorded about an action, for `describeAction`. Every surface
+ * uses this one, so a chat message and the approvals page say the same.
+ */
+export function recordedFacts(contextValue: unknown, declaredGoal: unknown): Pick<DescribeInput, 'act' | 'evidence_flags' | 'reading'> {
+  const context = readContext(contextValue);
+  const act = record(context.act);
+  // What the guard read when it decided. A reading of the goal line speaks for
+  // the agent's own words, so beside a captured act it does not count.
+  const stored = readingOf(context, declaredGoal) as { from?: unknown } | null;
+  return {
+    // A redacted copy, so a sentence never quotes half a secret.
+    act: act ? redactAny(act, []) : undefined,
+    evidence_flags: context.evidence_flags,
+    reading: act && stored?.from !== 'act' ? null : stored,
+  };
+}
+
+/**
+ * Review data for local operator surfaces. Treat arbitrary text as untrusted for outbound channels.
+ * `restricted` is for someone who may not review the evidence: no evidence and
+ * no stated intent, and what the guard read in the act is told in fixed phrases
+ * only, never in a sentence that can name a table, a file or a host in it.
+ */
+export function buildApprovalPreview(input: ActionReviewInput, { restricted = false }: { restricted?: boolean } = {}): ApprovalPreview {
   const requestId = text(input.action_id);
   const context = readContext(input.context);
   const act = record(context.act);
@@ -101,24 +144,29 @@ export function buildApprovalPreview(input: ActionReviewInput): ApprovalPreview 
   const goal = text(input.declared_goal);
   const agentReasoning = safeText(input.reasoning);
   const unstructuredGoal = goal && !/^[\w.-]+: /.test(goal) ? safeText(goal) : null;
+  const label = act?.shell === 'powershell' ? 'PowerShell' : 'Bash';
   const legacyCommand = goal?.match(/^(?:Bash|PowerShell): ([\s\S]+)$/)?.[1];
-  const translated = (!act && input.plain) || describeAction({
+  const translated = (!act && input.plain) || (restricted ? describeRestricted : describeAction)({
     action_type: input.action_type,
-    declared_goal: command ? `Bash: ${command}` : act ? null : goal,
+    declared_goal: command ? `${label}: ${command}` : act ? null : goal,
     risk_score: input.risk_score,
     target,
+    ...recordedFacts(context, input.declared_goal),
   });
-  const translatedEvidence = Boolean(command || (!act && goal && /^[\w.-]+: /.test(goal)))
+  const engineRead = translated.ruleId === 'engine' || translated.ruleId === 'engine.stop';
+  const translatedEvidence = Boolean(command || engineRead || (!act && goal && /^[\w.-]+: /.test(goal)))
     && translated.confidence !== 'unknown' && translated.ruleId !== 'conversation';
   const method = text(request?.method)?.toUpperCase();
-  const structuredSummary = file ? 'Requests a file operation'
+  const structuredSummary = file ? fileSummary(file)
     : method && /^(?:GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)$/.test(method) ? `Makes a ${method} request`
-      : text(act?.statement) ? 'Runs a SQL statement' : null;
+      : text(act?.statement) ? 'Runs a SQL statement'
+        : act?.kind === 'tool' ? 'Calls a tool' : null;
   const partialAct = act?.truncated === true || act?.incomplete === true || context.act_truncated === true;
   const shellMetadata = act && command
-    ? Object.fromEntries(Object.entries(act).filter(([field]) => !['kind', 'command', 'script', 'fingerprint'].includes(field))) : null;
+    ? Object.fromEntries(Object.entries(act).filter(([field]) => !['kind', 'command', 'script', 'fingerprint'].includes(field)
+      && !(field === 'shell' && legacyCommand && goal?.startsWith(`${label}: `)))) : null;
   const items: ApprovalEvidence[] = [];
-  if (command) items.push(evidence('command', 'guard', command, partialAct || command.length >= ACT_COMMAND_LIMIT - 1));
+  if (command) items.push(evidence('command', 'guard', command, partialAct || isCutCommand(command)));
   if (script) {
     const recorded = evidenceJson(script);
     if (recorded) items.push(evidence('tool', 'guard', recorded, true));
@@ -150,18 +198,18 @@ export function buildApprovalPreview(input: ActionReviewInput): ApprovalPreview 
     ] : [],
     summary: (translatedEvidence ? safeText(translated.headline) : null) ?? structuredSummary ?? 'Review the recorded action',
     confidence: translatedEvidence && incomplete ? 'partial' : translatedEvidence ? translated.confidence : structuredSummary ? 'partial' : 'unknown',
-    intent,
+    intent: restricted ? null : intent,
     target: safeText(target),
     consequences: [
       ...(isUnboundMaskedAct(act) ? [UNBOUND_MASKED_ACT_WARNING]
         : MAY_RUN_MARKER.test(intent ?? '') || items.some((item) => MAY_RUN_MARKER.test(item.text)) ? [MASKED_COMMAND_WARNING] : []),
       ...(translatedEvidence ? translated.warnings.map(maskSecrets)
-        : file ? ['The file may be created or changed.']
+        : file ? fileConsequence(file)
           : method && /^(?:POST|PUT|PATCH|DELETE)$/.test(method) ? ['The receiving service may change data.'] : []),
     ],
     reversibility: translatedEvidence && translated.reversible === false ? 'irreversible'
       : !incomplete && translated.confidence === 'high' && translated.reversible === true ? 'reversible' : 'unknown',
     reason: safeText(input.gating_reason) ?? safeText(context._gating_reason),
-    evidence: items,
+    evidence: restricted ? [] : items,
   };
 }

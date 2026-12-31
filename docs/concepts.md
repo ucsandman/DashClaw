@@ -68,7 +68,7 @@ Three behaviors keep approvals sane at fleet scale:
 
 - **Expiry.** A pending approval is only approvable while approving it can still release something. Clients declare their wait window; the server stamps an expiry (wait + 15-minute retry grace). Acting on an expired approval returns `410 Gone` — a truthful "this can no longer release anything," not a fake success.
 - **Approval authority.** For a caller that advertises execution claims, an eligible retry can select an unexpired approval for the same principal, agent, action type, exact goal, and null-safe act hash. Selection does not consume it. Immediately before execution, protocol 1 rechecks current policy and atomically consumes the selected authority with one attempt claim. A different act, expired approval, self-approval, or current `block` cannot ride the prior approval. Legacy clients do not receive this approval-reuse authority.
-- **Flood control.** When one policy (or the fleet) exceeds its interruption budget, per-action pings collapse into a single flood banner with pause and bulk-resolve controls. Pending approvals are never auto-resolved.
+- **Flood control.** When one policy (or the fleet) exceeds its interruption budget, per-action pings collapse into a single flood banner with pause and bulk-resolve controls. Pending approvals are never auto-resolved. A pause never lifts a Short List hold or a hold on a destructive action; it covers questions added by calibration and rules older than the Short List.
 
 ## Durable outcomes and one-attempt authority
 
@@ -78,7 +78,7 @@ Approved is not the same as done. An action starts with a `pending` outcome and 
 
 Policies are declarative rules evaluated on every guard call: risk thresholds, deploy gates, rate limiters, evidence requirements, capability access rules, semantic checks, and a `non_fabrication` verifier that blocks outbound content stating facts not traceable to a source of truth. You can build them in the dashboard's policy builder (ten pre-built safety switches), generate them with AI, import YAML, or adopt a [policy mode](./policy-modes.md) — a named pack like the Claude Code starter that compiles to guard policies.
 
-A fresh self-hosted instance seeds the **catastrophe-only** pack at its first migrate. Its explicit baseline covers mass-destructive protected targets, force-push, secret writes, and real-money spend; it is not a general high-risk approval policy. Layer broader controls when you are ready — see [Operating DashClaw](./operations.md).
+A fresh self-hosted instance seeds the **catastrophe-only** pack at its first migrate. Its explicit baseline covers mass-destructive protected targets, the loss of databases, cloud resources and published git history, force pushes over protected branches, secret writes, secrets leaving the machine, guard tampering, code the guard cannot read, and real-money spend; it is not a general high-risk approval policy. Layer broader controls when you are ready — see [Operating DashClaw](./operations.md).
 
 ## Identity: who is this agent, really?
 

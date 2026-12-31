@@ -187,6 +187,12 @@ function readGuardContext(raw: unknown): GuardEvalContext | null {
   try {
     const parsed: unknown = typeof raw === 'string' ? JSON.parse(raw) : raw;
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
-    return { ...parsed } as GuardEvalContext;
+    const context = { ...parsed } as GuardEvalContext;
+    // The server copied this target from the act when it decided. Left in, the
+    // next evaluation would take it for one the caller named, match it against
+    // file patterns written for local files, and hold a claim it had cleared.
+    if (context.target_from_act === true) delete context.target;
+    delete context.target_from_act;
+    return context;
   } catch { return null; }
 }

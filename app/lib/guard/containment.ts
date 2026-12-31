@@ -10,7 +10,7 @@
  *    allow_contained (negotiation converts to require_approval — version skew
  *    only tightens).
  */
-import { classifyAct, NON_DATABASE_EFFECT_FLAGS } from './evidence';
+import { classifyAct, NON_DATABASE_EFFECT_FLAGS, runsOnlyDatabaseClients } from './evidence';
 import type { GuardEvalContext } from './types';
 import type { GuardAccumulator } from './evaluate';
 
@@ -29,6 +29,11 @@ export const DB_REF_PREFIX = 'dashclaw/contained-db-';
 // the shell classifier grades them 'apply'.
 const GIT_NETWORK_RE = /\bgit\s+(push|pull|fetch)\b/i;
 
+const DB_ENGINE_FLAGS = new Set(['effect_stop', 'effect_gray', 'effect_db_destroy', 'effect_db_change']);
+function isNonDatabaseEngineStop(flag: string): boolean {
+  return flag.startsWith('effect_') && !DB_ENGINE_FLAGS.has(flag);
+}
+
 export function isContainableAct(context: GuardEvalContext): { eligible: boolean; basis: string } {
   const act = context.act as { kind?: string; command?: string } | undefined;
   if (!act || typeof act !== 'object') return { eligible: false, basis: 'no act attached' };
@@ -46,14 +51,25 @@ export function isContainableAct(context: GuardEvalContext): { eligible: boolean
   // `whereless` are deliberately not on that list: those are exactly the acts
   // containment exists for (RFC 2026-09-04, Eligibility).
   if (cls.flags.includes('database')) {
-    const blocking = cls.flags.filter((f) => NON_DATABASE_EFFECT_FLAGS.includes(f));
+    // Engine stop flags (`effect_<kind>`) disqualify too, except the database
+    // ones: destroying tables on the branch is what db containment is for.
+    const blocking = cls.flags.filter((f) => NON_DATABASE_EFFECT_FLAGS.includes(f) || isNonDatabaseEngineStop(f));
     if (blocking.length > 0) {
       return { eligible: false, basis: `database act carries non-database effects [${blocking.join(',')}]` };
     }
+    // A branch holds the database part only. The rest of the command would run for real.
+    if (typeof act.command === 'string' && !runsOnlyDatabaseClients(act.command)) {
+      return { eligible: false, basis: 'the command does more than talk to the database' };
+    }
     return { eligible: true, basis: DB_BASIS };
   }
-  if (cls.derived_action_type !== 'apply' || cls.flags.length > 0) {
-    return { eligible: false, basis: `shell class ${cls.derived_action_type}${cls.flags.length ? ` [${cls.flags.join(',')}]` : ''} not provably file-scoped` };
+  // `effect_gray` is the engine saying "defensible either way" (a redirect over
+  // one tracked file, `git checkout -- .`): exactly the file-scoped work
+  // containment exists for, so it does not disqualify. Any other flag does,
+  // engine stop flags included.
+  const disqualifying = cls.flags.filter((f) => f !== 'effect_gray');
+  if (cls.derived_action_type !== 'apply' || disqualifying.length > 0) {
+    return { eligible: false, basis: `shell class ${cls.derived_action_type}${disqualifying.length ? ` [${disqualifying.join(',')}]` : ''} not provably file-scoped` };
   }
   if (typeof act.command === 'string' && GIT_NETWORK_RE.test(act.command)) {
     return { eligible: false, basis: 'git network subcommand' };

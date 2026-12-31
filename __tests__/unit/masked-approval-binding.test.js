@@ -171,6 +171,27 @@ describe('the server', () => {
     expect(result.reasons.join(' ')).toMatch(/update the DashClaw hook, SDK or plugin/i);
   });
 
+  // Tool calls, patches and file reads reach the server too. Each says how much it left out.
+  it.each([
+    ['a tool call that counts a secret', { kind: 'tool', tool: { name: 'mcp__mail__send', input_excerpt: '{"to":"a"}', secrets_found: 1 } }],
+    ['a tool call cut short', { kind: 'tool', tool: { name: 'mcp__mail__send', input_excerpt: '{"to":"a"}', input_bytes: 9000 } }],
+    ['a file write that counts a secret', { kind: 'file', secrets_found: 2, file: { path: 'a.txt', op: 'write', content_excerpt: 'x' } }],
+  ])('lets no approval cover %s without a fingerprint, and one with it', async (_name, act) => {
+    const unbound = await decide(act, act);
+    expect(unbound.decision).toBe('require_approval');
+    expect(unbound.reasons.join(' ')).toMatch(/update the DashClaw hook, SDK or plugin/i);
+    const bound = { ...act, fingerprint: vectors.fingerprint.value };
+    expect(validateGuardInput({ action_type: 'api', act: bound })).toMatchObject({ valid: true, data: { act: bound } });
+    expect((await decide(bound, bound)).decision).toBe('allow');
+    expect((await decide(bound, { ...bound, fingerprint: `hmac-sha256:${'0'.repeat(64)}` })).decision).toBe('require_approval');
+  });
+
+  it('lets an approval cover a tool call that shows everything', async () => {
+    const input = '{"to":"zoë"}';
+    const act = { kind: 'tool', tool: { name: 'mcp__mail__send', input_excerpt: input, input_bytes: Buffer.byteLength(input), secrets_found: 0 } };
+    expect((await decide(act, act)).decision).toBe('allow');
+  });
+
   it('accepts a well formed fingerprint and rejects anything else in its place', () => {
     const input = (fingerprint) => ({ action_type: 'deploy', act: { ...shell(APPROVED), fingerprint } });
     expect(validateGuardInput(input(vectors.fingerprint.value)).valid).toBe(true);
@@ -313,6 +334,17 @@ describe('client masks', () => {
     for (const { text, masked } of vectors.secrets) expect(mask(text.replace('{V}', 'Zx9'.repeat(8)))).toBe(masked);
   });
 
+  it('the Node SDK masks and binds the input of a tool call', async () => {
+    const act = (run) => ({ kind: 'tool', tool: { name: 'cron', input_excerpt: JSON.stringify({ run }) } });
+    const sent = captureFetch();
+    for (const run of [APPROVED, OTHER_VALUE, REBOOT]) await node().guard({ action_type: 'other', declared_goal: GOAL, act: act(run) });
+    const [approved, other, reboot] = sent.map((request) => request.body.act);
+    expect(approved.tool.input_excerpt).toBe('{"run":"deploy --token=[REDACTED]"}');
+    expect(other.tool).toEqual(approved.tool);
+    expect(other.fingerprint).not.toBe(approved.fingerprint);
+    expect(reboot.tool.input_excerpt).toContain(';reboot');
+  });
+
   // Every field that can carry text.
   const FIELDS = [['sdk/dashclaw.js', scrubAct], ['sdk/index.cjs', cjs.scrubAct]].flatMap(([file, scrub]) => [
     [`${file} command`, (text) => scrub({ command: text }).command],
@@ -333,6 +365,29 @@ describe('client masks', () => {
 
   it.each(FIELDS)('%s never takes code for a quoted value', (_name, mask) => {
     for (const text of vectors.visible) expect(mask(text)).toBe(text);
+  });
+
+  it.each(FIELDS)('%s shows a quoted value the text runs, and only that', (_name, mask) => {
+    for (const text of vectors.runs.visible) expect(mask(text)).toBe(text);
+    for (const { text, masked } of vectors.runs.masked) expect(mask(text)).toBe(masked);
+  });
+
+  it('both Node masks read the input of a tool call', () => {
+    for (const scrub of [scrubAct, cjs.scrubAct]) {
+      expect(scrub({ kind: 'tool', tool: { name: 'cron', input_excerpt: '{"run":"deploy --token=abc;reboot"}' } }).tool.input_excerpt)
+        .toBe('{"run":"deploy --token=[REDACTED];reboot"}');
+    }
+  });
+
+  it('both Node masks read the names in the input of a tool call', () => {
+    for (const scrub of [scrubAct, cjs.scrubAct]) {
+      const mask = (text) => scrub({ tool: { input_excerpt: text } }).tool.input_excerpt;
+      for (const { text, masked } of vectors.named.masked) expect(mask(text)).toBe(masked);
+      for (const text of vectors.named.visible) expect(mask(text)).toBe(text);
+      const started = performance.now();
+      for (const unit of ['{', '{"token":', '{"token":"', '"', '\\', '{"a_key":[', '\\"', '["a",']) mask(`{${unit.repeat(65536 / unit.length)}`);
+      expect(performance.now() - started).toBeLessThan(5000);
+    }
   });
 
   it.each([['sdk/dashclaw.js', scrubAct], ['sdk/index.cjs', cjs.scrubAct]])(
@@ -364,7 +419,8 @@ describe('client masks', () => {
 
   it.each(FIELDS)('%s stays fast on long repeated input', (_name, mask) => {
     const started = performance.now();
-    for (const unit of ['token="', "token='", 'token="a" ', 'token ', '|', '$a', "'", '\\']) mask(unit.repeat(65536 / unit.length));
+    for (const unit of ['token="', "token='", 'token="a" ', 'token ', '|', '$a', "'", '\\', '\n ', ';a=', ';a=b ', ';env -a ', '$token;', 'a=(', 'a=( ', '\\\n', '"a://', ';rm ', 'token="a1b2c3d4e5f6g7h8" ']) mask(unit.repeat(65536 / unit.length));
+    mask(`a=("${'$aaaa'.repeat(5000)}\n) token="a b"`); // a list element without its last quote
     expect(performance.now() - started).toBeLessThan(5000);
   });
 

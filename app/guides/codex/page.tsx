@@ -35,14 +35,14 @@ command = "python"
 args = ["/path/to/DashClaw/mcp-server/bin/dashclaw-mcp.js", "--agent-id", "codex"]
 
 [[hooks.PreToolUse]]
-matcher = "Bash|Edit|Write|MultiEdit"
+matcher = "Bash|apply_patch|Edit|Write|MultiEdit|Agent|mcp__.*"
 [[hooks.PreToolUse.hooks]]
 type = "command"
 command = "python /Users/<you>/.codex/hooks/dashclaw/dashclaw_pretool.py"
 timeoutSec = 3600
 
 [[hooks.PostToolUse]]
-matcher = "Bash|Edit|Write|MultiEdit"
+matcher = "Bash|apply_patch|Edit|Write|MultiEdit|Agent|mcp__.*"
 [[hooks.PostToolUse.hooks]]
 type = "command"
 command = "python /Users/<you>/.codex/hooks/dashclaw/dashclaw_posttool.py"
@@ -215,8 +215,10 @@ codex hooks trust ~/.codex/config.toml:stop:0:0
 ### Tool surface
 Codex's main shell tool is local_shell (not Bash). DashClaw governs both names
 identically: the matcher in the managed config.toml block is
-"Bash|Edit|Write|MultiEdit" and applies to local_shell automatically because
-Codex's hook schema treats local_shell as a Bash-class tool.
+\`Bash|apply_patch|Edit|Write|MultiEdit|Agent|mcp__.*\` and applies to
+local_shell automatically because Codex's hook schema treats local_shell as a
+Bash-class tool. File edits reach the hook as apply_patch, sub-agent spawns
+match Agent, and MCP tool calls match \`mcp__.*\`.
 
 ### Approval policy
 After install, approval_policy = "on-request" is set in the managed block.

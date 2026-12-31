@@ -121,6 +121,13 @@ export function detectPythonCommand() {
   return process.platform === 'win32' ? 'python' : 'python3';
 }
 
+// Which Claude Code tools reach the hook. Same values as HOOK_EVENTS in
+// cli/lib/claude/install.js (that package ships alone, so it cannot import
+// them); __tests__/unit/hook-matchers.test.js fails when any copy differs.
+// Skill is PreToolUse only: the skill scan has no result to record.
+export const PRE_TOOL_MATCHER = 'Agent|Task|Workflow|Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit|WebFetch|Skill|mcp__.*';
+export const POST_TOOL_MATCHER = 'Agent|Task|Workflow|Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit|WebFetch|mcp__.*';
+
 // Hook commands use $CLAUDE_PROJECT_DIR so they resolve correctly regardless
 // of what subdirectory an agent has cd'd into. Relative paths like
 // `.claude/hooks/dashclaw_pretool.py` break the moment any tool changes cwd
@@ -134,7 +141,7 @@ export function hookBlocks(python = 'python') {
   return {
     PreToolUse: [
       {
-        matcher: 'Agent|Task|Workflow|Bash|Edit|Write|MultiEdit|mcp__.*',
+        matcher: PRE_TOOL_MATCHER,
         hooks: [
           {
             type: 'command',
@@ -150,7 +157,7 @@ export function hookBlocks(python = 'python') {
     ],
     PostToolUse: [
       {
-        matcher: 'Agent|Task|Workflow|Bash|Edit|Write|MultiEdit|mcp__.*',
+        matcher: POST_TOOL_MATCHER,
         hooks: [
           {
             type: 'command',
@@ -238,11 +245,7 @@ function mergeSettings(targetRoot, python = detectPythonCommand()) {
     // upgrades commands cleanly without duplicating. Matches only our exact
     // managed filenames — user-authored hooks referencing `dashclaw_` elsewhere
     // survive re-install.
-    const kept = existing.filter((entry) => {
-      const cmds = (entry.hooks || []).map((h) => h.command || '');
-      return !cmds.some(isManagedHookCommand);
-    });
-    settings.hooks[event] = [...kept, ...blocks];
+    settings.hooks[event] = [...withoutManagedHooks(existing), ...blocks];
   }
 
   ensureDir(dirname(settingsPath));
@@ -298,10 +301,9 @@ export function mergeGlobalStopHook(settings, repoRoot, { remove = false, python
 export function globalGovernanceBlocks(repoRoot, python = 'python') {
   // --agent-id: see globalStopCommand — per-harness identity via argv.
   const cmd = (name) => `${python} "${toPosixPath(join(repoRoot, 'hooks', name))}" --agent-id claude-code`;
-  const matcher = 'Agent|Task|Workflow|Bash|Edit|Write|MultiEdit|mcp__.*';
   return {
-    PreToolUse: [{ matcher, hooks: [{ type: 'command', command: cmd('dashclaw_pretool.py'), timeout: 3660 }] }],
-    PostToolUse: [{ matcher, hooks: [{ type: 'command', command: cmd('dashclaw_posttool.py') }] }],
+    PreToolUse: [{ matcher: PRE_TOOL_MATCHER, hooks: [{ type: 'command', command: cmd('dashclaw_pretool.py'), timeout: 3660 }] }],
+    PostToolUse: [{ matcher: POST_TOOL_MATCHER, hooks: [{ type: 'command', command: cmd('dashclaw_posttool.py') }] }],
     Stop: [{ hooks: [{ type: 'command', command: cmd('dashclaw_stop.py') }] }],
     SessionStart: [
       { hooks: [{ type: 'command', command: `${cmd('enforcement_liveness_probe.py')} --source session-start`, timeout: 10 }] },
@@ -322,12 +324,15 @@ export function mergeGlobalGovernanceHooks(settings, repoRoot, { remove = false,
   return next;
 }
 
-function managedHookCommands(entry) {
-  return (entry.hooks || []).map((h) => h.command || '');
-}
-
-function withoutManagedHooks(entries) {
-  return entries.filter((entry) => !managedHookCommands(entry).some(isManagedHookCommand));
+// Removes our hooks and nothing else: a hook the user added next to ours in the
+// same matcher group stays, with the group's matcher.
+export function withoutManagedHooks(entries) {
+  const isManaged = (h) => isManagedHookCommand(h?.command || '');
+  return entries
+    .map((entry) => ((entry?.hooks || []).some(isManaged)
+      ? { ...entry, hooks: entry.hooks.filter((h) => !isManaged(h)) }
+      : entry))
+    .filter((entry, i) => entry === entries[i] || entry.hooks.length > 0);
 }
 
 function mergeHookEvent(settings, event, blocks, remove) {

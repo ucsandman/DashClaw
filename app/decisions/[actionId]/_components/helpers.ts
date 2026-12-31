@@ -1,5 +1,20 @@
 // Pure logic for the Decision Replay page, extracted from page.tsx so the
 // event ordering, risk bands, and drift math are unit-testable.
+import { describeAction, readingOf } from '../../../lib/plain-language';
+
+/** The sentence for a decision, from the act and tags the guard stored with it. */
+export function describeDecision(action: any, guardDecision: any) {
+  const context = guardDecision?.context;
+  return describeAction({
+    declared_goal: action.declared_goal,
+    risk_score: action.risk_score,
+    target: action.target,
+    intel: context?.intel,
+    act: context?.act,
+    evidence_flags: context?.evidence_flags,
+    reading: readingOf(context, action.declared_goal),
+  });
+}
 
 export function formatTime(ts: any) {
   if (!ts) return '--';

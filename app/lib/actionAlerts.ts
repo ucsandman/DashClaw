@@ -4,6 +4,7 @@
  * Always fire-and-forget; never throws.
  */
 
+import { discordText, NO_MENTIONS } from './discordText';
 import type { SqlTag } from './types/db';
 
 type AlertType = 'blocked' | 'pending_approval' | 'high_risk';
@@ -50,11 +51,11 @@ function buildEmbed(action: AlertAction, alertType: AlertType): DiscordEmbed {
     title: `${emoji} DashClaw: ${label}`,
     color,
     fields: [
-      { name: 'Agent', value: action.agent_id || 'unknown', inline: true },
-      { name: 'Type', value: action.action_type || 'unknown', inline: true },
+      { name: 'Agent', value: discordText(action.agent_id || 'unknown', 900), inline: true },
+      { name: 'Type', value: discordText(action.action_type || 'unknown', 900), inline: true },
       { name: 'Risk Score', value: String(action.risk_score ?? 0), inline: true },
-      { name: 'Goal', value: (action.declared_goal || '—').slice(0, 200), inline: false },
-      ...(action.action_id ? [{ name: 'Action ID', value: action.action_id, inline: false }] : []),
+      { name: 'Goal', value: discordText(action.declared_goal || '—', 200), inline: false },
+      ...(action.action_id ? [{ name: 'Action ID', value: discordText(action.action_id, 900), inline: false }] : []),
     ],
     timestamp: new Date().toISOString(),
   };
@@ -85,7 +86,7 @@ async function postToDiscord(webhookUrl: string, embed: DiscordEmbed): Promise<v
   const res = await fetch(webhookUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ embeds: [embed] }),
+    body: JSON.stringify({ embeds: [embed], allowed_mentions: NO_MENTIONS }),
   });
   if (!res.ok && res.status !== 204) {
     console.warn(`[ActionAlerts] Discord returned ${res.status}`);

@@ -30,12 +30,12 @@ export default async function HermesGuidePage() {
 
 hooks:
   pre_tool_call:
-    - matcher: "^(Bash|Edit|Write|MultiEdit|terminal|str_replace_editor|create_file)$"
+    - matcher: "^(Bash|Edit|Write|MultiEdit|terminal|str_replace_editor|create_file|write_file|patch|execute_code|delegate_task|web_extract|mcp__.*)$"
       command: "python \${DASHCLAW_REPO}/.hermes/hooks/dashclaw_pretool_hermes.py"
       timeout: 60
 
   post_tool_call:
-    - matcher: "^(Bash|Edit|Write|MultiEdit|terminal|str_replace_editor|create_file)$"
+    - matcher: "^(Bash|Edit|Write|MultiEdit|terminal|str_replace_editor|create_file|write_file|patch|execute_code|delegate_task|web_extract|mcp__.*)$"
       command: "python \${DASHCLAW_REPO}/.hermes/hooks/dashclaw_posttool_hermes.py"
       timeout: 30
 

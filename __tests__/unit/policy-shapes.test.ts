@@ -304,6 +304,26 @@ describe('a permission also has to cover the request in the act', () => {
 // A permission may only ever cover less than the wide match on the target and
 // the write paths, and a rule may never miss the host a request goes to. Random
 // calls look for a case that breaks either.
+describe('a file act names its files without write_paths', () => {
+  // A read is not copied into write_paths, so the act is the only place that says what it touches.
+  const read = (path: string, paths?: string[]) => ({
+    action_type: 'read', target: 'src/a.ts', act: { kind: 'file', file: { path, op: 'read', ...(paths ? { paths } : {}) } },
+  });
+
+  it('a permission has to cover every file of the act', () => {
+    const grant = { action_type: 'read', target_prefix: 'src/' };
+    expect(grantMatches(grant, read('src/a.ts'))).toBe(true);
+    expect(grantMatches(grant, read('/etc/shadow'))).toBe(false);
+    expect(grantMatches(grant, read('src/a.ts', ['src/a.ts', '/etc/shadow']))).toBe(false);
+  });
+
+  it('a rule that restricts a folder sees a file of the act', () => {
+    expect(targetPrefixMatches('/etc/', read('/etc/shadow'))).toBe(true);
+    expect(targetPrefixMatches('/etc/', read('src/a.ts', ['src/a.ts', '/etc/shadow']))).toBe(true);
+    expect(targetPrefixMatches('/etc/', read('src/a.ts'))).toBe(false);
+  });
+});
+
 describe('permissions stay narrow and rules stay wide', () => {
   const random = (seed: number) => (n: number) => {
     seed = (seed + 0x6d2b79f5) >>> 0;

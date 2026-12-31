@@ -75,7 +75,7 @@ export const PACK_PREVIEWS: Record<string, PackPreview> = {
   },
   'catastrophe-only': {
     name: 'Catastrophe Only',
-    description: 'The self-hosted default — holds mass-destructive operations, secret-file writes, force-pushes over protected branches, and real-money spend for approval, rate-limits runaways. Nothing is refused outright. Everything else runs.',
+    description: 'The self-hosted default — holds mass-destructive operations, the loss of databases, cloud resources and published git history, secrets leaving the machine, secret-file writes, force-pushes over protected branches, guard tampering and system changes, code the guard cannot read, and real-money spend for approval, and warns on runaways. Nothing is refused outright. Everything else runs.',
     recommended_for: 'Every org. Seeded automatically for new self-hosted instances; import here to retrofit an existing one.',
     audience: 'baseline',
     strictness: 'permissive',

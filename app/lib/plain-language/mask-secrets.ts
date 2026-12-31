@@ -53,7 +53,7 @@ export function maskSecrets(value: string): string {
         ? start + redactionMarker(kind ?? 'credential', '', true) : match)
     .replace(NAME_HIDDEN, (match, kind: string, offset: number, all: string) =>
       isAlias(all, offset) || running().endsLike(HIDDEN_NAMES[kind.toLowerCase()] ?? /$^/) ? redactionMarker(kind, '', true) : match)
-    .replace(/[\u202a-\u202e\u2066-\u2069]/g, '\ufffd');
+    .replace(/\p{Cf}/gu, '\ufffd');
 }
 
 /** Recorded data as JSON, with every secret in it masked. */

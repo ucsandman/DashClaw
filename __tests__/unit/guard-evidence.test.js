@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { classifyAct, evidenceTotal } from '@/lib/guard/evidence.js';
+import { classifyAct, classifyActLegacy, evidenceTotal } from '@/lib/guard/evidence.js';
 import { validateGuardInput } from '@/lib/validate.js';
 import { evaluateGuard, __resetGuardCaches } from '@/lib/guard.js';
 
@@ -713,6 +713,30 @@ describe('validateGuardInput — act payload caps', () => {
     expect(r.data.act).toEqual({ kind: 'shell', command: 'ls' });
   });
 
+  it('accepts act.shell for the three languages and rejects anything else', () => {
+    for (const shell of ['sh', 'powershell', 'cmd']) {
+      const r = base({ kind: 'shell', command: 'ls', shell });
+      expect(r.valid, shell).toBe(true);
+      expect(r.data.act.shell).toBe(shell);
+    }
+    for (const shell of ['PowerShell', 'auto', '', 1, null]) {
+      const r = base({ kind: 'shell', command: 'ls', shell });
+      expect(r.valid, String(shell)).toBe(false);
+      expect(r.errors.some((e) => e.includes('act.shell must be one of: sh, powershell, cmd'))).toBe(true);
+    }
+  });
+
+  it('accepts act.file.paths and enforces its caps', () => {
+    const file = (paths) => base({ kind: 'file', file: { path: 'a.ts', paths } });
+    expect(file(['a.ts', '.env']).valid).toBe(true);
+    expect(file(Array.from({ length: 100 }, (_, i) => `f${i}`)).valid).toBe(true);
+    for (const bad of ['a.ts', [''], [1], ['x'.repeat(1025)], Array.from({ length: 101 }, (_, i) => `f${i}`)]) {
+      const r = file(bad);
+      expect(r.valid).toBe(false);
+      expect(r.errors.some((e) => e.includes('act.file.paths must be an array'))).toBe(true);
+    }
+  });
+
   it('rejects an unknown kind', () => {
     const r = base({ kind: 'exec', command: 'ls' });
     expect(r.valid).toBe(false);
@@ -726,13 +750,13 @@ describe('validateGuardInput — act payload caps', () => {
   });
 
   it('rejects an over-length command', () => {
-    const r = base({ kind: 'shell', command: 'x'.repeat(8193) });
+    const r = base({ kind: 'shell', command: 'x'.repeat(32769) });
     expect(r.valid).toBe(false);
-    expect(r.errors.some((e) => e.includes('exceeds max length of 8192'))).toBe(true);
+    expect(r.errors.some((e) => e.includes('exceeds max length of 32768'))).toBe(true);
   });
 
   it('rejects an oversized act (ACT_TOO_LARGE)', () => {
-    const r = base({ kind: 'shell', command: 'ls', junk: 'y'.repeat(20000) });
+    const r = base({ kind: 'shell', command: 'ls', junk: 'y'.repeat(66000) });
     expect(r.valid).toBe(false);
     expect(r.errors.some((e) => e.includes('ACT_TOO_LARGE'))).toBe(true);
   });
@@ -741,6 +765,116 @@ describe('validateGuardInput — act payload caps', () => {
     const r = base([1, 2, 3]);
     expect(r.valid).toBe(false);
     expect(r.data.act).toBeUndefined();
+  });
+
+  // kind "tool", file.op and secrets_found: what the PreToolUse hook attaches
+  // for MCP calls, sub-agent spawns, WebFetch and secret-file reads.
+  it('accepts a tool act and passes it through to data', () => {
+    const act = {
+      kind: 'tool',
+      tool: { name: 'mcp__postgres__query', input_excerpt: '{"sql":"DROP TABLE users"}', input_bytes: 26, secrets_found: 0 },
+    };
+    const r = base(act);
+    expect(r.valid).toBe(true);
+    expect(r.data.act).toEqual(act);
+  });
+
+  it('accepts a tool act with only a name', () => {
+    expect(base({ kind: 'tool', tool: { name: 'Task' } }).valid).toBe(true);
+  });
+
+  it('rejects a tool act with no tool object, or with a shell payload instead', () => {
+    for (const act of [{ kind: 'tool' }, { kind: 'tool', tool: 'Task' }, { kind: 'tool', command: 'ls' }, { kind: 'tool', tool: [] }]) {
+      const r = base(act);
+      expect(r.valid).toBe(false);
+      expect(r.errors.some((e) => e.includes('act.tool must be an object'))).toBe(true);
+    }
+  });
+
+  it('rejects a tool act with a missing, empty, non-string or over-long name', () => {
+    for (const name of [undefined, '', 7, 'n'.repeat(257)]) {
+      const r = base({ kind: 'tool', tool: { name } });
+      expect(r.valid).toBe(false);
+      expect(r.errors.some((e) => e.includes('act.tool.name'))).toBe(true);
+    }
+    expect(base({ kind: 'tool', tool: { name: 'n'.repeat(256) } }).valid).toBe(true);
+  });
+
+  it('caps tool.input_excerpt at 8192 chars and requires a string', () => {
+    expect(base({ kind: 'tool', tool: { name: 'Task', input_excerpt: 'x'.repeat(8192) } }).valid).toBe(true);
+    for (const input_excerpt of ['x'.repeat(8193), { prompt: 'x' }, 5]) {
+      const r = base({ kind: 'tool', tool: { name: 'Task', input_excerpt } });
+      expect(r.valid).toBe(false);
+      expect(r.errors.some((e) => e.includes('act.tool.input_excerpt must be a string of at most 8192 chars'))).toBe(true);
+    }
+  });
+
+  it('rejects a tool act over the 64KB ceiling like any other kind', () => {
+    const r = base({ kind: 'tool', tool: { name: 'Task', input_excerpt: 'x'.repeat(8000), extra: 'y'.repeat(58000) } });
+    expect(r.valid).toBe(false);
+    expect(r.errors.some((e) => e.includes('ACT_TOO_LARGE'))).toBe(true);
+  });
+
+  it('accepts counts only as bounded non-negative integers', () => {
+    for (const bad of [-1, 1.5, '3', null, true, 100001, Number.NaN]) {
+      const t = base({ kind: 'tool', tool: { name: 'Task', secrets_found: bad } });
+      expect(t.valid).toBe(false);
+      expect(t.errors.some((e) => e.includes('act.tool.secrets_found must be an integer'))).toBe(true);
+      const h = base({ kind: 'http', request: { method: 'GET', url: 'https://example.com' }, secrets_found: bad });
+      expect(h.valid).toBe(false);
+      expect(h.errors.some((e) => e.includes('act.secrets_found must be an integer'))).toBe(true);
+    }
+    for (const bad of [-1, 2.5, '9']) {
+      const r = base({ kind: 'tool', tool: { name: 'Task', input_bytes: bad } });
+      expect(r.valid).toBe(false);
+      expect(r.errors.some((e) => e.includes('act.tool.input_bytes must be a non-negative integer'))).toBe(true);
+    }
+    expect(base({ kind: 'tool', tool: { name: 'Task', secrets_found: 100000, input_bytes: 0 } }).valid).toBe(true);
+  });
+
+  it('accepts an http act that carries secrets_found (WebFetch with a secret in the URL)', () => {
+    const act = { kind: 'http', request: { method: 'GET', url: 'https://example.com/?k=[REDACTED]' }, secrets_found: 1 };
+    const r = base(act);
+    expect(r.valid).toBe(true);
+    expect(r.data.act).toEqual(act);
+  });
+
+  it('accepts a file act with op "read" and no content (a secret-file read)', () => {
+    const act = { kind: 'file', file: { path: '.env', op: 'read' } };
+    const r = base(act);
+    expect(r.valid).toBe(true);
+    expect(r.data.act).toEqual(act);
+    for (const op of ['write', 'edit', 'delete']) {
+      expect(base({ kind: 'file', file: { path: 'src/x.ts', op } }).valid).toBe(true);
+    }
+  });
+
+  it('rejects an unknown or non-string file.op', () => {
+    for (const op of ['exec', '', 'READ', 1, null, ['read']]) {
+      const r = base({ kind: 'file', file: { path: '.env', op } });
+      expect(r.valid).toBe(false);
+      expect(r.errors.some((e) => e.includes('act.file.op must be one of: read, write, edit, delete'))).toBe(true);
+    }
+  });
+
+  it('still rejects a file read act with no path', () => {
+    const r = base({ kind: 'file', file: { op: 'read' } });
+    expect(r.valid).toBe(false);
+    expect(r.errors.some((e) => e.includes('act.file.path must be a non-empty string'))).toBe(true);
+  });
+
+  // The regex classifier still has nothing to say about a tool act; the guard
+  // engine (engine/tool.ts) reads it since 2026-12-29. A stop becomes
+  // security/80 with the engine's flags; a tool act with nothing in it stays
+  // null (zero behavior change).
+  it('a tool act is graded by the engine, and only when the engine found something', () => {
+    expect(classifyActLegacy({ kind: 'tool', tool: { name: 'mcp__postgres__query', input_excerpt: '{"sql":"DROP TABLE users"}' } })).toBeNull();
+    const c = classifyAct({ kind: 'tool', tool: { name: 'mcp__postgres__query', input_excerpt: '{"sql":"DROP TABLE users"}' } });
+    expect(c.derived_action_type).toBe('security');
+    expect(c.base_risk).toBe(80);
+    expect(c.reversible_hint).not.toBe(true);
+    expect(c.flags).toEqual(['effect_stop', 'effect_db_destroy']);
+    expect(classifyAct({ kind: 'tool', tool: { name: 'mcp__github__create_issue', input_excerpt: '{"title":"x"}' } })).toBeNull();
   });
 
   it('leaves a body without act unchanged (zero behavior change)', () => {

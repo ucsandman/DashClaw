@@ -93,6 +93,25 @@ _RUNS_STRINGS_PATTERN = re.compile(
 # Block comments, dollar quotes and curly quotes: past one, plain quotes cannot be paired.
 _UNCLEAR_QUOTES_PATTERN = re.compile("/\\*|<#|\\$\\w*\\$|[\u2018-\u201e]")
 
+# A value that is itself a command stays visible, and so does one the text runs
+# later through its variable: `token="rm -rf ~"; $token`. In a here document a
+# variable at the start of a line is only text, so there the second rule is off.
+_DESTRUCTIVE_TEXT_PATTERN = re.compile(
+    r"(?:^|[;&|\n({`'\"])\s{0,20}(?:(?:sudo|doas|env|exec|nohup|time|xargs|then|do|else|timeout\s{1,9}\w{1,9}|\w{1,64}=[^\s;&|]{0,200})\s{1,9}"
+    r"(?:-[^\s;&|]{1,40}\s{1,9}){0,4}){0,4}(?:[\w.~/-]{0,200}/)?"
+    r"(?:rm\s+-|(?:drop|truncate)\s+(?:table|database|schema)\b|delete\s+from\b|git\s+push\b|mkfs|curl\s|wget\s)",
+    re.IGNORECASE)
+_RUN_VARIABLE_PATTERN = re.compile(
+    r"(?:^|[\n;&|]|(?<![\w=])\(|[{!][ \t\n])[ \t]*"
+    r"(?:\w{1,64}=(?:[^\s\"'`(]{0,200}|\"[^\"\n]{0,200}\"|'[^'\n]{0,200}')[ \t]+){0,4}"
+    r"(?:(?:then|do|else|if|while|until|sudo|doas|nohup|exec|command|time|env|nice|xargs|timeout[ \t]+\w{1,9})"
+    r"[ \t]+(?:-\S{1,40}[ \t]+){0,4}){0,4}\"?(?:\$\{?|%)(\w{0,64}(?:password|token|secret))\b", re.IGNORECASE)
+# PowerShell runs a string only after `&`, or `.` at the start of a command; a bare
+# `$token` just prints it, and in `"x" . $token` the dot joins two texts.
+_RUN_VARIABLE_PS_PATTERN = re.compile(
+    r"(?:&|(?:^|[\n;{(|&}=]|\breturn)[ \t]*\.)[ \t]*\$\{?(?:env:)?(\w{0,64}(?:password|token|secret))\b", re.IGNORECASE)
+_VARIABLE_HEAD_PATTERN = re.compile(r"(\$\{?(?:\w{1,16}:)?)?(\w*)\Z")
+
 
 _QUOTE_MARK_PATTERN = re.compile(r"[\"'\\`^\n]")
 
@@ -129,20 +148,92 @@ class _QuoteTracker:
         return not any(quote or escaped == index for _, _, quote, escaped in self._readings)
 
 
+_NOT_RUN_PATTERN = re.compile(
+    r"\"[a-z][a-z0-9+.-]{0,30}://(?:[^\"\s`\\$]|\$(?![({]))*\"|"
+    r"[A-Za-z0-9_]\+?=\((?:[\sA-Za-z0-9_./:=@%+,{}-]|\$(?=[A-Za-z0-9_])|\$\{[A-Za-z0-9_]+\}|"
+    r"\"(?:[^\"`$\\\n]|\$(?=[A-Za-z0-9_])|\$\{[A-Za-z0-9_]+\})*\"|'[^'\n]*')*")
+_GENERATED_PATTERN = re.compile(r"(?!\.{0,2}/|-|(?:.*/)?[a-z]{3,}(?:/|$))[A-Za-z0-9+/=_.-]{16,}")
+
+
+def _looks_generated(value):
+    """A long value with mixed characters, such as a key or a hash. It is always
+    masked: no person reads a command in it. A path made of words is not one."""
+    if not _GENERATED_PATTERN.fullmatch(value):
+        return False
+    mixed = 0
+    for run in re.findall(r"[A-Za-z0-9+/]{8,}", value):
+        size = len(run)
+        dense = (len(re.findall(r"[a-z]+|[A-Z]+|[0-9]+|[+/]", run)) - 1) * 10 >= size * 3
+        upper = len(re.findall(r"[A-Z]", run))
+        if dense and (len(re.findall(r"[0-9]", run)) >= 2 or (size >= 20 and size <= upper * 4 <= size * 3)):
+            mixed += size
+    return mixed >= 12
+
+
+def _text_that_runs(text):
+    """The text without the places where a variable stands at the start of a line
+    or behind `&` and is only a value: a quoted web address, the elements of an
+    array, and a line that goes on after a backslash."""
+    if "<<" in text:
+        return ""
+    tracker = _QuoteTracker(text)
+    out, last = [], 0
+    for match in _NOT_RUN_PATTERN.finditer(text):
+        if tracker.outside(match.start()):
+            found = match.group(0)
+            out.append(text[last:match.start()] + ('""' if found[0] == '"' else found.replace("\n", " ")))
+            last = match.end()
+    lines = ("".join(out) + text[last:]).split("\n")
+    joined = lines[:1]
+    for before, line in zip(lines, lines[1:]):
+        # In a comment the backslash means nothing. cmd has another sign for it,
+        # so a `%name%` keeps its line.
+        if (len(before) - len(before.rstrip("\\"))) % 2 and "#" not in before and "%" not in line:
+            joined[-1] = joined[-1][:-1]
+            joined.append(" " + line)
+        else:
+            joined.append("\n" + line)
+    return "".join(joined)
+
+
+class _CodeInValues:
+    """Tell whether a quoted value is something the text runs."""
+
+    def __init__(self, text):
+        self._text = text
+        self._run = None
+
+    def shows(self, start, keyword, value):
+        if _DESTRUCTIVE_TEXT_PATTERN.search(value):
+            return True
+        if self._run is None:
+            text = _text_that_runs(self._text)
+            self._run = [{m.group(1).lower() for m in rx.finditer(text)}
+                         for rx in (_RUN_VARIABLE_PATTERN, _RUN_VARIABLE_PS_PATTERN)]
+        powershell, head = _VARIABLE_HEAD_PATTERN.search(self._text[max(0, start - 64):start]).groups()
+        return (head + keyword).lower() in self._run[1 if powershell else 0]
+
+
 def _scrub_quoted_values(text):
     """Mask quoted secret values whole. In `echo 'token='; reboot; echo ' done'`
     the quote after `=` closes a string and reboot runs, so a value is masked only
-    when its quote surely opens it. In doubt the text stays as it is.
+    when its quote surely opens it. In doubt the text stays as it is,
+    unless the value looks generated.
     Node parity: sdk/dashclaw.js scrubQuotedValues."""
     match = _SCRUB_QUOTED_PATTERN.search(text)
-    if not match or _RUNS_STRINGS_PATTERN.search(text):
+    if not match:
         return text
     unclear = _UNCLEAR_QUOTES_PATTERN.search(text)
     tracker = _QuoteTracker(text)
+    code = _CodeInValues(text)
+    runs_strings = _RUNS_STRINGS_PATTERN.search(text)
     out, last = [], 0
     while match:
         value_at = resume = match.end(1)
-        if not (unclear and unclear.start() < value_at) and tracker.outside(match.start()):
+        value = text[value_at + 1:match.end() - 1]
+        if _looks_generated(value) or not (
+                runs_strings or code.shows(match.start(), match.group(1).rstrip(" \t=").lower(), value)
+                or (unclear and unclear.start() < value_at) or not tracker.outside(match.start())):
             quote = text[value_at]
             out.append(text[last:value_at] + quote + "[REDACTED]" + quote)
             last = resume = match.end()
@@ -238,6 +329,86 @@ def _scrub_command_text(text):
         lambda m: m.group(0) if m.group(1) else f"{m.group(2)}=[REDACTED]", text)
 
 
+# Names of arguments that hold a secret. A copy of the rules of the hook, see
+# _is_secret_name in hooks/dashclaw_agent_intel/secret_scan.py.
+_SECRET_NAME_PATTERN = re.compile(
+    r"(?:pass(?:word|wd|phrase|code)s?|(?:^|[^a-z]|db|user|root|admin|smtp|redis|mysql)pass|pwd|secrets?|"
+    r"api_?keys?|access_?keys?|private_?keys?|credentials?|creds|"
+    r"(?:encryption|signing|master|session|service|deploy|account|storage)_?key|"
+    r"authorization|bearer|token|jwt|cookies?|(?:^|_)(?:otp|totp|cvv|cvc))\Z|"
+    r"(?:secret|token|password|api_?key|private_?key|access_?key)_", re.IGNORECASE)
+_SECRET_TOKENS_PATTERN = re.compile(
+    r"(?:api|access|refresh|auth|bot|bearer|session|secret|personal|deploy)_tokens\Z", re.IGNORECASE)
+_NOT_SECRET_NAME_PATTERN = re.compile(
+    r"^(?:next|prev|previous|page|continuation|pagination|sync|resume|start|end|max|min|num|total|"
+    r"input|output|prompt|completion|cache|csrf)(?:_?page)?_?tokens?\Z|tokens\Z|"
+    r"_(?:count|limit|type|budget|usage|id|ids|name|names|arn|path|file|version|url|uri|endpoint|"
+    r"header|field|param|env|var|prefix|length|expiry|expires|expires_in|ttl|scopes?|stdin|"
+    r"policy|reset|rotation|manager|store|hint|strength|rules?|required|enabled|status|mode|format|"
+    r"algorithm|provider|engine|symbol|address|decimals|amount|index|in|out|at)\Z", re.IGNORECASE)
+_ENV_KEY_NAME_PATTERN = re.compile(
+    r"^(?!.*(?:PUBLIC|PUBLISHABLE|ANON|PRIMARY|FOREIGN|SORT|CACHE|PARTITION|ISSUE|OBJECT|HOT|ROW)_KEY\Z)"
+    r"[A-Z][A-Z0-9_]{0,80}_KEY\Z")
+_JSON_TOKEN_PATTERN = re.compile(r"\"((?:[^\"\\]|\\[\s\S])*)(\"|\\?\Z)([ \t\r\n]*:)?|-?[0-9][0-9.eE+-]*|[{}\[\]]")
+_REFERENCE_PATTERN = re.compile(r"(?:\$[A-Za-z0-9_]+|\$\{[A-Za-z0-9_]+\}|\[REDACTED\])?")
+_JSON_TYPE_NAMES = ("string", "object", "number", "integer", "boolean", "array", "null")
+
+
+def _names_a_secret(key):
+    try:
+        key = json.loads('"' + key + '"')
+    except ValueError:
+        pass
+    name = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", key).replace("-", "_").strip("_ $@")
+    if _SECRET_TOKENS_PATTERN.search(name):
+        return True
+    if not name or _NOT_SECRET_NAME_PATTERN.search(name):
+        return False
+    return bool(_SECRET_NAME_PATTERN.search(name) or _ENV_KEY_NAME_PATTERN.search(key))
+
+
+def _scrub_named_values(text):
+    """Mask every value below a secret-named key in JSON text, which may be cut.
+    Works on the text, so what is not masked stays as it is written. Null, true,
+    false and a reference such as $TOKEN stay. A cut value stays cut.
+    Node parity: sdk/dashclaw.js scrubNamedValues."""
+    out, last = [], 0
+    depth, masked_from, key, secret = 0, 0, "", False
+    for match in _JSON_TOKEN_PATTERN.finditer(text):
+        token = match.group(0)
+        if match.group(3):
+            key = match.group(1)
+            secret = _names_a_secret(key)
+        elif token in ("{", "["):
+            depth += 1
+            if secret and not masked_from:
+                masked_from = depth
+            secret = False
+        elif token in ("}", "]"):
+            if depth == masked_from:
+                masked_from = 0
+            depth = max(0, depth - 1)
+            secret = False
+        else:
+            value = match.group(1)
+            shown = value is not None and (_REFERENCE_PATTERN.fullmatch(value) or (
+                masked_from and key == "type" and value in _JSON_TYPE_NAMES))
+            if (secret or masked_from) and not shown:
+                closed = value is None or match.group(2) == '"'
+                out.append(text[last:match.start()] + '"[REDACTED]' + ('"' if closed else ""))
+                last = match.end()
+            secret = False
+    return "".join(out) + text[last:]
+
+
+def _scrub_tool_input(text):
+    """The mask for the arguments of a tool call, which are JSON. They can hold a
+    command or a statement, so the rest gets the mask that swallows none."""
+    if text.lstrip(" \t\r\n")[:1] in ("{", "["):
+        text = _scrub_named_values(text)
+    return _scrub_command_text(text)
+
+
 def _scrub_act_headers(headers):
     """Drop Authorization/Cookie/x-api-key entries from a headers map."""
     if not isinstance(headers, dict):
@@ -247,7 +418,7 @@ def _scrub_act_headers(headers):
 
 def scrub_act(act):
     """Pure helper: return a scrubbed deep copy of an `act` payload ({kind,
-    command, request, statement, file}) safe to send as guard/create_action
+    command, request, statement, file, tool}) safe to send as guard/create_action
     evidence. Strips secret-bearing headers and masks common token shapes in
     text excerpts.
     """
@@ -273,6 +444,9 @@ def scrub_act(act):
     if isinstance(file_payload, dict) and isinstance(file_payload.get("content_excerpt"), str):
         content = _scrub_settings(file_payload["content_excerpt"], str(file_payload.get("path")))
         file_payload["content_excerpt"] = _scrub_act_text(content)
+    tool = clone.get("tool")
+    if isinstance(tool, dict) and isinstance(tool.get("input_excerpt"), str):
+        tool["input_excerpt"] = _scrub_tool_input(tool["input_excerpt"])
     return clone
 
 

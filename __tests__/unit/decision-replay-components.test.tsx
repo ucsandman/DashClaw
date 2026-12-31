@@ -12,6 +12,7 @@ vi.mock('next/link', () => ({
 
 import ChronologicalTimeline from '../../app/decisions/[actionId]/_components/ChronologicalTimeline';
 import PoliciesTab from '../../app/decisions/[actionId]/_components/PoliciesTab';
+import ReversibleValue from '../../app/decisions/[actionId]/_components/ReversibleValue';
 import AssumptionsTab from '../../app/decisions/[actionId]/_components/AssumptionsTab';
 import SignalsTab from '../../app/decisions/[actionId]/_components/SignalsTab';
 import EvidenceTab from '../../app/decisions/[actionId]/_components/EvidenceTab';
@@ -53,6 +54,23 @@ describe('ChronologicalTimeline', () => {
   });
 });
 
+describe('ReversibleValue', () => {
+  const tile = (action: Record<string, unknown>, guardDecision: unknown) =>
+    render(<ReversibleValue action={{ ...baseAction, reversible: 1, ...action }} guardDecision={guardDecision} />).container.textContent;
+  const decision = (sql: string) => ({ context: { act: { kind: 'tool', tool: { name: 'mcp__postgres__query', input_excerpt: JSON.stringify({ sql }) } } } });
+
+  it('says no when the guard reads that it cannot be undone, whatever the agent claimed', () => {
+    expect(tile({ declared_goal: 'MCP: postgres/query' }, decision('DROP TABLE users'))).toBe('No');
+    expect(tile({ declared_goal: 'Bash: rm -rf ~' }, { context: { act: { kind: 'shell', command: 'rm -rf ~' } } })).toBe('No');
+  });
+
+  it('keeps the stored value otherwise', () => {
+    expect(tile({ declared_goal: 'MCP: postgres/query' }, decision('SELECT 1'))).toBe('Yes');
+    expect(tile({}, null)).toBe('Yes');
+    expect(tile({ reversible: 0 }, null)).toBe('No');
+  });
+});
+
 describe('PoliciesTab', () => {
   it('shows the ungoverned empty state without a guard decision', () => {
     const { container } = render(
@@ -81,6 +99,29 @@ describe('PoliciesTab', () => {
     expect(container.textContent).toContain('Too risky');
     expect(container.textContent).toContain('no-prod-writes');
     expect(container.textContent).toContain('ASSUMPTIONS_CHECKED: 1');
+  });
+
+  it('says what a held MCP call does, read from the stored act', () => {
+    const { container } = render(
+      <PoliciesTab
+        actionId="act_test_1"
+        action={{ ...baseAction, declared_goal: 'MCP: postgres/query' }}
+        guardDecision={{
+          decision: 'require_approval',
+          created_at: '2026-07-01T09:59:00Z',
+          reason: 'This action deletes a database or the data in it',
+          matched_policies: JSON.stringify([]),
+          context: {
+            act: { kind: 'tool', tool: { name: 'mcp__postgres__query', input_excerpt: '{"sql":"DROP TABLE users"}' } },
+            evidence_flags: ['effect_stop', 'effect_db_destroy'],
+          },
+        }}
+        trace={null}
+        assumptions={[]}
+      />
+    );
+    expect(container.textContent).toContain('In plain English');
+    expect(container.textContent).toContain('Deletes the table "users"');
   });
 
   it('renders non-allow classifier signals from the decision context', () => {

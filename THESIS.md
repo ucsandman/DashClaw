@@ -125,8 +125,10 @@ deployment ran with **all policies off for 18 days** because the default pack
 fired an approval roughly every ten seconds. Therefore:
 
 - **The default policy pack is narrowly scoped.** Its explicit rules hold
-  protected-target destruction, force pushes, secret-file writes, and
-  classified real-money purchases. A risk score or project cleanup command
+  protected-target destruction, the loss of databases, cloud resources and
+  published git history, force pushes over protected branches, secret-file
+  writes, secrets leaving the machine, guard tampering, code the guard cannot
+  read, and classified real-money purchases. A risk score or project cleanup command
   alone is not a universal hold. The [pack source](app/lib/guardrails/packs/catastrophe-only/policies.yml)
   and the instance's active Short List determine the actual interruption set.
 - **Calibration ships on, in its constitutional mode.** The controller runs
@@ -424,8 +426,9 @@ recorded, deliberate act that falsifier #3 (Regrowth) watches for.
   when the stored verdicts no longer match the catalog. A class the default pack
   allows says so in its first line, and a class no shipped rule is aimed at gets
   no page. The run that prompted this found that the
-  default pack holds 6 of the 23 classes tested, which is the narrow default
-  this thesis asks for, and which earlier outward copy overstated. Two pages
+  default pack held 6 of the 23 classes tested, which is the narrow default
+  this thesis asks for, and which earlier outward copy overstated. (Since the
+  default pack decides on what an action does, it holds 19 of the 23.) Two pages
   because an index and a per class URL are the minimum for the content to be
   indexable; they cannot fold into `/docs` or the landing page. Requested by the
   owner in the acquisition brief of 2026-12-29 and delivered as a pull request

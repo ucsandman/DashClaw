@@ -11,6 +11,7 @@ vi.mock('@/lib/llm.js', () => ({ checkSemanticGuardrail: vi.fn() }));
 vi.mock('@/lib/repositories/settings.repository.js', () => ({ getSettings: vi.fn(async () => []) }));
 
 import { evaluatePolicy, evaluateGuard } from '@/lib/guard.js';
+import { isShortListLine, SHORT_LIST_CAP } from '@/lib/guardrails/short-list';
 import { inferPolicyType, PACK_PREVIEWS } from '@/lib/policyPackPreviews.js';
 import { BROWSER_HELD_ACTION } from '@/lib/hosted/browser-action.js';
 import {
@@ -32,8 +33,20 @@ describe('catastrophe-only pack', () => {
     expect(PACK_PREVIEWS['catastrophe-only'].name).toBe('Catastrophe Only');
   });
 
-  it('declares exactly five policies', () => {
-    expect(pack.policies).toHaveLength(5);
+  // 2026-12-29: five lines became nine. Four were added that hold on what the
+  // guard engine read the act to do (`effect_<kind>` flags).
+  it('declares exactly nine policies, in this order', () => {
+    expect(pack.policies.map((p) => p.id)).toEqual([
+      'hold_mass_destructive',
+      'hold_real_money_spend',
+      'hold_secret_file_writes',
+      'hold_force_push_protected',
+      'hold_database_cloud_git_destruction',
+      'hold_secrets_leaving',
+      'hold_guard_tamper_persist_system',
+      'hold_unreadable_code',
+      'rate_limit_runaway_safety',
+    ]);
   });
 
   // Real money is on the Short List (2026-09-04): keyed on the classifier's
@@ -45,15 +58,22 @@ describe('catastrophe-only pack', () => {
     expect(line.policy_type).toBe('risk_threshold');
     expect(line.rules.action).toBe('require_approval');
     expect(line.rules.ungrantable).toBe(true);
-    expect(line.rules.only_evidence_flags).toEqual(['spend']);
+    // `effect_spend` is the engine's tag for a purchase it read (2026-12-29);
+    // the flag is the evidence, so the line fires at any score.
+    expect(line.rules.only_evidence_flags).toEqual(['spend', 'effect_spend']);
+    expect(line.rules.threshold).toBe(0);
   });
 
   // The Short List: the pack IS the list of things that stop the agent, so
-  // every line carries the flag the /policies surface reads.
-  it('every policy is flagged short_list', () => {
+  // every line that holds carries the flag the /policies surface reads. The
+  // rate limit only warns, so it takes no slot. Eight of the ten slots is the
+  // most the pack may use: the other two are the org's own.
+  it('every line that holds is flagged short_list, the warn-only one is not, and two slots stay free', () => {
     for (const p of pack.policies) {
-      expect(p.rules.short_list).toBe(true);
+      expect(p.rules.short_list, p.id).toBe(p.rules.action === 'require_approval' ? true : undefined);
+      expect(isShortListLine(p.policy_type, p.rules), p.id).toBe(p.rules.action === 'require_approval');
     }
+    expect(pack.policies.filter((p) => isShortListLine(p.policy_type, p.rules)).length).toBeLessThanOrEqual(SHORT_LIST_CAP - 2);
   });
 
   it('every policy declares an explicit policy_type (no inference ambiguity)', () => {
@@ -73,14 +93,20 @@ describe('catastrophe-only pack', () => {
       'org_test',
       100,
     );
-    expect(result).toEqual({ action: 'require_approval', reason: expect.stringContaining('100 >= threshold 100') });
+    // threshold 0 since 2026-12-29: the flag decides, not the score.
+    expect(result).toEqual({ action: 'require_approval', reason: 'This action deletes important files or whole folders' });
   });
 
   // 2026-08-21: the score saturates at 100 for `cat .env.example` and friends;
   // the line keys on the catastrophic flag, so score-100 without it passes.
   it('hold_mass_destructive stays silent at risk 100 without protected_target', async () => {
     const policy = pack.policies.find((p) => p.id === 'hold_mass_destructive');
-    expect(policy.rules.only_evidence_flags).toEqual(['protected_target']);
+    // `protected_target` is the fallback for an act the engine could not read;
+    // the rest are the engine's filesystem and disk effects (2026-12-29).
+    expect(policy.rules.only_evidence_flags).toEqual([
+      'protected_target', 'effect_delete', 'effect_move', 'effect_overwrite',
+      'effect_perm', 'effect_device_write', 'effect_write',
+    ]);
     const result = await evaluatePolicy(
       { policy_type: policy.policy_type },
       policy.rules,

@@ -1,5 +1,7 @@
 import { matchedPolicyIds } from './approval-flood';
 import { computeActContentHash } from './act-content-hash';
+import { readAsDestructive } from './grantable';
+import { recordedStopPhrases } from './plain-language';
 import { binaryApprovalDecisions, buildApprovalPreview, type BinaryApprovalDecision } from './plain-language/approval-preview';
 import { getGuardDecisionById } from './repositories/guardrails.repository';
 import {
@@ -122,6 +124,7 @@ export interface RemoteApprovalPreview {
   summary: string;
   target: string;
   consequence: string;
+  irreversible: boolean;
   reason: string;
 }
 
@@ -167,6 +170,7 @@ export function buildRemoteApprovalPreview(
   // classifies opaque evidence without forwarding arbitrary strings.
   // Guard evidence must establish the full action, including the absence of a target.
   const interactive = Boolean(operatorAuthorized && actionId && reviewUrl && deadline > Date.now() &&
+    !readAsDestructive(context ?? {}) &&
     action.status === 'pending_approval' && risk !== null && risk < RISK_MEDIUM_MIN && category === 'review' &&
     actionReversible && !action.containment_status && guard?.decision === 'require_approval' &&
     safeCommand && cleanShell && action.declared_goal === 'Bash: ' + act.command && !approvalEvidence.target &&
@@ -188,11 +192,14 @@ export function buildRemoteApprovalPreview(
       : kind === 'http' ? 'Endpoint in DashClaw'
         : kind === 'sql' ? 'Database target in DashClaw'
           : approvalEvidence.target ? 'Target recorded in DashClaw' : 'See DashClaw for target';
+  // What the guard read the action to do. Fixed phrases, no data of the action.
+  const effects = recordedStopPhrases(context?.evidence_flags);
   const consequence = interactive ? 'The recorded command reads local information'
+    : effects.length > 0 ? [...effects, ...(approvalEvidence.reversibility === 'irreversible' ? ['This cannot be undone.'] : [])].join(' ')
     : approvalEvidence.reversibility === 'irreversible' ? 'May make irreversible changes'
       : 'Review effects in DashClaw';
   const reason = policyCount > 0 ? `Matched ${policyCount} governance ${policyCount === 1 ? 'policy' : 'policies'}`
     : 'Guard requires operator review';
   const choices = interactive ? binaryApprovalDecisions(approvalEvidence) : [];
-  return { actionId, category, risk, expiry, policyCount, reviewUrl, interactive, choices, agent, summary, target, consequence, reason };
+  return { actionId, category, risk, expiry, policyCount, reviewUrl, interactive, choices, agent, summary, target, consequence, irreversible: approvalEvidence.reversibility === 'irreversible', reason };
 }

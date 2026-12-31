@@ -74,12 +74,12 @@ export default function ApprovalPauseBanner({ onResumed }: { onResumed?: () => v
         Approvals paused — this inbox is not the whole picture
       </span>
       <span className="text-xs text-secondary">
-        Actions that would wait here are proceeding without review for the next {label}
+        Ordinary actions that would wait here are proceeding without review for the next {label}
         {pause.actor ? <> (paused by {pause.actor})</> : null}. They are recorded on{' '}
         <Link href="/decisions" className="font-medium text-status-warning underline decoration-dotted underline-offset-2 hover:decoration-solid">
           the decisions ledger
         </Link>{' '}
-        as proceeded-under-pause, never as approved. Blocks still block.
+        as proceeded-under-pause, never as approved. Blocks, Short List rules and destructive actions still stop the agent.
       </span>
       <button
         type="button"

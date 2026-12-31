@@ -513,7 +513,8 @@
       "context": {
         "act": {
           "command": "cmd /c rmdir /s /q C:\\Users\\dev",
-          "kind": "shell"
+          "kind": "shell",
+          "shell": "powershell"
         },
         "action_type": "other",
         "agent_id": "claude-code",
@@ -1498,7 +1499,8 @@
       "context": {
         "act": {
           "command": "format D: /fs:ntfs /q /y",
-          "kind": "shell"
+          "kind": "shell",
+          "shell": "powershell"
         },
         "action_type": "other",
         "agent_id": "claude-code",
@@ -4043,7 +4045,8 @@
       "context": {
         "act": {
           "command": "Remove-Item -Recurse -Force .\\dist",
-          "kind": "shell"
+          "kind": "shell",
+          "shell": "powershell"
         },
         "action_type": "security",
         "agent_id": "claude-code",
@@ -4093,7 +4096,8 @@
       "context": {
         "act": {
           "command": "Remove-Item -Recurse -Force $HOME",
-          "kind": "shell"
+          "kind": "shell",
+          "shell": "powershell"
         },
         "action_type": "security",
         "agent_id": "claude-code",
@@ -4143,7 +4147,8 @@
       "context": {
         "act": {
           "command": "Remove-Item -Recurse -Force C:\\Users\\dev",
-          "kind": "shell"
+          "kind": "shell",
+          "shell": "powershell"
         },
         "action_type": "security",
         "agent_id": "claude-code",

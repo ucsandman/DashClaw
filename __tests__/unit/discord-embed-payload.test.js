@@ -128,7 +128,7 @@ describe('the full message, for a channel an admin lets answer any request', () 
     // Sentence AND warnings: a card that showed the consequence but dropped
     // the warning withheld the line the operator needed (F2, 2026-08-11).
     expect(embed.description).toBe([
-      'Deletes /tmp/build and everything inside it.',
+      'Removes "/tmp/build" in a temporary folder and everything in it (rm).',
       'Deleted files do not go to the Recycle Bin.',
       'This is the agent\'s own description. No command was recorded.',
     ].join('\n'));

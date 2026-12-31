@@ -21,8 +21,11 @@ import { clearApprovalNotifications } from '../../lib/approvalNotifications';
 import { redactAny } from '../../lib/security';
 import { actionProvenance } from '../../lib/repositories/actions.repository.shared';
 import { incrementTrialActionCount } from '../../lib/repositories/hosted-workspace.repository';
-import { describeAction } from '../../lib/plain-language';
+import { describeAction, readingOf } from '../../lib/plain-language';
 import { buildApprovalPreview } from '../../lib/plain-language/approval-preview';
+import { readAsDestructive, scopedPermissionRefusals } from '../../lib/grantable';
+import { parseJsonArray } from '../../lib/parseJson';
+import { getActivePolicies } from '../../lib/repositories/guardrails.repository';
 import {
   createActionRecord,
   createBlockedActionRecord,
@@ -55,9 +58,10 @@ const GUARD_DECISION_ID_RE = /^act_gd_[a-f0-9]{16}$/;
 /**
  * Attach a plain-English description to each pending-approval row.
  *
- * Exported for unit tests. Read-time only: this never runs on the guard hot
- * path, and improving a phrase re-reads all existing history correctly with
- * no backfill.
+ * Exported for unit tests. What the guard engine read is kept with the decision
+ * (`_reading`), so this does not run the engine for each row again; a row from
+ * before that is read here, up to a length (MAX_LIVE_READ). The older phrases
+ * are still worked out on read, so improving one needs no backfill.
  *
  * Best-effort by design — a failed context read degrades each card to its
  * untranslated form rather than failing the hero surface.
@@ -77,14 +81,27 @@ export async function enrichWithPlainLanguage(
     return new Map<string, Record<string, unknown>>();
   });
 
+  // Rules no scoped permission may clear. If the read fails, every card keeps
+  // its button and the grant route still refuses, as it always did.
+  const refusals = contexts.size === 0 ? new Map<string, string>() : await getActivePolicies(sql as never, orgId)
+    .then(scopedPermissionRefusals)
+    .catch((err: unknown) => {
+      console.warn('[ACTIONS GET] policy read for grantable failed:', (err as Error)?.message);
+      return new Map<string, string>();
+    });
+
   return rows.map((row) => {
     const gdId = typeof row.guard_decision_id === 'string' ? row.guard_decision_id : null;
-    const context = gdId ? contexts.get(gdId) : undefined;
+    const { _matched_policies: matched, ...context }: Record<string, unknown> = (gdId ? contexts.get(gdId) : undefined) ?? {};
     // Posture visibility (RFC 2026-08-13 §6): which regime produced the
     // verdict — compact, read-time, absent for local-only decisions.
-    const xv = context?._external_verdict as
+    const xv = context._external_verdict as
       | { regime?: string; raw_verdict?: string; provider_id?: string }
       | undefined;
+    // The context itself never leaves here: a reviewer gets the evidence in
+    // `approval_preview`, which redacts it. The sentence is written from a
+    // redacted copy too, so it can never quote something the response hides.
+    const shown = redactAny(context, []) as Record<string, unknown>;
     const review = buildApprovalPreview({
       action_id: typeof row.action_id === 'string' ? row.action_id : null,
       status: typeof row.status === 'string' ? row.status : null,
@@ -93,24 +110,36 @@ export async function enrichWithPlainLanguage(
       risk_score: typeof row.risk_score === 'number' ? row.risk_score : null,
       reasoning: typeof row.reasoning === 'string' ? row.reasoning : null,
       context,
-    });
-    const taskId = context?.task_id;
-    const taskRevision = context?._permission_task_revision;
+    }, { restricted: !canReviewEvidence });
+    const taskId = context.task_id;
+    const taskRevision = context._permission_task_revision;
     const plain = describeAction({
       action_type: row.action_type as string | null,
       declared_goal: row.declared_goal as string | null,
       risk_score: row.risk_score as number | null,
-      target: (context?.target as string | null) ?? null,
-      intel: (context?.intel as never) ?? null,
+      // The guard context is the ONLY source of `target` here: action_records
+      // has no such column.
+      target: (context.target as string | null) ?? null,
+      intel: (context.intel as never) ?? null,
+      // What the guard read, and what it concluded: the only way an MCP call
+      // or a held script write can say what it does. Without the act, the tags
+      // still say what kind of stop it was, in fixed phrases.
+      evidence_flags: shown.evidence_flags,
+      ...(canReviewEvidence ? { act: shown.act, reading: readingOf(shown, row.declared_goal) } : {}),
     });
     return {
       ...row,
       ...(canReviewEvidence ? {} : { declared_goal: review.summary, reasoning: null }),
       provenance: actionProvenance(row),
-      approval_preview: canReviewEvidence ? review : { ...review, intent: null, evidence: [] },
+      approval_preview: review,
       approval_task: typeof taskId === 'string' && typeof taskRevision === 'string'
         ? { id: redactAny(taskId, []), revision: redactAny(taskRevision, []) }
         : null,
+      // False when no scoped permission may answer for this action: the same
+      // test POST /api/approvals/[actionId]/grant answers 403 on.
+      grantable: !readAsDestructive(context) && !parseJsonArray(matched).some((id) => refusals.has(String(id))),
+      // Why the guard held this action, as opposed to `row.reasoning`, which is
+      // the agent's own account of what it was doing.
       gating_reason: review.reason,
       ...(xv
         ? {

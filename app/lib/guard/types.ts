@@ -57,6 +57,8 @@ export interface GuardEvalContext {
    *  also `apply`). A role that allows the other one covers them. */
   evidence_implied_types?: string[];
   target?: string;
+  /** SERVER-SET-ONLY (same strip as evidence_flags): `target` is the URL foldEvidenceIntoContext copied from an http act. */
+  target_from_act?: boolean;
   write_paths?: unknown;
   provider?: string;
   vendor?: string;

@@ -3,6 +3,7 @@
  * No external dependencies - matches existing project style.
  */
 
+import { ACT_COMMAND_LIMIT } from './act-limits';
 import { stripUnstorableChars } from './pg-text.js';
 import { isActFingerprint } from './act-fingerprint';
 import { ruleScopeError } from './rule-scope';
@@ -384,8 +385,26 @@ const GUARD_INPUT_SCHEMA = {
 // Evidence-first `act` payload — deep validation (caps + per-kind family).
 // The generic object check in GUARD_INPUT_SCHEMA handles the non-object case;
 // this enforces the wire contract (docs/superpowers/specs/2026-07-05-evidence-first-guard.md §1).
-const ACT_KINDS = ['shell', 'http', 'sql', 'file'];
-const ACT_MAX_BYTES = 16 * 1024;
+// `tool` (2026-12): a tool call with no command, file or URL of its own — an
+// MCP call, a sub-agent spawn, any other harness tool. Carries the tool name,
+// an excerpt of the scrubbed arguments, and how many secret values the client
+// removed from them (the values themselves never leave the client).
+const ACT_KINDS = ['shell', 'http', 'sql', 'file', 'tool'];
+// Room for a command of ACT_COMMAND_LIMIT (app/lib/act-limits.ts) and its script.
+const ACT_MAX_BYTES = 64 * 1024;
+// file.op says what the call does to the path. Absent means a write (every
+// client before `op` existed only ever sent writes).
+const ACT_FILE_OPS = ['read', 'write', 'edit', 'delete'];
+// The language of act.command. Sent only when the client knows it (the hook
+// sends "powershell" for the PowerShell tool); absent means "work it out from
+// the text". Names match ShellOptions in app/lib/guard/engine/index.ts.
+const ACT_SHELLS = ['sh', 'powershell', 'cmd'];
+// Every file a multi-file patch touches (Codex apply_patch), file.path included.
+const ACT_FILE_PATHS_MAX = 100;
+// A count of secret values, not the values. Bounded so the field cannot be
+// used to carry anything else.
+const ACT_SECRETS_FOUND_MAX = 100000;
+const isActCount = (v, max) => Number.isInteger(v) && v >= 0 && v <= max;
 const ACT_HTTP_METHODS = ['GET', 'HEAD', 'OPTIONS', 'POST', 'PUT', 'PATCH', 'DELETE', 'TRACE', 'CONNECT'];
 
 function validateActField(act, addError) {
@@ -397,23 +416,27 @@ function validateActField(act, addError) {
     return;
   }
   if (serialized.length > ACT_MAX_BYTES) {
-    addError('act exceeds max serialized size of 16KB (ACT_TOO_LARGE)');
+    addError('act exceeds max serialized size of 64KB (ACT_TOO_LARGE)');
     return;
   }
   if (!ACT_KINDS.includes(act.kind)) {
     addError(`act.kind must be one of: ${ACT_KINDS.join(', ')}`);
     return;
   }
+  // Any kind: secrets the client found in what is about to leave (an http
+  // act's URL). Kind "tool" carries its own count under act.tool.
+  if (act.secrets_found !== undefined && !isActCount(act.secrets_found, ACT_SECRETS_FOUND_MAX)) addError(`act.secrets_found must be an integer from 0 to ${ACT_SECRETS_FOUND_MAX}`);
   // Bounded to a digest, so nothing else (a raw secret above all) rides in it.
   if (act.fingerprint !== undefined && !isActFingerprint(act.fingerprint)) {
     addError('act.fingerprint must be "hmac-sha256:" followed by 64 lowercase hex characters');
   }
   if (act.kind === 'shell') {
     if (typeof act.command !== 'string' || act.command.length === 0) addError('act.command must be a non-empty string for kind "shell"');
-    else if (act.command.length > 8192) addError('act.command exceeds max length of 8192');
+    else if (act.command.length > ACT_COMMAND_LIMIT) addError(`act.command exceeds max length of ${ACT_COMMAND_LIMIT}`);
+    if (act.shell !== undefined && !ACT_SHELLS.includes(act.shell)) addError(`act.shell must be one of: ${ACT_SHELLS.join(', ')}`);
     // The local script the command executes (spend gap 2026-09-04): its body
     // is graded alongside the command text. Excerpt cap keeps command +
-    // excerpt under the 16KB act ceiling.
+    // excerpt under the act ceiling.
     if (act.script !== undefined) {
       if (!isPlainObject(act.script)) addError('act.script must be an object for kind "shell"');
       else {
@@ -437,6 +460,16 @@ function validateActField(act, addError) {
     else if (act.file.path.length > 1024) addError('act.file.path exceeds max length of 1024');
     if (act.file.content_excerpt !== undefined && (typeof act.file.content_excerpt !== 'string' || act.file.content_excerpt.length > 4096)) addError('act.file.content_excerpt must be a string of at most 4096 chars');
     if (act.file.bytes !== undefined && (!Number.isInteger(act.file.bytes) || act.file.bytes < 0)) addError('act.file.bytes must be a non-negative integer');
+    if (act.file.op !== undefined && !ACT_FILE_OPS.includes(act.file.op)) addError(`act.file.op must be one of: ${ACT_FILE_OPS.join(', ')}`);
+    if (act.file.paths !== undefined && !(Array.isArray(act.file.paths) && act.file.paths.length <= ACT_FILE_PATHS_MAX
+      && act.file.paths.every((p) => typeof p === 'string' && p.length > 0 && p.length <= 1024))) addError(`act.file.paths must be an array of at most ${ACT_FILE_PATHS_MAX} non-empty strings of at most 1024 chars`);
+  } else if (act.kind === 'tool') {
+    if (!isPlainObject(act.tool)) { addError('act.tool must be an object for kind "tool"'); return; }
+    if (typeof act.tool.name !== 'string' || act.tool.name.length === 0) addError('act.tool.name must be a non-empty string');
+    else if (act.tool.name.length > 256) addError('act.tool.name exceeds max length of 256');
+    if (act.tool.input_excerpt !== undefined && (typeof act.tool.input_excerpt !== 'string' || act.tool.input_excerpt.length > 8192)) addError('act.tool.input_excerpt must be a string of at most 8192 chars');
+    if (act.tool.input_bytes !== undefined && (!Number.isInteger(act.tool.input_bytes) || act.tool.input_bytes < 0)) addError('act.tool.input_bytes must be a non-negative integer');
+    if (act.tool.secrets_found !== undefined && !isActCount(act.tool.secrets_found, ACT_SECRETS_FOUND_MAX)) addError(`act.tool.secrets_found must be an integer from 0 to ${ACT_SECRETS_FOUND_MAX}`);
   }
 }
 

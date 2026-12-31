@@ -4,6 +4,7 @@
 // URLs normalize to their host; file paths group by their first two segments.
 
 import { RISK_HIGH_MIN } from './riskThresholds';
+import { readAsDestructive } from './grantable';
 import { pathInFolder, readScope, scopeFolder, scopeText } from './rule-scope';
 
 export interface ActionShape {
@@ -249,6 +250,13 @@ function requestOf(context: GrantContext): unknown {
   return act?.kind === 'http' ? act.request?.url : undefined;
 }
 
+/** Every file a file act names. An act that only reads is not copied into write_paths. */
+function filesOf(context: GrantContext): unknown[] {
+  const act = context.act as { kind?: unknown; file?: { path?: unknown; paths?: unknown } | null } | null | undefined;
+  if (act?.kind !== 'file' || !act.file) return [];
+  return [act.file.path, ...(Array.isArray(act.file.paths) ? act.file.paths : [])];
+}
+
 /** A parsed host is lowercase, so the host in a prefix has to be too. */
 function lowerHost(prefix: string): string {
   return prefix.replace(/^[^/]+/, (host) => host.toLowerCase());
@@ -317,8 +325,8 @@ function requestMatches(scopes: string[], address: unknown): boolean {
 }
 
 /**
- * Does this guard context's target, any write path or the request in its act
- * match a target prefix?
+ * Does this guard context's target, any write path, any file in its act or the
+ * request in its act match a target prefix?
  *
  * For rules that RESTRICT. One match is reason enough for a rule to fire. Never
  * use it to permit something: see targetPrefixCovers.
@@ -338,10 +346,10 @@ export function targetPrefixMatches(prefix: string, context: GrantContext): bool
   });
 }
 
-/** Everything a call says it touches: its target and its write paths. */
+/** Everything a call says it touches: its target, its write paths and the files in its act. */
 function namesIn(context: GrantContext): string[] {
   const paths = Array.isArray(context.write_paths) ? context.write_paths : [];
-  return [context.target, ...paths].filter((name): name is string => typeof name === 'string');
+  return [context.target, ...paths, ...filesOf(context)].filter((name): name is string => typeof name === 'string');
 }
 
 /**
@@ -396,13 +404,14 @@ function requestCovered(prefix: string, address: unknown): boolean {
  * a path that steps back up below the prefix.
  *
  * The request in an http act counts as well. The target beside it is only what
- * the caller calls it. A file act needs no such check, because the guard adds
- * its path to write_paths.
+ * the caller calls it. So do the files in a file act: the guard adds the files
+ * it writes to write_paths, but not one it only reads.
  */
 export function targetPrefixCovers(prefix: string, context: GrantContext): boolean {
   const request = requestOf(context);
   const sendsRequest = (context.act as { kind?: unknown } | null | undefined)?.kind === 'http';
   if (sendsRequest && !requestCovered(prefix, request)) return false;
+  if (!filesOf(context).every((path) => entryCovered(prefix, path))) return false;
   const target = context.target ?? '';
   const paths = context.write_paths ?? [];
   if (!Array.isArray(paths)) return false;
@@ -502,6 +511,16 @@ export const NEVER_PRECEDENTED: ReadonlySet<string> = new Set([
   // Real money never earns a standing relaxation: every purchase is its own
   // exact-amount approval (spend gap 2026-09-04).
   'spend',
+  // The guard engine's stop effects (2026-12-29). `effect_stop` rides on
+  // every act the engine says a human should see first, so it alone keeps
+  // all of them out; the two named ones are the classes whose pack lines are
+  // ungrantable (a secret leaving the machine, the guard switched off or the
+  // machine changed for later) and stay listed by name so that removing the
+  // umbrella flag could not open them.
+  'effect_stop',
+  'effect_secret_send', 'effect_secret_read',
+  'effect_guard_tamper', 'effect_persist', 'effect_system',
+  'effect_spend',
   // `psql -c '\\! …'` runs any program.
   'shell_escape',
 ]);
@@ -606,6 +625,40 @@ export function commandShapeKey(declaredGoal: unknown): string | null {
   }
   if (words.length === 0) return null;
   return words.join(' ');
+}
+
+// One program with its arguments. Anything that can start a second one, or send
+// output to a file, is more than the shape says.
+const MORE_THAN_ONE_COMMAND = /[;&|<>`\n\r]|\$[({]/;
+const RUNS_ITS_ARGUMENT = /(?:^|[\s/\\])(?:ba|z|da|k)?sh(?:\.exe)?\s|(?:^|[\s/\\])(?:powershell|pwsh|cmd)(?:\.exe)?\s|(?:^|\s)(?:eval|source|xargs)\s/i;
+
+/**
+ * The shape exception that covers this request, or null. "Stop asking about
+ * `npm run`" is about what runs, so the shape comes from the act when there is
+ * one: the goal line is the agent's own text. Where the guard read the act as
+ * destructive, the act must also be that one command and nothing else.
+ */
+export function exceptedShape(
+  rules: { shape_exceptions?: unknown },
+  context: { declared_goal?: unknown; act?: unknown; evidence_flags?: unknown },
+): string | null {
+  const exceptions = Array.isArray(rules.shape_exceptions) ? rules.shape_exceptions : [];
+  if (exceptions.length === 0) return null;
+  const act = context.act as { kind?: unknown; command?: unknown; tool?: { name?: unknown } } | null | undefined;
+  const command = act?.kind === 'shell' && typeof act.command === 'string' ? act.command : null;
+  const shape = commandShapeKey(command === null ? context.declared_goal : `Bash: ${command}`);
+  if (!shape || !exceptions.includes(shape)) return null;
+  if (command !== null) {
+    if (readAsDestructive(context) && (MORE_THAN_ONE_COMMAND.test(command) || RUNS_ITS_ARGUMENT.test(command))) return null;
+  } else if (act) {
+    // The goal of any other act must name that kind of act, and the tool that is called.
+    const goal = String(context.declared_goal);
+    if (!SHAPE_TOOL_PREFIX.test(goal) || /^(bash|powershell|pwsh|shell)\s*:/i.test(goal.trim())) return null;
+    const called = typeof act.tool?.name === 'string' ? act.tool.name.toLowerCase() : '';
+    const plainName = (name: string) => name.replace(/^(mcp:)?(mcp__)?/, '').replace(/__|\/|\./g, ' ');
+    if (shape.startsWith('mcp:') && plainName(shape) !== plainName(called)) return null;
+  }
+  return shape;
 }
 
 /** Shape of a stored guard_decisions row (action_type column + context JSON text). */

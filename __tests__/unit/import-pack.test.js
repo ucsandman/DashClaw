@@ -91,14 +91,21 @@ describe('import-pack — Short List admission', () => {
   });
 
   // The install banner reads these two numbers. catastrophe-only is the pack
-  // that proves they must be separate: every line opts in with short_list, so
-  // "installed in Watch, none of them can interrupt" would be a flat lie.
-  it('the real catastrophe-only pack installs entirely on the Short List', async () => {
+  // that proves they must be separate: every line that holds opts in with
+  // short_list, so "installed in Watch, none of them can interrupt" would be a
+  // flat lie. Only the warn-only rate limit is watched.
+  it('the real catastrophe-only pack installs its eight holds on the Short List', async () => {
     const policies = await loadPackPolicies('catastrophe-only');
     const result = await importPolicies(vi.fn(), 'org_1', policies);
-    expect(result.imported).toHaveLength(5);
-    expect(result.short_listed).toBe(5);
-    expect(result.watched).toBe(0);
+    // Nine since 2026-12-29 (four effect-keyed hold lines added), eight of
+    // them holds: an empty org keeps two free slots.
+    expect(result.imported).toHaveLength(9);
+    expect(result.short_listed).toBe(8);
+    expect(result.watched).toBe(1);
+    expect(result.skipped).toEqual([]);
+    // The watched line is stored exactly as the pack writes it: it still warns.
+    const rate = stored().find((r) => r.policy_type === 'rate_limit');
+    expect(rate.rules).toEqual({ max_actions: 200, window_minutes: 10, action: 'warn' });
   });
 
   it('a short_list: true line keeps its interrupting action and its flags', async () => {

@@ -18,14 +18,21 @@
 
 hooks:
   # 1. PreToolUse equivalent — block / require_approval / record.
+  #    The matcher names Hermes tools as its tools reference lists them:
+  #    terminal (shell), write_file and patch (file edits), execute_code
+  #    (Python that can call other tools), delegate_task (sub-agent spawns),
+  #    web_extract (fetches URLs), and MCP tools (mcp__<server>__<tool>).
+  #    Left out on purpose: read_file, search_files and web_search — one hook
+  #    process per read is too slow. Add other tool names here if you want
+  #    them governed (cronjob_manage, browser_exec, browser_cdp, computer_use).
   pre_tool_call:
-    - matcher: "^(Bash|Edit|Write|MultiEdit|terminal|str_replace_editor|create_file)$"
+    - matcher: "^(Bash|Edit|Write|MultiEdit|terminal|str_replace_editor|create_file|write_file|patch|execute_code|delegate_task|web_extract|mcp__.*)$"
       command: "python ${DASHCLAW_REPO}/.hermes/hooks/dashclaw_pretool_hermes.py"
       timeout: 60
 
   # 2. PostToolUse equivalent — outcome recording, MCP health update.
   post_tool_call:
-    - matcher: "^(Bash|Edit|Write|MultiEdit|terminal|str_replace_editor|create_file)$"
+    - matcher: "^(Bash|Edit|Write|MultiEdit|terminal|str_replace_editor|create_file|write_file|patch|execute_code|delegate_task|web_extract|mcp__.*)$"
       command: "python ${DASHCLAW_REPO}/.hermes/hooks/dashclaw_posttool_hermes.py"
       timeout: 30
 

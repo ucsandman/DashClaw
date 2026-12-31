@@ -36,6 +36,8 @@ const UNSEEN_SCRIPT_WARNING = "I can't see what is inside that script.";
 const DOWNLOAD_WRITE_WARNING =
   'This saves a file onto your computer at a path the command chose. It can overwrite something you rely on.';
 const REMOTE_DELETE_WARNING = 'Work other people pushed can be lost.';
+/** The older rules know fewer tools than the engine; it withdraws this when it understood the whole command. */
+export const UNREAD_WARNING = "There is more in this command that I can't read. Check it below before approving.";
 const TRUNCATED_CHAIN_WARNING =
   'This command has more steps than I can list here. Read the full command below before approving.';
 
@@ -563,7 +565,7 @@ export function describeBash(command: string, bashIntel?: BashIntel): PlainDescr
   // warning below so "I can't read part of this" stays first.
   if (omitted > 0) warnings.unshift(TRUNCATED_CHAIN_WARNING);
   if (!complete) {
-    warnings.unshift("There is more in this command that I can't read. Check it below before approving.");
+    warnings.unshift(UNREAD_WARNING);
   }
 
   // Same single condition as calmEligible, so the two cannot drift apart.

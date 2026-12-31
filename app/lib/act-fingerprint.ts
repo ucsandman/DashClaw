@@ -14,7 +14,20 @@ export function isActFingerprint(value: unknown): value is string {
  */
 export function isUnboundMaskedAct(act: unknown): boolean {
   if (!act || typeof act !== 'object' || isActFingerprint((act as { fingerprint?: unknown }).fingerprint)) return false;
-  return (JSON.stringify(act) ?? '').includes('[REDACTED]');
+  return (JSON.stringify(act) ?? '').includes('[REDACTED]') || saysItLeftSomethingOut(act);
+}
+
+/**
+ * The act itself says that it does not show everything: it counts secret values
+ * the client took out, or a tool's arguments were longer than the excerpt.
+ */
+function saysItLeftSomethingOut(act: object): boolean {
+  const { secrets_found: found, tool } = act as { secrets_found?: unknown; tool?: { secrets_found?: unknown; input_bytes?: unknown; input_excerpt?: unknown } | null };
+  if (Number(found) > 0) return true;
+  if (!tool || typeof tool !== 'object') return false;
+  if (Number(tool.secrets_found) > 0) return true;
+  const shown = typeof tool.input_excerpt === 'string' ? new TextEncoder().encode(tool.input_excerpt).length : 0;
+  return Number(tool.input_bytes) > shown;
 }
 
 export const UNBOUND_MASKED_ACT_REASON = 'A value in this action was masked, and the client did not say which exact action it stands for, so no approval can release it. Update the DashClaw hook, SDK or plugin on the agent and ask again.';

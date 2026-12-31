@@ -7,7 +7,7 @@
 import { scanForPromptInjection } from '../promptInjection';
 import { EVENTS, publishOrgEvent } from '../events';
 import { computeActContentHash } from '../act-content-hash';
-import { commandShapeKey } from '../policy-shapes';
+import { exceptedShape } from '../policy-shapes';
 import { DECISION_SEVERITY, sevOf } from './internal';
 import type { GuardSql, GuardEvalContext, PolicyRow, PolicyRules, PolicyResult, Preliminary } from './types';
 import { evaluatePolicy, evaluateWebhookPolicy, otherActionTypes } from './policy';
@@ -19,7 +19,8 @@ import type { CalibrationAssessment } from './calibration';
 import { raiseDecision, applyResult } from './evaluate.accumulator';
 import type { GuardAccumulator } from './evaluate.accumulator';
 import type { GuardOptions, GuardPhaseDeps } from './evaluate.types';
-import { notePolicyUnenforceable, demoteToWarn } from './evaluate.grants';
+import { notePolicyUnenforceable, demoteToWarn, gatingEntry } from './evaluate.grants';
+import { readAsDestructive } from '../grantable';
 import type { PlanGrantInfo } from './evaluate.grants';
 import type { GuardFinalizeInput } from './evaluate.finalize';
 
@@ -139,9 +140,11 @@ export async function runCalibrationController(
     // out of its reach, same boundary the interruption budget draws. `applied`
     // can never be true here (the two arms are disjoint on score vs θ), but
     // the guard is cheap and makes that impossible rather than merely untrue.
+    // An act the guard read as destructive stays held at any score.
     let relieved = false;
     if (
       !applied &&
+      !readAsDestructive(context) &&
       (mode === 'active' || mode === 'relief') &&
       assessment.would_relieve &&
       acc.highestDecision === 'require_approval' &&
@@ -281,18 +284,16 @@ export async function runDeviationCheck(
             notePolicyUnenforceable(acc, policy, 'rules is not valid JSON');
             continue;
           }
-          if (Array.isArray(rules.shape_exceptions) && rules.shape_exceptions.length > 0) {
-            const shape = commandShapeKey(context.declared_goal);
-            if (shape && rules.shape_exceptions.includes(shape)) {
-              acc.warnings.push(`Policy "${policy.name}" skipped: shape "${shape}" is an exception you added`);
-              continue;
-            }
+          const excepted = exceptedShape(rules, context);
+          if (excepted) {
+            acc.warnings.push(`Policy "${policy.name}" skipped: shape "${excepted}" is an exception you added`);
+            continue;
           }
           const result = await evaluatePolicy(policy, rules, context, sql, orgId, adjustedRiskScore);
           if (!result) continue;
           applyResult(result, policy, acc);
           if (result.action === 'warn' || result.action === 'require_approval') {
-            acc.gatingPolicies.push({ id: policy.id, name: policy.name, ungrantable: rules.ungrantable === true });
+            acc.gatingPolicies.push(gatingEntry(policy, rules, result.action));
           }
           raiseDecision(acc, result.action);
           if (sevOf(result.action) > sevOf(policyOutcome)) policyOutcome = result.action;

@@ -106,12 +106,12 @@ class TestUsage(unittest.TestCase):
 
 class TestGovernedTools(unittest.TestCase):
     def test_governed_matcher_matches_harness_set(self):
-        for name in ("Agent", "Task", "Workflow", "Bash", "Edit", "Write",
-                     "MultiEdit", "Skill", "mcp__dashclaw__guard"):
+        for name in ("Agent", "Task", "Workflow", "Bash", "PowerShell", "Edit", "Write",
+                     "MultiEdit", "NotebookEdit", "WebFetch", "Skill", "mcp__dashclaw__guard"):
             self.assertTrue(st.is_governed_tool_name(name), name)
 
     def test_governed_matcher_rejects_read_tools(self):
-        for name in ("Read", "Glob", "Grep", "", None, "bash"):
+        for name in ("Read", "Glob", "Grep", "WebSearch", "", None, "bash"):
             self.assertFalse(st.is_governed_tool_name(name), repr(name))
 
     def test_collect_turn_tool_uses_reads_blocks_from_start(self):

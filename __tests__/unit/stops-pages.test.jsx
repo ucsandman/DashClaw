@@ -854,7 +854,8 @@ describe('/stops pages, real data module', () => {
         expect(stance, `${entry.slug} is published but nothing holds it`).not.toBe('none');
         expect(getStopEntry(entry.slug)?.slug).toBe(entry.slug);
       } else {
-        expect(stance, `${entry.slug} is held on a fresh install but has no page`).not.toBe('default');
+        // An incident waits for the owner's review whatever the guard says about its command.
+        if (!entry.heldReason) expect(stance, `${entry.slug} is held on a fresh install but has no page`).not.toBe('default');
         expect(getStopEntry(entry.slug)).toBeNull();
       }
     }

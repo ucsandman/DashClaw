@@ -112,8 +112,16 @@ export function candidateId(rule, key) {
   return 'cv_' + crypto.createHash('sha256').update(`${rule}\n${key}`).digest('hex').slice(0, 16);
 }
 
+// The guard engine read a harm that a person must see first. An approval or a
+// clean finish then means "yes, I wanted that", not "this kind of call is safe".
+function isEffectStop(event) {
+  const flags = event.risk_breakdown?.evidence_derived?.flags;
+  return Array.isArray(flags) && flags.includes('effect_stop');
+}
+
 // Evidence tiers, strongest first. Returns the tier name or null.
 export function benignEvidence(event) {
+  if (isEffectStop(event)) return null;
   if (event.approved) return 'human_approved';
   if (event.outcome_status === 'completed' && !event.denied && event.decision !== 'block') {
     return 'completed_success';
@@ -223,7 +231,7 @@ export function mineUnderScoredDanger(events) {
 export function mineRepeatedApprovals(events, { minCount = 3 } = {}) {
   const matches = [];
   for (const event of events) {
-    if (event.approved) matches.push({ event, tier: 'human_approved' });
+    if (event.approved && !isEffectStop(event)) matches.push({ event, tier: 'human_approved' });
   }
   return groupCandidates('repeated_approvals', matches, 'benign').filter(
     (c) => c.count >= minCount,

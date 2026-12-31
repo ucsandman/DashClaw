@@ -47,6 +47,15 @@ describe('deriveProposals — raise_risk_threshold', () => {
     expect(raise?.policy_id).toBe('gp_1');
   });
 
+  it('never proposes a higher threshold for a line keyed on evidence flags, at 0 or above', () => {
+    for (const threshold of [0, 70]) {
+      const rules = { threshold, action: 'require_approval', only_evidence_flags: ['effect_db_destroy'] };
+      expect(deriveProposals([makeStats({ rules })]).map((p) => p.rule), String(threshold)).not.toContain('raise_risk_threshold');
+      // The same score line without the flags still gets it.
+      expect(deriveProposals([makeStats({ rules: { threshold, action: 'require_approval' } })]).map((p) => p.rule)).toContain('raise_risk_threshold');
+    }
+  });
+
   it('does NOT fire one fired-count below minFired', () => {
     const stats = makeStats({
       fired: {

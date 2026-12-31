@@ -11,8 +11,10 @@ import type { ExternalVerdictEvidence } from './external-verdict';
 import type { CalibrationAssessment } from './calibration';
 import { serverRiskTerms } from './risk';
 import type { RiskBreakdown, EvidenceDerivedBreakdown } from './risk';
-import { classifyAct, evidenceParts } from './evidence';
+import { evidenceParts, gradeAct } from './evidence';
+import type { EngineResult } from './engine/types';
 import type { ActInput } from './evidence';
+import { recordReading } from '../plain-language';
 import type { GuardAccumulator } from './evaluate.accumulator';
 import type { PlanGrantInfo } from './evaluate.grants';
 import type { PlanDeviationOutcome } from './evaluate.checks';
@@ -64,6 +66,22 @@ export interface GuardFinalizeInput {
   executionPolicyVersions: string[] | null;
 }
 
+// The engine's reading of a request's act, kept while the request is decided so
+// that storing its sentence does not run the engine again.
+const readings = new WeakMap<GuardEvalContext, EngineResult | null>();
+
+/**
+ * That reading, when it may be stored: only if redaction left the act exactly as
+ * it was. Otherwise undefined, and the redacted act is read by itself, so the
+ * stored sentence can never hold something the stored act hides.
+ */
+function readingOfStoredAct({ context, safeContextForLog }: GuardFinalizeInput): EngineResult | null | undefined {
+  const reading = readings.get(context);
+  if (reading === undefined) return undefined;
+  const stored = (safeContextForLog as { act?: unknown } | null)?.act;
+  return JSON.stringify(stored) === JSON.stringify(context.act) ? reading : undefined;
+}
+
 export function buildGuardDecisionRow(input: GuardFinalizeInput): GuardDecisionInsert {
   const { context, acc, statuses } = input;
   return {
@@ -94,6 +112,10 @@ export function buildGuardDecisionRow(input: GuardFinalizeInput): GuardDecisionI
       _execution_policy_versions: input.executionPolicyVersions,
       _strict_execution_claim: acc.strictExecutionClaim === true || acc.executionAuthorization?.kind === 'scoped_policy',
       _risk_breakdown: input.riskBreakdown,
+      // What the engine read, in words, so /approvals does not run it again for
+      // every row on every refresh. Always written, so a caller can never supply it. An allowed call waits for
+      // nobody: its page reads it when someone opens it.
+      _reading: acc.highestDecision === 'allow' ? null : recordReading(input.safeContextForLog, readingOfStoredAct(input)),
       // Grading source (evidence|declared) — posture reads this to weight the
       // enforcement dimension; the evidence sibling rides in _risk_breakdown.
       intent_source: input.intentSource,
@@ -155,10 +177,21 @@ export function publishGuardDecisionEvent(input: GuardFinalizeInput): void {
   });
 }
 
+/**
+ * Act shapes this server reads beyond the original four kinds, advertised on
+ * every guard response so a client only sends what will be read correctly:
+ * `tool` (kind "tool": MCP calls, sub agent spawns, other harness tools) and
+ * `file_read` (kind "file" with `op: "read"`, graded as a read and never
+ * matched against write lines). An older server answers without the field and
+ * the hook keeps secret-file reads to itself.
+ */
+export const ACT_CAPABILITIES: readonly string[] = ['tool', 'file_read', 'long_command'];
+
 export function buildGuardResult(input: GuardFinalizeInput) {
   const { context, acc, statuses } = input;
   return {
     decision: acc.highestDecision,
+    act_capabilities: [...ACT_CAPABILITIES],
     decision_id: input.decisionId, // Canonical: the guard-evaluation id (act_gd_*).
     execution_claim_required: true,
     ...(acc.strictExecutionClaim || acc.executionAuthorization?.kind === 'scoped_policy'
@@ -200,7 +233,10 @@ export function buildGuardResult(input: GuardFinalizeInput) {
 // (action_type on mismatch, target/write_paths when absent); returns null when
 // there is no gradeable evidence — the zero-behavior-change path.
 export function foldEvidenceIntoContext(context: GuardEvalContext): EvidenceDerivedBreakdown | null {
-  const evidence = classifyAct(context.act);
+  // Server-set-only, like evidence_flags below: never trust one that arrived.
+  delete context.target_from_act;
+  const { evidence, reading } = gradeAct(context.act);
+  if (context.act) readings.set(context, reading);
   if (!evidence) return null;
 
   const declaredType = typeof context.action_type === 'string' ? context.action_type : undefined;
@@ -236,10 +272,18 @@ export function foldEvidenceIntoContext(context: GuardEvalContext): EvidenceDeri
   const act = context.act as ActInput | undefined;
   if (act && act.kind === 'http' && !context.target && act.request && typeof act.request.url === 'string') {
     context.target = act.request.url;
+    // protected_path must know this is a URL we copied, not a path the caller named.
+    context.target_from_act = true;
   }
-  if (act && act.kind === 'file' && act.file && typeof act.file.path === 'string') {
+  // A read is not a write: `file.op: "read"` (a secret file opened with a read
+  // tool) must not land in write_paths, or the pack's secret-file WRITE line
+  // holds every lone read of `.env`.
+  if (act && act.kind === 'file' && act.file && typeof act.file.path === 'string' && act.file.op !== 'read') {
     const paths = Array.isArray(context.write_paths) ? (context.write_paths as unknown[]).slice() : [];
-    if (!paths.includes(act.file.path)) paths.push(act.file.path);
+    // Every file of a patch, not only the first (`file.paths`).
+    for (const p of [act.file.path, ...(Array.isArray(act.file.paths) ? act.file.paths : [])]) {
+      if (typeof p === 'string' && p !== '' && !paths.includes(p)) paths.push(p);
+    }
     context.write_paths = paths;
   }
 

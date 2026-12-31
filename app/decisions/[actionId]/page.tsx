@@ -17,6 +17,7 @@ import RiskBreakdownPanel from '../../components/RiskBreakdownPanel';
 import { buildTimelineEvents, getRiskColor } from './_components/helpers';
 import ChronologicalTimeline from './_components/ChronologicalTimeline';
 import CausalTimeline from './_components/CausalTimeline';
+import ReversibleValue from './_components/ReversibleValue';
 import PoliciesTab from './_components/PoliciesTab';
 import AssumptionsTab from './_components/AssumptionsTab';
 import SignalsTab from './_components/SignalsTab';
@@ -413,9 +414,7 @@ export default function DecisionReplayPage() {
         </Card>
         <Card hover={false}>
           <CardContent className="pt-4 pb-4 text-center">
-            <div className={`text-2xl font-semibold tabular-nums ${action.reversible ? 'text-success' : 'text-error'}`}>
-              {action.reversible ? 'Yes' : 'No'}
-            </div>
+            <ReversibleValue action={action} guardDecision={guardDecision} />
             <div className="text-[10px] text-tertiary uppercase tracking-wider mt-1">Reversible</div>
           </CardContent>
         </Card>

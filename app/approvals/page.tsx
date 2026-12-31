@@ -801,8 +801,11 @@ export default function ApprovalsPage() {
                         {/* Risk ceiling. Above RISK_HIGH_MIN there is no button
                             to press — a grant minted here could not cover such
                             an action anyway (applyAllowGrants refuses it), so
-                            offering one would be a promise the guard breaks. */}
-                        {canAllow && (riskKnown && action.risk_score < RISK_HIGH_MIN && permissionModes.length > 0 ? (
+                            offering one would be a promise the guard breaks.
+                            The same when a rule that held it, or what the
+                            guard read in it, always needs a person: the grant
+                            route answers 403. */}
+                        {canAllow && (riskKnown && action.risk_score < RISK_HIGH_MIN && permissionModes.length > 0 && action.grantable !== false ? (
                           <button
                             aria-label="Review permission (don't ask again)"
                             aria-expanded={grantingId === action.action_id}

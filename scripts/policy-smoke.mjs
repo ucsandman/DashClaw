@@ -82,7 +82,7 @@ async function exerciseExecutionClaim(payload) {
 // Since v5.27.0 (the Short List), POST /api/policies stores an interrupting
 // rule in Watch (warn) unless the caller opts in with rules.short_list: true,
 // and caps opted-in active lines at 10 per org (the seeded catastrophe pack
-// holds 4 of those slots). Every interrupting smoke policy therefore opts in
+// holds 8 of those slots, so at most TWO smoke lines may be active at once). Every interrupting smoke policy therefore opts in
 // at its call site AND is retired (deactivated) at the end of its section via
 // retirePolicy() so concurrent smoke lines never approach the cap. The gate
 // itself is pinned live by the SL checks below section B1.
@@ -272,31 +272,6 @@ async function main() {
       `decision=${below.json?.decision} matched=${JSON.stringify(below.json?.matched_policies)}`);
   }
 
-  // L1–L2: agent identity family (roadmap v2.2). Composed sub-agent ids
-  // (<parent>:<type>, DASHCLAW_SUBAGENT_IDENTITY=distinct — the default since
-  // v2.2) inherit the parent's targeted policies, so a sub-agent cannot dodge
-  // its parent's rules.
-  {
-    const parent = agentFor('fam');
-    const child = `${parent}:explore`;
-    const pid = await createPolicy('family-block', 'block_action_type',
-      { action_types: [`smoke.family.${RUN}`], short_list: true }, [parent]);
-    const viaChild = await api('POST', '/api/guard', {
-      action_type: `smoke.family.${RUN}`, declared_goal: `family-targeted action via sub-agent ${RUN}`, agent_id: child,
-    });
-    check('L1', 'policy targeted at the parent applies to its composed sub-agent id',
-      viaChild.json?.decision === 'block' && (viaChild.json?.matched_policies || []).includes(pid),
-      `decision=${viaChild.json?.decision} matched=${JSON.stringify(viaChild.json?.matched_policies)}`);
-    const unrelated = await api('POST', '/api/guard', {
-      action_type: `smoke.family.${RUN}`, declared_goal: `same action via an unrelated sub-agent ${RUN}`,
-      agent_id: `${agentFor('fam-other')}:explore`,
-    });
-    check('L2', 'the targeted policy does not leak to unrelated composed ids',
-      !(unrelated.json?.matched_policies || []).includes(pid),
-      `matched=${JSON.stringify(unrelated.json?.matched_policies)}`);
-    await retirePolicy(pid);
-  }
-
   // C1 + C2: /api/actions runs guard internally
   {
     const agent = agentFor('b1'); // reuse the block policy's agent + type
@@ -446,6 +421,31 @@ async function main() {
     // b1/b3 reuse ends here — free their Short List slots.
     await retirePolicy(pidB1);
     await retirePolicy(pidB3);
+  }
+
+  // L1–L2: agent identity family (roadmap v2.2). Composed sub-agent ids
+  // (<parent>:<type>, DASHCLAW_SUBAGENT_IDENTITY=distinct — the default since
+  // v2.2) inherit the parent's targeted policies, so a sub-agent cannot dodge
+  // its parent's rules.
+  {
+    const parent = agentFor('fam');
+    const child = `${parent}:explore`;
+    const pid = await createPolicy('family-block', 'block_action_type',
+      { action_types: [`smoke.family.${RUN}`], short_list: true }, [parent]);
+    const viaChild = await api('POST', '/api/guard', {
+      action_type: `smoke.family.${RUN}`, declared_goal: `family-targeted action via sub-agent ${RUN}`, agent_id: child,
+    });
+    check('L1', 'policy targeted at the parent applies to its composed sub-agent id',
+      viaChild.json?.decision === 'block' && (viaChild.json?.matched_policies || []).includes(pid),
+      `decision=${viaChild.json?.decision} matched=${JSON.stringify(viaChild.json?.matched_policies)}`);
+    const unrelated = await api('POST', '/api/guard', {
+      action_type: `smoke.family.${RUN}`, declared_goal: `same action via an unrelated sub-agent ${RUN}`,
+      agent_id: `${agentFor('fam-other')}:explore`,
+    });
+    check('L2', 'the targeted policy does not leak to unrelated composed ids',
+      !(unrelated.json?.matched_policies || []).includes(pid),
+      `matched=${JSON.stringify(unrelated.json?.matched_policies)}`);
+    await retirePolicy(pid);
   }
 
   // A5: blocks are absolute — approval on identical goal never downgrades block
@@ -1080,6 +1080,8 @@ async function main() {
     const orgWideThresholds = (pol.json?.policies || [])
       .filter((p) => {
         if (!p.active || p.policy_type !== 'risk_threshold') return false;
+        // A line keyed on evidence flags never fires on a score alone.
+        try { const r = typeof p.rules === 'string' ? JSON.parse(p.rules) : p.rules; if (r?.only_evidence_flags?.length) return false; } catch { /* counted below */ }
         if (!p.agent_ids || p.agent_ids === 'null' || p.agent_ids === '[]') return true;
         try { const scoped = JSON.parse(p.agent_ids); return !Array.isArray(scoped) || scoped.length === 0; } catch { return true; }
       })
@@ -1153,6 +1155,7 @@ async function main() {
         check('S5', 'ratified pattern retires (its policy governs it); undo removes the judgment, keeps the policy',
           !stillMined && undo.status === 200 && undo.json?.policy_kept === ratPolicyId,
           `stillMined=${stillMined} undo=${undo.status} kept=${undo.json?.policy_kept}`);
+        if (ratPolicyId) await retirePolicy(ratPolicyId);
       } else {
         check('S4', 'ratify round-trip', false, 'no proposal from S2 to ratify');
         check('S5', 'retire + undo', false, 'no proposal from S2');

@@ -187,7 +187,7 @@ describe('Discord emulator', () => {
       actionId: ACTION,
       state: 'pending',
       title: 'DashClaw approval needed',
-      lines: ['Deletes /tmp/build and everything inside it.', 'Deleted files do not go to the Recycle Bin.', 'This is the agent\'s own description. No command was recorded.', 'Agent: deploy-bot', 'Action: deploy', 'Risk score: 85, irreversible'],
+      lines: ['Removes "/tmp/build" in a temporary folder and everything in it (rm).', 'Deleted files do not go to the Recycle Bin.', 'This is the agent\'s own description. No command was recorded.', 'Agent: deploy-bot', 'Action: deploy', 'Risk score: 85, irreversible'],
       code: 'Bash: rm -rf /tmp/build',
       footer: ACTION,
       buttons: [{ label: 'Approve', decision: 'allow', style: 'primary' }, { label: 'Deny', decision: 'deny', style: 'danger' }],

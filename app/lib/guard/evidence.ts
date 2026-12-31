@@ -9,6 +9,11 @@
  */
 import { psqlSources, readShellCommands, type DatabaseSource } from './shell-reader';
 import { readSqlStatements, type SqlStatement } from './sql-reader';
+import { isCutCommand } from '../act-limits';
+
+import { analyzeAct } from './engine';
+import { analyzeToolAct } from './engine/tool';
+import type { EngineResult } from './engine/types';
 
 /** Wire shape of the optional `act` payload (validated in app/lib/validate.js). */
 export interface ActInput {
@@ -20,7 +25,11 @@ export interface ActInput {
   script?: { path?: unknown; content_excerpt?: unknown };
   request?: { method?: unknown; url?: unknown; body_excerpt?: unknown };
   statement?: unknown;
-  file?: { path?: unknown; content_excerpt?: unknown; bytes?: unknown };
+  file?: { path?: unknown; content_excerpt?: unknown; bytes?: unknown; op?: unknown; paths?: unknown };
+  /** Kind "tool": an MCP call, a sub agent spawn or any other harness tool. */
+  tool?: { name?: unknown; input_excerpt?: unknown; input_bytes?: unknown; secrets_found?: unknown };
+  /** Kind "http": how many secret values the client removed from the URL. */
+  secrets_found?: unknown;
   [field: string]: unknown;
 }
 
@@ -259,6 +268,28 @@ function isCommandWordPosition(skeletonSoFar: string): boolean {
  */
 function codeSkeleton(command: string): string {
   let out = '';
+  // Asked once per quote, so it looks only at what is new since the last time:
+  // a finished word that is no prefix settles its segment, and one that is a
+  // prefix needs no second look. Without this, a long run of quotes took a second.
+  let read = 0;
+  let from = 0;
+  let settled = false;
+  const atCommandWord = (): boolean => {
+    for (; read < out.length; read++) {
+      if (/[|&;\n\r(]/.test(out[read] as string)) {
+        from = read + 1;
+        settled = false;
+      }
+    }
+    if (settled) return false;
+    const tail = out.slice(from);
+    if (!isCommandWordPosition(tail)) settled = true;
+    else {
+      from = out.length;
+      while (from > 0 && /\S/.test(out[from - 1] as string) && !/[|&;\n\r(]/.test(out[from - 1] as string)) from--;
+    }
+    return !settled;
+  };
   let quote: '"' | "'" | null = null;
   for (let i = 0; i < command.length; i++) {
     const ch = command[i] as string;
@@ -287,7 +318,7 @@ function codeSkeleton(command: string): string {
       continue;
     }
     if (ch === '"' || ch === "'") {
-      if (isCommandWordPosition(out)) {
+      if (atCommandWord()) {
         const close = command.indexOf(ch, i + 1);
         const end = close === -1 ? command.length : close;
         out += ` ${command.slice(i + 1, end)}${close === -1 ? '' : ' '}`;
@@ -421,6 +452,17 @@ function isDatabaseCommand(tokens: string[]): boolean {
   if (isDatabaseClient(cmd)) return true;
   const subcommands = DB_MIGRATION_TOOLS.get(toolName(cmd));
   return subcommands ? subcommands.test(tokens.slice(1).join(' ')) : false;
+}
+
+/** Does every command in this text talk to the database, or do nothing the engine would remark on? */
+export function runsOnlyDatabaseClients(command: string): boolean {
+  if (isCutCommand(command)) return false;
+  const commands = readShellCommands(command);
+  // Each one is read by the engine. Nobody writes a migration this long on one line.
+  return commands.length <= 100 && commands.every(({ words }) => isDatabaseCommand(commandSlotTokens(words))
+    // `"select 1" | psql` in PowerShell: a bare string is text, not a program.
+    || (words.length === 1 && /\s/.test(words[0] as string))
+    || readActWithEngine({ kind: 'shell', command: words.map((w) => `'${w.replaceAll("'", "'\\''")}'`).join(' ') })?.harm === 'none');
 }
 
 /** True when this segment's command slot targets a database. Reads the scan
@@ -1016,14 +1058,26 @@ function gradeSqlStatement(s: string): EvidenceClassification {
 
 function classifyFile(act: ActInput): EvidenceClassification {
   const f = act.file ?? {};
-  const path = typeof f.path === 'string' ? f.path : '';
+  // A patch can touch many files (`paths`); the grade is that of the worst one.
+  const paths = [f.path, ...(Array.isArray(f.paths) ? f.paths : [])].filter((p): p is string => typeof p === 'string');
+  // A read (`op: "read"`, sent by the hook for secret files only) is graded
+  // like the same read through the shell: `cat .env` is security/40
+  // secret_exposure, `cat notes.txt` is review/5. Before `op` existed every
+  // file act was a write, so a read sent by a newer hook was graded apply/55
+  // sensitive_path and held as a secret-file WRITE.
+  if (f.op === 'read') {
+    return paths.some((p) => SENSITIVE_PATH_RE.test(p))
+      ? { derived_action_type: 'security', base_risk: 40, modifiers: [], reversible_hint: null, flags: ['secret_exposure'] }
+      : { derived_action_type: 'review', base_risk: 5, modifiers: [], reversible_hint: true, flags: [] };
+  }
   const modifiers: EvidenceModifier[] = [];
   const flags: string[] = [];
-  if (SENSITIVE_PATH_RE.test(path)) {
-    modifiers.push({ reason: `sensitive path ${path}`, delta: 20 });
+  const sensitive = paths.find((p) => SENSITIVE_PATH_RE.test(p));
+  if (sensitive !== undefined) {
+    modifiers.push({ reason: `sensitive path ${sensitive}`, delta: 20 });
     flags.push('sensitive_path');
   }
-  if (CI_CONFIG_RE.test(path)) {
+  if (paths.some((p) => CI_CONFIG_RE.test(p))) {
     modifiers.push({ reason: 'CI / deploy config write', delta: 15 });
     flags.push('ci_config');
   }
@@ -1031,10 +1085,11 @@ function classifyFile(act: ActInput): EvidenceClassification {
 }
 
 /**
- * Classify a caller-attached act, or return null when there is no gradeable
- * evidence (absent / malformed / empty payload). Never throws.
+ * The regex classifier on its own: action type, base risk, modifiers and the
+ * pre-engine flags. Null when there is no gradeable evidence (absent /
+ * malformed / empty payload, or a kind it does not read). Never throws.
  */
-export function classifyAct(act: unknown): EvidenceClassification | null {
+export function classifyActLegacy(act: unknown): EvidenceClassification | null {
   if (!act || typeof act !== 'object' || Array.isArray(act)) return null;
   const a = act as ActInput;
   switch (a.kind) {
@@ -1054,5 +1109,138 @@ export function classifyAct(act: unknown): EvidenceClassification | null {
         : null;
     default:
       return null;
+  }
+}
+
+
+// ── the guard engine ───────────────────────────────────────────────────────
+// The engine (app/lib/guard/engine) reads the act into EFFECTS: what is
+// deleted, destroyed, sent or switched off, and against which target. Since
+// 2026-12-29 it is the authority on HOLDS; this classifier stays the authority
+// on the ledger's numbers. How the two are joined:
+//
+//  1. derived_action_type, base_risk and modifiers always come from the
+//     classifier above, unchanged. Risk scores do not move.
+//  2. The engine's flags are appended to `flags`: `effect_stop` and
+//     `effect_<kind>` for every stop effect, `effect_gray` for a gray one. The
+//     default pack's hold lines key on the `effect_<kind>` flags at any score.
+//  3. Where the engine UNDERSTOOD the act (`understood`: every command was
+//     read by a reader that knows it, no cap was hit), is sure of every effect
+//     and found nothing at all (no stop and no gray effect), the classifier's
+//     `protected_target` flag is dropped: that flag exists only to hold, and
+//     the engine has just said this act is routine (a heredoc that merely
+//     contains `mkfs`, a delete under a temp folder). Every other classifier
+//     flag stays, they describe and never hold alone.
+//  4. In every other case the classifier's flags stand as they were, including
+//     `protected_target`: not parsed, parsed but not understood (`unshare rm
+//     -rf ~`: the wrapper is unknown, so finding nothing proves nothing), half
+//     sure (`rm -rf C:\Users\dana` read as a POSIX command line), thrown, or a
+//     kind the engine does not know. The guard can only get stricter from an
+//     engine failure, never looser, and never crashes on one.
+//  5. A stop effect is never reported with `reversible_hint: true`.
+//  6. A kind only the engine reads (`tool`) yields a classification only when
+//     the engine found something: security/80 for a stop, other/0 for gray.
+//     With nothing found the result is null, the zero-behavior-change path.
+
+const ENGINE_FLAG_RE = /^effect_[a-z_]{1,56}$/;
+
+/** The engine's reading of an act, or null when it has none. Runs the engine. Never throws. */
+export function readActWithEngine(act: unknown): EngineResult | null {
+  if (!act || typeof act !== 'object' || Array.isArray(act)) return null;
+  try {
+    // Tool calls, reads of secret files and URLs the client removed secrets
+    // from are read by engine/tool.ts; everything else by the engine's own
+    // entry point. analyzeToolAct answers null for an act that is not its own.
+    return analyzeToolAct(act) ?? analyzeAct(act);
+  } catch {
+    return null;
+  }
+}
+
+function engineFlagsOf(engine: EngineResult): string[] {
+  const out: string[] = [];
+  if (!Array.isArray(engine.flags)) return out;
+  for (const f of engine.flags) {
+    if (typeof f === 'string' && ENGINE_FLAG_RE.test(f) && !out.includes(f)) out.push(f);
+  }
+  return out;
+}
+
+/**
+ * May the engine overrule the classifier's `protected_target`? Only when it
+ * says it understood EVERY command in the act and is sure of every effect.
+ * `parsed` is not enough: `unshare rm -rf ~` parses, finds nothing (the wrapper
+ * is unknown to it) and must stay held. A missing or odd value counts as false.
+ */
+function engineUnderstoodAsHarmless(engine: EngineResult): boolean {
+  if (engine.parsed !== true || engine.harm !== 'none') return false;
+  if (engine.understood !== true) return false;
+  return Array.isArray(engine.effects) && engine.effects.every((e) => Boolean(e) && e.sure !== false);
+}
+
+/** Join the classifier's grade with the engine's reading (rules 1 to 6 above). Pure. */
+export function mergeEngineReading(
+  legacy: EvidenceClassification | null,
+  engine: EngineResult | null,
+): EvidenceClassification | null {
+  if (!engine) return legacy;
+  const engineFlags = engineFlagsOf(engine);
+  const stop = engine.harm === 'stop' || engineFlags.includes('effect_stop');
+  if (stop && !engineFlags.includes('effect_stop')) engineFlags.unshift('effect_stop');
+
+  if (!legacy) {
+    if (engineFlags.length === 0) return null;
+    if (!stop) return { derived_action_type: 'other', base_risk: 0, modifiers: [], reversible_hint: null, flags: engineFlags };
+    const first = Array.isArray(engine.effects) ? engine.effects.find((e) => e && e.harm === 'stop') : undefined;
+    return {
+      derived_action_type: 'security',
+      base_risk: 80,
+      modifiers: first ? [{ reason: `guard engine: ${first.kind} (${first.rule})`, delta: 0 }] : [],
+      reversible_hint: engine.reversible === false ? false : null,
+      flags: engineFlags,
+    };
+  }
+
+  let flags = legacy.flags.slice();
+  if (!stop && engineUnderstoodAsHarmless(engine) && !engineFlags.includes('effect_gray')) {
+    flags = flags.filter((f) => f !== 'protected_target');
+  }
+  for (const f of engineFlags) if (!flags.includes(f)) flags.push(f);
+  let reversible = legacy.reversible_hint;
+  if (stop) reversible = engine.reversible === false ? false : reversible === true ? null : reversible;
+  return { ...legacy, reversible_hint: reversible, flags };
+}
+
+/**
+ * Classify a caller-attached act, or return null when there is no gradeable
+ * evidence (absent / malformed / empty payload). Never throws.
+ */
+export function classifyAct(act: unknown): EvidenceClassification | null {
+  return gradeAct(act).evidence;
+}
+
+/**
+ * The client names the language, and `find / -delete` is a text search in cmd
+ * but a deletion in a Unix shell, also when PowerShell starts it there. So the
+ * engine overrules `protected_target` only when no reading of the text is harmful.
+ */
+function harmlessInAnyShell(act: unknown): boolean {
+  const { shell } = act as { shell?: unknown };
+  if (shell !== 'powershell' && shell !== 'cmd') return true;
+  return readActWithEngine({ ...(act as object), shell: 'sh' })?.harm === 'none';
+}
+
+/** classifyAct plus the engine reading it was joined with, for a caller that also needs the words. */
+export function gradeAct(act: unknown): { evidence: EvidenceClassification | null; reading: EngineResult | null } {
+  const legacy = classifyActLegacy(act);
+  const reading = readActWithEngine(act);
+  try {
+    const evidence = mergeEngineReading(legacy, reading);
+    if (evidence && legacy?.flags.includes('protected_target') && !evidence.flags.includes('protected_target') && !harmlessInAnyShell(act)) {
+      evidence.flags.push('protected_target');
+    }
+    return { evidence, reading };
+  } catch {
+    return { evidence: legacy, reading };
   }
 }

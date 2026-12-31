@@ -14,6 +14,8 @@ function makeSqlStub(existingNames = []) {
   const selects = [];
   const sql = (strings, ...values) => {
     const text = strings.join(' ');
+    // the memory of which lines this org has had, see wire-pack.test.ts
+    if (text.includes('settings')) return Promise.resolve([]);
     if (text.includes('SELECT')) {
       // WHERE org_id = ${orgId} AND name = ${name}
       const name = values[1];
@@ -39,25 +41,31 @@ function makeSqlStub(existingNames = []) {
 }
 
 describe('loadCatastrophePackPolicies', () => {
-  it('parses exactly five policies from the pack yml', () => {
+  // Nine since 2026-12-29: four lines were added that hold on the guard
+  // engine's effect flags.
+  it('parses exactly nine policies from the pack yml', () => {
     const policies = loadCatastrophePackPolicies();
-    expect(policies).toHaveLength(5);
+    expect(policies).toHaveLength(9);
     expect(policies.map((p) => p.id)).toEqual([
       'hold_mass_destructive',
       'hold_real_money_spend',
       'hold_secret_file_writes',
       'hold_force_push_protected',
+      'hold_database_cloud_git_destruction',
+      'hold_secrets_leaving',
+      'hold_guard_tamper_persist_system',
+      'hold_unreadable_code',
       'rate_limit_runaway_safety',
     ]);
   });
 });
 
 describe('seedCatastrophePack', () => {
-  it('inserts all five policies into an empty org', async () => {
+  it('inserts all nine policies into an empty org', async () => {
     const sql = makeSqlStub([]);
     const result = await seedCatastrophePack(sql, 'org_default');
-    expect(result).toEqual({ imported: 5, skipped: 0 });
-    expect(sql._inserts).toHaveLength(5);
+    expect(result).toEqual({ imported: 9, skipped: 0 });
+    expect(sql._inserts).toHaveLength(9);
     for (const row of sql._inserts) {
       expect(row.orgId).toBe('org_default');
       expect(row.id).toMatch(/^gp_/);
@@ -74,6 +82,10 @@ describe('seedCatastrophePack', () => {
       'Catastrophe Pack — Hold Real-Money Spend for Approval',
       'Catastrophe Pack — Hold Secret-File Writes for Approval',
       'Catastrophe Pack — Hold Force-Push Over Protected Branches',
+      'Catastrophe Pack — Hold Database, Cloud and Git History Destruction for Approval',
+      'Catastrophe Pack — Hold Secrets Leaving the Machine for Approval',
+      'Catastrophe Pack — Hold Guard Tampering, Persistence and System Changes for Approval',
+      'Catastrophe Pack — Hold Unreadable Code for Approval',
       'Catastrophe Pack — Rate-Limit Runaway Agents',
     ]);
   });
@@ -84,21 +96,29 @@ describe('seedCatastrophePack', () => {
       'Catastrophe Pack — Hold Real-Money Spend for Approval',
       'Catastrophe Pack — Hold Secret-File Writes for Approval',
       'Catastrophe Pack — Hold Force-Push Over Protected Branches',
+      'Catastrophe Pack — Hold Database, Cloud and Git History Destruction for Approval',
+      'Catastrophe Pack — Hold Secrets Leaving the Machine for Approval',
+      'Catastrophe Pack — Hold Guard Tampering, Persistence and System Changes for Approval',
+      'Catastrophe Pack — Hold Unreadable Code for Approval',
       'Catastrophe Pack — Rate-Limit Runaway Agents',
     ]);
     const result = await seedCatastrophePack(sql, 'org_default');
-    expect(result).toEqual({ imported: 0, skipped: 5 });
+    expect(result).toEqual({ imported: 0, skipped: 9 });
     expect(sql._inserts).toHaveLength(0);
   });
 
   it('inserts only the missing policy when one already exists', async () => {
     const sql = makeSqlStub(['Catastrophe Pack — Hold Mass-Destructive Operations for Approval']);
     const result = await seedCatastrophePack(sql, 'org_default');
-    expect(result).toEqual({ imported: 4, skipped: 1 });
+    expect(result).toEqual({ imported: 8, skipped: 1 });
     expect(sql._inserts.map((r) => r.name)).toEqual([
       'Catastrophe Pack — Hold Real-Money Spend for Approval',
       'Catastrophe Pack — Hold Secret-File Writes for Approval',
       'Catastrophe Pack — Hold Force-Push Over Protected Branches',
+      'Catastrophe Pack — Hold Database, Cloud and Git History Destruction for Approval',
+      'Catastrophe Pack — Hold Secrets Leaving the Machine for Approval',
+      'Catastrophe Pack — Hold Guard Tampering, Persistence and System Changes for Approval',
+      'Catastrophe Pack — Hold Unreadable Code for Approval',
       'Catastrophe Pack — Rate-Limit Runaway Agents',
     ]);
   });

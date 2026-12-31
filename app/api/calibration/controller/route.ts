@@ -42,6 +42,7 @@ import {
   CALIBRATION_MODE_KEY,
   CALIBRATION_TARGET_KEY,
 } from '../../../lib/guard/calibration';
+import { keyedOnEvidenceFlags } from '../../../lib/effect-phrases';
 import { invalidateGuardCalibrationCache, invalidateGuardSettingsCache } from '../../../lib/guard/caches';
 
 /** Windowed observed rate over the most recent adjudications (display). */
@@ -53,6 +54,8 @@ function riskThresholdPolicies(policies: Array<Record<string, unknown>>): Array<
     if (p.policy_type !== 'risk_threshold') continue;
     let rules: Record<string, unknown> = {};
     try { rules = JSON.parse(String(p.rules ?? '{}')); } catch { /* best-effort: malformed rules — policy still listed with defaults */ }
+    // A line keyed on evidence flags holds on what an action does, so it is no score floor.
+    if (keyedOnEvidenceFlags(rules)) continue;
     out.push({
       id: String(p.id ?? ''),
       name: String(p.name ?? ''),

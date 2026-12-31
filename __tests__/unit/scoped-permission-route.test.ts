@@ -84,6 +84,35 @@ describe('explicit scoped permission endpoint', () => {
     expect(mocks.create).not.toHaveBeenCalled();
   });
 
+  // The guard would not honour such a permission, so it is never offered or written.
+  it.each([
+    ['a Short List rule', { matched_policies: ['gp_line'] }, { short_list: true, action: 'require_approval' }, 403],
+    ['an ungrantable rule', { matched_policies: ['gp_line'] }, { ungrantable: true }, 403],
+    ['a Short List rule that only warns', { matched_policies: ['gp_line'] }, { short_list: true, action: 'warn' }, 200],
+    ['an act the guard read as a stop', { flags: ['effect_stop', 'effect_secret_send'] }, {}, 403],
+    ['a protected target', { flags: ['protected_target'] }, {}, 403],
+  ])('answers for %s as the guard does', async (_why, held, rules, status) => {
+    const { flags, ...row } = held as { flags?: string[]; matched_policies?: string[] };
+    mocks.source.mockResolvedValue({ ...source, ...row, context: JSON.stringify({ ...context, evidence_flags: flags }) });
+    mocks.policies.mockResolvedValue([{ id: 'gp_line', name: 'Line', policy_type: 'risk_threshold', rules: JSON.stringify(rules) }]);
+    const preview = await GET(new Request(`${route}?mode=duration&ttl_hours=1`, { headers }), params);
+    expect(preview.status).toBe(status);
+    if (status === 200) return;
+    expect(await preview.json()).toMatchObject({ code: 'GRANT_REFUSED_BY_POLICY' });
+    expect((await post('duration')).status).toBe(403);
+    expect(mocks.approve).not.toHaveBeenCalled();
+  });
+
+  it('does not count a sibling whose hold the permission would leave standing', async () => {
+    mocks.candidates.mockResolvedValue({ rows: [
+      { ...source, action_id: 'act_same' },
+      { ...source, action_id: 'act_listed', matched_policies: ['gp_line'] },
+      { ...source, action_id: 'act_stop', context: JSON.stringify({ ...context, evidence_flags: ['effect_stop'] }) },
+    ], truncated: false });
+    mocks.policies.mockResolvedValue([{ id: 'gp_line', name: 'Line', policy_type: 'risk_threshold', rules: '{"short_list":true}' }]);
+    expect(await getPreview('duration')).toMatchObject({ matched_ids: ['act_source', 'act_same'], nonmatching_count: 2 });
+  });
+
   it('rejects a task reassigned since the guarded invocation', async () => {
     mocks.task.mockResolvedValue({ id: 'task-1', revision: 'new revision' });
     expect(await (await post('task')).json()).toMatchObject({ code: 'GRANT_TASK_UNVERIFIED' });

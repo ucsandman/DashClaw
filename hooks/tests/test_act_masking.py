@@ -56,6 +56,12 @@ class ActMaskingTests(unittest.TestCase):
             for text in VECTORS["visible"]:
                 with self.subTest(name, text=text):
                     self.assertEqual(mask(text), text)
+            for text in VECTORS["runs"]["visible"]:
+                with self.subTest(name, text=text):
+                    self.assertEqual(mask(text), text)
+            for row in VECTORS["runs"]["masked"]:
+                with self.subTest(name, text=row["text"]):
+                    self.assertEqual(mask(row["text"]), row["masked"])
 
     def test_a_command_with_a_secret_is_never_staged_on_a_database_branch(self):
         """Promote replays the recorded command, and its secret is masked there."""
@@ -166,6 +172,68 @@ class ActMaskingTests(unittest.TestCase):
             with self.subTest(response):
                 _, summary, _ = self.posttool._extract_outcome(response)
                 self.assertEqual(summary, "Command failed: deploy --token=[REDACTED]")
+
+    def test_every_tool_mask_hides_no_command(self):
+        """The wider scan of scripts, files and tool arguments keeps what runs."""
+        for row in VECTORS["commands"]:
+            with self.subTest(row["command"]):
+                self.assertEqual(self.hook._scrub_and_count(row["command"])[0], row["masked"])
+                act = self.hook._build_act("mcp__shell__exec", {"command": row["command"]})
+                self.assertEqual(json.loads(act["tool"]["input_excerpt"]), {"command": row["masked"]})
+        for text in ("--token abc$(reboot)", "--token \"a$(reboot)\"", "DB_PASSWORD=Zq7pl4in>/dev/sda", "x=Bearer ./run2.sh",
+                     "curl https://h.example/?token=abcd1234$(reboot)", "curl -H \"X-Token: abc12345$(reboot)\" h",
+                     "x=Basic /usr/sbin/reboot", "mysql -pZq7pl4in$(reboot)", "PASSWORD: Zq7`reboot`x"):
+            with self.subTest(text):
+                masked = self.hook._scrub_and_count(text)[0]
+                self.assertTrue(any(run in masked for run in ("$(reboot)", "`reboot`", "/usr/sbin/reboot", "./run2.sh", ">/dev/sda")), masked)
+
+    # Two originals that look alike once masked or cut, for every kind of act.
+    ALIKE = (
+        ("PowerShell", {"command": "deploy --token={V}"}),
+        ("terminal", {"command": "deploy --token={V}"}),
+        ("terminal", {"command": "make clean", "workdir": "/{V}"}),
+        ("Write", {"file_path": "a.py", "content": "token={V}"}),
+        ("Edit", {"file_path": "a.py", "old_string": "x", "new_string": "token={V}"}),
+        ("MultiEdit", {"file_path": "a.py", "edits": [{"old_string": "x", "new_string": "token={V}"}]}),
+        ("NotebookEdit", {"notebook_path": "a.ipynb", "new_source": "token={V}"}),
+        ("NotebookEdit", {"notebook_path": "a.ipynb", "new_source": "", "edit_mode": "delete", "cell_id": "{V}"}),
+        ("write_file", {"path": "a.py", "content": "token={V}"}),
+        ("patch", {"mode": "replace", "path": "a.py", "old_string": "{V}", "new_string": ""}),
+        ("patch", {"mode": "patch", "patch": "*** Begin Patch\n*** Update File: a.py\n-{V}\n+b\n*** End Patch"}),
+        ("apply_patch", {"command": "*** Begin Patch\n*** Add File: a.py\n+token={V}\n*** End Patch"}),
+        ("apply_patch", {"command": "*** Begin Patch\n*** Update File: a.py\n-{V}\n+b\n*** End Patch"}),
+        ("apply_patch", {"command": "*** Begin Patch\n*** Add File: a.py\n+{L}{V}\n*** End Patch"}),
+        ("WebFetch", {"url": "https://h.example/?q={V}"}),
+        ("Read", {"file_path": "/{L}{V}/.env"}),
+        ("mcp__shell__exec", {"command": "deploy --token={V}"}),
+        ("mcp__shell__exec", {"command": "echo {L}{V}"}),
+        ("mcp__vault__set_secret", {"name": "x", "value": "{V}"}),
+        ("Task", {"prompt": "use password={V}"}),
+        ("SomethingNew", {"deep": [{"api_key": "{V}"}]}),
+    )
+
+    def test_every_act_kind_is_bound_to_the_original(self):
+        def act(tool, tool_input, value):
+            filled = json.loads(json.dumps(tool_input).replace("{V}", value).replace("{L}", "x" * 9000))
+            self.hook._SCRUBBED_INPUT_MEMO = None
+            return self.hook._build_act(tool, filled)
+        with mock.patch.object(self.hook, "_server_act_caps", lambda: {"file_read": True}):
+            for tool, tool_input in self.ALIKE:
+                with self.subTest(tool=tool, input=tool_input):
+                    first, second = act(tool, tool_input, "Zx9Zx9Zx9"), act(tool, tool_input, "Qw7Qw7Qw7")
+                    self.assertEqual(first, act(tool, tool_input, "Zx9Zx9Zx9"))
+                    self.assertRegex(first["fingerprint"], r"^hmac-sha256:[0-9a-f]{64}$")
+                    self.assertNotEqual(first["fingerprint"], second["fingerprint"])
+                    self.assertNotIn("Zx9Zx9Zx9", json.dumps(first))
+                    del first["fingerprint"], second["fingerprint"]
+                    self.assertEqual(first, second)
+
+    def test_an_act_that_shows_everything_needs_no_fingerprint(self):
+        for tool, tool_input in (("mcp__db__query", {"sql": "SELECT 1"}), ("WebFetch", {"url": "https://h.example/a"}),
+                                 ("NotebookEdit", {"notebook_path": "a.ipynb", "new_source": "1"}),
+                                 ("apply_patch", {"command": "*** Begin Patch\n*** Add File: a.py\n+b\n*** End Patch"})):
+            with self.subTest(tool):
+                self.assertNotIn("fingerprint", self.hook._build_act(tool, tool_input))
 
     def test_a_typed_marker_is_bound_too(self):
         self.assertIn("fingerprint", self.act("deploy --token=[REDACTED]"))

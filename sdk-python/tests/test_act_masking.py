@@ -93,6 +93,19 @@ class ActMaskingTests(unittest.TestCase):
                 text = row["text"].replace("{V}", "Zx9" * 8)
                 self.assertEqual(scrub_act(shell(text))["command"], row["masked"])
 
+    def test_the_input_of_a_tool_call_is_masked_and_bound(self):
+        def sent(run):
+            client = Client()
+            act = {"kind": "tool", "tool": {"name": "cron", "input_excerpt": json.dumps({"run": run})}}
+            client.guard({"action_type": "other", "declared_goal": GOAL, "act": act})
+            return client.sent[0]["act"]
+
+        approved, other = sent("deploy --token=abc"), sent("deploy --token=xyz")
+        self.assertEqual(approved["tool"]["input_excerpt"], '{"run": "deploy --token=[REDACTED]"}')
+        self.assertEqual(approved["tool"], other["tool"])
+        self.assertNotEqual(approved["fingerprint"], other["fingerprint"])
+        self.assertIn(";reboot", sent("deploy --token=abc;reboot")["tool"]["input_excerpt"])
+
     def test_every_field_shows_what_follows_a_value(self):
         for name, mask in FIELDS.items():
             for row in VECTORS["text"] + VECTORS["quoted"]:
@@ -101,6 +114,30 @@ class ActMaskingTests(unittest.TestCase):
             for text in VECTORS["visible"]:
                 with self.subTest(name, text=text):
                     self.assertEqual(mask(text), text)
+
+    def test_a_quoted_value_the_text_runs_stays_visible(self):
+        for name, mask in FIELDS.items():
+            for text in VECTORS["runs"]["visible"]:
+                with self.subTest(name, text=text):
+                    self.assertEqual(mask(text), text)
+            for row in VECTORS["runs"]["masked"]:
+                with self.subTest(name, text=row["text"]):
+                    self.assertEqual(mask(row["text"]), row["masked"])
+
+    def test_the_names_in_the_input_of_a_tool_call_are_read(self):
+        def mask(text):
+            return scrub_act({"tool": {"input_excerpt": text}})["tool"]["input_excerpt"]
+
+        for row in VECTORS["named"]["masked"]:
+            with self.subTest(row["text"]):
+                self.assertEqual(mask(row["text"]), row["masked"])
+        for text in VECTORS["named"]["visible"]:
+            with self.subTest(text):
+                self.assertEqual(mask(text), text)
+        started = time.perf_counter()
+        for unit in ("{", '{"token":', '{"token":"', '"', "\\", '{"a_key":[', '\\"', '["a",'):
+            mask("{" + unit * (65536 // len(unit)))
+        self.assertLess(time.perf_counter() - started, 10)
 
     def test_a_value_in_backticks_stays_visible_in_every_file(self):
         rows = VECTORS["backticks"]
@@ -131,8 +168,10 @@ class ActMaskingTests(unittest.TestCase):
     def test_the_mask_stays_fast_on_long_repeated_input(self):
         for name, mask in FIELDS.items():
             started = time.perf_counter()
-            for unit in ('token="', "token='", 'token="a" ', "token ", "|", "$a", "'", "\\"):
+            for unit in ('token="', "token='", 'token="a" ', "token ", "|", "$a", "'", "\\", "\n ", ";a=", ";a=b ", ";env -a ", "$token;",
+                         "a=(", "a=( ", "\\\n", '"a://', ";rm ", 'token="a1b2c3d4e5f6g7h8" '):
                 mask(unit * (65536 // len(unit)))
+            mask('a=("' + "$aaaa" * 5000 + '\n) token="a b"')  # a list element without its last quote
             with self.subTest(name):
                 self.assertLess(time.perf_counter() - started, 10)
 

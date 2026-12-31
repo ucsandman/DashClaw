@@ -14,7 +14,7 @@ describe('approval review evidence', () => {
     });
 
     expect(review.request_id).toBe('act_review');
-    expect(review.summary).toMatch(/read/i);
+    expect(review.summary).toMatch(/shows the contents|read/i);
     expect(review.intent).toBe('Inspect cached files');
     expect(review.reason).toBe('Shell review policy');
     expect(review.evidence).toEqual([

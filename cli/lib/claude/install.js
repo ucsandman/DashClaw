@@ -200,12 +200,15 @@ async function downloadHooksBundle(endpoint, hooksDst, { fetchImpl = fetch } = {
 // Claude Code settings.json merge
 // ---------------------------------------------------------------------------
 
-const HOOK_EVENTS = {
+// The PreToolUse / PostToolUse matchers have copies in scripts/install-hooks.mjs,
+// hooks/settings.json, the plugin's hooks.json, the Claude Code guide and the
+// Stop hook's coverage regex; __tests__/unit/hook-matchers.test.js compares them.
+export const HOOK_EVENTS = {
   // timeout is SECONDS (Claude Code hook schema). 3600000 was a ms value in a
   // seconds field: seconds*1000 overflows the harness's 32-bit timer, the hook
   // is cancelled instantly, and every block/approval wait FAILS OPEN.
-  PreToolUse: { matcher: 'Agent|Task|Workflow|Bash|Edit|Write|MultiEdit|Skill|mcp__.*', script: 'dashclaw_pretool.py', timeout: 3660 },
-  PostToolUse: { matcher: 'Agent|Task|Workflow|Bash|Edit|Write|MultiEdit|mcp__.*', script: 'dashclaw_posttool.py' },
+  PreToolUse: { matcher: 'Agent|Task|Workflow|Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit|WebFetch|Skill|mcp__.*', script: 'dashclaw_pretool.py', timeout: 3660 },
+  PostToolUse: { matcher: 'Agent|Task|Workflow|Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit|WebFetch|mcp__.*', script: 'dashclaw_posttool.py' },
   Stop: { script: 'dashclaw_stop.py' },
   // Enforcement-liveness probe (v8.2): runs once at session start, self-throttles
   // to once/12h, detaches, and files a verdict at /setup. `optional` means the
@@ -237,12 +240,40 @@ const HOOK_EVENTS = {
   ],
 };
 
+/**
+ * Every script a DashClaw installer has ever registered. Matched as an exact
+ * file name: a user's own `my_dashclaw_notes.sh` is not ours to remove. Same
+ * list as scripts/install-hooks.mjs (hook-matchers.test.js holds them equal).
+ */
+export const MANAGED_HOOK_FILES = [
+  'dashclaw_pretool.py',
+  'dashclaw_posttool.py',
+  'dashclaw_stop.py',
+  'dashclaw_db_containment.py',
+  'dashclaw_session_digest.py',
+  'enforcement_liveness_probe.py',
+  'dashclaw_scope_sync.py',
+];
+const MANAGED_HOOK_RE = new RegExp(
+  `(^|[\\\\/])(${MANAGED_HOOK_FILES.map((f) => f.replace('.', '\\.')).join('|')})(["'\\s]|$)`,
+);
+
+function isManagedHook(h) {
+  return typeof h?.command === 'string' && MANAGED_HOOK_RE.test(h.command);
+}
+
 export function isManagedHookEntry(entry) {
-  return (entry?.hooks || []).some(
-    (h) =>
-      typeof h?.command === 'string' &&
-      (h.command.includes('dashclaw_') || h.command.includes('enforcement_liveness_probe')),
-  );
+  return (entry?.hooks || []).some(isManagedHook);
+}
+
+/**
+ * Remove the managed hooks and nothing else: a hook the user added next to
+ * ours in the same matcher group stays, with the group's matcher.
+ */
+function withoutManagedHooks(entries) {
+  return entries
+    .map((e) => (isManagedHookEntry(e) ? { ...e, hooks: e.hooks.filter((h) => !isManagedHook(h)) } : e))
+    .filter((e, i) => e === entries[i] || e.hooks.length > 0);
 }
 
 function buildEntryForSpec(hooksDir, python, agentId, spec) {
@@ -284,7 +315,9 @@ export function buildHookEntries(hooksDir, python, agentId = DEFAULT_AGENT_ID) {
 
 /**
  * Merge the managed hook entries into a Claude Code settings.json file:
- * previous dashclaw-managed entries are replaced, everything else preserved.
+ * previous dashclaw-managed hooks are replaced, everything else preserved.
+ * This is also how an existing install gets a new matcher: the matcher is
+ * stored in the user's settings.json and changes only when this runs again.
  */
 export function mergeClaudeSettings(settingsPath, hooksDir, python, agentId = DEFAULT_AGENT_ID) {
   let settings = {};
@@ -301,7 +334,7 @@ export function mergeClaudeSettings(settingsPath, hooksDir, python, agentId = DE
   const managed = buildHookEntries(hooksDir, python, agentId);
   for (const [event, entries] of Object.entries(managed)) {
     const existing = Array.isArray(settings.hooks[event]) ? settings.hooks[event] : [];
-    settings.hooks[event] = [...existing.filter((e) => !isManagedHookEntry(e)), ...entries];
+    settings.hooks[event] = [...withoutManagedHooks(existing), ...entries];
   }
   mkdirSync(dirname(settingsPath), { recursive: true });
   writeFileSync(settingsPath, JSON.stringify(settings, null, 2) + '\n');

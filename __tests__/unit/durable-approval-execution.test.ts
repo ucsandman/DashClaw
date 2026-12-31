@@ -112,6 +112,23 @@ describe('durable approval authority', () => {
     }));
   });
 
+  // The guard copies an http act's URL into `target` when it decides. Given back
+  // as if the caller had named it, a file rule such as **/*.pem would hold a
+  // claim the guard had already cleared.
+  it('does not hand a target the server copied back as one the caller named', async () => {
+    const http = { kind: 'http', request: { method: 'GET', url: 'https://docs.example.com/key.pem' } };
+    const stored = { act: http, action_type: 'api', target: http.request.url };
+    evaluateGuard.mockResolvedValue({ decision: 'allow', decision_id: 'new-allow' });
+    claimActionExecution.mockResolvedValue({ execution_claimed_at: new Date(0) });
+    for (const copied of [true, false]) {
+      getExecutionCandidate.mockResolvedValue({ execution_protocol: 1, guard_context: { ...stored, ...(copied && { target_from_act: true }) } });
+      await authorizeActionExecutionDetailed(sql, { ...claim, act: http });
+      const context = evaluateGuard.mock.lastCall?.[1];
+      expect(context).not.toHaveProperty('target_from_act');
+      expect(context.target).toBe(copied ? undefined : http.request.url);
+    }
+  });
+
   it('blocks legacy fail-open when reevaluation discovers a strict decision', async () => {
     getExecutionCandidate.mockResolvedValue({ execution_protocol: 1, guard_context: intent });
     evaluateGuard.mockResolvedValue({ decision: 'require_approval', decision_id: 'new-hold', strict_execution_claim: true });

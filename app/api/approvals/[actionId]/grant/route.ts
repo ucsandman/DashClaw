@@ -22,6 +22,7 @@ import {
   permissionBinding, permissionMode, permissionRiskCovered, samePermissionBinding,
 } from '../../../../lib/guard/scoped-permissions';
 import type { PermissionMode } from '../../../../lib/guard/scoped-permissions';
+import { DESTRUCTIVE_PERMISSION_REFUSAL, readAsDestructive, scopedPermissionRefusals } from '../../../../lib/grantable';
 import {
   getActivePolicies,
   getGuardDecisionById,
@@ -181,12 +182,15 @@ async function prepareScopedGrant(
     return { error: 'A live task assigned to this verified agent could not be confirmed.', code: 'GRANT_TASK_UNVERIFIED', status: 409 } as const;
   }
 
-  const policies = await getActivePolicies(sql, orgId);
-  const ungrantable = new Map(policies.filter((policy) => policy.policy_type !== 'allow_grant' && parseJsonObject(policy.rules).ungrantable === true)
-    .map((policy) => [String(policy.id), String(policy.name)]));
-  const refusedBy = (candidate: PendingApprovalForGrant) => parseIdArray(candidate.matched_policies).find((id) => ungrantable.has(id));
-  const blocker = refusedBy(action);
-  if (blocker) return { error: `"${ungrantable.get(blocker)}" is marked ungrantable.`, code: 'GRANT_REFUSED_BY_POLICY', status: 403 } as const;
+  const refusals = scopedPermissionRefusals(await getActivePolicies(sql, orgId));
+  // Why the guard would ignore the permission for this action, or null.
+  const refusalFor = (candidate: PendingApprovalForGrant) => {
+    const held = parseIdArray(candidate.matched_policies).find((id) => refusals.has(id));
+    if (held) return refusals.get(held)!;
+    return readAsDestructive(parseJsonObject(candidate.context)) ? DESTRUCTIVE_PERMISSION_REFUSAL : null;
+  };
+  const refusal = refusalFor(action);
+  if (refusal) return { error: refusal, code: 'GRANT_REFUSED_BY_POLICY', status: 403 } as const;
 
   const createdAt = new Date();
   const expiresAt = new Date(createdAt.getTime() + ttlHours * 3_600_000).toISOString();
@@ -198,7 +202,7 @@ async function prepareScopedGrant(
   const candidates = await listPendingApprovalsForGrant(sql, orgId, binding.action_type);
   const siblings = candidates.rows.filter((candidate) => candidate.action_id !== actionId);
   const matches = siblings.filter((candidate) => {
-    if (candidate.created_by === userId || refusedBy(candidate)) return false;
+    if (candidate.created_by === userId || refusalFor(candidate)) return false;
     const candidateContext = parseJsonObject(candidate.context);
     const candidateBinding = sourceBinding(candidate, candidateContext);
     return candidateBinding && samePermissionBinding(rules, candidateBinding)

@@ -4,6 +4,7 @@
 // params. Data-driven from policy rows — unknown types fall into `custom`.
 
 import { shapeKey } from '../policy-shapes';
+import { describeFlagScope, describeGitPush, holdsOnFlagsAlone } from '../effect-phrases';
 import {
   buildPolicySummary as describeFormSummary,
   decompilePolicyForm,
@@ -86,9 +87,17 @@ export function buildContract(
       ...(editable ? { editable } : {}),
     });
 
+    // A rule on the git command itself. Beside a list of action types, both must match.
+    const push = describeGitPush(rules.git_push);
+    const pushText = push && Array.isArray(rules.action_types) && rules.action_types.length > 0
+      ? `${push}${onTarget(rules)}, when the action is one of: ${listTypes(rules.action_types)}`
+      : push && `${push}${onTarget(rules)}`;
+
     switch (row.policy_type) {
       case 'require_approval':
-        if (!Array.isArray(rules.action_types) || rules.action_types.length === 0) {
+        if (pushText) {
+          view.interrupts.push(s(pushText));
+        } else if (!Array.isArray(rules.action_types) || rules.action_types.length === 0) {
           view.custom.push({ policy_id: row.id, name: row.name, policy_type: row.policy_type });
         } else {
           view.interrupts.push(s(`action is one of: ${listTypes(rules.action_types)}${onTarget(rules)}`));
@@ -111,7 +120,13 @@ export function buildContract(
         break;
       }
       case 'risk_threshold': {
-        const txt = `risk score reaches ${rules.threshold}`;
+        // A line keyed on what an action does names that, not a score of 0.
+        const does = describeFlagScope(rules.only_evidence_flags);
+        const txt = !does
+          ? `risk score reaches ${rules.threshold}`
+          : holdsOnFlagsAlone(rules)
+            ? does
+            : `${does}, at risk score ${rules.threshold} or higher`;
         if (rules.action === 'block') view.blocks.push(s(txt));
         else if (rules.action === 'require_approval') view.interrupts.push(s(txt));
         else view.silent.push(s(txt));
@@ -132,7 +147,7 @@ export function buildContract(
         }
         break;
       case 'block_action_type':
-        view.blocks.push(s(`action is one of: ${listTypes(rules.action_types)}${onTarget(rules)}`));
+        view.blocks.push(s(pushText ?? `action is one of: ${listTypes(rules.action_types)}${onTarget(rules)}`));
         break;
       case 'delegation_constraint': {
         const parent = typeof rules.parent === 'string' && rules.parent !== '*' ? rules.parent : 'any parent';

@@ -21,9 +21,10 @@ Standard library only.
 
 import os
 import stat
+import sys
 import time
 
-from .tool_recognizer import categories_from
+from .tool_recognizer import categories_come_from_project_file, categories_from
 
 # Unlimited waits let calls run: the harness cuts off a hook after an hour
 # (Codex) or 3660 seconds (Claude Code) and then runs the call that was waiting.
@@ -31,6 +32,9 @@ _LONGEST_APPROVAL_WAIT = 3000
 _LONGEST_REQUEST = 60
 # More than any real settings file, and still read in no time.
 _LARGEST_FILE = 256 * 1024
+# The kernel answers for the files below these. They pass for plain files of
+# size 0, and some of them have no end.
+_KERNEL_FOLDERS = ("/proc/", "/sys/")
 # Seconds, for all files together: some secret managers serve a .env through a
 # named pipe and fill it once it is opened.
 _LONGEST_WAIT = 3
@@ -98,10 +102,10 @@ def _wait():
     time.sleep(_PAUSE)
 
 
-def _refuse_unsafe(info):
+def _refuse_unsafe(info, pipes):
     """Only a plain file or a named pipe is read. Never a device, and never the
     input the hook gets the tool call from: that would hide the call."""
-    if not (stat.S_ISREG(info.st_mode) or stat.S_ISFIFO(info.st_mode)):
+    if not (stat.S_ISREG(info.st_mode) or (pipes and stat.S_ISFIFO(info.st_mode))):
         raise OSError("not a file")
     try:
         own_input = os.path.samestat(info, os.fstat(0))
@@ -119,16 +123,20 @@ def _open(path):
             _wait()
 
 
-def _read_bytes(path):
-    _refuse_unsafe(os.stat(path))
+def _read_bytes(path, largest=_LARGEST_FILE, pipes=True):
+    """At most `largest` bytes and one more, which says that there is more. The
+    size a file claims to have is never trusted."""
+    if os.path.realpath(path).startswith(_KERNEL_FOLDERS):
+        raise OSError("not a file on a disk")
+    _refuse_unsafe(os.stat(path), pipes)
     fd = _open(path)
     try:
         info = os.fstat(fd)
-        _refuse_unsafe(info)  # again, in case the file was swapped in between
+        _refuse_unsafe(info, pipes)  # again, in case the file was swapped in between
         raw = b""
-        while len(raw) <= _LARGEST_FILE:
+        while len(raw) <= largest:
             try:
-                part = os.read(fd, _LARGEST_FILE + 1 - len(raw))
+                part = os.read(fd, largest + 1 - len(raw))
             except BlockingIOError:  # the program that fills the pipe is not done
                 _wait()
                 continue
@@ -138,21 +146,34 @@ def _read_bytes(path):
                 return raw
             else:  # nobody has started to fill the pipe
                 _wait()
-        return raw[:raw.rfind(b"\n") + 1]  # never half a line
+        return raw
     finally:
         os.close(fd)
 
 
-def read_lines(path):
-    """The lines of one settings file. [] when there is no such file, None when
-    there is one that could not be read. Never raises and never waits long:
-    Claude Code runs the tool call when a PreToolUse hook crashes or takes too
-    long."""
+def read_file(path, largest):
+    """The bytes of a plain file, links followed. None when it is anything else,
+    cannot be read, or holds more than `largest` bytes. Never raises."""
+    try:
+        raw = _read_bytes(path, largest, pipes=False)
+    except Exception:
+        return None
+    return raw if len(raw) <= largest else None
+
+
+def read_lines(path, largest=_LARGEST_FILE, pipes=True):
+    """The lines of one settings file, the first `largest` bytes of it. [] when
+    there is no such file, None when there is one that could not be read. Never
+    raises and never waits long: Claude Code runs the tool call when a PreToolUse
+    hook crashes or takes too long."""
     try:
         if os.path.isdir(path) or not os.path.lexists(path):  # some name a virtual environment .env
             return []
         # utf-8-sig: Windows editors may put a byte order mark before the first name.
-        text = _read_bytes(path).decode("utf-8-sig", errors="replace")
+        raw = _read_bytes(path, largest, pipes)
+        if len(raw) > largest:
+            raw = raw[:raw.rfind(b"\n") + 1]  # never half a line
+        text = raw.decode("utf-8-sig", errors="replace")
         return text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
     except FileNotFoundError:
         return []
@@ -226,6 +247,7 @@ class _Loader:
         self.from_environment = frozenset(os.environ)
         self.ignored, self.unread = [], []
         self.installed = self._read(self.own_file)
+        self.from_projects = frozenset()
         self.files = self._project_files(hook_dir)
 
     def run(self):
@@ -250,6 +272,7 @@ class _Loader:
         for name in _NEUTRAL:
             self._fill(name, report=False)
         self._refuse_rerouting()
+        self.from_projects = frozenset(os.environ) - self.from_environment - frozenset(self.installed)
         return self.ignored, self.unread
 
     def _read(self, path):
@@ -320,6 +343,8 @@ class _Loader:
                 self.ignored.append((_CATEGORIES, path, ""))
             if wanted - current:
                 _set(_CATEGORIES, ",".join(sorted(current | wanted)))
+                if _CATEGORIES not in self.installed:
+                    categories_come_from_project_file()
 
     def _fill(self, name, is_safe=lambda value: True, report=True):
         settled = name in self.from_environment or name in self.installed
@@ -360,6 +385,10 @@ class _Loader:
                     self._ignore(name, path)
 
 
+# Names in the environment whose value a project file put there.
+from_projects = frozenset()
+
+
 def load(hook_file):
     """Load the settings for one hook script into the environment. Returns the
     project file lines that were not followed, as [(name, path, owner)], and the
@@ -367,9 +396,36 @@ def load(hook_file):
     trusted source that has the setting, or ""."""
     # Test isolation: the caller passes everything the hook may see. Never set
     # this in production.
+    global from_projects
     if os.environ.get("DASHCLAW_DISABLE_DOTENV"):
         return [], []
-    return _Loader(os.path.dirname(os.path.abspath(hook_file))).run()
+    loader = _Loader(os.path.dirname(os.path.abspath(hook_file)))
+    found = loader.run()
+    from_projects = loader.from_projects
+    return found
+
+
+def outcome_without_a_verdict(hook_file):
+    """The exit code for a tool call that the PreToolUse hook could not judge,
+    asked by run_hook.cjs after that hook died: 2 holds the call, 0 lets it run.
+    The same rule as _exit_ungovernable and _check_configured in
+    dashclaw_pretool.py. Prints one sentence that says why."""
+    _, unread = load(hook_file)
+    configured = ((os.environ.get("DASHCLAW_BASE_URL") or os.environ.get("DASHCLAW_URL"))
+                  and os.environ.get("DASHCLAW_API_KEY"))
+    own_file = os.path.join(os.path.dirname(os.path.abspath(hook_file)), ".env")
+    if not configured and own_file not in unread:
+        return 0  # no server is set up here, so nobody asked for a guard
+    says = "[DashClaw] The hook stopped before it could judge this call, so it was NOT governed. "
+    policy = (os.environ.get("DASHCLAW_GUARD_UNAVAILABLE_POLICY") or "block").lower()
+    if (os.environ.get("DASHCLAW_HOOK_MODE") or "enforce") == "observe":
+        says, code = says + "Proceeding, because observe mode never blocks.", 0
+    elif policy in ("allow", "warn"):
+        says, code = says + "Proceeding (DASHCLAW_GUARD_UNAVAILABLE_POLICY=%s)." % policy, 0
+    else:
+        says, code = says + "Blocked. Run the call again. If this stays, reinstall the DashClaw hooks.", 2
+    sys.stderr.write(says + "\n")
+    return code
 
 
 def installer_file(hook_file):

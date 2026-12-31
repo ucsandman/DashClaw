@@ -393,8 +393,12 @@ header values are stripped and `oc_live_*`/`sk-*`/`ghp_*`/`Bearer …` tokens an
 URLs and excerpts. The mask ends where the value ends, so whoever reviews
 `deploy --token=abc;reboot` sees `deploy --token=[REDACTED];reboot`. A quoted value
 is masked whole: `--token="a;b"` becomes `--token="[REDACTED]"`. It stays visible
-when it may hold something that runs, such as `"$(reboot)"` or a string given to
-`eval` or `sh -c`. A value in backticks stays visible in every file.
+when it may hold something that runs, such as `"$(reboot)"`, a string given to
+`eval` or `sh -c`, or a value the text runs later (`token="reboot now"; $token`).
+A long value that looks generated is always masked. The `input_excerpt` of a
+`tool` act is JSON, and there every value below a secret-named key such as
+`password` or `api_key` is masked too.
+A value in backticks stays visible in every file.
 In an `.ini`, `.cfg`, `.properties` or `.toml` file a setting such as
 `password= "value"` is masked too. In any other file, `.env` and `.conf` included, a
 shell may run what follows the space, so it stays visible.

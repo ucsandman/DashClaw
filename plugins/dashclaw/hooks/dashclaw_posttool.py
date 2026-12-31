@@ -29,6 +29,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from dashclaw_agent_intel.http_client import request_with_retry, encode_json_body
 from dashclaw_agent_intel.stop_state import contained_turn_path as _contained_turn_path
 from dashclaw_agent_intel.command_mask import scrub_command_text, scrub_quoted_values
+from dashclaw_agent_intel.secret_scan import known_secret_values, scrub_output, scrub_shell_command
 from dashclaw_agent_intel.command_parser import parse_command as _parse_command
 from dashclaw_agent_intel.written_paths_ledger import record_written_paths as _ledger_record
 
@@ -103,7 +104,7 @@ AGENT_ID = _argv_agent_id() or os.environ.get("DASHCLAW_AGENT_ID") or "claude-co
 # dashclaw_pretool.py's _INSTANCE_STATE_SUFFIX bit for bit so this reader only
 # ever finds the state its OWN installation's pretool wrote. See
 # dashclaw_pretool.py for the full rationale (2026-07-27 incident).
-_INSTANCE_STATE_SUFFIX = hashlib.sha256((BASE_URL + "|" + AGENT_ID).encode("utf-8")).hexdigest()[:12]
+_INSTANCE_STATE_SUFFIX = hashlib.sha256((BASE_URL + "|" + AGENT_ID).encode("utf-8", "replace")).hexdigest()[:12]
 # Set DASHCLAW_HOOK_DEBUG=1 in .env to capture PostToolUse invocation breadcrumbs
 # in <tempdir>/dashclaw_hook_errors.log. Useful for diagnosing why PostToolUse
 # isn't firing or is exiting early (missing tool_use_id, missing action_id, etc.)
@@ -172,6 +173,25 @@ def _classify_error(error_str):
 # Outcome extraction
 # ---------------------------------------------------------------------------
 
+# The folder of the session, set in main(). Its dotenv files are read for the
+# values to mask.
+_HOOK_CWD = ""
+_KNOWN_SECRET_VALUES = None
+# Upper bound on the text whose secrets are looked for, far past what is sent.
+_OUTPUT_SCAN_BUDGET = 256 * 1024
+
+
+def _known_secret_values():
+    global _KNOWN_SECRET_VALUES
+    if _KNOWN_SECRET_VALUES is None:
+        _KNOWN_SECRET_VALUES = known_secret_values(_HOOK_CWD)
+    return _KNOWN_SECRET_VALUES
+
+
+def _scrub_output(text):
+    return scrub_command_text(scrub_output(text[:_OUTPUT_SCAN_BUDGET], _known_secret_values()))
+
+
 def _extract_outcome(tool_response):
     """Extract structured outcome from tool_response.
 
@@ -200,8 +220,9 @@ def _extract_outcome(tool_response):
     if not error_val and tool_response.get("isError"):
         error_val = output_val or "MCP tool returned isError"
     # Mask before the cut below: a failure often quotes the command.
-    output_val = scrub_command_text(output_val)
-    error_val = scrub_command_text(str(error_val)) if error_val else None
+    error_kind = _classify_error(str(error_val or output_val))
+    output_val = _scrub_output(output_val)
+    error_val = _scrub_output(str(error_val)) if error_val else None
 
     metadata = {}
 
@@ -212,12 +233,12 @@ def _extract_outcome(tool_response):
     # Priority 1: explicit error field
     if error_val:
         error_str = str(error_val)
-        metadata["error_type"] = _classify_error(error_str)
+        metadata["error_type"] = error_kind
         return "failed", error_str[:MAX_SUMMARY], metadata
 
     # Priority 2: non-zero exit code
     if exit_code is not None and exit_code != 0:
-        metadata["error_type"] = _classify_error(output_val)
+        metadata["error_type"] = error_kind
         summary = output_val[:MAX_SUMMARY] if output_val else "Process exited with code %d" % exit_code
         return "failed", summary, metadata
 
@@ -503,9 +524,9 @@ def _git_diff_payload(worktree, cap_bytes, base_sha=None):
 # act payload, this text was never gated by the guard's own redaction and
 # could contain whatever secret-shaped string the agent's mutation touched
 # (an API key committed to a file, an env var echoed into a diff hunk).
-# Mirrors dashclaw_pretool.py's _ACT_SCRUB_PATTERNS/_ACT_SCRUB_KV bit for bit
-# (duplicated, not imported -- same parity convention as the SDKs' scrub_act;
-# pretool.py is a sibling hook script, not a shared package). Scrubbing only
+# The same token shapes as command_mask.scrub_command_text, except that a value
+# may run past ";" and "|" here: this text is a diff, nothing grades it and
+# nothing in it runs. Scrubbing only
 # the UPLOADED copy is correct and sufficient: the merge itself (`git merge
 # --no-ff <containment_ref>`) replays the local worktree's real commits, so
 # redacting this artifact never changes what actually lands in the repo --
@@ -522,15 +543,14 @@ _ACT_SCRUB_KV = re.compile(r"(password|token|secret)\s*=\s*[^\s&\"']+", re.IGNOR
 def _scrub_act_text(text):
     """Mask secret-looking substrings before the text leaves the machine.
 
-    One INTENTIONAL divergence from pretool's mirror (the comment above
-    predates it): the postgres(ql)://user:pass@host password is redacted here
+    One INTENTIONAL divergence from the mask of a command: the postgres(ql)://user:pass@host password is redacted here
     and NOT in pretool. Promotion replays the action's original recorded act
     byte-for-byte (RFC 2026-09-04), so a password redacted at record time
     would be replayed as "[REDACTED]" against production. Redaction belongs
     only on the copy a human reads."""
     if not text:
         return text
-    text = scrub_quoted_values(text)
+    text = scrub_quoted_values(scrub_output(text, _known_secret_values()))
     for pattern, replacement in _ACT_SCRUB_PATTERNS:
         text = pattern.sub(replacement, text)
     text = _ACT_SCRUB_KV.sub(lambda m: m.group(1) + "=[REDACTED]", text)
@@ -541,7 +561,7 @@ def _scrub_act_text(text):
 
 def _scrub_statement(statement):
     """The copy of a contained database command that a person reviews."""
-    text = scrub_command_text(statement)
+    text = scrub_shell_command(statement, _known_secret_values())
     if text and dashclaw_db_containment is not None:
         text = dashclaw_db_containment.scrub_db_credentials(text)
     return text
@@ -1015,7 +1035,9 @@ def main():
     _log("invoked", "pid=" + str(os.getpid()))
     _require_configured()
 
+    global _HOOK_CWD
     data = _parse_stdin()
+    _HOOK_CWD = str(data.get("cwd") or "") if isinstance(data, dict) else ""
     tool_name, tool_use_id = _require_tool_use(data)
 
     # Written-paths ledger (script-then-execute): recorded before the action-
