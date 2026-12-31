@@ -420,7 +420,7 @@ const PAIRS = [
   ] },
   { holds: 'secrets the setup prints, which the up smoke test takes out of its log', sides: [
     together(text('cli/lib/up/index.js', /Dashboard (admin password): \$\{/), text('cli/lib/up/index.js', /\/(login\?ott=)\$\{/), text('scripts/setup.mjs', /`(oc_live_)\$\{/)),
-    text('.github/workflows/up-smoke.yml', /grep -viE '([^']+)' up\.log/, ([group]) => group.replace('\\', '').split('|')),
+    text('.github/workflows/up-smoke.yml', /grep -viE '([^']+)' up\.log/, ([group]) => group.replaceAll('\\', '').split('|')),
   ] },
   { holds: 'the start of a refused bot check', sides: [
     text('app/api/hosted/workspaces/route.ts', /error: `(\w+) verification failed/),
