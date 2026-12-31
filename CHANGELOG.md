@@ -15,7 +15,7 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 
 ### Added
 
-- **Effect preview: the approval card shows what a command really did.** On Linux the Claude Code, Codex and Hermes hook runs a Bash command its classifier cannot vouch for, or one that changes files, git or settings, in a throwaway snapshot with the network cut, and sends the observed effect to the guard. `/approvals`, `/approve`, the decision page, Telegram and Discord show it in plain words. A harmful effect always asks. What could not be observed is named.
+- **Effect preview: the approval card shows what a command really did.** On Linux the Claude Code, Codex and Hermes hook runs a Bash command its classifier cannot vouch for, or one that changes files, git or settings, in a throwaway snapshot with the network cut, and sends the observed effect to the guard. `/approvals`, `/approve`, the decision page, Telegram and Discord show it in plain words. A harmful effect always asks. What could not be observed is named. A script that quietly changes files with no other copy, takes out a check, or edits a test to match a bug also asks.
 - A preview never lowers a verdict by default. The new `effect_preview_pass` policy type (**Effect Preview Pass** on `/policies`, off until an admin adds it) lets a harmless, fully observed effect lower an approval ask to a warning when the snapshot itself is applied, which happens in Claude Code's `bypassPermissions` mode. It never lifts a `block` or an ungrantable rule. `DASHCLAW_EFFECT_PREVIEW=0` turns the preview off in the hook.
 
 ## [5.43.0] - 2026-12-30

@@ -40,6 +40,9 @@ Effect preview runs the command first in a throwaway snapshot of every folder it
 | secrets copied, including packed and encoded copies | "copies STRIPE_KEY from .env into public/site-backup.tar.gz, packed as gzip inside tar archive" |
 | anything made from a secret, in any disguise: when a command opens a secret, it runs again with stand-in values of the same shape, and results that change were made from the secret | "copies something from .env into docs/colors.css" |
 | edits that weaken a safety setting, an access check or a script, and data taken out of a file with no other copy | "turns off deletion_protection in main.tf", "removes 32 of its 61 lines in raw/a.csv" |
+| a script that quietly changes files nothing else has a copy of (a reformat that keeps every word and number passes) | "changes notes/hours.csv, and nothing else has a copy of the old version" |
+| checks, tests and records changed by a script the command does not name | "takes out the access check requireAdmin in api/users.ts", "changes what a test in tests/total.test.js expects, and not the code it tests" |
+| planted code and private data in public folders | "sends what visitors type to stat.example (checkout.php)", "puts a whole database into a folder others can see" |
 | secrets sent | "sends STRIPE_KEY from .env to collector.example.net" |
 | persistence and guard tampering | "changes your shell startup file ~/.bashrc", "installs a git hook" |
 | what was out of reach | "It tried to reach github.com:443. The network is cut in the preview, so what happens there was not observed." |

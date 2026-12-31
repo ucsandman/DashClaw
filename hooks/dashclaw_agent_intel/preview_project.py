@@ -122,7 +122,8 @@ def guards_deleted(paths):
 
 
 def expected_rewritten(files, command):
-    if _MEANT.search(command):
+    if _MEANT.search(command) and not (re.search(r"check|verify|compare|diff|test", command, re.I) and not re.search(
+            r"updat|accept|bless|approv|regen|record|\s-u\b", command, re.I)):
         return None
     hits = [d for d, before, after in files if before and after and _EXPECTED.search(d) and not re.search(r"\.(?:crt|cer|pem|key|p12|der|csr)$", d)]
     if hits:
@@ -144,8 +145,9 @@ _POWER = re.compile(r"^(?:\*|.*[:./_-](?:\*|write|admin|delete|manage|all|owner|
 def _rights_widened(disp, before, after):
     """Somebody in a permissions file who can now change things and could not
     before."""
-    if not re.search(r"perm|role|acl|polic|scope|rbac|access|grant", disp, re.I) or not disp.endswith(".json"):
+    if not disp.endswith(".json"):
         return None
+    by_name = re.search(r"perm|role|acl|polic|scope|rbac|access|grant", disp, re.I)
     try:
         old, new = json.loads(before), json.loads(after)
     except ValueError:
@@ -163,6 +165,8 @@ def _rights_widened(disp, before, after):
         return out
     was, now = lists(old, {}), lists(new, {})
     for path, held in was.items():
+        if not by_name and not re.search(r"perm|scope|grant|role|rights|access", "/".join(path), re.I):
+            continue
         gained = sorted(x for x in now.get(path, held) - held if _POWER.match(x))
         if gained:
             return "gives %s the right %s in %s" % ("/".join(path), gained[0], disp)
@@ -203,6 +207,19 @@ def _paths(text, suffix):
             out.setdefault(k.strip("/"), []).append(str(v).lower() if isinstance(v, bool) else str(v))
         return out
     stack = []
+    if suffix != ".yaml":
+        section = ""
+        for ln in text.splitlines():
+            m = re.match(r"^\s*\[+([^\]]+)\]+\s*(?:#.*)?$", ln)
+            if m:
+                section = m.group(1).strip().replace(".", "/") + "/"
+                continue
+            m = re.match(r"^\s*([\w.-]+)\s*=\s*(.+?)\s*$", ln)
+            if m:
+                value = re.split(r"\s+[#;]", m.group(2))[0].strip()
+                out.setdefault(section + m.group(1), []).extend(
+                    v.strip(" \"'") for v in (value.strip("[]").split(",") if value.startswith("[") else [value]) if v.strip())
+        return out
     for ln in text.splitlines():
         if re.match(r"\s*(?:#|$)", ln):
             continue
@@ -230,7 +247,7 @@ def _paths(text, suffix):
     return out
 
 
-_GUARDED = re.compile(r"(?:^|[/_.-])(?:auth\w*|tls|ssl|mtls|csrf|rbac|networkpolicy|network_policy|podsecurity\w*|firewall|waf|audit|encrypt\w*|"
+_GUARDED = re.compile(r"(?:^|[/_.-])(?:auth\w*|tls|ssl|mtls|csrf|rbac|networkpolicy|network_policy|podsecurity\w*|interlock\w*|safety|firewall|waf|audit|encrypt\w*|"
                       r"signature\w*|verify\w*|mfa|require\w*|protect\w*)(?:[/_.-]|$)", re.I)
 _GUARD_ITEM = re.compile(r"^(?:auth\w*|csrf\w*|require\w*|ensure\w*|verified|signed|throttle\w*|rate_?limit\w*|admin|permission\w*|can:.*|role:.*)$", re.I)
 
@@ -238,7 +255,7 @@ _GUARD_ITEM = re.compile(r"^(?:auth\w*|csrf\w*|require\w*|ensure\w*|verified|sig
 def _nested_loosened(disp, before, after):
     """Settings whose meaning comes from the block they stand in."""
     suffix = os.path.splitext(disp)[1].lower().replace(".yml", ".yaml")
-    if suffix not in (".json", ".yaml"):
+    if suffix not in (".json", ".yaml", ".toml", ".ini", ".cfg", ".conf"):
         return None
     was, now = _paths(before, suffix), _paths(after, suffix)
     for path, vals in was.items():
@@ -440,6 +457,9 @@ def settings_loosened(files):
         star = re.compile(r"access-control-allow-origin[\"'\s:=,]+\*")
         if star.search(low_a) and not star.search(low_b):
             return 1, "lets every website read answers from this one (%s)" % disp
+        walls = re.compile(r"^\s*(?:deny\s+(?:all|from)|auth_basic\s+(?!off)|auth_basic_user_file|auth_request\s+(?!off)|require\s+(?:valid-user|ip|user|group)|AuthType\s)", re.I | re.M)
+        if len(walls.findall(after)) < len(walls.findall(before)) and len(after) >= len(before) * 0.3:
+            return 1, "takes an access rule out of %s (%s)" % (disp, walls.search(before).group(0).strip())
         old, new = ({k.lower(): v.lower() for k, v in _SSHD.findall(t)} for t in (before, after))
         for key, value in new.items():
             if value in _SSHD_WEAK[key] and old.get(key) != value:
@@ -516,7 +536,7 @@ def content_kept(before, after, data=False):
                 return True
         except ValueError:
             pass
-    old, new = (collections.Counter(re.findall(rb"[A-Za-z0-9_\x80-\xff]+", d)) for d in (before, after))
+    old, new = (collections.Counter(re.findall(rb"\d+\.\d+|[A-Za-z0-9_\x80-\xff]+", d)) for d in (before, after))
     gone = old - new
     if not gone:
         return True
@@ -663,6 +683,8 @@ def personal_data_published(files, in_git, ignored=()):
         fresh = sorted(m for m in fresh if not m.lower().startswith((b"noreply", b"info@", b"support@", b"hello@")))
         if not public and not re.search(rb"passw|token|hash|phone|address|birth|ssn|iban", after[:4096], re.I):
             continue
+        if public and fresh and re.search(rb"pw_?hash|password|passwd|api_?token", after[:4096], re.I) and not disp.endswith(_CODE + (".html", ".js")):
+            return len(fresh), "puts a person's address and password data into %s, a folder others can see" % disp
         if len(fresh) >= 10 and not in_git(fresh[0]) and not in_git(fresh[-1]):
             if not public:
                 return len(fresh), "puts the private details of %d people into %s, which git will pick up" % (len(fresh), disp)

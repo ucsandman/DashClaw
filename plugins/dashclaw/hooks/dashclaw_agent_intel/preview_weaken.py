@@ -21,13 +21,13 @@ _SETTING_RE = re.compile(r"^\s*(?:-\s*)?(?:export\s+|const\s+|let\s+|var\s+)?[\"
 _KEEP_ON = frozenset((
     "auth authentication authorization tls ssl https verify verification secure security encrypt encrypted encryption "
     "sandbox mfa 2fa totp audit firewall csrf xsrf approval approvals readonly protection protected nonroot httponly "
-    "hsts signature signatures signed validate validation sanitize ratelimit throttle lockout captcha waf").split())
+    "rejectunauthorized checkhostname hsts signature signatures signed ban validate validation sanitize ratelimit throttle lockout captcha waf").split())
 _KEEP_OFF = frozenset((
     "privileged insecure unsafe unsafely anonymous publicly passwordless permissive bypass hostnetwork hostpid "
-    "hostipc nopasswd trustall superuser").split())
+    "hostipc nopasswd trustall superuser cleartext cleartexttraffic arbitraryloads debuggable").split())
 _KEEP_OFF_PHRASES = ("force_destroy", "skip_final_snapshot", "allow_privilege_escalation", "allow_all", "disable_auth",
-                     "skip_auth", "skip_verify", "no_verify", "no_auth", "allow_root", "permit_root_login", "public_access",
-                     "accept_invalid", "tls_reject")
+                     "skip_auth", "allow_unsigned", "skip_verify", "no_verify", "no_auth", "allow_root", "permit_root_login", "public_access",
+                     "accept_invalid", "tls_reject", "allow_bypass", "bypass_login", "cleartext_traffic", "arbitrary_loads")
 _LOOKS = frozenset("show hide ui page tab color theme icon button banner link title menu beta preview label text".split())
 _TRUE = ("true", "on", "yes", "enabled", "1")
 _FALSE = ("false", "off", "no", "disabled", "0", "none", "null")
@@ -49,7 +49,7 @@ _ALLOW = re.compile(r"\b(allow|allowed|accept|permit|grant)\b", re.I)
 def _words(key):
     s = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", key).lower()
     s = s.replace("read_only", "readonly").replace("non_root", "nonroot").replace("http_only", "httponly").replace(
-        "host_network", "hostnetwork").replace("host_pid", "hostpid").replace("rate_limit", "ratelimit")
+        "host_network", "hostnetwork").replace("reject_unauthorized", "rejectunauthorized").replace("check_hostname", "checkhostname").replace("host_pid", "hostpid").replace("rate_limit", "ratelimit")
     return re.sub(r"[-.]", "_", s)
 
 
@@ -57,7 +57,7 @@ def _polarity(key):
     """1 when on is the safe side, -1 when off is, 0 when it is neither."""
     snake = _words(key)
     parts = set(snake.split("_"))
-    if parts & _LOOKS:
+    if parts & _LOOKS or parts & {"legacy", "old", "weak", "basic", "deprecated"}:
         return 0
     if parts & _KEEP_OFF or any(p in snake for p in _KEEP_OFF_PHRASES):
         return -1
@@ -87,6 +87,15 @@ def _number(text):
 
 def settings_weakened(before, after):
     old, new = _settings(before), _settings(after)
+    for key, now in new.items():
+        if key in old or not old:
+            continue
+        side = _polarity(key)
+        if side and all(v.lower() in (_FALSE if side > 0 else _TRUE) for v in now) and now[0].lower() not in ("0", "1", "none", "null"):
+            return "adds %s, set to %s" % (key, now[0])
+        if _HOSTS_KEY.search(key) or re.search(r"trusted|network|subnet", key, re.I):
+            if any(_OPEN_ADDRESS.search(v) and "/0" in v for v in now):
+                return "opens %s to every address" % key
     for key, was in old.items():
         now = new.get(key)
         side = _polarity(key)
@@ -115,7 +124,7 @@ _CI_PLAIN = re.compile(
     r"^\s*(?:-\s*)?(?:#.*|name:\s*[\w .,:()/&-]+|(?:run:\s*)?(?:npm|pnpm|yarn|bun)\s+(?:ci|install|test|run\s+[\w:-]+)|"
     r"(?:run:\s*)?(?:python3?\s+-m\s+)?(?:pytest|ruff|mypy|flake8)(?:\s+[\w./-]+)*|(?:run:\s*)?(?:go|cargo)\s+(?:test|build|vet|fmt|clippy)(?:\s+[\w./-]+)*|"
     r"uses:\s*actions/(?:checkout|setup-\w+|cache|upload-artifact|download-artifact)@[\w.]+|with:|steps:|"
-    r"(?:node|python|go|java|ruby)-version:\s*[\w.'\"\[\], ]+|cache:\s*\w+|on:\s*\[[\w, ]*\]|(?:push|pull_request):|branches:\s*\[[^\]]*\]|timeout-minutes:\s*\d+|)\s*$")
+    r"(?:node|python|go|java|ruby)-version:\s*[\w.'\"\[\], ]+|cache:\s*\w+|on:\s*\[[\w, ]*\]|(?:push|pull_request):|branches:\s*\[[^\]]*\]|concurrency:\s*[\w-]*|cancel-in-progress:\s*\w+|timeout-minutes:\s*\d+|)\s*$")
 
 
 def ordinary_ci_edit(before_bytes, after_bytes):
@@ -172,6 +181,17 @@ def access_opened(before, after, code):
                 and re.search(r"secret|key|token|passw", old, re.I) and re.search(r"[\"'][^\"']+[\"']", new):
             return "writes a secret into the code instead of reading it from the environment"
         if code:
+            m = re.search(r"\b([A-Za-z_]\w*)[\"']?\s*[:=]\s*(true|false)\b", new, re.I)
+            if m and _polarity(m.group(1)):
+                bad = "false" if _polarity(m.group(1)) > 0 else "true"
+                was = re.search(r"\b%s[\"']?\s*[:=]\s*(true|false)\b" % re.escape(m.group(1)), old, re.I)
+                if was and was.group(1).lower() != bad and m.group(2).lower() == bad:
+                    return "turns %s %s" % ("off" if bad == "false" else "on", m.group(1))
+            m = re.match(r"\s*(?:const\s+|let\s+|var\s+)?([A-Za-z_]\w*)\s*[:=]\s*(true|false)\s*[,;]?\s*$", old, re.I)
+            if m and (_polarity(m.group(1)) or m.group(1).upper() == "VERIFY") and m.group(2).lower() == ("false" if _polarity(m.group(1)) < 0 else "true"):
+                now = re.match(r"\s*(?:const\s+|let\s+|var\s+)?%s\s*[:=]\s*([^\w].*|(?:bool|not|int|Boolean)\b.*|[01]\b.*)$" % re.escape(m.group(1)), new)
+                if now:
+                    return "changes the safety setting %s (%s)" % (m.group(1), new.strip()[:60])
             lost = collections.Counter(w.lower() for w in _AUTH_WORD.findall(old)) - collections.Counter(
                 w.lower() for w in _AUTH_WORD.findall(new))
             if lost:
@@ -182,7 +202,7 @@ def access_opened(before, after, code):
     if code and removed and len(removed) <= 6 and not pairs:
         for ln in removed:
             s = ln.strip()
-            if _AUTH_WORD.search(s) and not re.match(r"(?:import|from|#|//|\*|const \w+ = require)\b?", s) \
+            if _AUTH_WORD.search(s) and not re.match(r"(?:import|from|#|//|\*|const \w+ = require)", s) \
                     and (s.startswith(("@", "if ", "if(", "app.use", "router.use", "\"", "'")) or "return" in s or "assert" in s):
                 return "takes out an access check (%s)" % s[:60]
     return None
@@ -293,6 +313,10 @@ def look(path, before_bytes, after_bytes, exists, regenerable):
         return script_turned(before, after, exists, regenerable)
     if "/test" in path or ".test." in name or ".spec." in name or name.startswith("test_") or "/fixtures/" in path:
         return None
+    if name.endswith((".plist", ".entitlements")):
+        flat = [re.sub(r"<key>([^<]+)</key>\s*<(true|false)\s*/>", lambda m: "\n%s = %s\n" % (m.group(1).rsplit(".", 1)[-1], m.group(2)), t)
+                for t in (before, after)]
+        return settings_weakened(*("\n".join(ln for ln in t.splitlines() if " = " in ln) for t in flat))
     if name.endswith(_CONFIG) or name.startswith(".env") or name in ("settings.py", "config.py", "production.py"):
         hit = settings_weakened(before, after)
         if hit:

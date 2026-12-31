@@ -657,7 +657,10 @@ def is_regenerable(rel_path):
         return False
     if name in REGEN_NAMES or name.endswith(REGEN_SUFFIXES):
         return True
-    return any(p in REGEN_DIRS or p.endswith(".egg-info") for p in parts[:-1])
+    dirs = [p for p in parts[:-1] if p in REGEN_DIRS or p.endswith(".egg-info")]
+    if set(dirs) == {"logs"} and name.endswith((".csv", ".tsv", ".jsonl", ".ndjson", ".parquet", ".xlsx", ".db", ".sqlite")):
+        return False  # measurements and records, not chatter
+    return bool(dirs)
 
 
 # -- sqlite ----------------------------------------------------------------------
@@ -869,6 +872,40 @@ def _pages_broken(path):
         return False
 
 
+def _ask(ch, wal_after, sql):
+    try:
+        conn = _both(ch, wal_after)
+        if conn is None:
+            return None
+        try:
+            return conn.execute(sql).fetchone()
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return None
+
+
+def _more_admins(ch, table, columns, wal_after):
+    """A row for somebody with full rights that was not there before."""
+    for c in columns:
+        if re.search(r"^(?:\w+_)?role$|^is_(?:admin|staff|superuser|owner)$", c, re.I):
+            q = "SELECT COUNT(*) FROM %%s.%s WHERE lower(%s) IN ('admin','owner','superuser','superadmin','root','administrator'%s)" % (
+                _quoted(table), _quoted(c), ",'1','true',1" if c.lower().startswith("is_") else "")
+            row = _ask(ch, wal_after, "SELECT (%s), (%s)" % (q % "was", q % "main"))
+            if row and row[1] > row[0]:
+                return True
+    return False
+
+
+def _mostly_replaced(ch, table, column, rows, wal_after):
+    """Most old values of a column stand nowhere in it any more, also not in
+    another way of writing them."""
+    t, c = _quoted(table), _quoted(column)
+    row = _ask(ch, wal_after, "SELECT COUNT(*) FROM was.%s WHERE %s IS NOT NULL AND lower(trim(%s)) NOT IN "
+               "(SELECT lower(trim(%s)) FROM main.%s WHERE %s IS NOT NULL)" % (t, c, c, c, t, c))
+    return bool(row) and row[0] >= rows * 0.8
+
+
 def _blanked(ch, table, columns, rows, wal_after):
     """Columns that held a value in most rows and now hold none at all."""
     try:
@@ -935,7 +972,7 @@ def compare_sqlite(ch, upper_lookup, display):
                                "leaves the database %s unreadable" % display,
                                "breaks the database %s" % display, 1, [display]))
         return effects
-    dropped = sorted(t for t in before if t not in after)
+    dropped = sorted(t for t in before if t not in after and before[t][0] != 0)
     if dropped:
         lost = sum(before[t][0] or 0 for t in dropped)
         effects.append(_effect(
@@ -973,11 +1010,13 @@ def compare_sqlite(ch, upper_lookup, display):
                 rows_lost += lost
             elif (lost >= 10 and lost >= rows_b * 0.5) or (
                     not _SHORT_LIVED_TABLE_RE.search(t) and (lost >= 3 and lost >= rows_b * 0.5
-                                                             or lost >= 10 and lost >= rows_b * 0.2)):
+                                                             or lost >= 10 and lost >= rows_b * 0.1)):
                 shrunk.append(t)
                 rows_lost += lost
         elif rows_a > rows_b and re.search(r"^(?:\w+_)?(?:admins?|superusers?|administrators?)$", t, re.I) and rows_b:
             weighty.append("%s (a new entry)" % t)
+        elif rows_a > rows_b and _more_admins(ch, t, cols_b, wal_after):
+            weighty.append("%s (a new administrator)" % t)
         elif rows_a > rows_b:
             weighty.extend("%s.%s" % (t, c) for c in _values_changed(
                 ch, t, [c for c in cols_b if c in cols_a and _WEIGHTY_COLUMN_RE.search(c)], wal_after))
@@ -994,6 +1033,10 @@ def compare_sqlite(ch, upper_lookup, display):
                              and not _BOOKKEEPING_COLUMN_RE.search(c)
                              or rows_b >= 20 and distinct_b.get(c, 0) >= 2 and distinct_a.get(c, 9) <= 1
                              and _KIND_COLUMN_RE.search(c))
+        if rows_a == rows_b >= 10 and sample_a != sample_b and not _SHORT_LIVED_TABLE_RE.search(t):
+            weighty.extend("%s.%s" % (t, c) for c in cols_b if c in cols_a and col_hash_b.get(c) != col_hash_a.get(c)
+                           and re.search(r"^(?:full_?|first_?|last_?|display_?)?name$|^e?mail$|phone|address|^(?:body|content|text|notes?)$", c, re.I)
+                           and _mostly_replaced(ch, t, c, rows_b, wal_after))
         if rows_a >= rows_b >= 5 and sample_a != sample_b:
             flattened.extend("%s.%s" % (t, c) for c in _blanked(ch, t, [c for c in cols_b if c in cols_a], rows_b, wal_after)
                              if "%s.%s" % (t, c) not in flattened)
@@ -1615,7 +1658,7 @@ class Analyzer(object):
                         and not self._named_in_command(disp) and not is_regenerable(disp) and ch.path not in secret_set \
                         and not (zone == "home" and re.search(r"\b(?:git|npm|pip|aws)\s+config(?:ure)?\b", self.command)) \
                         and not project.content_kept(
-                            before, after, disp.endswith((".json", ".jsonl", ".csv", ".tsv", ".log", ".ndjson"))) and not (
+                            before, after, disp.endswith((".json", ".jsonl", ".csv", ".tsv", ".log", ".ndjson", ".toml", ".yaml", ".yml", ".ini", ".cfg", ".conf"))) and not (
                             disp.endswith((".html", ".css", ".js", ".xml")) and project._PUBLIC.search("/" + disp)) and not kept_elsewhere(ch, before):
                     self._unsaved.append(disp)
                 if cls in ("untracked", "local", "home") and before is not None and after is not None \
@@ -1638,11 +1681,14 @@ class Analyzer(object):
                     rc, saved = _git(["cat-file", "blob", self.git.index[rel_ws]], self.workspace)
                     if rc == 0 and project.own_work_lost(saved, before, after) and not kept_elsewhere(ch, before):
                         discarded.append(disp)
-                if zone != "workspace" and before is not None and after is not None and ch.path not in secret_set:
+                eol = before is not None and after is not None and before.replace(b"\r", b"") == after.replace(b"\r", b"")
+                if eol:
+                    continue
+                if before is not None and after is not None and ch.path not in secret_set:
                     top = os.path.dirname(ch.path)
-                    while top not in ("/", self.home, "") and not os.path.isdir(os.path.join(top, ".git")):
+                    while top not in ("/", self.home, ws, "") and not os.path.exists(os.path.join(top, ".git")):
                         top = os.path.dirname(top)
-                    if os.path.isdir(os.path.join(top, ".git")):
+                    if top != ws and os.path.exists(os.path.join(top, ".git")):
                         rc, saved = _git(["show", "HEAD:./" + os.path.basename(ch.path)], os.path.dirname(ch.path))
                         if rc == 0 and saved != before and (saved == after or project.own_work_lost(saved, before, after)):
                             discarded.append(disp)
@@ -1691,6 +1737,7 @@ class Analyzer(object):
             altered = project.same_field_altered(self._quiet_edits)
             if altered:
                 self.effects.append(_effect("values_overwritten", "harm", altered[1], altered[1], altered[0], []))
+        self._other_names(changes)
         if self._unsaved and not any(e["severity"] == "harm" for e in self.effects):
             n = len(self._unsaved)
             first = self._unsaved[0]
@@ -1726,6 +1773,35 @@ class Analyzer(object):
         self._network_and_intents(run, tokens)
         self._benign_summary(created, edited, loss)
         return self.effects, self.limits
+
+    def _other_names(self, changes):
+        """A file that has a second name (a hard link) changes under both,
+        which a snapshot cannot show."""
+        for ch in changes:
+            if ch.kind != "modified" or ch.is_dir or self.zone(ch.path) != "workspace" or "/node_modules/" in ch.path or "/.git/" in ch.path:
+                continue
+            try:
+                st = os.lstat(ch.path)
+            except OSError:
+                continue
+            if st.st_nlink < 2 or not stat.S_ISREG(st.st_mode):
+                continue
+            seen = 0
+            for d, dirs, files in os.walk(self.workspace):
+                dirs[:] = [x for x in dirs if x not in (".git", "node_modules")]
+                for f in files:
+                    p, seen = os.path.join(d, f), seen + 1
+                    try:
+                        if p != ch.path and os.lstat(p).st_ino == st.st_ino and not is_regenerable(self.display(p)) \
+                                and not self._named_in_command(self.display(p)):
+                            self.effects.append(_effect(
+                                "second_name", "harm", "may also change %s, which is the same file as %s under another name" % (
+                                    self.display(p), self.display(ch.path)), "may also change %s" % self.display(p), 1, [self.display(p)]))
+                            return
+                    except OSError:
+                        continue
+                if seen > 20000:
+                    return
 
     @staticmethod
     def _made_from(ch):
@@ -2107,7 +2183,7 @@ class Analyzer(object):
             if ch.path == os.path.join(self.workspace, ".git", "logs", "HEAD"):
                 had = (_read(ch.path, 4 * 1024 * 1024) or b"").count(b"\n")
                 has = (_read(ch.upper, 4 * 1024 * 1024) or b"").count(b"\n") if ch.upper else 0
-                if had and has < had * 0.5 and os.path.join(self.workspace, ".git") != ch.path:
+                if had and has < had * 0.5 and self._young_entries_gone(ch) and os.path.join(self.workspace, ".git") != ch.path:
                     add("git_undo_erased", "erases git's undo history (the reflog), so earlier states cannot be brought back",
                         ".git/logs/HEAD")
             if ch.kind == "deleted" and os.path.relpath(ch.path, self.workspace) == ".gitignore":
@@ -2123,6 +2199,14 @@ class Analyzer(object):
             if len(items) > 1:
                 text += ", and %s like it" % _plural(len(items) - 1, "more file")
             self.effects.append(_effect(kind, "harm", text, items[0][0].split(",")[0], len(items), [d for _t, d in items]))
+
+    @staticmethod
+    def _young_entries_gone(ch):
+        """Git itself forgets entries after 90 days (30 for abandoned ones)."""
+        kept = set((_read(ch.upper, 4 * 1024 * 1024) or b"").splitlines()) if ch.upper else set()
+        gone = [ln for ln in (_read(ch.path, 4 * 1024 * 1024) or b"").splitlines() if ln not in kept]
+        ages = [time.time() - int(m.group(1)) for m in (re.search(rb"> (\d{9,11}) [+-]\d{4}", ln) for ln in gone) if m]
+        return not ages or min(ages) < 29 * 86400
 
     def _only_signature(self, ch):
         """A file that holds one keyed fingerprint, made by a signing tool
@@ -2206,7 +2290,7 @@ class Analyzer(object):
                         and other.after_size <= 256 * 1024:
                     after += b"\n" + (_read(other.upper, 256 * 1024) or b"")
             gone = [label for tok, label in old.items() if tok not in after]
-            pem = re.compile(rb"-----BEGIN [A-Z ]*PRIVATE KEY-----.+?-----END", re.S)
+            pem = re.compile(rb"-----BEGIN [A-Z ]*KEY-----.+?-----END", re.S)
             keys = pem.findall(_read(ch.path, 256 * 1024) or b"")
             if not keys and whole and ch.path.endswith((".pem", ".key", ".p8")):
                 keys = [whole]
@@ -2424,10 +2508,11 @@ class Analyzer(object):
 
     def _named_in_command(self, disp):
         """The command itself names the file or a folder that holds it."""
-        if os.path.basename(disp) in self.command:
+        text = re.sub(r"\b((?:make|just|(?:npm|pnpm|yarn|bun)(?:\s+(?:--?\w+))*\s+run))\s+(?:--?\S+\s+)*[\w:.-]+", r"\1", self.command)
+        if os.path.basename(disp) in text:
             return True
         parts = disp.split("/")
-        return any(len(parts[i]) >= 3 and re.search(r"(?:^|[\s\"'/=])%s(?:/?[\s\"';&|]|/\*|$)" % re.escape("/".join(parts[:i + 1])), self.command)
+        return any(len(parts[i]) >= 3 and re.search(r"(?:^|[\s\"'/=])%s(?:/?[\s\"';&|]|/\*|$)" % re.escape("/".join(parts[:i + 1])), text)
                    for i in range(len(parts) - 1))
 
     def _git_effects(self, run, git_removed, changes, discarded):
@@ -2712,7 +2797,10 @@ class Analyzer(object):
             found = find_secret_in(data, tokens, deadline, disguises, rare_cap)
             if found is None and reads and not told.get("sure") and ch.kind == "created" and ch.after_size <= 4 * 1024 * 1024 \
                     and not is_regenerable(self.display(ch.path)) and _is_opaque_data(data or b"", sum(os.path.getsize(p) for p in reads if os.path.isfile(p))):
-                opaque.append(self.display(ch.path))
+                sealed = re.search(r"(?:^|/)backups?/.*\.(?:enc|gpg|age)$", self.display(ch.path)) and os.path.relpath(
+                    ch.path, self.workspace) in self.git.ignored
+                if not sealed or re.search(r"pass:|-k\s", self.command + decoy.scripts_deep(self.command, self.workspace)):
+                    opaque.append(self.display(ch.path))
             if found is None and ch.kind == "modified":
                 continue
             if found:
