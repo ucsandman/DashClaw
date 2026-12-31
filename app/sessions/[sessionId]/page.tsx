@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import PageLayout from '../../components/PageLayout';
 import SessionRetroCard, { SessionRetroChip } from '../../components/SessionRetroCard';
+import { visibleOutcome } from '../../lib/action-lifecycle';
 import { Card, CardContent } from '../../components/ui/Card';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { TERMINAL_STATUSES } from '../../lib/session-statuses';
@@ -154,7 +155,7 @@ export default function SessionDetailPage() {
       <PageLayout
         title="Loading..."
         subtitle={sessionId}
-        breadcrumbs={['Observe', 'Sessions', sessionId]}
+        breadcrumbs={['Agents', 'Sessions', sessionId]}
       >
         <div className="space-y-4">
           <Skeleton className="h-24 w-full rounded-lg" />
@@ -170,7 +171,7 @@ export default function SessionDetailPage() {
       <PageLayout
         title="Session Not Found"
         subtitle={sessionId}
-        breadcrumbs={['Observe', 'Sessions', sessionId]}
+        breadcrumbs={['Agents', 'Sessions', sessionId]}
       >
         <div className="text-center py-12">
           <div className="text-sm text-secondary">This session does not exist or you don&apos;t have access.</div>
@@ -186,7 +187,7 @@ export default function SessionDetailPage() {
     <PageLayout
       title={session.agent_id}
       subtitle={session.id}
-      breadcrumbs={['Observe', 'Sessions', session.agent_id]}
+      breadcrumbs={['Agents', 'Sessions', session.agent_id]}
       maturity="beta"
       actions={
         <div className="flex items-center gap-2">
@@ -355,7 +356,7 @@ export default function SessionDetailPage() {
                           {fmtActionCost(a.cost_estimate)}
                         </span>
                         <span className={`rounded-md px-2 py-0.5 text-[10px] font-medium capitalize ${statusBadge[a.status] || 'bg-zinc-500/20 text-secondary'}`}>
-                          {a.outcome_status || a.status || 'unknown'}
+                          {visibleOutcome(a.status, a.outcome_status) || a.status || 'unknown'}
                         </span>
                       </span>
                     </Link>

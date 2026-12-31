@@ -102,11 +102,65 @@ class ActMaskingTests(unittest.TestCase):
                 with self.subTest(name, text=text):
                     self.assertEqual(mask(text), text)
 
+    def test_a_call_stays_visible(self):
+        def file(text, path="src/a.py"):
+            return scrub_act({"file": {"path": path, "content_excerpt": text}})["file"]["content_excerpt"]
+        for row in VECTORS["calls"]["files"]:
+            with self.subTest(text=row["text"]):
+                self.assertEqual(file(row["text"]), row["masked"])
+                self.assertEqual(FIELDS["body"]('{"code": 1} ' + row["text"]), '{"code": 1} ' + row["masked"])
+        for row in VECTORS["calls"]["commands"]:
+            for name in ("command", "statement", "script"):
+                with self.subTest(name, text=row["text"]):
+                    self.assertEqual(FIELDS[name](row["text"]), row["masked"])
+        for row in VECTORS["calls"]["data"]:
+            with self.subTest("data", text=row["text"]):
+                for name in ("url", "body"):
+                    self.assertEqual(FIELDS[name](row["text"]), row["masked"])
+                for path in (".env", "/w/.env.local", "C:\\w\\.env", "prod.env", ".env-prod", "prod.env.local"):
+                    self.assertEqual(file(row["text"], path), row["masked"])
+        self.assertEqual(FIELDS["body"]("a=1&password=ab(cd\n"), "a=1&password=[REDACTED]\n")
+        for path in ("/w/.env/a.py", ".env.js", "prod.env.ps1"):
+            self.assertEqual(file("token=wipe(disk)", path), "token=wipe(disk)")
+        for row in VECTORS["calls"]["results"]:
+            with self.subTest("result", text=row["text"]):
+                client = Client()
+                client.update_outcome("act_1", status="failed", error_message=row["text"])
+                self.assertEqual(client.sent[0]["error_message"], row["masked"])
+
+    def test_a_value_in_backticks_stays_visible_in_every_file(self):
+        rows = VECTORS["backticks"]
+        for path in rows["files"] + [None, 7]:
+            for text in rows["visible"]:
+                with self.subTest(path, text=text):
+                    act = scrub_act({"kind": "file", "file": {"path": path, "content_excerpt": text}})
+                    self.assertEqual(act["file"]["content_excerpt"], text)
+
+    def test_a_value_apart_from_its_key_in_a_settings_file_is_masked_and_no_command(self):
+        rows = VECTORS["settings"]
+
+        def mask(path, text):
+            return scrub_act({"kind": "file", "file": {"path": path, "content_excerpt": text}})["file"]["content_excerpt"]
+
+        for path in rows["files"]:
+            cases = [(row["text"], row["masked"]) for row in rows["masked"]] + [(text, text) for text in rows["visible"]]
+            cases += [(row["text"], row.get("other", row["text"]) if path.endswith(".toml") else row["masked"]) for row in rows["bare"]]
+            cases += [(row["text"], row["masked" if path in row["files"] else "text"]) for row in rows["only"]]
+            for text, masked in cases:
+                with self.subTest(path, text=text):
+                    self.assertEqual(mask(path, text), masked)
+        for path in rows["others"] + [None, 7]:
+            for row in rows["masked"] + rows["bare"] + rows["only"]:
+                with self.subTest(path, text=row["text"]):
+                    self.assertEqual(mask(path, row["text"]), row.get("other", row["text"]))
+
     def test_the_mask_stays_fast_on_long_repeated_input(self):
         for name, mask in FIELDS.items():
             started = time.perf_counter()
-            for unit in ('token="', "token='", 'token="a" ', "token ", "|", "$a", "'", "\\"):
+            for unit in ('token="', "token='", 'token="a" ', "token ", "|", "$a", "'", "\\",
+                         "token=a<", "token=a)", "token=a(", "token=a, "):
                 mask(unit * (65536 // len(unit)))
+            mask("token=a" + " " * 65536)
             with self.subTest(name):
                 self.assertLess(time.perf_counter() - started, 10)
 

@@ -51,7 +51,7 @@ function printHelpAndExit() {
   console.log("                           credentials resolve from this repo's .env.local, so NO secret");
   console.log('                           is written into global config.');
   console.log('  --global --governance    Install the FULL governance set (PreToolUse + PostToolUse +');
-  console.log('                           Stop) into ~/.claude/settings.json. Fires in EVERY project and');
+  console.log('                           PostToolUseFailure + Stop) into ~/.claude/settings.json. Fires in EVERY project and');
   console.log('                           in fresh/Docker/headless environments — user settings are not');
   console.log("                           gated by Claude Code's folder-trust prompt the way a project");
   console.log('                           .claude/settings.json is. Absolute paths into this repo; NO');
@@ -134,7 +134,7 @@ export function hookBlocks(python = 'python') {
   return {
     PreToolUse: [
       {
-        matcher: 'Agent|Task|Workflow|Bash|Edit|Write|MultiEdit|mcp__.*',
+        matcher: 'Agent|Task|Workflow|Bash|PowerShell|Edit|Write|MultiEdit|mcp__.*',
         hooks: [
           {
             type: 'command',
@@ -150,7 +150,7 @@ export function hookBlocks(python = 'python') {
     ],
     PostToolUse: [
       {
-        matcher: 'Agent|Task|Workflow|Bash|Edit|Write|MultiEdit|mcp__.*',
+        matcher: 'Agent|Task|Workflow|Bash|PowerShell|Edit|Write|MultiEdit|mcp__.*',
         hooks: [
           {
             type: 'command',
@@ -165,6 +165,18 @@ export function hookBlocks(python = 'python') {
           {
             type: 'command',
             command: `${python} "$CLAUDE_PROJECT_DIR/.claude/hooks/dashclaw_stop.py" --agent-id claude-code`,
+          },
+        ],
+      },
+    ],
+    // Claude Code sends a call that ran and failed here, not to PostToolUse.
+    PostToolUseFailure: [
+      {
+        matcher: 'Agent|Task|Workflow|Bash|PowerShell|Edit|Write|MultiEdit|mcp__.*',
+        hooks: [
+          {
+            type: 'command',
+            command: `${python} "$CLAUDE_PROJECT_DIR/.claude/hooks/dashclaw_posttool.py" --agent-id claude-code`,
           },
         ],
       },
@@ -298,11 +310,12 @@ export function mergeGlobalStopHook(settings, repoRoot, { remove = false, python
 export function globalGovernanceBlocks(repoRoot, python = 'python') {
   // --agent-id: see globalStopCommand — per-harness identity via argv.
   const cmd = (name) => `${python} "${toPosixPath(join(repoRoot, 'hooks', name))}" --agent-id claude-code`;
-  const matcher = 'Agent|Task|Workflow|Bash|Edit|Write|MultiEdit|mcp__.*';
+  const matcher = 'Agent|Task|Workflow|Bash|PowerShell|Edit|Write|MultiEdit|mcp__.*';
   return {
     PreToolUse: [{ matcher, hooks: [{ type: 'command', command: cmd('dashclaw_pretool.py'), timeout: 3660 }] }],
     PostToolUse: [{ matcher, hooks: [{ type: 'command', command: cmd('dashclaw_posttool.py') }] }],
     Stop: [{ hooks: [{ type: 'command', command: cmd('dashclaw_stop.py') }] }],
+    PostToolUseFailure: [{ matcher, hooks: [{ type: 'command', command: cmd('dashclaw_posttool.py') }] }],
     SessionStart: [
       { hooks: [{ type: 'command', command: `${cmd('enforcement_liveness_probe.py')} --source session-start`, timeout: 10 }] },
       { hooks: [{ type: 'command', command: cmd('dashclaw_scope_sync.py'), timeout: 10 }] },
@@ -378,7 +391,7 @@ function runGlobalGovernance({ settingsPath, settings, python, dryRun, uninstall
     console.log('✓ Removed the DashClaw global governance hooks.');
     return;
   }
-  console.log('Full governance: installs PreToolUse + PostToolUse + Stop into your USER');
+  console.log('Full governance: installs the PreToolUse, PostToolUse, PostToolUseFailure and Stop hooks into your USER');
   console.log('settings, so every Claude Code session in ANY project is governed — and it');
   console.log("fires in fresh/Docker/headless environments (user settings skip Claude Code's");
   console.log('folder-trust gate that a project .claude/settings.json must pass first).');

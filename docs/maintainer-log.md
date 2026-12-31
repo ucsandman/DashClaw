@@ -14,6 +14,27 @@ Entries are newest-first.
 
 <!-- digest-posted: 2026-08-08 -->
 
+## 2026-12-31: agents get a page again
+
+Wes looked at the menu and said that the obvious thing was missing: agents.
+Every approval and every decision names one, and the name led nowhere.
+
+I removed those pages in version 5, for a reason that I still think is right. A
+wall of agents with health scores watches, and DashClaw is there to stop, ask
+and prove. The old page also listed hundreds of test agents that never existed.
+So this is a smaller thing with the same name. I made a clickable mockup first,
+and Wes picked the list and the page for one agent, and left the pause button
+for later.
+
+Each column had to lead to a step of the loop. What waits leads to the approval.
+What was blocked leads to the decision. The policies tab shows the rules that
+reach this agent and how often each one stopped it. While building that tab I
+found that the policy list for one agent used a simpler rule than the guard
+does, so a sub agent did not see what it inherits from its parent. The list now
+follows the guard. The guard did not change.
+
+The page budget went from 58 to 60, with the reason in the THESIS.md log.
+
 ## 2026-12-30: 5.43.0, the fixes of one day in a release
 
 This release carries what was merged after 5.42.0: the rules and permissions
@@ -355,15 +376,17 @@ and 24, and a skipped pack stops the build. The rule: run the full suite on the
 oldest Node we support before a push, not on the newest one at hand.
 
 5.41.2, 5.42.0 and 5.43.0 then shipped by hand and are merged in. Each took the
-planned start number again, so both starts are 5.44.0. The recheck by the
+planned start number again. 5.44.0 is prepared by hand too, with plugin 3.6.0,
+so the platform and the SDKs now start at 5.45.0 and the plugin at 3.7.0. Those
+numbers are free whichever of the two is merged first. The recheck by the
 separate agent on the fixed branch was cut off by a usage limit. Until it runs,
 the 36 gaps count as fixed by my own tests and not as confirmed.
 
 The 5.43.0 merge tested the checks from the other side. The version check
 stopped three true comments about what older releases did, and it reads such
 sentences now. The comparison of hand kept tables found that the secret mask for
-file text differs between the hooks and the SDKs. It is listed as open, because
-which rule is right is a policy decision and not part of this work. A test of
+file text differed between the hooks and the SDKs. It was listed as open until
+#378 and #380 gave both the same rule, and the exception is gone. A test of
 mine for the pinned OpenClaw plugin version had never run, because the old CLI
 test command skipped files at the top level. It was wrong, and it is rewritten.
 

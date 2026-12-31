@@ -323,6 +323,13 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ ac
       delete data.status;
     }
 
+    // `unconfirmed: true` marks a close by a hook that saw no evidence of how the
+    // call ended: interrupted, or a harness that does not report exit codes. The
+    // hook sends status 'completed' with it, the only word a server from before
+    // this flag accepts. Stored as an unknown outcome, so it is not scored. The
+    // server makes this mapping; an agent still cannot send 'unknown' itself.
+    if (body.unconfirmed === true && data.status === 'completed') data.status = 'unknown';
+
     // SECURITY: clamp token/cost to reasonable bounds and auto-derive cost
     // when tokens are reported without an explicit cost_estimate. Matches the
     // POST path so hooks reporting tokens after the fact get priced the same.

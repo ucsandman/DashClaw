@@ -18,6 +18,33 @@ const SERVER_INFO = {
 
 const PROTOCOL_VERSION = '2025-03-26';
 
+/**
+ * Tools that only make sense in a process on the agent's own machine.
+ *
+ * dashclaw_pair creates a private key that only the agent may hold. This route
+ * runs on the DashClaw server, so the agent could not sign with a key made
+ * here. It is answered with what to do instead, and no key or pairing request
+ * is created. It stays in tools/list because an
+ * operator's pairing request tells the agent to call it by name.
+ */
+const LOCAL_ONLY_TOOLS: Record<string, { description: string; answer: string }> = {
+  dashclaw_pair: {
+    description:
+      'Not available over this hosted connection: pairing creates a private key that has to stay on the ' +
+      'agent\'s own machine, and this endpoint runs on the DashClaw server. Calling it creates nothing and ' +
+      'returns how to pair from the agent\'s machine.',
+    answer:
+      'Pairing cannot run over this hosted connection. It creates a private key that has to stay on the ' +
+      'agent\'s own machine, and this endpoint runs on the DashClaw server. No key and no pairing request ' +
+      'were created.\n\n' +
+      'To pair, run it where the agent runs: call dashclaw_pair through the local MCP server ' +
+      '(npx -y @dashclaw/mcp-server), or make a key pair there and send only the public key with createPairing ' +
+      '(Node SDK) or create_pairing (Python SDK). An admin then approves the request on the Identities page.\n\n' +
+      'An agent that only has this hosted connection cannot pair. Its actions are still recorded under its ' +
+      'agent id, unless the operator requires signed actions.',
+  },
+};
+
 function jsonrpc(id: any, result: any) {
   return NextResponse.json({ jsonrpc: '2.0', id, result });
 }
@@ -129,7 +156,7 @@ export async function POST(request: Request) {
         return jsonrpc(id, {
           tools: TOOL_DEFINITIONS.map((def: any) => ({
             name: def.name,
-            description: def.description,
+            description: LOCAL_ONLY_TOOLS[def.name]?.description ?? def.description,
             inputSchema: def.inputSchema,
           })),
         });
@@ -139,6 +166,10 @@ export async function POST(request: Request) {
         const handler = toolHandlers[name];
         if (!handler) {
           return jsonrpcError(id, -32602, `Unknown tool: ${name}`);
+        }
+        const localOnly = LOCAL_ONLY_TOOLS[name];
+        if (localOnly) {
+          return jsonrpc(id, { content: [{ type: 'text', text: localOnly.answer }], isError: true });
         }
         try {
           const text = await handler(args || {});

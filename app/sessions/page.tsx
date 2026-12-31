@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import {
   Activity, RotateCw, ChevronRight, Circle,
@@ -14,8 +14,8 @@ import { CollapsibleSection } from '../components/ui/CollapsibleSection';
 import { useAgentFilter } from '../lib/AgentFilterContext';
 import { useSelection } from '../lib/useSelection';
 import { useSelectAllHotkey } from '../lib/useSelectAllHotkey';
-import { useListControls, type ListColumn } from '../lib/useListControls';
-import { ListControlsBar } from '../components/ListControlsBar';
+import { useColumnTable, type TableColumn } from '../lib/useColumnTable';
+import { ColumnFilters, ColumnSort } from '../components/ColumnControls';
 import { SelectCheckbox } from '../components/selection/SelectCheckbox';
 import { BulkActionBar } from '../components/selection/BulkActionBar';
 import { TERMINAL_STATUSES } from '../lib/session-statuses';
@@ -56,21 +56,91 @@ const statusBadge: Record<string, string> = {
 // Statuses the "Finished" filter rolls up (any non-failed terminal state).
 const FINISHED_STATUSES = ['finished', 'completed', 'closed', 'cancelled'];
 const FILTERS = ['all', 'running', 'blocked', 'failed', 'finished'];
+/** How many rows go on screen at a time. Sorting and filters work on all of them. */
+const ROWS = 100;
+
+const at = (iso: unknown) => Date.parse(String(iso ?? '')) || null;
+/** The end of a session that is over, or null while its duration still grows. */
+const endOf = (s: any): string | null => (TERMINAL_STATUSES.includes(s.status) ? s.updated_at : null);
+const lengthOf = (s: any): number | null => {
+  const start = at(s.created_at);
+  return start === null ? null : (at(endOf(s)) ?? Date.now()) - start;
+};
+const HOUR = 3_600_000;
+const lasted = (low: number, high: number) => (s: any) => {
+  const ms = lengthOf(s);
+  return ms !== null && ms >= low && ms < high;
+};
+const activeWithin = (hours: number) => (s: any) => {
+  const last = at(s.last_activity);
+  return last !== null && Date.now() - last <= hours * HOUR;
+};
+
+const COLUMNS: TableColumn<any>[] = [
+  {
+    key: 'status', label: 'Status', sort: (s) => s.status,
+    filters: [{
+      key: 'status', label: 'Status', kind: 'choice', options: [
+        { value: 'running', label: 'Running', test: (s) => s.status === 'running' },
+        { value: 'blocked', label: 'Blocked', test: (s) => s.status === 'blocked' },
+        { value: 'failed', label: 'Failed', test: (s) => s.status === 'failed' },
+        { value: 'finished', label: 'Finished', test: (s) => FINISHED_STATUSES.includes(s.status) },
+        { value: 'starting', label: 'Starting', test: (s) => s.status === 'spawning' || s.status === 'ready' },
+      ],
+    }],
+  },
+  {
+    key: 'agent', label: 'Agent', sort: (s) => s.agent_id,
+    filters: [{ key: 'agent_text', label: 'Agent or session ID contains', kind: 'text', text: (s) => `${s.agent_id} ${s.id}` }],
+  },
+  {
+    key: 'workspace', label: 'Workspace', sort: (s) => s.workspace || null,
+    filters: [{ key: 'workspace', label: 'Workspace contains', kind: 'text', text: (s) => s.workspace || '' }],
+  },
+  {
+    key: 'actions', label: 'Actions', sort: (s) => Number(s.action_count) || 0, first: 'desc',
+    filters: [{ key: 'min_actions', label: 'At least this many actions', kind: 'min', value: (s) => Number(s.action_count) || 0 }],
+  },
+  {
+    key: 'last', label: 'Last activity', sort: (s) => at(s.last_activity), first: 'desc',
+    filters: [{
+      key: 'last_in', label: 'When the last activity was', kind: 'choice', options: [
+        { value: '1h', label: 'Last hour', test: activeWithin(1) },
+        { value: '24h', label: 'Last 24 hours', test: activeWithin(24) },
+        { value: '7d', label: 'Last 7 days', test: activeWithin(168) },
+        { value: 'older', label: 'Longer ago', test: (s) => !activeWithin(168)(s) },
+      ],
+    }],
+  },
+  {
+    key: 'duration', label: 'Duration', sort: lengthOf, first: 'desc',
+    filters: [{
+      key: 'lasted', label: 'How long the session lasted', kind: 'choice', options: [
+        { value: '10m', label: 'Under 10 min', test: lasted(0, HOUR / 6) },
+        { value: '1h', label: '10 min to 1 h', test: lasted(HOUR / 6, HOUR) },
+        { value: '24h', label: '1 to 24 h', test: lasted(HOUR, 24 * HOUR) },
+        { value: 'more', label: 'Over 24 h', test: lasted(24 * HOUR, Infinity) },
+      ],
+    }],
+  },
+];
 
 export default function SessionsPage() {
   const { agentId } = useAgentFilter();
   const [sessions, setSessions] = useState<any[]>([]);
+  const [total, setTotal] = useState(0);
+  const [shown, setShown] = useState(ROWS);
   const [loading, setLoading] = useState(true);
-  const [filterStatus, setFilterStatus] = useState('all');
   const [lastUpdated, setLastUpdated] = useState('');
   const [stale, setStale] = useState(false);
 
   const fetchSessions = useCallback(async () => {
     try {
-      const res = await fetch(`/api/sessions?limit=100${agentId ? `&agent_id=${encodeURIComponent(agentId)}` : ''}`, { cache: 'no-store' });
+      const res = await fetch(`/api/sessions?view=table${agentId ? `&agent_id=${encodeURIComponent(agentId)}` : ''}`, { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
         setSessions(data.sessions || []);
+        setTotal(data.total ?? data.sessions?.length ?? 0);
         setLastUpdated(new Date().toLocaleTimeString());
         setStale(false);
       } else {
@@ -92,38 +162,31 @@ export default function SessionsPage() {
     return () => clearInterval(interval);
   }, [fetchSessions]);
 
-  const filtered = sessions.filter((s) => {
-    if (filterStatus === 'all') return true;
-    if (filterStatus === 'finished') return FINISHED_STATUSES.includes(s.status);
-    return s.status === filterStatus;
-  });
+  const table = useColumnTable(sessions, COLUMNS);
+  const filterStatus = table.values.status || 'all';
+  const visible = useMemo(() => table.rows.slice(0, shown), [table.rows, shown]);
+  // Another order or another filter starts at the top again.
+  useEffect(() => { setShown(ROWS); }, [table.sort, table.values, agentId]);
 
-  const sessionColumns: ListColumn<any>[] = [
-    { key: 'agent', label: 'Agent', accessor: (s) => s.agent_id, sortable: true },
-    { key: 'workspace', label: 'Workspace', accessor: (s) => s.workspace },
-    { key: 'started', label: 'Started', accessor: (s) => s.created_at, sortable: true },
-  ];
-  const sessionControls = useListControls(filtered, sessionColumns);
-
-  // Selection is built over the control-processed (status/search/sort) rows so
+  // Selection is built over the filtered and sorted rows on screen so
   // "select all" and bulk actions only ever touch what's currently visible.
-  const selection = useSelection<any>(sessionControls.rows, (s) => s.id);
+  const selection = useSelection<any>(visible, (s) => s.id);
   useSelectAllHotkey(selection.toggleAll);
 
-  // A status filter, a search term, or the periodic refetch can all shrink the
+  // A column filter or the periodic refetch can shrink the
   // visible set out from under an existing selection — drop any now-invisible
   // ids so a bulk action never operates on a hidden/stale row.
   useEffect(() => {
-    const visibleIds = new Set(sessionControls.rows.map((s) => s.id));
+    const visibleIds = new Set(visible.map((s) => s.id));
     const pruned = selection.selectedIds.filter((id) => visibleIds.has(id));
     if (pruned.length !== selection.selectedIds.length) {
       selection.setSelected(pruned);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionControls.rows]);
+  }, [visible]);
 
   const stats = {
-    total: sessions.length,
+    total,
     running: sessions.filter((s) => s.status === 'running').length,
     blocked: sessions.filter((s) => s.status === 'blocked').length,
     failed: sessions.filter((s) => s.status === 'failed').length,
@@ -133,7 +196,7 @@ export default function SessionsPage() {
     <PageLayout
       title="Agent Sessions"
       subtitle="Track active sessions, detect stalls, monitor health"
-      breadcrumbs={['Observe', 'Sessions']}
+      breadcrumbs={['Agents', 'Sessions']}
       maturity="beta"
       actions={
         <>
@@ -144,7 +207,7 @@ export default function SessionsPage() {
               label: 'Copy IDs',
               icon: Copy,
               onClick: () => {
-                const visibleIds = new Set(sessionControls.rows.map((s) => s.id));
+                const visibleIds = new Set(visible.map((s) => s.id));
                 const ids = selection.selectedIds.filter((id) => visibleIds.has(id));
                 navigator.clipboard?.writeText(ids.join('\n'));
               },
@@ -190,13 +253,14 @@ export default function SessionsPage() {
       </div>
 
       {/* Filters */}
-      <div className="mb-6 flex items-center gap-2">
+      <div className="mb-6 flex flex-wrap items-center gap-2">
         {FILTERS.map((f) => (
           <button
             key={f}
-            onClick={() => setFilterStatus(f)}
+            aria-pressed={f === 'all' ? !table.filtered : filterStatus === f}
+            onClick={() => (f === 'all' ? table.setFilters({}) : table.setFilter('status', f))}
             className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors duration-150 capitalize ${
-              filterStatus === f
+              (f === 'all' ? !table.filtered : filterStatus === f)
                 ? 'bg-brand/10 border-brand text-brand'
                 : 'bg-surface-secondary border-white/5 text-secondary hover:text-white'
             }`}
@@ -216,8 +280,18 @@ export default function SessionsPage() {
         id="sessions.list"
         title="Sessions"
         icon={Activity}
-        count={sessionControls.rows.length}
-        controls={filtered.length > 0 ? <ListControlsBar columns={sessionColumns} controls={sessionControls} searchPlaceholder="Search sessions…" /> : undefined}
+        count={table.rows.length}
+        controls={!loading && (table.filtered || total > sessions.length) ? (
+          <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-tertiary">
+            {total > sessions.length && <span>The newest {sessions.length} of {total} sessions.</span>}
+            {table.filtered && (
+              <span role="status">
+                {table.rows.length} of {sessions.length} match.{' '}
+                <button type="button" onClick={() => table.setFilters({})} className="font-medium text-brand hover:underline">Clear filters</button>
+              </span>
+            )}
+          </div>
+        ) : undefined}
       >
       <Card hover={false}>
         <CardContent className="p-0">
@@ -227,63 +301,72 @@ export default function SessionsPage() {
                 <Skeleton key={i} className="h-16 w-full rounded-lg" />
               ))}
             </div>
-          ) : filtered.length === 0 ? (
+          ) : sessions.length === 0 ? (
             <div className="p-12">
               <EmptyState
                 icon={Activity}
                 title="No sessions found"
-                description={filterStatus === 'all'
-                  ? 'Sessions will appear here once agents start running.'
-                  : `No ${filterStatus} sessions right now.`}
+                description="Sessions will appear here once agents start running."
               />
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-white/5 text-[10px] uppercase tracking-widest text-tertiary font-semibold">
-                    <th className="px-6 py-4 w-8"><SelectCheckbox checked={selection.allSelected} onToggle={() => selection.toggleAll()} label="Select all" /></th>
-                    <th className="px-6 py-4">Status</th>
-                    <th className="px-6 py-4">Agent</th>
-                    <th className="px-6 py-4">Workspace</th>
-                    <th className="px-6 py-4">Actions</th>
-                    <th className="px-6 py-4">Last Activity</th>
-                    <th className="px-6 py-4">Duration</th>
-                    <th className="px-6 py-4 text-right">View</th>
+                  <tr className="text-[10px] uppercase tracking-widest text-tertiary font-semibold">
+                    <th className="pl-6 pr-3 py-4 w-8"><SelectCheckbox checked={selection.allSelected} onToggle={() => selection.toggleAll()} label="Select all" /></th>
+                    {COLUMNS.map((c) => (
+                      <th key={c.key} className="px-3 pb-2 pt-4" aria-sort={table.sort?.key === c.key ? (table.sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
+                        <ColumnSort column={c} table={table} />
+                      </th>
+                    ))}
+                    <th className="px-3 py-4 text-right">View</th>
+                  </tr>
+                  <tr className="border-b border-white/5">
+                    <td />
+                    {COLUMNS.map((c) => (
+                      <td key={c.key} className={`px-3 pb-3 ${c.key === 'workspace' ? 'min-w-36' : 'min-w-[7.5rem]'}`}><ColumnFilters column={c} table={table} /></td>
+                    ))}
+                    <td />
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {sessionControls.rows.map((session) => (
+                  {table.rows.length === 0 && (
+                    <tr>
+                      <td colSpan={COLUMNS.length + 2} className="px-3 py-12 text-center text-sm text-secondary">No session matches these filters.</td>
+                    </tr>
+                  )}
+                  {visible.map((session) => (
                     <tr key={session.id} data-entity-type="session" data-entity-id={session.id} data-entity-status={session.status} className="hover:bg-white/[0.02] transition-colors group">
-                      <td className="px-3"><SelectCheckbox checked={selection.isSelected(session.id)} onToggle={(e) => { e.stopPropagation(); selection.selectClick(session.id, e.shiftKey); }} label="Select row" /></td>
-                      <td className="px-6 py-4">
+                      <td className="pl-6 pr-3"><SelectCheckbox checked={selection.isSelected(session.id)} onToggle={(e) => { e.stopPropagation(); selection.selectClick(session.id, e.shiftKey); }} label="Select row" /></td>
+                      <td className="px-3 py-4">
                         <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium capitalize ${statusBadge[session.status] || 'bg-zinc-500/20 text-secondary'}`}>
                           {session.status}
                         </span>
                       </td>
-                      <td className="px-6 py-4">
+                      <td className="px-3 py-4">
                         <Link href={`/sessions/${session.id}`} className="group/name">
                           <div className="text-sm font-medium text-white group-hover/name:text-brand transition-colors">{session.agent_id}</div>
                           <div className="text-[10px] text-tertiary mt-0.5">{session.id}</div>
                         </Link>
                       </td>
-                      <td className="px-6 py-4">
+                      <td className="px-3 py-4">
                         <span className="text-xs text-secondary">{session.workspace || '-'}</span>
                       </td>
-                      <td className="px-6 py-4">
+                      <td className="px-3 py-4">
                         <span className="text-xs text-secondary tabular-nums">{session.action_count ?? 0}</span>
                       </td>
-                      <td className="px-6 py-4">
+                      <td className="px-3 py-4">
                         <span className="text-xs text-secondary">
                           {session.last_activity ? timeAgo(session.last_activity) : '-'}
                         </span>
                       </td>
-                      <td className="px-6 py-4">
+                      <td className="px-3 py-4">
                         <span className="text-xs text-secondary">
-                          {session.created_at ? duration(session.created_at, TERMINAL_STATUSES.includes(session.status) ? session.updated_at : null) : '-'}
+                          {session.created_at ? duration(session.created_at, endOf(session)) : '-'}
                         </span>
                       </td>
-                      <td className="px-6 py-4 text-right">
+                      <td className="px-3 py-4 text-right">
                         <Link
                           href={`/sessions/${session.id}`}
                           className="inline-flex items-center gap-1.5 text-xs text-brand hover:text-brand/80 transition-colors"
@@ -295,6 +378,18 @@ export default function SessionsPage() {
                   ))}
                 </tbody>
               </table>
+              {table.rows.length > visible.length && (
+                <div className="flex flex-wrap items-center justify-center gap-3 border-t border-border px-4 py-4 text-xs text-tertiary">
+                  <span>{visible.length} of {table.rows.length} shown</span>
+                  <button
+                    type="button"
+                    onClick={() => setShown((n) => n + ROWS)}
+                    className="rounded-lg border border-border bg-surface-tertiary px-3 py-1.5 font-medium text-secondary transition-colors hover:border-border-hover hover:text-white"
+                  >
+                    Show {Math.min(ROWS, table.rows.length - visible.length)} more
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </CardContent>

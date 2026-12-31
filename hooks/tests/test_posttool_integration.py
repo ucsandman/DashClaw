@@ -216,6 +216,87 @@ class TestPosttoolIntegration(unittest.TestCase):
         self.assertNotIn("error_type", body["outcome_metadata"])
 
     # -----------------------------------------------------------------------
+    # PostToolUseFailure, and calls whose end is not known
+    # -----------------------------------------------------------------------
+
+    def _patch_for(self, n, **payload):
+        """Run the hook for one payload and return the single PATCH body."""
+        tool_use_id = "post-tu-fail-%d" % n
+        _write_temp_action(tool_use_id, "act-fail-%d" % n, self.base_url)
+        self.addCleanup(_cleanup_temp_action, tool_use_id, self.base_url)
+        code, out, _ = _run_hook({"tool_use_id": tool_use_id, **payload}, self._env())
+        self.assertEqual((code, out), (0, ""), "the hook must never block")
+        patches = [r for r in self.log.get_all() if r["method"] == "PATCH"]
+        self.assertEqual(len(patches), 1)
+        self.assertFalse(os.path.exists(_action_state_path(tool_use_id, self.base_url)))
+        return patches[0]["body"]
+
+    def test_failure_event_records_failed_with_exit_code(self):
+        for n, tool in enumerate(("Bash", "PowerShell")):
+            with self.subTest(tool=tool):
+                self.log.clear()
+                body = self._patch_for(n, hook_event_name="PostToolUseFailure", tool_name=tool,
+                                       tool_input={"command": "npm test"},
+                                       error="Exit code 3\nboom", is_interrupt=False)
+                self.assertEqual(body["status"], "failed")
+                self.assertNotIn("unconfirmed", body)
+                self.assertEqual(body["output_summary"], "Exit code 3\nboom")
+                self.assertEqual(body["outcome_metadata"], {"exit_code": 3, "error_type": "runtime"})
+
+    def test_failure_event_timeout(self):
+        body = self._patch_for(10, hook_event_name="PostToolUseFailure", tool_name="Bash",
+                               error="Exit code 143\nCommand timed out after 2m 0s")
+        self.assertEqual(body["status"], "failed")
+        self.assertEqual(body["outcome_metadata"], {"exit_code": 143, "error_type": "timeout"})
+
+    def test_failure_event_without_exit_code(self):
+        body = self._patch_for(11, hook_event_name="PostToolUseFailure", tool_name="Edit",
+                               error="String to replace not found in file.")
+        self.assertEqual(body["status"], "failed")
+        self.assertNotIn("exit_code", body["outcome_metadata"])
+
+    def test_failure_event_masks_a_secret(self):
+        body = self._patch_for(12, hook_event_name="PostToolUseFailure", tool_name="Bash",
+                               error="Exit code 1\ndeploy --token=abc123 failed")
+        self.assertNotIn("abc123", body["output_summary"])
+
+    def test_interrupted_or_background_call_is_unconfirmed(self):
+        for n, payload in enumerate((
+            {"hook_event_name": "PostToolUseFailure", "error": "Exit code 137", "is_interrupt": True},
+            {"hook_event_name": "PostToolUse", "tool_response": {"stdout": "part", "stderr": "", "interrupted": True}},
+            # Claude Code moves a command that reaches its time limit to the background.
+            {"hook_event_name": "PostToolUse", "tool_response": {
+                "stdout": "part", "stderr": "", "interrupted": False, "backgroundTaskId": "b1", "timedOutAfterMs": 2000}},
+        )):
+            with self.subTest(payload=payload):
+                self.log.clear()
+                body = self._patch_for(20 + n, tool_name="Bash", **payload)
+                self.assertIs(body["unconfirmed"], True)
+                # The word a server from before the flag accepts.
+                self.assertEqual(body["status"], "completed")
+
+    def test_claude_code_success_is_completed(self):
+        body = self._patch_for(30, hook_event_name="PostToolUse", tool_name="Bash",
+                               tool_response={"stdout": "ok", "stderr": "", "interrupted": False})
+        self.assertEqual(body["status"], "completed")
+        self.assertNotIn("unconfirmed", body)
+
+    def test_codex_shell_text_is_unconfirmed(self):
+        """Codex sends the output as text, with no exit code, for a pass and a
+        failure alike. Text that looks like an exit line is output too."""
+        for n, text in enumerate(("42 passed", "Exit code 1", "", None)):
+            with self.subTest(text=text):
+                self.log.clear()
+                body = self._patch_for(40 + n, hook_event_name="PostToolUse", tool_name="Bash", tool_response=text)
+                self.assertIs(body["unconfirmed"], True)
+                self.assertEqual(body["output_summary"], text or "")
+
+    def test_text_from_another_tool_stays_completed(self):
+        body = self._patch_for(50, hook_event_name="PostToolUse", tool_name="Edit", tool_response="Done!")
+        self.assertEqual(body["status"], "completed")
+        self.assertNotIn("unconfirmed", body)
+
+    # -----------------------------------------------------------------------
     # Executed-despite witness (F0, governance gap audit 2026-08-05)
     # -----------------------------------------------------------------------
 

@@ -88,14 +88,26 @@ export function js(file, where, view = members) {
   } };
 }
 
-/** Every `.replace(regex, replacement)` inside a function, in the order it runs. */
-export function jsReplacements(file, name) {
+/** What a named replacer writes in the plain case: the first text it returns. */
+function replacerText(file, name) {
+  const [first] = jsNodes(jsNode(file, name), (n) => ts.isReturnStatement(n) && n.expression && ts.isTemplateExpression(n.expression));
+  if (!first) throw new Error(`${file}: ${name} returns no readable replacement`);
+  return first.expression.getText().slice(1, -1);
+}
+
+/**
+ * Every `.replace(regex, replacement)` inside a function, in the order it runs.
+ * Where the function chooses with `flag ? a : b`, `when` says which one is read.
+ */
+export function jsReplacements(file, name, when = false) {
+  const chosen = (node) => (ts.isConditionalExpression(node) ? node[when ? 'whenTrue' : 'whenFalse'] : node);
   return { file, read: () => {
     const calls = jsNodes(jsNode(file, name), (n) => ts.isCallExpression(n) && n.expression.name?.text === 'replace');
     return calls.sort((a, b) => a.end - b.end).map((call, i) => {
-      const to = call.arguments[1];
-      const written = ts.isArrowFunction(to) ? to.body.getText().slice(1, -1).replace('${key}', '$1') : jsValue(to);
-      const from = call.arguments[0];
+      const to = chosen(call.arguments[1]);
+      const template = ts.isArrowFunction(to) ? to.body.getText().slice(1, -1) : ts.isIdentifier(to) && replacerText(file, to.text);
+      const written = template ? template.replace('${key}', '$1') : jsValue(to);
+      const from = chosen(call.arguments[0]);
       const regex = jsValue(ts.isIdentifier(from) ? jsNode(file, from.text).initializer : from);
       if (!(regex instanceof Regex)) throw new Error(`${file}: ${name} replaces ${from.getText()}, which is not a readable regex`);
       return scrubStep(i, regex, written);

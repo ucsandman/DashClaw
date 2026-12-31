@@ -2,7 +2,7 @@
 
 import Sidebar from './Sidebar';
 import NotificationCenter from './NotificationCenter';
-import AgentFilterDropdown from './AgentFilterDropdown';
+import AgentFilterDropdown, { type AgentPicker } from './AgentFilterDropdown';
 import UserMenu from './UserMenu';
 import RealtimeIndicator from './RealtimeIndicator';
 import DemoBanner from './DemoBanner';
@@ -27,10 +27,12 @@ interface PageLayoutProps {
    * hint instead of silently implying filtering that never happens.
    */
   agentFilter?: boolean;
+  /** On the Agents pages the picker opens an agent instead of filtering the page. */
+  agentPicker?: AgentPicker;
   children?: React.ReactNode;
 }
 
-export default function PageLayout({ title, subtitle, breadcrumbs, actions, maturity, agentFilter = true, children }: PageLayoutProps) {
+export default function PageLayout({ title, subtitle, breadcrumbs, actions, maturity, agentFilter = true, agentPicker, children }: PageLayoutProps) {
   return (
     <div className="fixed inset-0 flex overflow-hidden bg-surface-primary">
       <Sidebar />
@@ -69,7 +71,7 @@ export default function PageLayout({ title, subtitle, breadcrumbs, actions, matu
             </div>
             <div className="flex items-center gap-2 sm:gap-3 shrink-0">
               <span className="hidden md:flex"><RealtimeIndicator /></span>
-              <span className="hidden sm:flex"><AgentFilterDropdown pageScoped={agentFilter} /></span>
+              <span className="hidden sm:flex"><AgentFilterDropdown pageScoped={agentFilter} picker={agentPicker} /></span>
               {actions}
               <NotificationCenter />
               <UserMenu />

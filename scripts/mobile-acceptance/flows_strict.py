@@ -20,7 +20,7 @@ from urllib.parse import unquote_plus
 
 import statemachine as sm
 from channel_person import (
-    COPIES, NAMES, TYPED, Message, check_decided_by_dashboard, check_person_told, deny_in_dashboard, http_status_of, open_link_page, person_answers,
+    COPIES, NAMES, TYPED, Message, check_decided_by_dashboard, check_person_told, deny_in_dashboard, every_copy, http_status_of, open_link_page, person_answers,
     press_notification, read_message, signed_by, text_of, what_the_person_sees,
 )
 from checks import (
@@ -82,7 +82,7 @@ def check_nothing_answers(ctx: CaseContext, channel: str, approval: Approval) ->
         seen = ctx.hub.wait_messages(channel, approval.action_id, copies)
         a.observed = {"messages": len(seen)}
         a.passed = len(seen) == copies
-    shown = ctx.driver.channel_messages(channel, approval.action_id, None, 8000).get("messages") or []
+    shown = every_copy(ctx, channel, approval)
     with ctx.check("nothing_on_it_answers", "no button that decides, no code, no signed link, on the screen or in the body", "mobile_render", fatal=False) as a:
         text = "\n".join(text_of(m) for m in shown)
         decisions = [b["decision"] for m in shown for b in m.get("buttons") or [] if b.get("decision") in ("allow", "deny")]
@@ -235,8 +235,7 @@ def eligible(ctx: CaseContext, channel: str, decision: str) -> None:
 def check_unlinked_copy(ctx: CaseContext, channel: str, approval: Approval) -> None:
     """The second approver is on the channel's list and linked to nobody. Their own copy of the same request offers no answer."""
     with ctx.check("unlinked_approver_cannot_answer", "one copy can be answered, the other only opens DashClaw", "mobile_render", fatal=False) as a:
-        ctx.hub.wait_messages(channel, approval.action_id, COPIES[channel])
-        shown = ctx.driver.channel_messages(channel, approval.action_id, None, 4000).get("messages") or []
+        shown = every_copy(ctx, channel, approval)
         can = [bool(m.get("buttons")) or any("link=" in link["href"] for link in m.get("links") or []) or bool(
             channel in TYPED and TYPED[channel]["code"].search(text_of(m))) for m in shown]
         a.observed = {"copies": len(shown), "can_be_answered": sum(can)}

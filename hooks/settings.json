@@ -2,7 +2,7 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Agent|Task|Workflow|Bash|Edit|Write|MultiEdit|mcp__.*",
+        "matcher": "Agent|Task|Workflow|Bash|PowerShell|Edit|Write|MultiEdit|mcp__.*",
         "hooks": [
           {
             "type": "command",
@@ -14,7 +14,7 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "Agent|Task|Workflow|Bash|Edit|Write|MultiEdit|mcp__.*",
+        "matcher": "Agent|Task|Workflow|Bash|PowerShell|Edit|Write|MultiEdit|mcp__.*",
         "hooks": [
           {
             "type": "command",
@@ -29,6 +29,17 @@
           {
             "type": "command",
             "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/run_hook.cjs\" dashclaw_stop.py"
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "Agent|Task|Workflow|Bash|PowerShell|Edit|Write|MultiEdit|mcp__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/run_hook.cjs\" dashclaw_posttool.py"
           }
         ]
       }

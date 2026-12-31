@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { Bell, AlertTriangle, CheckCircle2, Info, XCircle, Check, Ban } from 'lucide-react';
 import { useRealtime } from '../hooks/useRealtime';
 import { useEffectiveRole } from '../hooks/useEffectiveRole';
+import { useCoalescedRefresh } from '../lib/useCoalescedRefresh';
+import { maskSecrets } from '../lib/plain-language/mask-secrets';
 
 interface NotificationItem {
   id: number;
@@ -41,13 +43,16 @@ export default function NotificationCenter() {
       const res = await fetch('/api/actions?status=pending_approval&limit=20', { cache: 'no-store' });
       if (!res.ok) return;
       const data = await res.json();
-      setPendingApprovals(Array.isArray(data.actions) ? data.actions : []);
+      // The bell shows and reads out the agent's description, never a secret in it.
+      setPendingApprovals(Array.isArray(data.actions) ? data.actions.map((a: PendingApproval) => (
+        { ...a, declared_goal: maskSecrets(a.declared_goal || '') })) : []);
     } catch {
       // Non-fatal — the bell just won't show pending approvals this cycle.
     }
   }, []);
 
   useEffect(() => { fetchPending(); }, [fetchPending]);
+  const refreshPending = useCoalescedRefresh(fetchPending);
 
   const decide = useCallback(async (actionId: string, decision: 'allow' | 'deny') => {
     setDecidingId(actionId);
@@ -131,7 +136,7 @@ export default function NotificationCenter() {
       const action = payload?.action || payload;
       if (action?.status === 'pending_approval') {
         const agentName = action.agent_name || action.agent_id || 'An agent';
-        const goal = action.declared_goal || action.action_type || 'action';
+        const goal = maskSecrets(action.declared_goal || '') || action.action_type || 'action';
         addNotification('warning', `${agentName} needs approval: ${goal}`, 'Approval required');
       }
     }
@@ -151,11 +156,12 @@ export default function NotificationCenter() {
       addNotification('error', `${signalType} detected`, 'Risk signal');
     }
 
-    // Keep the pending-approvals list + badge fresh as actions arrive or resolve.
-    if (event === 'action.created' || event === 'action.updated') {
-      fetchPending();
+    // Keep the pending-approvals list + badge fresh as actions arrive or resolve,
+    // and after a dropped connection is back.
+    if (event === 'action.created' || event === 'action.updated' || (event === 'sse.open' && payload?.reconnected)) {
+      refreshPending();
     }
-  }, [addNotification, fetchPending]));
+  }, [addNotification, refreshPending]));
 
   const markAllRead = () => {
     setNotifications(prev => prev.map(n => ({ ...n, read: true })));

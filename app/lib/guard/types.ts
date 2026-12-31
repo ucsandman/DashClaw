@@ -99,6 +99,8 @@ export interface GuardEvalContext {
   attested_model?: string;
   harness?: string;
   harness_version?: string;
+  /** The folder a shell command ran in, as the hook reports it. Display only. */
+  cwd?: string;
   /**
    * The caller's verification contract for this action: the must_haves and
    * prohibitions the work was specified against, each carrying a verification

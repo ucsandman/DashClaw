@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { confidenceLabel } from '../../app/lib/confidence-calibration';
 
 const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
 
@@ -23,8 +24,9 @@ describe('audit operator UI contracts', () => {
   it('preserves zero confidence and distinguishes identity from payload signatures', () => {
     const list = read('app/decisions/page.tsx');
     const detail = read('app/decisions/[actionId]/page.tsx');
-    expect(list).toContain('action.confidence ?? 50');
-    expect(detail).toContain('action.confidence ?? 50');
+    expect(confidenceLabel(0)).toBe('0%');
+    expect(list).toContain('confidenceLabel(action.confidence)');
+    expect(detail).toContain('confidenceLabel(action.confidence)');
     expect(list).toContain('Verified identity');
     expect(detail).toContain('Payload signed');
   });

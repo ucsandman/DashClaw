@@ -2,7 +2,7 @@ import { computeActContentHash } from '../act-content-hash';
 import { buildAgentDefense, type AgentDefense } from '../agent-defense';
 import { getGuardDecisionById } from './guardrails.repository';
 import { incrementUsageRollup } from './usage.repository';
-import { ACTION_STATES, ACTION_TERMINAL_STATES } from '../action-lifecycle';
+import { ACTION_STATES, ACTION_TERMINAL_STATES, effectiveOutcome, outcomeAtCreate } from '../action-lifecycle';
 import { computeApprovalExpiry } from './actions.repository.approvals';
 import { DURABLE_APPROVAL_PROTOCOL } from '../guard/durable-approval';
 import { actionProvenance, boundedIdText, type Row, type SqlClient } from './actions.repository.shared';
@@ -74,6 +74,7 @@ interface ActionData {
   side_effects?: unknown;
   artifacts_created?: unknown;
   error_message?: string | null;
+  timestamp_start?: string | null;
   timestamp_end?: string | null;
   duration_ms?: number | null;
   tokens_in?: number;
@@ -209,6 +210,15 @@ export async function createActionRecord(sql: SqlClient, payload: CreateActionPa
     : null;
   // Closure provenance (drizzle/0048): a row born terminal is a 'direct' close.
   const closeSource = NON_TERMINAL_CREATE_STATUSES.has(actionStatus) ? null : 'direct';
+  // A row born completed or failed carries its outcome from the start. Left at
+  // the column default it read "Completed" beside "Pending" for good, because
+  // no PATCH or outcome report ever follows.
+  const outcomeStatus = outcomeAtCreate(actionStatus);
+  // Its end is the time it was logged, but only when the client gave no start.
+  // With a stated start the real end is unknown, and the log time would imply a
+  // duration nobody measured. duration_ms is never derived here.
+  const timestampEnd = values.timestamp_end
+    ?? (outcomeStatus !== 'pending' && !payload.data.timestamp_start ? new Date().toISOString() : null);
 
   const rows = await sql`
     INSERT INTO action_records (
@@ -223,7 +233,8 @@ export async function createActionRecord(sql: SqlClient, payload: CreateActionPa
       signature, verified, idempotency_key, session_id, guard_decision_id,
       containment_status, containment_ref,
       act_content_hash, created_by, harness_session_id, subagent_uuid,
-      enforcement_mode, close_source, approval_expires_at, identity_verified, payload_signature_status, execution_protocol
+      enforcement_mode, close_source, approval_expires_at, identity_verified, payload_signature_status, execution_protocol,
+      outcome_status, outcome_at
     ) VALUES (
       ${orgId},
       ${action_id},
@@ -250,7 +261,7 @@ export async function createActionRecord(sql: SqlClient, payload: CreateActionPa
       ${values.artifacts_created},
       ${values.error_message},
       ${values.timestamp_start},
-      ${values.timestamp_end},
+      ${timestampEnd},
       ${values.duration_ms},
       ${values.cost_estimate},
       ${values.tokens_in},
@@ -272,7 +283,9 @@ export async function createActionRecord(sql: SqlClient, payload: CreateActionPa
       ${approvalExpiresAt},
       ${payload.identityVerified ?? null},
       ${payload.payloadSignatureStatus ?? 'unknown'},
-      ${durable ? DURABLE_APPROVAL_PROTOCOL : Array.isArray(payload.data.client_capabilities) && payload.data.client_capabilities.includes('execution_claims') ? 1 : null}
+      ${durable ? DURABLE_APPROVAL_PROTOCOL : Array.isArray(payload.data.client_capabilities) && payload.data.client_capabilities.includes('execution_claims') ? 1 : null},
+      ${outcomeStatus},
+      CASE WHEN ${outcomeStatus !== 'pending'}::boolean THEN NOW() END
     )
     RETURNING *
   `;
@@ -431,7 +444,7 @@ export async function getActionWithRelations(
   }
 
   return {
-    action: { ...action, context: redactAny(parseJsonColumn(guardDecision?.context), []), provenance: actionProvenance(action) },
+    action: { ...action, outcome_status: effectiveOutcome(action.status, action.outcome_status), context: redactAny(parseJsonColumn(guardDecision?.context), []), provenance: actionProvenance(action) },
     assumptions,
     guard_decision: guardDecision
       ? (() => {

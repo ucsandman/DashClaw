@@ -55,10 +55,8 @@ const HOOK_FILES = [
 // a dangling command), so the enforcement-liveness verdict lands on /setup
 // automatically after the first governed session. dashclaw_scope_sync.py
 // (SessionStart, role_constraint blocked_tools -> permissions.deny) is the
-// same pattern.
-// dashclaw_db_containment.py is not wired as a hook. The pretool and posttool
-// scripts import it when it is there, and without it they skip database
-// containment.
+// same pattern. dashclaw_db_containment.py is no hook of its own: the pretool
+// and posttool import it, so it has to be of the same version as they are.
 const OPTIONAL_HOOK_FILES = [
   'enforcement_liveness_probe.py', 'dashclaw_scope_sync.py', 'dashclaw_db_containment.py',
 ];
@@ -212,9 +210,11 @@ const HOOK_EVENTS = {
   // timeout is SECONDS (Claude Code hook schema). 3600000 was a ms value in a
   // seconds field: seconds*1000 overflows the harness's 32-bit timer, the hook
   // is cancelled instantly, and every block/approval wait FAILS OPEN.
-  PreToolUse: { matcher: 'Agent|Task|Workflow|Bash|Edit|Write|MultiEdit|Skill|mcp__.*', script: 'dashclaw_pretool.py', timeout: 3660 },
-  PostToolUse: { matcher: 'Agent|Task|Workflow|Bash|Edit|Write|MultiEdit|mcp__.*', script: 'dashclaw_posttool.py' },
+  PreToolUse: { matcher: 'Agent|Task|Workflow|Bash|PowerShell|Edit|Write|MultiEdit|Skill|mcp__.*', script: 'dashclaw_pretool.py', timeout: 3660 },
+  PostToolUse: { matcher: 'Agent|Task|Workflow|Bash|PowerShell|Edit|Write|MultiEdit|mcp__.*', script: 'dashclaw_posttool.py' },
   Stop: { script: 'dashclaw_stop.py' },
+  // Claude Code sends a call that ran and failed here, not to PostToolUse.
+  PostToolUseFailure: { matcher: 'Agent|Task|Workflow|Bash|PowerShell|Edit|Write|MultiEdit|mcp__.*', script: 'dashclaw_posttool.py' },
   // Enforcement-liveness probe (v8.2): runs once at session start, self-throttles
   // to once/12h, detaches, and files a verdict at /setup. `optional` means the
   // event is skipped when the script is absent from the hooks dir (older hosted

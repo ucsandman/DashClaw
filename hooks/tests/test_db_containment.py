@@ -232,7 +232,7 @@ class TestStaysOnCopy(_EnvIsolated):
     def write(self, name, text):
         path = os.path.join(self.folder, name)
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w", encoding="utf-8") as f:
+        with open(path, "w", encoding="utf-8", newline="") as f:
             f.write(text)
 
     def stays(self, command):
@@ -309,8 +309,9 @@ class TestStaysOnCopy(_EnvIsolated):
 
     def test_what_the_shell_reads_differently_than_it_looks(self):
         self.write("-evil.sql", "\\connect app app prod.example.com\n")
-        for name in ("-v", "$?"):
-            self.write(name, "SELECT 1;\n")
+        self.write("-v", "SELECT 1;\n")
+        if os.name != "nt":  # Windows does not allow ? in a file name
+            self.write("$?", "SELECT 1;\n")
         self.write("app/x.sql", "SELECT 1;\n")
         to_prod = "psql -h prod.example.com -c 'DROP TABLE users'"
         for command in (

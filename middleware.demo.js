@@ -452,7 +452,7 @@ const demoFixturePropRoute = (key) => ({ request, fixtures }) => demoJson(reques
 const DEMO_API_ROUTES = [
   // Health
   ['/api/health', demoPayloadRoute(demoHealthPayload)],
-  ['/api/agents', demoFixtureRoute(demoAgents)],
+  ['/api/agents', demoFixtureUrlRoute(demoAgents)],
   ['/api/actions', handleDemoActionsRoute],
   [(pathname) => pathname === '/api/actions/signals' || pathname === '/api/signals', handleDemoSignals],
   [(pathname) => pathname === '/api/actions/assumptions' || pathname === '/api/assumptions', demoFixtureUrlRoute(demoAssumptions)],
@@ -467,7 +467,7 @@ const DEMO_API_ROUTES = [
     demoJson(request, { error: 'Demo mode: containment verdicts are disabled. Connect an instance to promote or discard real contained work.' }, 403)],
   [(pathname, segments) => segmentsMatch(segments, ['api', 'actions', '*']), handleDemoActionDetail],
   ['/api/settings', ({ request, fixtures }) => demoJson(request, { settings: fixtures.settings })],
-  ['/api/policies', demoFixtureRoute(demoPolicies)],
+  ['/api/policies', demoFixtureUrlRoute(demoPolicies)],
   // Interruption-budget banner on /approvals. The banner treats any non-OK as
   // "no flood" and renders nothing, so without this entry the demo showed no
   // sign the capability exists — a silent gap rather than a visible error.
@@ -497,8 +497,9 @@ const DEMO_API_ROUTES = [
       return demoJson(request, { error: 'Demo mode: plan submission is disabled. Connect an instance to submit real plans.' }, 403);
     }
     const params = new URL(request.url).searchParams;
-    const status = params.get('status');
-    const plans = demoPlans(fixtures).filter((p) => !status || p.status === status);
+    // A comma list matches any of them, like the real route.
+    const statuses = (params.get('status') || '').split(',').filter(Boolean);
+    const plans = demoPlans(fixtures).filter((p) => !statuses.length || statuses.includes(p.status));
     // ?expand=details mirrors the real route: each plan in the detail shape
     // ({ plan, steps, deviations }) so /approvals needs no per-plan call.
     if (params.get('expand') === 'details') {

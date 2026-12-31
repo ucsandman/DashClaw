@@ -115,7 +115,7 @@ DashClaw computes 17 signal types (`computeSignals` in `app/lib/signals.ts`). Th
    # Apply (status='completed' with "Auto-closed" summary; preserves error_message → 'failed')
    node scripts/_run-with-env.mjs scripts/repair-stale-running-actions.mjs --older-than-hours 1
    ```
-2. **Prevent re-accumulation** — install `dashclaw_stop.py` (Stop hook). At turn end it queries each open action and PATCHes `status='completed'` only when the action is still `running`. Terminal statuses written by PostToolUse are preserved. See `setup-dashclaw` skill.
+2. **Prevent re-accumulation** — install `dashclaw_stop.py` (Stop hook). At turn end it closes each action that is still `running`: completed or failed when the transcript shows the result, unknown when it does not. Terminal statuses written by PostToolUse and PostToolUseFailure are preserved. See `setup-dashclaw` skill.
 
 For ad-hoc closure of a single action: `claw.updateOutcome(actionId, { status: 'failed', output_summary: 'Timed out' })`.
 
@@ -165,7 +165,7 @@ Boots Next.js, hits the critical routes, and reports which (if any) fail to resp
 
 ### Pretool not firing
 - Verify `.claude/settings.json` has PreToolUse hook configured
-- Check matcher pattern: `Bash|Edit|Write|MultiEdit`
+- Check matcher pattern: `Bash|PowerShell|Edit|Write|MultiEdit`
 - Verify Python is available: `python --version`
 - Check hook script path is correct relative to project root
 

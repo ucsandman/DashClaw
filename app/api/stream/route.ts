@@ -11,7 +11,8 @@ export const dynamic = 'force-dynamic';
 
 // SECURITY: server-side max connection duration to prevent resource exhaustion.
 // Vercel kills a request after 300 seconds, and a killed request cannot release
-// its subscription, so close first. The browser reconnects by itself.
+// its subscription, so close first. The dashboard reconnects with the id of the
+// last event it saw and gets the ones in between (app/hooks/useRealtime.ts).
 const MAX_SSE_DURATION_MS = process.env.VERCEL ? 285 * 1000 : 30 * 60 * 1000;
 
 type Envelope = {

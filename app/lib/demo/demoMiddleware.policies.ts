@@ -6,6 +6,7 @@ import {
   parseRules as parseShortListRules,
 } from '../guardrails/short-list';
 import { describePolicyScope } from '../policy-modes/contract';
+import { policyReach } from '../agent-fleet';
 import type { DemoFixtures, AnyRecord } from './demoMiddleware.actions';
 import { demoTestEval, demoAgents } from './demoMiddleware.actions';
 import { demoAgentIdList } from './demoMiddleware.sessions';
@@ -25,8 +26,11 @@ function toApiPolicyShape(p: AnyRecord): AnyRecord {
   };
 }
 
-export function demoPolicies(fixtures: DemoFixtures) {
-  return { policies: fixtures.policies.map(toApiPolicyShape), lastUpdated: new Date().toISOString() };
+export function demoPolicies(fixtures: DemoFixtures, url?: URL) {
+  const agentId = url?.searchParams.get('agent_id');
+  const all = fixtures.policies.map(toApiPolicyShape);
+  // `stops` is left out: the demo's sample decisions do not say which policy matched.
+  return { policies: agentId ? all.filter((p) => policyReach(p, agentId) !== null) : all, lastUpdated: new Date().toISOString() };
 }
 
 /** GET /api/approvals/floods — the interruption-budget banner on /approvals.

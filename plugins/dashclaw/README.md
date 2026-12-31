@@ -28,7 +28,7 @@ server that does not advertise protocol 1.
 - **dashclaw-governance** skill: the governance protocol. When to call guard, how to read allow / warn / block / require_approval decisions, when to record actions, how to wait on approvals, and session lifecycle. Loads your org policies and capabilities from MCP at session start.
 - **MCP server** (`@dashclaw/mcp-server`): the tool surface for guard checks, governed capability invocation, action recording, approval waits, policy discovery, and session start / end.
 
-- **Governance hooks** (PreToolUse / PostToolUse / Stop guards over Bash, Edit, Write, MultiEdit, sub-agent spawns (Agent/Task), and MCP tool calls (mcp__*)). The plugin ships these and they fire automatically once the plugin is enabled. Their enforcement ends at the supported host interception seam; ordinary MCP tools remain cooperative unless the effect uses a registered `dashclaw_invoke` capability. They require Python on PATH (see Prerequisites). A standalone installer remains available as an alternative (see below).
+- **Governance hooks** (PreToolUse / PostToolUse / PostToolUseFailure / Stop guards over Bash, PowerShell, Edit, Write, MultiEdit, sub-agent spawns (Agent/Task), and MCP tool calls (mcp__*)). The plugin ships these and they fire automatically once the plugin is enabled. Their enforcement ends at the supported host interception seam; ordinary MCP tools remain cooperative unless the effect uses a registered `dashclaw_invoke` capability. They require Python on PATH (see Prerequisites). A standalone installer remains available as an alternative (see below).
 
 ## Prerequisites
 
@@ -101,7 +101,7 @@ A fast health check is the `dashclaw_capabilities_list` tool, the lightest way t
 
 ## Governance hooks (bundled — fire automatically)
 
-The plugin ships the tool-layer governance hooks: PreToolUse / PostToolUse / Stop guards over Bash, Edit, Write, MultiEdit, sub-agent spawns (Agent/Task), and MCP tool calls (mcp__*). They are declared in `hooks/hooks.json` and reference the plugin root via `${CLAUDE_PLUGIN_ROOT}`, so they activate as soon as the plugin is enabled — **no separate install step, and no per-folder trust gate.** (A plugin's hooks are not gated by Claude Code's "trust this folder?" prompt the way a project `.claude/settings.json` is, so they fire out-of-the-box in fresh / Docker / headless sessions once the plugin is enabled.)
+The plugin ships the tool-layer governance hooks: PreToolUse / PostToolUse / PostToolUseFailure / Stop guards over Bash, PowerShell, Edit, Write, MultiEdit, sub-agent spawns (Agent/Task), and MCP tool calls (mcp__*). They are declared in `hooks/hooks.json` and reference the plugin root via `${CLAUDE_PLUGIN_ROOT}`, so they activate as soon as the plugin is enabled — **no separate install step, and no per-folder trust gate.** (A plugin's hooks are not gated by Claude Code's "trust this folder?" prompt the way a project `.claude/settings.json` is, so they fire out-of-the-box in fresh / Docker / headless sessions once the plugin is enabled.)
 
 Requirements for the hooks to fire:
 

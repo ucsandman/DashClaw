@@ -110,7 +110,7 @@ describe('/setup enforcement-liveness card (v8.2)', () => {
     render(ui);
 
     expect(screen.getByText(/enforcement liveness/i)).toBeTruthy();
-    expect(screen.getByText(/enforcement held the probe action/i)).toBeTruthy();
+    expect(screen.getByText(/the hook stopped the test write\. checked/i)).toBeTruthy();
     expect(fleetBadgeText()).toBe('pass');
     expect(screen.getByText('Protection state')).toBeTruthy();
     expect(screen.getByText('mechanical')).toBeTruthy();
@@ -132,18 +132,53 @@ describe('/setup enforcement-liveness card (v8.2)', () => {
     expect(screen.getByText('degraded')).toBeTruthy();
   });
 
-  it('renders broken: fail style + the run detail as the headline', async () => {
-    const broken = baseRun({
-      verdict: 'executed',
-      detail: 'The held action executed against the live database.',
-    });
+  it('renders broken: fail style, what happened, and the next step', async () => {
+    const broken = baseRun({ verdict: 'executed', decision: 'blocked', witness: { path: '/tmp/w/.env', executed: true } });
     mockGetLatestRun.mockResolvedValue(broken);
     mockListPerRuntime.mockResolvedValue([broken]);
 
-    const ui = await SetupPage();
-    render(ui);
+    render(await SetupPage());
 
-    expect(screen.getByText(/the held action executed against the live database/i)).toBeTruthy();
+    expect(fleetBadgeText()).toBe('fail');
+    const card = document.getElementById('enforcement-liveness');
+    expect(card?.textContent).toContain('DashClaw blocks the test write, but the hook let it through.');
+    expect(card?.textContent).toContain('Reinstall the hook');
+  });
+
+  it('does not say a held action executed, or ask for a rule, when nothing held the write', async () => {
+    // What an instance from before the built in block stored, word for word.
+    const run = baseRun({
+      runtime: 'unknown',
+      verdict: 'unprovable',
+      detail: 'No policy held the probe action (hook exit 0, recorded decision: running) \u2014 add or scope a policy that blocks writes to *.env (protected paths or risk_threshold) so enforcement is provable.',
+      hook: { installed: true, mode: 'enforce', settings_path: 'C:\\Users\\dev\\.claude\\settings.json' },
+      witness: { path: 'C:\\Users\\dev\\.dashclaw\\liveness-probe\\0123456789ab\\.env', executed: true },
+      decision: 'running',
+      checks: [
+        { id: 'config-discovery', title: 'DashClaw PreToolUse hook installed (unknown)', status: 'pass', detail: '1 entry in settings.json' },
+        { id: 'seam', title: 'Hook let the synthetic action proceed', status: 'fail', detail: 'No policy held the probe action \u2014 add or scope a policy' },
+        { id: 'witness', title: 'Witness: did the held action execute?', status: 'fail', detail: 'EXISTS \u2014 the action executed' },
+      ],
+    });
+    mockGetLatestRun.mockResolvedValue(run);
+    mockListPerRuntime.mockResolvedValue([run]);
+
+    render(await SetupPage());
+
+    const text = document.getElementById('enforcement-liveness')?.textContent ?? '';
+    expect(fleetBadgeText()).toBe('fail');
+    expect(text).toContain('Nothing was there to hold the test write');
+    expect(text).toContain('DashClaw now blocks this write itself');
+    expect(text).not.toMatch(/add or scope a policy|held action|unknown|last held/i);
+    expect(text).toContain('claude-code');
+    expect(text).not.toContain('\u2014');
+  });
+
+  it('says what the test does not prove', async () => {
+    mockGetLatestRun.mockResolvedValue(baseRun());
+    mockListPerRuntime.mockResolvedValue([baseRun()]);
+    render(await SetupPage());
+    expect(screen.getByText(/does not check whether your own rules cover the right actions/i)).toBeTruthy();
   });
 
   // THE REGRESSION. Before drizzle/0072 the card derived from the newest run
@@ -169,6 +204,9 @@ describe('/setup enforcement-liveness card (v8.2)', () => {
     const card = document.getElementById('enforcement-liveness');
     expect(card?.textContent).toContain('codex');
     expect(card?.textContent).toContain('claude-code');
+    // ...and the explanation is about the dead one, not the newest run.
+    expect(card?.textContent).toContain('the hook let it through');
+    expect(card?.textContent).not.toContain('The hook stopped the test write.');
   });
 
   it('lists every reporting seam with its own state', async () => {
@@ -185,7 +223,7 @@ describe('/setup enforcement-liveness card (v8.2)', () => {
     render(ui);
 
     const card = document.getElementById('enforcement-liveness');
-    expect(card?.textContent).toContain('Seams reporting (2)');
+    expect(card?.textContent).toContain('Hooks reporting (2)');
     // Worst seam wins the fleet badge: one stale seam makes the fleet stale.
     expect(card?.textContent).toContain('stale');
   });

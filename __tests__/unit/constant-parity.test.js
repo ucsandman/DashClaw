@@ -53,11 +53,6 @@ const guardInput = (name, limit) => js(VALIDATE, 'GUARD_INPUT_SCHEMA', at(name, 
 const choices = ({ source }) => source.slice(2, -2).split('|');
 const devices = ({ source }) => source.match(/[a-z]{2,}(?=\\d|\[a-z\])/g);
 const scrubTable = (file, pairs, keyValue) => together(py(file, pairs, scrubSteps), py(file, keyValue, lastScrubStep(5)));
-/** The SDKs changed where a secret value ends in a URL, body or file excerpt. The hooks did so for commands only. */
-const HOOK_TEXT_SCRUB = {
-  '5. /(password|token|secret)(=|[ \\t]+=[ \\t]*)(?!\\$\\(|`|>)[^\\s&"\';|]+/i becomes $1=[REDACTED]': 'Open: the newer rule, in the SDKs only',
-  '5. /(password|token|secret)\\s*=\\s*[^\\s&"\']+/i becomes $1=[REDACTED]': 'Open: the older rule, in the hooks only',
-};
 /** The last part of a purchase URL. The hook matches whole URLs and the server matches paths. */
 const purchasePaths = (regex) => phrases(regex).map((phrase) => phrase.replace(/^https?:\/\/(?:….?paypal\.com(?::….?)?\/)?…/, ''));
 
@@ -236,8 +231,13 @@ const PAIRS = [
     scrubTable(PY_SDK, '_SCRUB_TEXT_PATTERNS', '_SCRUB_KV_PATTERN'),
     jsReplacements(JS_SDK, 'scrubActText'),
     jsReplacements(CJS_SDK, 'scrubActText'),
-    but(scrubTable(PRETOOL, '_ACT_SCRUB_PATTERNS', '_ACT_SCRUB_KV'), HOOK_TEXT_SCRUB),
-    but(scrubTable(POSTTOOL, '_ACT_SCRUB_PATTERNS', '_ACT_SCRUB_KV'), HOOK_TEXT_SCRUB),
+    scrubTable(PRETOOL, '_ACT_SCRUB_PATTERNS', '_ACT_SCRUB_KV'),
+    scrubTable(POSTTOOL, '_ACT_SCRUB_PATTERNS', '_ACT_SCRUB_KV'),
+  ] },
+  { holds: 'the secret scrub steps for data that never runs', sides: [
+    scrubTable(PY_SDK, '_SCRUB_TEXT_PATTERNS', '_SCRUB_DATA_PATTERN'),
+    jsReplacements(JS_SDK, 'scrubActText', true),
+    jsReplacements(CJS_SDK, 'scrubActText', true),
   ] },
   { holds: 'headers that are never sent', sides: [
     py(PY_SDK, '_SCRUB_HEADER_KEYS'), js(JS_SDK, 'SCRUB_HEADER_KEYS'), js(CJS_SDK, /!(?=\['authorization)/),

@@ -1,7 +1,7 @@
 // cli/lib/argv.js
 //
 // Argv helpers for the dashclaw bin that must be unit-testable without
-// spawning the CLI (the bin's import graph pulls cli-only deps like `tar`,
+// spawning the CLI (the bin's import graph pulls cli-only deps like `pg`,
 // which are not installed in the repo-root CI environment).
 
 /**

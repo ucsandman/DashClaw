@@ -210,7 +210,7 @@ export default function DownloadsPage() {
               ecosystem="Claude Code"
               manifest="plugins/dashclaw/.claude-plugin/plugin.json"
               agentId="claude-code"
-              description="MCP server + governance skill, plus a hooks installer for PreToolUse / PostToolUse / Stop guards over Bash, Edit, Write, and MultiEdit."
+              description="MCP server + governance skill, plus a hooks installer for PreToolUse / PostToolUse / Stop guards over Bash, PowerShell, Edit, Write, and MultiEdit."
               installCommand={`# Native plugin marketplace (inside Claude Code):
 /plugin marketplace add ucsandman/DashClaw
 /plugin install dashclaw@dashclaw

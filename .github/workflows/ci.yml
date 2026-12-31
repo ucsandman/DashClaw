@@ -48,7 +48,7 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund --prefer-offline
 
-      # cli/ is a separate package with its own dependencies (tar, pg,
+      # cli/ is a separate package with its own dependencies (pg,
       # embedded-postgres). The root install does not provide them, so any
       # test that SPAWNS cli/bin/dashclaw.js — as the openclaw install wiring
       # tests do — dies on ERR_MODULE_NOT_FOUND before reaching its assertion.
@@ -279,8 +279,11 @@ jobs:
           cat hosted-integration-server.log
           echo "hosted integration server never became healthy"; exit 1
 
+      - name: Run hook outcome integration
+        run: npx vitest run __tests__/integration/unconfirmed-outcomes.test.ts
+
       - name: Run hosted happy-path integration
-        run: npx vitest run __tests__/integration/hosted/end-to-end.test.js __tests__/integration/execution-claims.test.ts __tests__/integration/enforcement-liveness.test.ts __tests__/integration/schema-check-types.test.ts __tests__/integration/workspace-import-approvals.test.ts __tests__/integration/jsonb-encoding.test.ts
+        run: npx vitest run __tests__/integration/hosted/end-to-end.test.js __tests__/integration/execution-claims.test.ts __tests__/integration/enforcement-liveness.test.ts __tests__/integration/schema-check-types.test.ts __tests__/integration/workspace-import-approvals.test.ts __tests__/integration/jsonb-encoding.test.ts __tests__/integration/action-outcome-at-create.test.ts __tests__/integration/session-table.test.ts
 
       - name: Stop hosted integration server
         if: always()

@@ -82,7 +82,7 @@ const policies: GuardPolicy[] = [
     org_id: DEMO_ORG,
     name: 'Block Dangerous Operations',
     type: 'block_action_type',
-    config: JSON.stringify({ blocked_types: ['delete_database', 'wipe_storage'] }),
+    config: JSON.stringify({ action_types: ['delete_database', 'wipe_storage'] }),
     active: true,
     created_at: isoFromNow(22 * MS_DAY),
   },

@@ -334,6 +334,89 @@ export async function listSessions(
   return rows.map(shapeAggregatedSession) as SessionRow[];
 }
 
+/** The most sessions one listSessionTable call returns. */
+export const SESSION_TABLE_CAP = 5000;
+
+/**
+ * The columns of the /sessions table for a long history in one read, newest
+ * first, with how many sessions there are in all.
+ *
+ * It counts by the same rule as sessionActionMatchSql, but listSessions checks
+ * every session against every action of its agent, which is slow for thousands of
+ * sessions. Here the actions, session starts and session ends of an agent are
+ * put on one line in time with a running count: a session's count is the count
+ * at its end minus the count at its start. Change both together;
+ * __tests__/integration/session-table.test.ts compares them.
+ */
+export async function listSessionTable(
+  sql: SqlClient,
+  orgId: string,
+  filters: Pick<ListSessionsFilters, 'agent_id' | 'limit'> = {},
+): Promise<{ sessions: SessionRow[]; total: number }> {
+  await ensureTables(sql);
+  const limit = Math.min(Math.max(parseInt(filters.limit as string, 10) || SESSION_TABLE_CAP, 1), SESSION_TABLE_CAP);
+
+  const rows: SessionRow[] = await sql.query(
+    `WITH page AS MATERIALIZED (
+       SELECT id, agent_id, status, workspace, created_at, updated_at, last_activity,
+              COUNT(*) OVER ()::int AS total,
+              created_at::timestamptz AS starts,
+              CASE WHEN status = ANY($3::text[]) THEN updated_at::timestamptz ELSE NOW() END AS ends
+       FROM agent_sessions
+       WHERE org_id = $1 AND ($2::text IS NULL OR agent_id = $2)
+       ORDER BY updated_at DESC, id DESC
+       LIMIT $4
+     ),
+     stamped AS (
+       SELECT ar.session_id AS id, COUNT(*) AS n, MAX(ar.created_at::timestamptz) AS last_at
+       FROM action_records ar
+       WHERE ar.org_id = $1 AND ar.session_id IN (SELECT id FROM page)
+       GROUP BY ar.session_id
+     ),
+     points AS (
+       SELECT NULL::text AS id, agent_id, created_at::timestamptz AS at, 1 AS kind
+       FROM action_records
+       WHERE org_id = $1 AND session_id IS NULL
+         AND agent_id IN (SELECT agent_id FROM page)
+         AND created_at::timestamptz >= (SELECT MIN(starts) FROM page)
+       UNION ALL
+       SELECT id, agent_id, starts, 0 FROM page WHERE ends >= starts
+       UNION ALL
+       SELECT id, agent_id, ends, 2 FROM page WHERE ends >= starts
+     ),
+     -- At one instant a start comes before an action and an end after it, so
+     -- both edges of a session count as inside it.
+     running AS (
+       SELECT id, kind,
+              COUNT(*) FILTER (WHERE kind = 1) OVER line AS n,
+              MAX(at) FILTER (WHERE kind = 1) OVER line AS last_at
+       FROM points
+       WINDOW line AS (PARTITION BY agent_id ORDER BY at, kind ROWS UNBOUNDED PRECEDING)
+     ),
+     unstamped AS (
+       SELECT id,
+              MAX(n) FILTER (WHERE kind = 2) - MAX(n) FILTER (WHERE kind = 0) AS n,
+              MAX(last_at) FILTER (WHERE kind = 2) AS last_at
+       FROM running
+       WHERE id IS NOT NULL
+       GROUP BY id
+     )
+     SELECT p.id, p.agent_id, p.status, p.workspace, p.created_at, p.updated_at, p.total,
+            (COALESCE(st.n, 0) + COALESCE(un.n, 0))::int AS action_count,
+            COALESCE(GREATEST(st.last_at, CASE WHEN un.n > 0 THEN un.last_at END), p.last_activity::timestamptz) AS last_activity
+     FROM page p
+     LEFT JOIN stamped st ON st.id = p.id
+     LEFT JOIN unstamped un ON un.id = p.id
+     ORDER BY p.updated_at DESC, p.id DESC`,
+    [orgId, filters.agent_id || null, TERMINAL_STATUSES, limit],
+  );
+
+  return {
+    sessions: rows.map(({ total: _total, ...row }) => ({ ...row, action_count: Number(row.action_count) || 0 })),
+    total: Number(rows[0]?.total) || 0,
+  };
+}
+
 /**
  * Get all events for a session, ordered by sequence.
  */

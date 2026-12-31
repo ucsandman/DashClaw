@@ -40,6 +40,70 @@
     { "text": "key: ghp_{V}", "masked": "key: [REDACTED]" },
     { "text": "key: oc_live_{V}", "masked": "key: [REDACTED]" }
   ],
+  "calls": {
+    "about": "A call after a secret name stays visible. files: a written file, and a body that is not form data. commands: a command, script or statement. data: a URL, form data and an .env file, where a bracket is part of the value. results: what a command printed. The OpenClaw plugin does not have this rule yet.",
+    "files": [
+      { "text": "const token = wipe(disk)", "masked": "const token = wipe(disk)" },
+      { "text": "token = reboot()", "masked": "token = reboot()" },
+      { "text": "token=reboot()", "masked": "token=reboot()" },
+      { "text": "token = reboot ()", "masked": "token = reboot ()" },
+      { "text": "token = reboot\t(disk)", "masked": "token = reboot\t(disk)" },
+      { "text": "token = os.system('reboot')", "masked": "token = os.system('reboot')" },
+      { "text": "token = fs?.rmSync?.(disk)", "masked": "token = fs?.rmSync?.(disk)" },
+      { "text": "token = sh`reboot`", "masked": "token=[REDACTED]`reboot`" },
+      { "text": "fetch(`https://x.example.com/?token=abc`)", "masked": "fetch(`https://x.example.com/?token=[REDACTED]`)" },
+      { "text": "Set `password=abc` (staging)", "masked": "Set `password=[REDACTED]` (staging)" },
+      { "text": "password=abc (staging)", "masked": "password=[REDACTED] (staging)" },
+      { "text": "[x](https://x.example.com/?token=abc) (old)", "masked": "[x](https://x.example.com/?token=[REDACTED] (old)" },
+      { "text": "${TOKEN=abc}", "masked": "${TOKEN=[REDACTED]" },
+      { "text": "token=[reboot()]", "masked": "token=[reboot()]" },
+      { "text": "token = !reboot()", "masked": "token = !reboot()" },
+      { "text": "token = (reboot)()", "masked": "token = (reboot)()" },
+      { "text": "(token=reboot)()", "masked": "(token=reboot)()" },
+      { "text": "((token = reboot))()", "masked": "((token = reboot))()" },
+      { "text": "token = wipe<Disk>(disk)", "masked": "token = wipe<Disk>(disk)" },
+      { "text": "token = wipe<Map<A, B>>(disk)", "masked": "token = wipe<Map<A, B>>(disk)" },
+      { "text": "$token = Restart-Computer", "masked": "$token = Restart-Computer" },
+      { "text": "$env:MY_TOKEN = Restart-Computer", "masked": "$env:MY_TOKEN = Restart-Computer" },
+      { "text": "x &&$token = Restart-Computer", "masked": "x &&$token = Restart-Computer" },
+      { "text": "f(token=abc,password=def,x=reboot())", "masked": "f(token=[REDACTED],password=[REDACTED],x=reboot())" },
+      { "text": "token=abc$(reboot)", "masked": "token=[REDACTED]$(reboot)" },
+      { "text": "token=abc;reboot()", "masked": "token=[REDACTED];reboot()" },
+      { "text": "token=abc, reboot()", "masked": "token=[REDACTED] reboot()" },
+      { "text": "token = await reboot()", "masked": "token=[REDACTED] reboot()" },
+      { "text": "password=abc,def", "masked": "password=[REDACTED]" },
+      { "text": "Password=abc</connectionString>", "masked": "Password=[REDACTED]" },
+      { "text": "token=abc\n(cd x; ls)", "masked": "token=[REDACTED]\n(cd x; ls)" },
+      { "text": "https://x.example.com/?$skiptoken=abc", "masked": "https://x.example.com/?$skiptoken=[REDACTED]" },
+      { "text": "https://x.example.com/?a=1&$skiptoken=abc", "masked": "https://x.example.com/?a=1&$skiptoken=[REDACTED]" }
+    ],
+    "commands": [
+      { "text": "node -e \"token = wipe(disk)\"", "masked": "node -e \"token = wipe(disk)\"" },
+      { "text": "node -e 'token=reboot()'", "masked": "node -e 'token=reboot()'" },
+      { "text": "node -e 'token = reboot ()'", "masked": "node -e 'token = reboot ()'" },
+      { "text": "node -e 'token=sh`reboot`'", "masked": "node -e 'token=[REDACTED]`reboot`'" },
+      { "text": "docker run -e DB_TOKEN=abc `\n  -p 80:80 app", "masked": "docker run -e DB_TOKEN=[REDACTED] `\n  -p 80:80 app" },
+      { "text": "deploy --token=abc `cat version`", "masked": "deploy --token=[REDACTED] `cat version`" },
+      { "text": "deploy --password=abc (Get-Date)", "masked": "deploy --password=[REDACTED] (Get-Date)" },
+      { "text": "git commit -m 'rotate password=abc (prod)'", "masked": "git commit -m 'rotate password=[REDACTED] (prod)'" },
+      { "text": "node -e '(token=reboot)()'", "masked": "node -e '(token=reboot)()'" },
+      { "text": "psql -c \"UPDATE users SET token = wipe(id)\"", "masked": "psql -c \"UPDATE users SET token = wipe(id)\"" },
+      { "text": "(deploy --token=abc)", "masked": "(deploy --token=[REDACTED])" },
+      { "text": "deploy --token=abc\\(def\\)", "masked": "deploy --token=[REDACTED](def\\)" },
+      { "text": "token=abc$(reboot)", "masked": "token=[REDACTED]$(reboot)" }
+    ],
+    "data": [
+      { "text": "password=ab(cd", "masked": "password=[REDACTED]" },
+      { "text": "a=1&password=ab(cd)&page=2", "masked": "a=1&password=[REDACTED]&page=2" },
+      { "text": "token=abc$(reboot)", "masked": "token=[REDACTED]$(reboot)" },
+      { "text": "token=abc`reboot`", "masked": "token=[REDACTED]`reboot`" },
+      { "text": "token=$(reboot)", "masked": "token=$(reboot)" }
+    ],
+    "results": [
+      { "text": "connected with password=abc (from config)", "masked": "connected with password=[REDACTED] (from config)" },
+      { "text": "token=abc(1)", "masked": "token=[REDACTED](1)" }
+    ]
+  },
   "fingerprint": {
     "key": "test-key",
     "act": { "kind": "shell", "command": "deploy --token=abc;reboot" },
@@ -100,5 +164,91 @@
     { "text": "token=$(reboot)", "masked": "token=$(reboot)" },
     { "text": "token=`reboot`", "masked": "token=`reboot`" },
     { "text": "https://x.example.com/?token=abc&page=2", "masked": "https://x.example.com/?token=[REDACTED]&page=2" }
-  ]
+  ],
+  "backticks": {
+    "about": "The content_excerpt of a file act, in the SDKs. A value in backticks stays visible in every file: a shell runs it, and in source code the backtick may close a string, so what follows it is code.",
+    "files": ["a.js", "src/a.mjs", "a.cjs", "C:\\w\\a.TS", "a.tsx", "a.d.ts", "main.go", "a.vue", "a.html", "a.htm", "a.sh", "a.rb", "a.php", "a.pl", "a.py", "Makefile", "Dockerfile", ".github/workflows/ci.yml", "a.js.sh", "js", ""],
+    "visible": [
+      "\nconst token = `aB3_.+/=~-x`;",
+      "\nexport let password=`aB3_.+/=~-x`",
+      "run('token=`reboot`')",
+      "run(\"token=`reboot`\")",
+      "run('a \\\ntoken=`reboot`')",
+      "run(`token=`+reboot()+`x`)",
+      "run(`token=`);reboot();run(`x`)",
+      "run(`token=`,reboot(),`x`)",
+      "run(`token=`\n, `x`)",
+      "x=`token=`in reboot()+`x`",
+      "token = `${reboot()}`",
+      "token = `abc${reboot()}`",
+      "token = `a\\`;reboot();x = `b`",
+      "\nclass A extends f`token=`{static{reboot()}};y=`z`",
+      "\nclass A extends f`token=`implements B{static{reboot()}};y=`z`",
+      "\n/token=`x/;reboot();y=`z`",
+      "\n/* token=`x */reboot();y=`z`",
+      "/*\ntoken=`x */reboot();y=`z`",
+      "x=f`\ntoken=`{reboot()}`z`",
+      "\n<p>token=`x{reboot()}`</p>",
+      "\ntoken=`x<script>reboot()</script>`",
+      "<a title=\"\ntoken=`x\" onclick=reboot() b=`c`>",
+      "token=`reboot`')",
+      "token=`reboot`",
+      "let token=`reboot`",
+      "export const token = `reboot`",
+      "\nrun(`x`); token = `reboot`",
+      "\n<a token=`x onclick=reboot() y=`z>go</a>",
+      "\nclass A { @f`\ntoken=`static prop=reboot();static other=`z` }",
+      "\ntoken=`abc def`",
+      "\ntoken=`abc;def`",
+      "\ntoken = `a$b`",
+      "\ntoken = `abc,def`",
+      "\ntoken = `abc:def`",
+      "\ntoken = `abc@def`",
+      "\nq=f`\ntoken=`in-reboot`z`",
+      "\nq=f`\ntoken=`as-1+reboot`z`"
+    ]
+  },
+  "settings": {
+    "about": "The content_excerpt of a file act, in the SDKs. files: settings files, where a value may stand apart from its key. others: a shell may run what stands there, so the rows stay as they are, or as in other. bare: masked in files, except in TOML, which has no bare text. visible: nothing in a settings file may hide these; an excerpt may start in the middle of a line. only: masked in its files and left alone in the others, because indented lines mean different things.",
+    "files": ["a.ini", "C:\\w\\a.INI", "setup.cfg", "db.properties", "a.toml"],
+    "others": ["a.sh", ".env", "a.conf", "a.ini.sh", "ini", "a.py", ""],
+    "masked": [
+      { "text": "\npassword= \"abc;def\"", "masked": "\npassword= \"[REDACTED]\"" },
+      { "text": "\npassword= 'abc def'", "masked": "\npassword= '[REDACTED]'" }
+    ],
+    "bare": [
+      { "text": "\npassword= abc", "masked": "\npassword= [REDACTED]" },
+      { "text": "\npassword=\tabc\r\nuser=x", "masked": "\npassword=\t[REDACTED]\r\nuser=x" },
+      { "text": "\ndb.password=\\\n  abc", "masked": "\ndb.password=[REDACTED]\n  [REDACTED]", "other": "\ndb.password=[REDACTED]\n  abc" },
+      { "text": "[db]\nuser=x\nPASSWORD= abc # note\nport=1", "masked": "[db]\nuser=x\nPASSWORD= [REDACTED] # note\nport=1" },
+      { "text": "\ntoken= abc;reboot", "masked": "\ntoken= [REDACTED];reboot" }
+    ],
+    "only": [
+      { "text": "\ndb.password=\n  abc", "masked": "\ndb.password=\n  [REDACTED]", "files": ["a.ini", "C:\\w\\a.INI", "setup.cfg"] },
+      { "text": "\ndb.password=\r\n\tabc\r\nuser=x", "masked": "\ndb.password=\r\n\t[REDACTED]\r\nuser=x", "files": ["a.ini", "C:\\w\\a.INI", "setup.cfg"] },
+      { "text": "\napi_token=\n  YWJj==", "masked": "\napi_token=\n  [REDACTED]", "files": ["a.ini", "C:\\w\\a.INI", "setup.cfg"] },
+      { "text": "run =\n  token= \"abc\"", "masked": "run =\n  token= \"[REDACTED]\"", "files": ["db.properties", "a.toml"] }
+    ],
+    "visible": [
+      "command=sh -c \"token= reboot\"",
+      "run=a; \\\ntoken= reboot",
+      "run=a; \\\r\ntoken= reboot",
+      "\npassword=\nuser=x",
+      "\npassword=\n  user=x",
+      "\npassword=\n[db]",
+      "\npassword=\n  # reboot",
+      "\ntoken= $(reboot)",
+      "\ntoken= `reboot`",
+      "\ntoken= \"$(reboot)\"",
+      "run = \"\"\"\ntoken= reboot\n\"\"\"",
+      "run = '''\ntoken= reboot\n'''",
+      "token= reboot",
+      "token= reboot\"",
+      "token= \"reboot\"\"",
+      "token=\n  reboot",
+      "\ntoken=\n  run:reboot",
+      "\nrun:token= reboot",
+      "\ntoken=\n  exec reboot"
+    ]
+  }
 }

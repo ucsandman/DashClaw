@@ -22,6 +22,8 @@ export const DETAIL_PATH: Record<string, (id: string) => string> = {
   decision: (id) => `/decisions/${id}`,
   action: (id) => `/decisions/${id}`,
   session: (id) => `/sessions/${id}`,
+  // An agent id is free text and may hold a slash or a colon, so encode it.
+  agent: (id) => `/fleet/${encodeURIComponent(id)}`,
   capability: (id) => `/capabilities/${id}`,
   // Policy has no detail route — deep-link to the cockpit and highlight the match.
   // The id may be a free-form policy label, so encode it.

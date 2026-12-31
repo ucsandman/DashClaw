@@ -24,7 +24,7 @@ function pageReq(pathname) {
 }
 
 // Real authenticated dashboards that were missing from the matcher.
-const NEWLY_GATED = ['/assumptions'];
+const NEWLY_GATED = ['/assumptions', '/fleet'];
 // Deleted pages whose stale matcher entries were removed.
 // (/labs retired in the studio consolidation — /labs/branch-finish now
 // permanently redirects to /decisions before middleware runs.)

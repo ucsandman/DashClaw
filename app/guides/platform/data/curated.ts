@@ -17,7 +17,7 @@ export const NAV_GROUPS: Array<{ label: string; areaIds: string[] }> = [
 /** Curated one-paragraph intros per area id. Areas without an entry get a generated line. */
 export const AREA_BLURBS: Record<string, string> = {
   pages:
-    'Every page a human can open in the product, with the click path to reach it. Pages marked beta sit behind the collapsed "Labs" group in the sidebar; archived pages are unreachable.',
+    'Every page a human can open in the product, with the click path to reach it. A few less used pages sit in the folded "More" group of the sidebar; archived pages are unreachable.',
   'api-guard':
     'The heart of DashClaw: POST /api/guard evaluates an intended action against org policies BEFORE it happens and returns allow, warn, block, or require_approval. Evidence-first: attach the actual act (shell command, HTTP request, SQL, file write) and the server classifies it independently of what the agent claims.',
   'api-actions':
