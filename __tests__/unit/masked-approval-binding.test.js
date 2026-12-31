@@ -390,6 +390,33 @@ describe('client masks', () => {
     }
   });
 
+  it.each([['sdk/dashclaw.js', scrubAct], ['sdk/index.cjs', cjs.scrubAct]])(
+    '%s leaves a value in backticks visible in every file', (_name, scrub) => {
+      for (const path of [...vectors.backticks.files, undefined, 7]) {
+        for (const text of vectors.backticks.visible) {
+          expect(scrub({ kind: 'file', file: { path, content_excerpt: text } }).file.content_excerpt).toBe(text);
+        }
+      }
+    });
+
+  it.each([['sdk/dashclaw.js', scrubAct], ['sdk/index.cjs', cjs.scrubAct]])(
+    '%s masks a value apart from its key in a settings file and no command', (_name, scrub) => {
+      const mask = (path, text) => scrub({ kind: 'file', file: { path, content_excerpt: text } }).file.content_excerpt;
+      const { files, others, masked, bare, only, visible } = vectors.settings;
+      for (const path of files) {
+        for (const row of masked) expect(mask(path, row.text)).toBe(row.masked);
+        for (const { text, masked: hidden, other = text } of bare) expect(mask(path, text)).toBe(path.endsWith('.toml') ? other : hidden);
+        for (const text of visible) expect(mask(path, text)).toBe(text);
+        for (const row of only) expect(mask(path, row.text)).toBe(row.files.includes(path) ? row.masked : row.text);
+        const started = performance.now();
+        for (const unit of ['token', 'token= ', 'token=\n ', 'token=\\\n', ' ', '\n', 'token= "a']) mask(path, unit.repeat(65536 / unit.length));
+        expect(performance.now() - started).toBeLessThan(5000);
+      }
+      for (const path of [...others, undefined, 7]) {
+        for (const { text, other = text } of [...masked, ...bare, ...only]) expect(mask(path, text)).toBe(other);
+      }
+    });
+
   it.each(FIELDS)('%s stays fast on long repeated input', (_name, mask) => {
     const started = performance.now();
     for (const unit of ['token="', "token='", 'token="a" ', 'token ', '|', '$a', "'", '\\', '\n ', ';a=', ';a=b ', ';env -a ', '$token;', 'a=(', 'a=( ', '\\\n', '"a://', ';rm ', 'token="a1b2c3d4e5f6g7h8" ']) mask(unit.repeat(65536 / unit.length));

@@ -398,6 +398,12 @@ when it may hold something that runs, such as `"$(reboot)"`, a string given to
 A long value that looks generated is always masked. The `input_excerpt` of a
 `tool` act is JSON, and there every value below a secret-named key such as
 `password` or `api_key` is masked too.
+A value in backticks stays visible in every file.
+In an `.ini`, `.cfg`, `.properties` or `.toml` file a setting such as
+`password= "value"` is masked too. In any other file, `.env` and `.conf` included, a
+shell may run what follows the space, so it stays visible.
+Send whole lines in `content_excerpt`: text that may start in the middle of a line, or
+that may be code, stays visible too.
 
 **One approval, one command.** When a value was masked, the client adds
 `act.fingerprint`: a digest of the original act, keyed with your API key. It is

@@ -178,6 +178,31 @@ function scrubQuotedValues(text) {
   return out + text.slice(last);
 }
 
+// In a settings file `password= x` is a setting, while a shell runs x. A shell can
+// source .env and .conf files, so those keep the rule for other text.
+const SETTINGS_FILE_RE = /\.(ini|cfg|properties|toml)$/i;
+const SETTING_RE = /(?<![^\n])(?<!\\\n)(?<!\\\r\n)([ \t]*)([a-z0-9_./-]*(?:password|token|secret)[ \t]*=)(?:([ \t]+)((?!\$\(|`|>)(?:[^\s&"';|\\]|\\(?!\r?\n|$))+|"(?!\$)(?:[^"\\`$\r\n]|\\(?!["`$\r\n])|\$(?![({]))+"|'[^'\r\n]+')|([ \t]*(\\?)\r?\n[ \t]+)(?![a-z0-9_./-]+[ \t]*=[ \t]*[^\s=])[a-z0-9_.+/=~-]+(?=[ \t]*(?:\r?\n|$)))/gi;
+
+/**
+ * Mask `password= x`, and a value on the next line, in a settings file. Only a
+ * setting that starts its line counts: `command=sh -c "token= reboot"` runs
+ * something, and so may an indented line of an .ini or .cfg value or a line of a
+ * triple quoted string. An excerpt may start in the middle of a line, so its start
+ * does not count, and TOML has no bare text, so there a bare word is no setting.
+ * Only .ini and .cfg carry a value over to the next line without a backslash.
+ */
+function scrubSettings(text, path) {
+  const type = SETTINGS_FILE_RE.exec(path)?.[1].toLowerCase();
+  if (!type || /"""|'''/.test(text)) return text;
+  const isIni = type === 'ini' || type === 'cfg';
+  return text.replace(SETTING_RE, (match, indent, key, space, value, nextLine, backslash, index) => {
+    if (index === 0 || (isIni && indent)) return match;
+    if (nextLine) return type !== 'toml' && (isIni || backslash) ? `${indent}${key}${nextLine}[REDACTED]` : match;
+    const quote = /^["']/.exec(value)?.[0] ?? '';
+    return type === 'toml' && !quote ? match : `${indent}${key}${space}${quote}[REDACTED]${quote}`;
+  });
+}
+
 function scrubActText(text) {
   if (typeof text !== 'string' || !text) return text;
   return scrubQuotedValues(text)
@@ -297,7 +322,7 @@ function scrubAct(act) {
     }
   }
   if (clone.file && typeof clone.file === 'object' && typeof clone.file.content_excerpt === 'string') {
-    clone.file.content_excerpt = scrubActText(clone.file.content_excerpt);
+    clone.file.content_excerpt = scrubActText(scrubSettings(clone.file.content_excerpt, clone.file.path));
   }
   if (typeof clone.tool?.input_excerpt === 'string') clone.tool.input_excerpt = scrubToolInput(clone.tool.input_excerpt);
   return clone;

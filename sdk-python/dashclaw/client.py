@@ -241,6 +241,46 @@ def _scrub_quoted_values(text):
     return "".join(out) + text[last:]
 
 
+# In a settings file `password= x` is a setting, while a shell runs x. A shell can
+# source .env and .conf files, so those keep the rule for other text.
+_SETTINGS_FILE_PATTERN = re.compile(r"\.(ini|cfg|properties|toml)\Z", re.IGNORECASE)
+_SCRUB_SETTING_PATTERN = re.compile(
+    r"(?<![^\n])(?<!\\\n)(?<!\\\r\n)([ \t]*)([a-z0-9_./-]*(?:password|token|secret)[ \t]*=)"
+    r"(?:([ \t]+)((?!\$\(|`|>)(?:[^\s&\"';|\\]|\\(?!\r?\n|\Z))+"
+    r"|\"(?!\$)(?:[^\"\\`$\r\n]|\\(?![\"`$\r\n])|\$(?![({]))+\"|'[^'\r\n]+')"
+    r"|([ \t]*(\\?)\r?\n[ \t]+)(?![a-z0-9_./-]+[ \t]*=[ \t]*[^\s=])[a-z0-9_.+/=~-]+(?=[ \t]*(?:\r?\n|\Z)))",
+    re.IGNORECASE)
+
+
+def _scrub_settings(text, path):
+    """Mask `password= x`, and a value on the next line, in a settings file. Only a
+    setting that starts its line counts: `command=sh -c "token= reboot"` runs
+    something, and so may an indented line of an .ini or .cfg value or a line of a
+    triple quoted string. An excerpt may start in the middle of a line, so its start
+    does not count, and TOML has no bare text, so there a bare word is no setting.
+    Only .ini and .cfg carry a value over to the next line without a backslash.
+    Node parity: sdk/dashclaw.js scrubSettings."""
+    file_type = _SETTINGS_FILE_PATTERN.search(path)
+    if not file_type or '"""' in text or "'''" in text:
+        return text
+    kind = file_type.group(1).lower()
+    is_ini = kind in ("ini", "cfg")
+
+    def mask(match):
+        indent, key, space, value, next_line, backslash = match.groups()
+        if match.start() == 0 or (is_ini and indent):
+            return match.group(0)
+        if next_line:
+            carried = kind != "toml" and (is_ini or backslash)
+            return f"{indent}{key}{next_line}[REDACTED]" if carried else match.group(0)
+        quote = value[0] if value[0] in "\"'" else ""
+        if kind == "toml" and not quote:
+            return match.group(0)
+        return f"{indent}{key}{space}{quote}[REDACTED]{quote}"
+
+    return _SCRUB_SETTING_PATTERN.sub(mask, text)
+
+
 def _scrub_act_text(text):
     """Mask secret-looking substrings in a URL, body or content excerpt."""
     if not isinstance(text, str) or not text:
@@ -402,7 +442,8 @@ def scrub_act(act):
             request["headers"] = _scrub_act_headers(request["headers"])
     file_payload = clone.get("file")
     if isinstance(file_payload, dict) and isinstance(file_payload.get("content_excerpt"), str):
-        file_payload["content_excerpt"] = _scrub_act_text(file_payload["content_excerpt"])
+        content = _scrub_settings(file_payload["content_excerpt"], str(file_payload.get("path")))
+        file_payload["content_excerpt"] = _scrub_act_text(content)
     tool = clone.get("tool")
     if isinstance(tool, dict) and isinstance(tool.get("input_excerpt"), str):
         tool["input_excerpt"] = _scrub_tool_input(tool["input_excerpt"])
