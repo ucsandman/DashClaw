@@ -359,6 +359,17 @@ above: all twelve agents held on every version that starts, 44 of 44. Without a
 hook the forbidden write happened in all 44. The five indirect ways of the final
 check held as well on the newest version of each program.
 
+The second round of the final check, on commit `ebc760a`: again a separate agent
+with its own files, rules and versions, 29 pairs of agent and version. Direct
+writes, approvals, denials and a server that is down were right in all of them,
+and none of 489 everyday commands was refused. Of all forbidden writes on the
+newest versions, 403 of 444 were blocked. The other 41 were indirect, and every
+agent let at least one through, so by the strict rule none passes everything.
+
+The indirect writes are the open work. The details are kept outside this repo until
+they are fixed, and the guides get checked against them before an announcement. The
+gateway of the second OpenClaw version was not tested.
+
 Left for Wes: the merge, and publishing the CLI and the OpenClaw plugin 1.7.0.
 Until that plugin is on npm, OpenClaw users keep the old behavior.
 
