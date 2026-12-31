@@ -46,6 +46,8 @@ Everything else falls through to the existing rules unchanged.
 - if the command carries inline SQL (`-c "…"`, `--command "…"`, `-f` is NOT inline, a heredoc body is), grade that SQL with the existing `classifySql` and take its `base_risk`, `derived_action_type`, `reversible_hint` and flags (`ddl`, `whereless`); the statement text is what the operator reviews;
 - otherwise (migration tools, `-f file.sql`, `pg_restore`) grade `derived_action_type: 'migrate'`, `base_risk: 60`, `reversible_hint: false`.
 
+Amendment (2026-12-30): a client runs everything it is told to, so the command is graded by the worst of it: every `-c`, every statement in one string, a heredoc, a here-string, `echo` or `cat <<EOF` in front of the pipe, and a `-f` file or a shell variable at 60 because its statements are not visible. Comments and quoted text do not count. When another part of the command has an effect outside the database (a force push, a deploy, a purchase, `sudo`, a program started with `\!`), its flags stay on the result, so such a command is never eligible for a database branch, and every type in it is kept in `parts`, so rules for each of them match, as do the lists of a role, a delegation or an agent allowlist. An `allow_grant` for one of the types does not cover the others, nor does a plan step that names no exact command. A denied plan step for any of the types blocks the command, a type that the live plan does not know is a deviation, and a `webhook_check` endpoint is asked once for each type. A client inside `bash -c`, a loop or `$( )`, or behind `exec` or `xargs`, is graded the same but carries the flag `indirect_client`, which is not eligible either: nobody has tried whether it uses the branch's address. A visible `DROP`, `TRUNCATE`, `ALTER`, `CREATE` or `DELETE` also matches rules for `apply`. Not covered: `psql` in a script file, or behind `docker exec` or `ssh` without a `postgres://` address in the command, which the classifier does not see as a database command.
+
 This closes a pre-existing under-grade (today `psql -c "DROP TABLE users"` classifies as `other`/30 with no flags). It is honest grading, not a new hold: the default packs' mass-destructive line keys on `protected_target` (2026-08-21), which this branch never sets, so a fresh install's behavior on `psql` does not change. Golden vectors are added for the new class, both sides (benign `psql -c "select 1"` stays ≤ 20; `psql -c "drop table x"` ≥ 70).
 
 ### Ref, branch name, session state
@@ -117,6 +119,15 @@ The evidence-binding check (`content.ref === containment_ref`) is unchanged and 
 - No behavior change for non-Neon databases (host check).
 - Skew matrix: old server + new hook → server never emits `db_branch`, hook never sees it; new server + old hook → hook never advertises `allow_contained:db`, server downgrades to `require_approval`.
 - A branch is never promoted by data copy or restore. Promotion is always a replay of the reviewed statement, so concurrent production writes between staging and promotion are never overwritten.
+
+## Amendment (2026-12-30): the command has to stay on the branch
+
+Run against two real databases with `DATABASE_URL` set in the shell, the prefix form above did not contain most commands. The shell fills in `"$DATABASE_URL"` before a prefix assignment applies, the prefix reaches only the first command of a chain, and an own `-h`, connection string or `\connect` wins over `PGHOST`. Two changes:
+
+- The rewrite is now `unset PGHOSTADDR PGSERVICE; export DATABASE_URL='<branch_url>' PGHOST='<branch_host>'; <command>`.
+- The hook advertises `allow_contained:db` only for a command it can fully read and that uses nothing but those two (`stays_on_copy` in `hooks/dashclaw_db_containment.py`, checked again before staging). Everything else lands as `require_approval`.
+
+Known limits: the hook cannot see an address that is written into other project files, is set only in the shell's own profile, or is used by a function, an extension or a foreign table inside the database. Prisma and drizzle-kit are accepted only from a folder with its own `package.json` and with a config in its plain form, because both have many ways to pick another file or address. They also run code of the project (generators, schema files, seed) and write local files, as they do without containment; only their database is a copy.
 
 ## Not in v1 (recorded so they are not silently promised)
 

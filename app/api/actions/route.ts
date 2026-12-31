@@ -17,6 +17,7 @@ import { evaluateGuard } from '../../lib/guard';
 import { fireActionAlert } from '../../lib/actionAlerts';
 import { fireNewConnectAlert } from '../../lib/notification-adapters/discord';
 import { fireApprovalSurfaces } from '../../lib/approvalSurfaces';
+import { clearApprovalNotifications } from '../../lib/approvalNotifications';
 import { redactAny } from '../../lib/security';
 import { actionProvenance } from '../../lib/repositories/actions.repository.shared';
 import { incrementTrialActionCount } from '../../lib/repositories/hosted-workspace.repository';
@@ -45,6 +46,10 @@ import { getLatestPatchRefs } from '../../lib/repositories/artifacts.repository'
 import { findInheritedConfidence, guardDecisionExists } from '../../lib/repositories/guard.repository';
 import { deleteSyntheticAgentTraces, deleteAgentTracesByIds } from '../../lib/repositories/agents.repository';
 import crypto from 'crypto';
+
+// Most expired approvals whose channel messages one sweep rewrites. Each clear
+// can call several providers, so the fan-out has to stay bounded.
+const MAX_EXPIRY_CLEARS = 25;
 
 const GUARD_DECISION_ID_RE = /^act_gd_[a-f0-9]{16}$/;
 
@@ -189,6 +194,13 @@ export async function GET(request: Request) {
         void publishOrgEvent(EVENTS.ACTION_UPDATED, {
           orgId,
           bulk: { decision: 'expire', resolved: swept.length, action_ids: swept.map((r) => String(r.action_id)) },
+        });
+        after(async () => {
+          for (const row of swept.slice(0, MAX_EXPIRY_CLEARS)) {
+            await clearApprovalNotifications(sql, {
+              orgId, actionId: String(row.action_id), decision: 'expire', resolvedBy: 'system:expiry', resolvedVia: 'expiry',
+            });
+          }
         });
       }
     }

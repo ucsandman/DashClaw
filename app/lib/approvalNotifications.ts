@@ -4,6 +4,7 @@
  * When an approval message is sent to an external channel (Discord/Telegram) we
  * record its provider message id. When the action is later resolved through ANY
  * surface, we clear buttons on every tracked message, including reminder copies.
+ * The other channels are cleared by their adapters (app/lib/approval-channels).
  *
  * Uses the same process.env bot tokens as the senders. Always best-effort —
  * never throws (callers are fire-and-forget / after()).
@@ -13,17 +14,21 @@ import {
   listOpenApprovalNotifications,
   markApprovalNotificationsCleared,
 } from './repositories/approval-notifications.repository';
+import { DISCORD_USER_AGENT, providerApiBase } from './approval-channels/endpoints';
+import { decisionForStatus } from './approval-channels/message';
 import { getActionStatus } from './repositories/actions.repository';
 import type { SqlTag } from './types/db';
 
-const DISCORD_API = 'https://discord.com/api/v10';
-const TELEGRAM_API_BASE = 'https://api.telegram.org';
 const FETCH_TIMEOUT_MS = 1500;
 
-export type ApprovalChannel = 'discord' | 'telegram';
+// The seven human channels plus the phone app's web push. Telegram and Discord
+// are edited here; every other channel is an adapter (app/lib/approval-channels).
+export type { ApprovalChannel } from './approval-channels/types';
+import type { ApprovalChannel } from './approval-channels/types';
 // 'expiry' = the approvals lifecycle flipped the row to expired (roadmap
 // v2.3); it is not a channel, so every open message gets the resolved edit.
-export type ResolvedVia = ApprovalChannel | 'dashboard' | 'expiry';
+// 'link' = a signed one-time link (email, SMS, PagerDuty) opened on a phone.
+export type ResolvedVia = ApprovalChannel | 'dashboard' | 'expiry' | 'link';
 
 /** Persist a sent approval message so it can be cleared later. Never throws. */
 export async function recordSentApprovalNotification(
@@ -36,7 +41,7 @@ export async function recordSentApprovalNotification(
     if (action && action.status !== 'pending_approval') {
       await clearApprovalNotifications(sql, {
         orgId: input.orgId, actionId: input.actionId,
-        decision: action.status === 'expired' ? 'expire' : 'resolved', resolvedBy: 'operator',
+        decision: decisionForStatus(action.status), resolvedBy: '',
       });
     }
   } catch {
@@ -46,7 +51,7 @@ export async function recordSentApprovalNotification(
 
 function resolvedText(decision: string): string {
   if (decision === 'expire') {
-    return '⌛ Expired — the requesting agent stopped waiting for this decision. No action needed here.';
+    return '⌛ Expired. The requesting agent stopped waiting for this decision. No action needed here.';
   }
   if (decision === 'allow') return 'Approved in DashClaw.';
   if (decision === 'deny') return 'Denied in DashClaw.';
@@ -58,10 +63,10 @@ async function editDiscordMessage(channelId: string, messageId: string, content:
   if (!token) return false;
   try {
     const response = await fetch(
-      `${DISCORD_API}/channels/${encodeURIComponent(channelId)}/messages/${encodeURIComponent(messageId)}`,
+      `${providerApiBase('discord')}/channels/${encodeURIComponent(channelId)}/messages/${encodeURIComponent(messageId)}`,
       {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bot ${token}` },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bot ${token}`, 'User-Agent': DISCORD_USER_AGENT },
         body: JSON.stringify({ content, embeds: [], components: [], allowed_mentions: { parse: [] } }),
         signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       },
@@ -77,7 +82,7 @@ async function editTelegramMessage(chatId: string, messageId: string, text: stri
   const token = process.env.TELEGRAM_BOT_TOKEN;
   if (!token) return false;
   try {
-    const response = await fetch(`${TELEGRAM_API_BASE}/bot${token}/editMessageText`, {
+    const response = await fetch(`${providerApiBase('telegram')}/bot${token}/editMessageText`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -105,11 +110,16 @@ async function editTelegramMessage(chatId: string, messageId: string, text: stri
  */
 export async function clearApprovalNotifications(
   sql: SqlTag,
-  input: { orgId: string; actionId: string; decision: string; resolvedBy: string; resolvedVia?: ResolvedVia },
+  input: { orgId: string; actionId: string; decision: string; resolvedBy: string; resolvedVia?: ResolvedVia; answeredMessageId?: string },
 ): Promise<void> {
   try {
     const open = await listOpenApprovalNotifications(sql, input.orgId, input.actionId);
-    if (open.length === 0) return;
+    // Adapter channels (Slack, Teams, email, SMS, PagerDuty, push). Runs even
+    // with no open messages: it also kills the approval's signed links, button
+    // tokens and reply codes, so an old email stops working the moment this is
+    // answered. Loaded lazily: the adapters import nothing from this module.
+    const { clearChannelNotifications } = await import('./approval-channels/dispatch');
+    const adapterWork = clearChannelNotifications(sql, input, open);
     const text = resolvedText(input.decision);
     const cleared = await Promise.all(open.map(async (n) => {
       if (!n.channel_ref) return null;
@@ -119,9 +129,9 @@ export async function clearApprovalNotifications(
       if (n.channel === 'telegram') {
         return await editTelegramMessage(n.channel_ref, n.message_id, text) ? n.id : null;
       }
-      return null;
+      return null; // adapter channels: handled above
     }));
-    const ids = cleared.filter((id): id is string => id !== null);
+    const ids = [...cleared.filter((id): id is string => id !== null), ...await adapterWork];
     if (ids.length) await markApprovalNotificationsCleared(sql, input.orgId, input.actionId, ids);
   } catch {
     console.warn('[approvalNotifications] Unable to reconcile approval messages');

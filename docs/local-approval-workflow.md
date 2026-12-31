@@ -10,13 +10,13 @@ Team tasks can be written by agents. Review the live assignment before approving
 
 The inbox groups work by task where available and retains resolution history. Counts describe recorded supervision activity, not proof that an external effect occurred. A decision and the subsequent execution outcome are separate records.
 
-Telegram and Discord messages carry a bounded summary and dashboard link. Inline decisions are restricted to a narrowly verified, complete low-risk case and an authorized operator distinct from the requester. Otherwise use the dashboard. Configured routing can select a channel or dashboard by agent, environment, category, risk, and policy; routing does not confer approval authority.
+Messages on every approval channel carry a bounded summary and dashboard link. By default, inline decisions are restricted to a narrowly verified, complete low-risk case and an authorized operator distinct from the requester. Otherwise use the dashboard. An admin can let one channel show and answer any request (see [approval-channels.md](approval-channels.md#what-a-channel-may-answer)). Configured routing can select a channel or dashboard by agent, environment, category, risk, and policy; routing does not confer approval authority.
 
 ## Approval choices across surfaces
 
 Each pending action's `approval_preview` pairs its recorded evidence with a `request_id` and typed `choices`. Approve once and deny resolve that exact request. A task or duration choice opens a server preview for that grant. Save is available only after the server confirms the exact scope and the reviewer accepts it. The choices themselves convey no grant eligibility.
 
-Telegram and Discord use the same request and expose only the approve-once and deny choices after their inline eligibility checks. Task and duration grants are reviewed in the inbox. A file diff, when the agent supplies one in the Guard act, appears as recorded evidence in the inbox with detected credentials redacted.
+Approval channels use the same request and expose only the approve-once and deny choices after their inline eligibility checks. Task and duration grants are reviewed in the inbox. A file diff, when the agent supplies one in the Guard act, appears as recorded evidence in the inbox with detected credentials redacted.
 
 ## Policies
 
@@ -40,7 +40,7 @@ These are policy fields, not complete create requests. Add the policy name and a
 
 Use the current server, SDK and runtime hook together. Existing installations with the current approval, execution claim and team task tables need no new migration. Older hooks may proceed when a separate execution claim fails. Update them before relying on restrictive policies.
 
-Configure private recipients and link each inline approver to a current DashClaw admin using the [Telegram setup guide](telegram-setup.md) or the Discord approvals guide in the app. Select **Integrations → Approval routing** to set the order and destination of rules. A missing destination leaves the request in the inbox.
+Configure private recipients and link each inline approver to a current DashClaw admin using the [Telegram setup guide](telegram-setup.md), the Discord approvals guide in the app, or the Approver accounts list of each channel under **Integrations**. Select **Integrations → Approval routing** to set the order and destination of rules. A missing destination leaves the request in the inbox.
 
 Enable the [outcome sweep](../.github/workflows/outcome-sweep.yml) for your instance to process unattended expirations and reminders. The included workflow calls the authenticated `GET /api/cron/outcome-sweep` every 15 minutes. Each durable request is eligible for one reminder attempt after half of its review window has elapsed. Short windows, notification suppression, scheduler delays and provider failures can prevent delivery. The database still enforces the decision deadline if the scheduler is offline. Silence expires the request without recording a denial.
 

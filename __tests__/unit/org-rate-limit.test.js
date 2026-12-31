@@ -29,6 +29,9 @@ describe('checkOrgRateLimit', () => {
   });
 
   afterEach(() => {
+    // Clear the idle-close timer on the clock that made it, or it fires into
+    // the next test.
+    __resetOrgRateLimit();
     vi.useRealTimers();
   });
 

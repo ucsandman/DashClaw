@@ -1,13 +1,15 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import Link from 'next/link';
 import {
-  Plug, Search, X, Eye, EyeOff, Info, Shield, Cloud, Settings, RefreshCw,
+  Plug, Search, X, Eye, EyeOff, Info, Shield, Cloud, Settings, RefreshCw, AlertTriangle, ArrowRight,
 } from 'lucide-react';
 import {
   INTEGRATION_CONFIGS as RAW_INTEGRATION_CONFIGS,
   CATEGORY_ICONS as RAW_CATEGORY_ICONS,
   CATEGORIES,
+  type ServerSetup,
 } from '../lib/integrationConfigs';
 
 // `../lib/integrationConfigs` is still a plain .js module, so allowJs infers a
@@ -15,7 +17,7 @@ import {
 // boundary as string-indexable Records so the dynamic key lookups below typecheck.
 const INTEGRATION_CONFIGS = RAW_INTEGRATION_CONFIGS as Record<
   string,
-  { name: string; category: string; description: string; fields: IntegrationField[] }
+  { name: string; category: string; description: string; fields: IntegrationField[]; serverSetup?: ServerSetup }
 >;
 const CATEGORY_ICONS = RAW_CATEGORY_ICONS as unknown as Record<
   string,
@@ -26,6 +28,7 @@ import { Card, CardHeader, CardContent } from '../components/ui/Card';
 import { isDemoMode } from '../lib/isDemoMode';
 import { demoIntegrationsConnections, demoIntegrationsSettings } from '../lib/demoIntegrationsData';
 import { useEffectiveRole } from '../hooks/useEffectiveRole';
+import ApprovalChannelsSection from './ApprovalChannelsSection';
 import { REMOTE_APPROVAL_ROUTING_KEY } from '../lib/remoteApprovalRouting';
 import ApprovalRoutingPanel from './ApprovalRoutingPanel';
 
@@ -40,8 +43,10 @@ interface AgentConnection {
 
 interface SettingEntry {
   key: string;
-  value?: string;
+  value?: string | null;
   hasValue?: boolean;
+  /** Saved, but the server cannot decrypt it. It has to be saved again. */
+  unreadable?: boolean;
   is_inherited?: boolean;
 }
 
@@ -65,7 +70,7 @@ interface IntegrationField {
 }
 
 export default function IntegrationsPage() {
-  const { isAdmin } = useEffectiveRole();
+  const { isAdmin, settled: roleSettled } = useEffectiveRole();
 
   const [settings, setSettings] = useState<Record<string, SettingEntry>>({});
   const [agentConnections, setAgentConnections] = useState<AgentConnection[]>([]);
@@ -80,9 +85,12 @@ export default function IntegrationsPage() {
   const [formData, setFormData] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [testResult, setTestResult] = useState<TestResult | null>(null);
+  const [removeError, setRemoveError] = useState<string | null>(null);
   const [showValues, setShowValues] = useState<Record<string, boolean>>({});
   const [activeCategory, setActiveCategory] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
+  // Bumped after credentials are saved so the approval channels section reads readiness again.
+  const [channelsRefresh, setChannelsRefresh] = useState(0);
 
   const fetchConnections = useCallback(async () => {
     try {
@@ -179,6 +187,10 @@ export default function IntegrationsPage() {
   const getIntegrationStatus = (integrationKey: string) => {
     const config = INTEGRATION_CONFIGS[integrationKey];
     if (!config) return 'not_configured';
+    if (config.serverSetup) {
+      return connectionsByProvider[integrationKey]?.some(c => c.status === 'active') ? 'agent_connected' : 'server_setup';
+    }
+    if (config.fields.some((f: IntegrationField) => settings[f.key]?.unreadable)) return 'unreadable';
     const requiredFields = config.fields.filter((f: IntegrationField) => f.required);
     const hasAllRequired = requiredFields.every((f: IntegrationField) => settings[f.key]?.hasValue);
 
@@ -193,11 +205,15 @@ export default function IntegrationsPage() {
     if (!config) return;
     const initialData: Record<string, string> = {};
     config.fields.forEach((f: IntegrationField) => {
-      initialData[f.key] = settings[f.key]?.value || '';
+      const saved = settings[f.key]?.value || '';
+      // Every toggle is an alert switch, and the server sends alerts unless the
+      // value is exactly 'false'. Show an unset one as on.
+      initialData[f.key] = f.type === 'toggle' ? (saved === 'false' ? 'false' : 'true') : saved;
     });
     setFormData(initialData);
     setEditingIntegration(integrationKey);
     setTestResult(null);
+    setRemoveError(null);
   };
 
   const closeEditor = () => {
@@ -212,7 +228,14 @@ export default function IntegrationsPage() {
       const config = INTEGRATION_CONFIGS[editingIntegration as string];
       if (!config) return;
 
+      const hadUnreadable = config.fields.some((f) => settings[f.key]?.unreadable);
+
       for (const field of config.fields) {
+        // An unreadable value opens as an empty field. Left empty, it stays as
+        // it is: saving a toggle must not wipe it. "Remove saved value" does.
+        if (settings[field.key]?.unreadable && !formData[field.key]) continue;
+        // Unset already means on. Saving it would mark an empty card "Partial".
+        if (field.type === 'toggle' && formData[field.key] === 'true' && !settings[field.key]?.value) continue;
         if (formData[field.key] !== undefined) {
           const payload = {
             key: field.key,
@@ -229,13 +252,35 @@ export default function IntegrationsPage() {
       }
 
       await fetchSettings();
+      setChannelsRefresh((n) => n + 1);
       closeEditor();
+      // The last check still says "error" for the old value. Check the new one.
+      if (hadUnreadable) void handleRefreshHealth();
     } catch (error) {
       console.error('Save failed:', error);
       alert('Failed to save settings');
     } finally {
       setSaving(false);
     }
+  };
+
+  const removeSavedValue = async (key: string) => {
+    setRemoveError(null);
+    try {
+      const res = await fetch(`/api/settings?key=${encodeURIComponent(key)}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      await fetchSettings();
+      void handleRefreshHealth();
+    } catch (error) {
+      setRemoveError(`Could not remove ${key}: ${(error as Error).message}`);
+    }
+  };
+
+  // Telegram ignores a value saved here, but a capability can use any saved
+  // setting as its credential, so the admin decides.
+  const removeUnusedValue = (key: string) => {
+    if (!window.confirm(`Remove the saved ${key}? A capability that uses it will stop working. This cannot be undone.`)) return;
+    void removeSavedValue(key);
   };
 
   const testConnection = async () => {
@@ -269,6 +314,7 @@ export default function IntegrationsPage() {
       status === 'connected' ? 'bg-status-success'
       : status === 'agent_connected' ? 'bg-status-info'
       : status === 'configured' ? 'bg-status-warning'
+      : status === 'unreadable' ? 'bg-status-error'
       : 'bg-zinc-500';
     return <span aria-hidden="true" className={`inline-block h-1.5 w-1.5 rounded-full ${color}`} />;
   };
@@ -278,6 +324,8 @@ export default function IntegrationsPage() {
       case 'connected': return 'Connected';
       case 'agent_connected': return 'Agent connected';
       case 'configured': return 'Partial';
+      case 'unreadable': return 'Save again';
+      case 'server_setup': return 'Managed on the server';
       default: return 'Not set';
     }
   };
@@ -294,7 +342,9 @@ export default function IntegrationsPage() {
   });
 
   const connectedCount = allIntegrations.filter(([k]) => getIntegrationStatus(k) === 'connected').length;
-  const notConfiguredCount = allIntegrations.length - connectedCount;
+  // The settings on this page do not show whether a server managed integration is set up.
+  const notConfiguredCount = allIntegrations.filter(([k, config]) => !config.serverSetup && getIntegrationStatus(k) !== 'connected').length;
+  const unreadableIntegrations = allIntegrations.filter(([k]) => getIntegrationStatus(k) === 'unreadable');
 
   // Count integrations that have at least one agent-specific override
   const overrideProviders = new Set<string>();
@@ -346,6 +396,10 @@ export default function IntegrationsPage() {
 
   const editingConfig =
     editingIntegration != null ? INTEGRATION_CONFIGS[editingIntegration] : undefined;
+  const serverSetup = editingConfig?.serverSetup;
+  const unusedKeys = (serverSetup?.variables ?? [])
+    .map((v) => v.key)
+    .filter((key) => settings[key]?.hasValue || settings[key]?.unreadable);
 
   return (
     <PageLayout agentFilter={false}
@@ -354,7 +408,36 @@ export default function IntegrationsPage() {
       breadcrumbs={['Dashboard', 'Integrations']}
       maturity="stable"
     >
-      {isAdmin && !isDemoMode() && <ApprovalRoutingPanel initialValue={settings[REMOTE_APPROVAL_ROUTING_KEY]?.value} />}
+      {isAdmin && !isDemoMode() && <ApprovalRoutingPanel initialValue={settings[REMOTE_APPROVAL_ROUTING_KEY]?.value ?? undefined} />}
+
+      {unreadableIntegrations.length > 0 && (
+        <div role="alert" className="mb-3 flex items-start gap-3 rounded-lg border border-error/30 bg-error-subtle px-4 py-3">
+          <AlertTriangle size={16} className="mt-0.5 shrink-0 text-error" aria-hidden="true" />
+          <div className="min-w-0 text-sm">
+            <p className="font-medium text-white">Some saved settings can&apos;t be read</p>
+            <p className="mt-1 text-secondary">
+              They were saved with a different encryption key, so DashClaw does not use them.{' '}
+              {isAdmin ? 'Enter the value again to restore the connection.' : 'Ask an admin to enter them again.'}
+            </p>
+            {isAdmin ? (
+              <div className="mt-2 flex flex-wrap gap-2">
+                {unreadableIntegrations.map(([key, config]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => openEditor(key)}
+                    className="rounded-md border border-border bg-surface-secondary px-2.5 py-1 text-xs font-medium text-secondary transition-colors hover:border-border-hover hover:text-white"
+                  >
+                    Fix {config.name}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <p className="mt-1 text-secondary">{unreadableIntegrations.map(([, config]) => config.name).join(', ')}</p>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Instrument rail */}
       <div className="mb-3 grid grid-cols-2 divide-x divide-border overflow-hidden rounded-xl border border-border bg-surface-secondary sm:grid-cols-4">
@@ -405,6 +488,15 @@ export default function IntegrationsPage() {
           </button>
         </div>
       )}
+
+      {/* Approval channels: where a pending approval is delivered and answered */}
+      <ApprovalChannelsSection
+        isAdmin={isAdmin}
+        roleSettled={roleSettled}
+        demo={isDemoMode()}
+        onConfigure={openEditor}
+        refreshKey={channelsRefresh}
+      />
 
       {/* Search Bar */}
       <div className="relative mb-4">
@@ -484,7 +576,7 @@ export default function IntegrationsPage() {
                         {agentCount} agent{agentCount !== 1 ? 's' : ''}
                       </span>
                     )}
-                    {healthData[key]?.status === 'healthy' && (
+                    {status !== 'unreadable' && healthData[key]?.status === 'healthy' && (
                       <span
                         className="inline-flex items-center gap-1 text-[11px] text-success"
                         title={`Last check: ${healthData[key]?.message}`}
@@ -493,7 +585,7 @@ export default function IntegrationsPage() {
                         Healthy at last check
                       </span>
                     )}
-                    {healthData[key]?.status === 'error' && (
+                    {status !== 'unreadable' && healthData[key]?.status === 'error' && (
                       <span
                         className="inline-flex items-center gap-1 text-[11px] text-error"
                         title={healthData[key]?.message}
@@ -502,7 +594,7 @@ export default function IntegrationsPage() {
                         Error
                       </span>
                     )}
-                    {healthData[key]?.status === 'degraded' && (
+                    {status !== 'unreadable' && healthData[key]?.status === 'degraded' && (
                       <span
                         className="inline-flex items-center gap-1 text-[11px] text-warning"
                         title={healthData[key]?.message}
@@ -514,7 +606,7 @@ export default function IntegrationsPage() {
                   </div>
                   {isAdmin && (
                     <span className="text-xs text-tertiary transition-colors group-hover:text-brand">
-                      Configure
+                      {config.serverSetup ? 'View setup' : 'Configure'}
                     </span>
                   )}
                 </div>
@@ -547,9 +639,11 @@ export default function IntegrationsPage() {
                     <p className="text-sm text-secondary">
                       {editingConfig.description}
                     </p>
-                    <p className="mt-1 text-[11px] text-tertiary">
-                      Org-wide default. Agents can override from their profile.
-                    </p>
+                    {!serverSetup && (
+                      <p className="mt-1 text-[11px] text-tertiary">
+                        Org-wide default. Agents can override from their profile.
+                      </p>
+                    )}
                   </div>
                 </div>
                 <button
@@ -560,6 +654,49 @@ export default function IntegrationsPage() {
                   <X size={20} />
                 </button>
               </div>
+
+              {serverSetup && (
+                <div className="space-y-4 text-sm text-secondary">
+                  <p>{serverSetup.summary}</p>
+                  <dl className="divide-y divide-border rounded-lg border border-border bg-surface-tertiary">
+                    {serverSetup.variables.map(({ key, note }) => (
+                      <div key={key} className="px-3 py-2">
+                        <dt className="break-all font-mono text-xs text-white">{key}</dt>
+                        <dd className="text-xs text-tertiary">{note}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                  <p>Restart or redeploy the server after a change.</p>
+                  <div className="flex flex-wrap gap-x-6 gap-y-2">
+                    <a href="#approval-channels" onClick={closeEditor} className="inline-flex items-center gap-1.5 font-medium text-brand transition-colors hover:text-brand-hover">
+                      Go to Approval channels <ArrowRight size={14} aria-hidden="true" />
+                    </a>
+                    <Link href={serverSetup.guideHref} className="inline-flex items-center gap-1.5 font-medium text-brand transition-colors hover:text-brand-hover">
+                      {editingConfig.name} setup guide <ArrowRight size={14} aria-hidden="true" />
+                    </Link>
+                  </div>
+                  {unusedKeys.length > 0 && (
+                    <div className="border-t border-border pt-4">
+                      <p>These values were saved on this page earlier. {editingConfig.name} approvals do not use them.</p>
+                      <ul className="mt-2 space-y-1">
+                        {unusedKeys.map((key) => (
+                          <li key={key} className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <span className="break-all font-mono text-tertiary">{key}</span>
+                            <button
+                              type="button"
+                              onClick={() => removeUnusedValue(key)}
+                              aria-label={`Remove saved ${key}`}
+                              className="underline underline-offset-2 transition-colors hover:text-white"
+                            >
+                              Remove saved value
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              )}
 
               <div className="space-y-4">
                 {editingConfig.fields.map((field: IntegrationField) => (
@@ -613,11 +750,25 @@ export default function IntegrationsPage() {
                         <p className="mt-1 font-mono text-[11px] text-tertiary">
                           {field.key}
                         </p>
+                        {settings[field.key]?.unreadable && (
+                          <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <span className="text-error">The saved value can&apos;t be read. Enter it again.</span>
+                            <button
+                              type="button"
+                              onClick={() => removeSavedValue(field.key)}
+                              className="text-secondary underline underline-offset-2 transition-colors hover:text-white"
+                            >
+                              Remove saved value
+                            </button>
+                          </div>
+                        )}
                       </>
                     )}
                   </div>
                 ))}
               </div>
+
+              {removeError && <p role="alert" className="mt-4 text-sm text-error">{removeError}</p>}
 
               {/* Test Result */}
               {testResult && (
@@ -636,7 +787,7 @@ export default function IntegrationsPage() {
               )}
 
               {/* Actions */}
-              <div className="mt-6 flex gap-3">
+              {!serverSetup && <div className="mt-6 flex gap-3">
                 <button
                   onClick={testConnection}
                   className="flex-1 rounded-lg border border-border bg-surface-tertiary px-3 py-2 text-sm font-medium text-secondary transition-colors hover:border-border-hover hover:text-white"
@@ -650,7 +801,7 @@ export default function IntegrationsPage() {
                 >
                   {saving ? 'Saving…' : 'Save settings'}
                 </button>
-              </div>
+              </div>}
             </div>
           </div>
         </div>

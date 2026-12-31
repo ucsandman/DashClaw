@@ -1,3 +1,4 @@
+import { buildApprovalContent } from '../../app/lib/approval-channels/message';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // Same mock set as guard-allow-grant.test.ts, so evaluateGuard runs without
@@ -467,6 +468,12 @@ describe('chat approval prompts', () => {
   beforeEach(() => vi.stubEnv('NEXTAUTH_URL', 'https://dashclaw.example'));
   afterEach(() => vi.unstubAllEnvs());
 
+  it('tells a channel that answers any request what was seen, without file names', () => {
+    const lines = buildApprovalContent({ action_id: 'act_1', declared_goal: 'Bash: make tidy' }, { observed_effect: GOOD }).plainLines.join(' ');
+    expect(lines).toContain('Deleted 161 files when it ran in a throwaway copy');
+    expect(lines).not.toContain('app.db');
+  });
+
   it('says what was seen in fixed wording and never quotes the hook', () => {
     const line = observedNotificationLine(GOOD);
     expect(line).toMatch(/^Deleted 161 files when it ran in a throwaway copy/);
@@ -475,6 +482,8 @@ describe('chat approval prompts', () => {
       .toBe('Did harm when it ran in a throwaway copy');
     expect(observedNotificationLine({ ...GOOD, status: 'unavailable', verdict: 'unknown' })).toContain('could not be observed');
     expect(observedNotificationLine({ ...GOOD, verdict: 'unknown', status: 'partial' })).toContain('Only part');
+    expect(observedNotificationLine({ ...GOOD, effects: [{ kind: 'unsaved_edit', severity: 'harm', text: 'x', count: 2 }] }))
+      .toBe('Changed 2 files with no other copy when it ran in a throwaway copy');
     expect(observedNotificationLine(undefined)).toBeNull();
     expect(observedNotificationLine({ ...GOOD, v: 2 })).toBeNull();
   });

@@ -11,6 +11,9 @@ import { useEffectiveRole } from '../hooks/useEffectiveRole';
 import { isDemoMode } from '../lib/isDemoMode';
 import { EntityLink } from '../components/context-menu/EntityLink';
 import ObservedEffect from '../approvals/_components/ObservedEffect';
+import type { ApprovalEvidence } from '../lib/plain-language/approval-preview';
+import LinkApproval, { LINK_OPENED_MARKER, LINK_SESSION_KEY } from './LinkApproval';
+import PushControl from './PushControl';
 
 function timeAgo(timestamp: any): string {
   if (!timestamp) return '';
@@ -101,7 +104,50 @@ function SkeletonCard() {
   );
 }
 
+/**
+ * /approve has two modes on one surface (there is deliberately no second
+ * mobile approval UI):
+ *   - the signed-in queue, and
+ *   - link mode: a signed one time link from an email or a text message,
+ *     which shows that single approval to someone who is
+ *     not signed in on this device. The token is the credential, so link mode
+ *     never touches the session-backed queue APIs.
+ */
 export default function ApprovePage() {
+  // undefined until the URL has been read on the client (avoids a hydration flash).
+  const [link, setLink] = useState<{ token: string; decision: string | null } | null | undefined>(undefined);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    let token: string | null = null;
+    if (params.has('link')) {
+      // The token is behind the #, so it was never sent to a server. One in the
+      // query is not read: by then it is in an access log.
+      token = window.location.hash.slice(1);
+      if (!token && params.get('link') === LINK_OPENED_MARKER) {
+        // A refresh of a tab that already opened a link: the token was moved
+        // out of the address bar into this tab's session storage.
+        try {
+          token = window.sessionStorage.getItem(LINK_SESSION_KEY) || '';
+        } catch {
+          // Storage unavailable: the link page will say the link is not valid.
+        }
+      }
+    }
+    setLink(token === null ? null : { token, decision: params.get('d') });
+  }, []);
+
+  if (link === undefined) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <Loader2 className="animate-spin text-tertiary" size={24} aria-label="Loading" />
+      </div>
+    );
+  }
+  if (link) return <LinkApproval token={link.token} initialDecision={link.decision} />;
+  return <ApproveQueue />;
+}
+
+function ApproveQueue() {
   const { isAdmin, authenticated, settled: sessionSettled } = useEffectiveRole();
   const [actions, setActions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -328,13 +374,16 @@ export default function ApprovePage() {
             <DashClawLogo size={20} />
             <span className="text-sm font-semibold text-white">Approvals</span>
           </div>
-          <div className="flex items-center gap-1.5" role="status"
-               aria-label={connected ? 'Realtime connected' : 'Realtime reconnecting'}>
-            <span
-              className={`h-2 w-2 rounded-full ${
-                connected ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'
-              }`}
-            />
+          <div className="flex items-center gap-3">
+            <PushControl canSubscribe={isAdmin && !isDemoMode()} />
+            <div className="flex items-center gap-1.5" role="status"
+                 aria-label={connected ? 'Realtime connected' : 'Realtime reconnecting'}>
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  connected ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'
+                }`}
+              />
+            </div>
           </div>
         </div>
       </header>
@@ -421,6 +470,9 @@ export default function ApprovePage() {
                 risk >= 70 ? 'text-error' : risk >= 40 ? 'text-warning' : 'text-secondary';
               const isProcessing = processingId === action.action_id;
               const isRemoving = removingId === action.action_id;
+              // What the approval covers. The goal is only the agent's description of it.
+              const recorded: ApprovalEvidence[] = (action.approval_preview?.evidence ?? [])
+                .filter((item: ApprovalEvidence) => item.source === 'guard');
               return (
                 <li
                   key={action.action_id}
@@ -431,7 +483,7 @@ export default function ApprovePage() {
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0 flex-1">
                       <h3 className="text-base font-semibold text-white break-words">
-                        {action.declared_goal || 'Untitled action'}
+                        {recorded.length > 0 ? action.approval_preview.summary : action.declared_goal || 'Untitled action'}
                       </h3>
                       <p className="mt-0.5 truncate text-sm text-secondary">
                         {action.agent_id ? (
@@ -456,13 +508,25 @@ export default function ApprovePage() {
                   )}
 
                   <div className="mt-3 flex items-center gap-2">
-                    <span className="inline-flex items-center rounded-md border border-border-hover bg-white/[0.02] px-2 py-0.5 font-mono text-xs font-medium text-secondary">
+                    <span className="inline-flex min-w-0 items-center rounded-md border border-border-hover bg-white/[0.02] px-2 py-0.5 font-mono text-xs font-medium text-secondary [overflow-wrap:anywhere]">
                       {action.action_type || 'action'}
                     </span>
-                    <span className="tabular-nums text-xs text-tertiary">
+                    <span className="shrink-0 tabular-nums text-xs text-tertiary">
                       {timeAgo(action.timestamp_start || action.created_at)}
                     </span>
                   </div>
+
+                  {recorded.map((item, index) => (
+                    <div key={index} className="mt-3">
+                      <pre tabIndex={0} className="max-h-60 overflow-auto whitespace-pre-wrap rounded-lg border border-border bg-surface-tertiary p-2.5 font-mono text-xs text-secondary [overflow-wrap:anywhere] focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
+                        {item.text}
+                      </pre>
+                      {item.incomplete && <p className="mt-1 text-xs text-tertiary">DashClaw recorded only part of this request.</p>}
+                    </div>
+                  ))}
+                  {recorded.length > 0 && action.declared_goal && !recorded.some((item) => item.text.includes(action.declared_goal.replace(/^[\w.-]+: /, ''))) && (
+                    <p className="mt-2 text-xs text-tertiary [overflow-wrap:anywhere]">The agent describes it as: {action.declared_goal.slice(0, 500)}</p>
+                  )}
 
                   {(action._matchedPolicy || action._guardReason || action.reasoning) && (
                     <div className="mt-3 rounded-lg border border-border bg-white/[0.02] p-2.5">
@@ -474,12 +538,12 @@ export default function ApprovePage() {
                             type="policy"
                             id={action._matchedPolicy}
                             name={action._matchedPolicy}
-                            className="ml-1 font-mono normal-case tracking-normal text-secondary"
+                            className="ml-1 min-w-0 font-mono normal-case tracking-normal text-secondary [overflow-wrap:anywhere]"
                           />
                         </div>
                       )}
                       {(action._guardReason || action.reasoning) && (
-                        <p className={`text-xs text-secondary ${action._matchedPolicy ? 'mt-1' : ''}`}>
+                        <p className={`text-xs text-secondary [overflow-wrap:anywhere] ${action._matchedPolicy ? 'mt-1' : ''}`}>
                           {action._guardReason || action.reasoning}
                         </p>
                       )}

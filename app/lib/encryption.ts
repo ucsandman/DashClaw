@@ -35,11 +35,11 @@ export function encrypt(text: unknown, aad = ''): string {
   return `${V2_PREFIX}:${iv.toString('hex')}:${tag.toString('hex')}:${ciphertext.toString('hex')}`;
 }
 
-function decryptV2(text: string, aad = ''): string | null {
+function decryptV2(text: string, aad = ''): string {
   const keyBytes = getKeyBytes();
   const parts = String(text).split(':');
   // Expected: v2:iv:tag:cipher
-  if (parts.length !== 4 || parts[0] !== V2_PREFIX) return null;
+  if (parts.length !== 4 || parts[0] !== V2_PREFIX) throw new Error('stored value is not in the expected format');
 
   const iv = Buffer.from(parts[1] as string, 'hex');
   const tag = Buffer.from(parts[2] as string, 'hex');
@@ -65,8 +65,12 @@ function decryptLegacyCbc(text: string): string {
 /**
  * Decrypt a string produced by encrypt().
  * Supports legacy CBC ciphertexts for backward compatibility.
+ *
+ * Returns null, and never throws, when the value cannot be recovered. `label`
+ * names the value in the log line ("setting DISCORD_WEBHOOK_URL"); it must not
+ * contain the value itself.
  */
-export function decrypt(text: unknown, aad = ''): string | null {
+export function decrypt(text: unknown, aad = '', label = 'unnamed value'): string | null {
   try {
     if (typeof text !== 'string' || text.length === 0) return null;
 
@@ -78,7 +82,7 @@ export function decrypt(text: unknown, aad = ''): string | null {
     // legacy v1 CBC path
     return decryptLegacyCbc(text);
   } catch (err) {
-    console.error('[ENCRYPTION] Decryption failed:', (err as Error)?.message);
+    console.error(`[ENCRYPTION] Decryption failed for ${label}:`, (err as Error)?.message);
     return null;
   }
 }

@@ -3,13 +3,11 @@ import { computeActContentHash } from './act-content-hash';
 import { normalizeObservedEffect, observedNotificationLine } from './guard/effect-preview';
 import { binaryApprovalDecisions, buildApprovalPreview, type BinaryApprovalDecision } from './plain-language/approval-preview';
 import { getGuardDecisionById } from './repositories/guardrails.repository';
-import { getActionRecord } from './repositories/actions.repository';
-import { getTeamOrgAndMembers } from './repositories/orgsTeam.repository';
-import { getSettings } from './repositories/settings.repository';
 import {
+  destinationIncludes,
   parseRemoteApprovalRouting,
-  REMOTE_APPROVAL_ROUTING_KEY,
   selectRemoteApprovalDestination,
+  type RemoteApprovalChannel,
 } from './remoteApprovalRouting';
 import type { SqlTag } from './types/db';
 import { RISK_MEDIUM_MIN } from './riskThresholds';
@@ -28,6 +26,11 @@ const READ_ONLY_COMMANDS = new Map([
   ['ls -a', 'List names, including hidden entries, in the current directory'],
   ['ls -l', 'List names and metadata in the current directory'],
 ]);
+
+/** The act the guard judged, or null when the stored decision names none. */
+export function guardedAct(guard: Record<string, unknown> | null | undefined): Record<string, unknown> | null {
+  return object(object(guard?.context)?.act);
+}
 
 function object(value: unknown): Record<string, unknown> | null {
   if (typeof value === 'string') {
@@ -50,11 +53,16 @@ function containsOnly(value: unknown, accepted?: string): boolean {
   return Array.isArray(value) && value.every((entry) => accepted !== undefined && entry === accepted);
 }
 
+/** An id short and plain enough to print on a message that carries no agent written text. */
+export function isPlainActionId(actionId: unknown): actionId is string {
+  return typeof actionId === 'string' && REMOTE_APPROVAL_CALLBACK.test(`ap:${actionId}`);
+}
+
 export function approvalReviewUrl(actionId: string): string | null {
   const configured = process.env.NEXTAUTH_URL || process.env.NEXT_PUBLIC_APP_URL ||
     (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : null);
   try {
-    if (!configured || !REMOTE_APPROVAL_CALLBACK.test(`ap:${actionId}`)) return null;
+    if (!configured || !isPlainActionId(actionId)) return null;
     const base = new URL(configured);
     if (!['https:', 'http:'].includes(base.protocol) || base.username || base.password) return null;
     return new URL(`/approvals#approval-${encodeURIComponent(actionId)}`, base).href;
@@ -74,47 +82,32 @@ export function getRemoteApprovalDestination(channel: ApprovalChannel, orgId?: s
     process.env.DASHCLAW_ALERTS_DISCORD !== 'false' && user && /^\d+$/.test(user) ? user : null;
 }
 
-export async function remoteApprovalOperator(
-  sql: SqlTag,
-  orgId: string,
-  channel: ApprovalChannel,
-  action: RemoteApprovalAction,
-): Promise<string | null> {
-  if (channel === 'telegram' ? !process.env.TELEGRAM_WEBHOOK_SECRET : !process.env.DISCORD_PUBLIC_KEY) return null;
-  const operatorId = channel === 'telegram' ? process.env.TELEGRAM_APPROVER_DASHCLAW_USER_ID
-    : process.env.DISCORD_APPROVER_DASHCLAW_USER_ID;
-  if (!operatorId || typeof action.created_by !== 'string' || !action.created_by ||
-      action.created_by === operatorId || action.created_by === `${channel}:${getRemoteApprovalDestination(channel, orgId)}`) return null;
-  const { members } = await getTeamOrgAndMembers(sql, orgId);
-  return members.some((member) => member.id === operatorId && member.role === 'admin') ? operatorId : null;
-}
-
 export async function loadRemoteApprovalGuard(sql: SqlTag, orgId: string, action: RemoteApprovalAction) {
   return typeof action.guard_decision_id === 'string'
     ? getGuardDecisionById(sql, orgId, action.guard_decision_id)
     : null;
 }
 
-export async function remoteApprovalChannels(
-  sql: SqlTag,
-  orgId: string,
+/**
+ * Whether the org's routing rules send this request to this channel. No rules
+ * means every configured channel. Unreadable rules mean none of them.
+ */
+export function remoteApprovalAllowedOn(
+  channel: RemoteApprovalChannel,
+  routing: unknown,
   action: RemoteApprovalAction,
   guard: Record<string, unknown> | null,
-): Promise<ApprovalChannel[]> {
-  const configured = (['telegram', 'discord'] as const).filter((channel) => getRemoteApprovalDestination(channel, orgId));
-  if (!configured.length) return [];
-  const rows = await getSettings(sql, orgId, { key: REMOTE_APPROVAL_ROUTING_KEY });
-  if (!rows.length) return configured;
-  const rules = parseRemoteApprovalRouting(rows[0]?.value);
-  if (!rules) return [];
-  const destination = selectRemoteApprovalDestination(rules, {
+): boolean {
+  if (routing === undefined || routing === null || routing === '') return true;
+  const rules = parseRemoteApprovalRouting(routing);
+  if (!rules) return false;
+  return destinationIncludes(selectRemoteApprovalDestination(rules, {
     agent: guard?.agent_id ?? action.agent_id,
     environment: process.env.VERCEL_ENV ?? process.env.NODE_ENV,
     category: action.action_type,
     riskScore: riskScore(action.risk_score),
     policies: matchedPolicyIds(guard),
-  });
-  return configured.filter((channel) => destination === 'both' || destination === channel);
+  }), channel);
 }
 
 export interface RemoteApprovalPreview {
@@ -138,7 +131,7 @@ export function buildRemoteApprovalPreview(
   guard: Record<string, unknown> | null = null,
   operatorAuthorized = false,
 ): RemoteApprovalPreview {
-  const actionId = typeof action.action_id === 'string' && REMOTE_APPROVAL_CALLBACK.test(`ap:${action.action_id}`)
+  const actionId = isPlainActionId(action.action_id)
     ? action.action_id : '';
   const risk = riskScore(action.risk_score);
   const context = object(guard?.context);
@@ -209,19 +202,4 @@ export function buildRemoteApprovalPreview(
     : 'Guard requires operator review';
   const choices = interactive ? binaryApprovalDecisions(approvalEvidence) : [];
   return { actionId, category, risk, expiry, policyCount, reviewUrl, interactive, choices, agent, summary, target, consequence, reason };
-}
-
-export async function prepareRemoteApproval(
-  sql: SqlTag,
-  orgId: string,
-  actionId: string,
-  channel: ApprovalChannel,
-) {
-  const action = await getActionRecord(sql, orgId, actionId);
-  if (!action || action.status !== 'pending_approval') return null;
-  const guard = await loadRemoteApprovalGuard(sql, orgId, action);
-  const channels = await remoteApprovalChannels(sql, orgId, action, guard);
-  if (!channels.includes(channel)) return null;
-  const operatorId = await remoteApprovalOperator(sql, orgId, channel, action);
-  return { action, operatorId, preview: buildRemoteApprovalPreview(action, guard, Boolean(operatorId)) };
 }

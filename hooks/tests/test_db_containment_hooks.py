@@ -301,6 +301,19 @@ class TestDbContainmentHooks(unittest.TestCase):
         self._run_pretool_bash("psql " + _PROD_URL + " -c 'select 1'")
         self.assertEqual(self._guard_capabilities(), ["execution_claims"])
 
+    def test_a_command_that_names_its_own_server_is_never_staged(self):
+        # Contained means "runs without a person, on a copy". These reach the
+        # server they name, so a person decides, even when the server is wrong.
+        for command in ("psql -h prod.example.com -c 'DROP TABLE users'", "psql -f no-such-file.sql"):
+            with self.subTest(command):
+                self.log.guard_response = self._db_verdict()
+                code, stdout, stderr, _, _ = self._run_pretool_bash(command)
+                self.assertEqual(self._guard_capabilities(), ["execution_claims"])
+                self.assertEqual(code, 2, stderr)
+                self.assertNotIn("updatedInput", stdout)
+                self.assertIn("another server than the copy", stderr)
+        self.assertEqual(self.log.find("POST", "/neon/projects/proj-1/branches"), [])
+
     def test_non_neon_database_url_never_advertises_the_db_capability(self):
         self._run_pretool_bash(
             'psql -c "select 1"',
@@ -330,8 +343,8 @@ class TestDbContainmentHooks(unittest.TestCase):
         payload = json.loads(stdout)["hookSpecificOutput"]
         self.assertEqual(payload["permissionDecision"], "allow")
         rewritten = payload["updatedInput"]["command"]
-        self.assertTrue(rewritten.startswith("DATABASE_URL='postgresql://neondb_owner:npg_s3cret@"
-                                             + _BRANCH_HOST))
+        self.assertTrue(rewritten.startswith("unset PGHOSTADDR PGSERVICE; export DATABASE_URL='postgresql://"
+                                             "neondb_owner:npg_s3cret@" + _BRANCH_HOST))
         self.assertIn("PGHOST='" + _BRANCH_HOST + "'", rewritten)
         self.assertNotIn(_PROD_HOST, rewritten, "the production host must never survive the rewrite")
         self.assertIn(_BRANCH_HOST, payload["permissionDecisionReason"])

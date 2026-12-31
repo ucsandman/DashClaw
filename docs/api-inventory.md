@@ -1,7 +1,7 @@
 ---
 source-of-truth: false
 owner: API Governance Lead
-last-verified: 2026-12-30
+last-verified: 2026-12-29
 doc-type: architecture
 ---
 
@@ -13,10 +13,10 @@ doc-type: architecture
 
 ## Summary
 
-- Total routes: `137`
+- Total routes: `140`
 - Stable routes: `43`
 - Beta routes: `18`
-- Experimental routes: `76`
+- Experimental routes: `79`
 
 ## Routes
 
@@ -35,6 +35,8 @@ doc-type: architecture
 | `/api/admin/trigger-outcome-sweep` | `POST` | `experimental` | `(default)` | `app/api/admin/trigger-outcome-sweep/route.ts` |
 | `/api/agents` | `GET` | `experimental` | `/api/agents` | `app/api/agents/route.ts` |
 | `/api/agents/fanouts` | `GET` | `experimental` | `/api/agents` | `app/api/agents/fanouts/route.ts` |
+| `/api/approval-channels` | `GET, POST` | `experimental` | `(default)` | `app/api/approval-channels/route.ts` |
+| `/api/approval-channels/{channel}` | `POST` | `experimental` | `(default)` | `app/api/approval-channels/[channel]/route.ts` |
 | `/api/approval-pause` | `DELETE, GET, POST` | `experimental` | `(default)` | `app/api/approval-pause/route.ts` |
 | `/api/approvals/bulk` | `POST` | `experimental` | `(default)` | `app/api/approvals/bulk/route.ts` |
 | `/api/approvals/floods` | `GET` | `experimental` | `(default)` | `app/api/approvals/floods/route.ts` |
@@ -128,6 +130,7 @@ doc-type: architecture
 | `/api/prompts/agent-connect/raw` | `GET` | `experimental` | `(default)` | `app/api/prompts/agent-connect/raw/route.ts` |
 | `/api/prompts/sdk-coverage/raw` | `GET` | `experimental` | `(default)` | `app/api/prompts/sdk-coverage/raw/route.ts` |
 | `/api/prompts/server-setup/raw` | `GET` | `experimental` | `(default)` | `app/api/prompts/server-setup/raw/route.ts` |
+| `/api/push/subscriptions` | `DELETE, GET, POST` | `experimental` | `(default)` | `app/api/push/subscriptions/route.ts` |
 | `/api/security/prompt-injection` | `GET, POST` | `beta` | `/api/security` | `app/api/security/prompt-injection/route.ts` |
 | `/api/security/status` | `GET` | `beta` | `/api/security` | `app/api/security/status/route.ts` |
 | `/api/self-governance` | `GET` | `experimental` | `(default)` | `app/api/self-governance/route.ts` |

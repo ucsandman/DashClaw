@@ -2,10 +2,14 @@
 
 ## Build specification
 
-Status: Proposed  
+Status: Built on an emulator driver. The SideTap driver is present but unproven without the owner's device.  
 Target: DashClaw `5.19.x`  
 Primary device: Wes's USB-connected iPhone controlled through SideTap  
 Primary surface: DashClaw mobile approvals PWA at `/approve`
+
+## What was built
+
+The harness follows this specification (orchestrator, state machine, safety model, evidence bundle, doctor, dry run and teardown modes, `npm run test:mobile -- <scenario>`). The emulator driver works today: Chromium with a phone profile against the real `/approve` page, plus a local emulator of each provider. The physical iPhone path through SideTap needs the owner's SideTap install and one iPhone to finish. Details are in [`scripts/mobile-acceptance/README.md`](../scripts/mobile-acceptance/README.md). The specification below is unchanged.
 
 ## 1. Purpose
 

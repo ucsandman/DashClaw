@@ -98,6 +98,11 @@ export async function checkAndRecord(
   }
 }
 
+/** Take one entry back out, for a request that was recorded and then decided nothing. */
+export async function forgetRecorded(sql: SqlTag, { jti, issuer }: { jti: string; issuer: string }): Promise<void> {
+  await sql`DELETE FROM jwt_replay_log WHERE issuer = ${issuer} AND jti = ${jti}`;
+}
+
 /**
  * Delete every row whose expires_at has passed. Returns the count.
  * Called by the /api/cron/jti-sweep endpoint on its 5-minute schedule.

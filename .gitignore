@@ -208,3 +208,6 @@ marketing/assets/**/*.txt
 marketing/assets/**/.score-work/
 marketing/assets/**/public/
 marketing/assets/**/cache.json
+
+# Mobile acceptance harness evidence bundles and local stack state (scripts/mobile-acceptance)
+artifacts/mobile-acceptance/

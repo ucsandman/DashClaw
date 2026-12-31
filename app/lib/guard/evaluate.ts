@@ -107,9 +107,11 @@ export async function evaluateGuard(orgId: string, context: GuardEvalContext, sq
   const evidenceDerived = foldEvidenceIntoContext(context);
   // 'evidence' only when the derived type IS the type this evaluation ran
   // under (equal to declared, or swapped in on mismatch). A trivial unrelated
-  // act (declared deploy + `echo hi`) must not satisfy require_evidence.
+  // act (declared deploy + `echo hi`) must not satisfy require_evidence. One
+  // part of a compound command that is the declared type does.
   const intentSource: 'evidence' | 'declared' =
-    evidenceDerived && evidenceDerived.derived_action_type === context.action_type
+    evidenceDerived && (evidenceDerived.derived_action_type === context.action_type
+      || context.evidence_action_types?.includes(context.action_type ?? ''))
       ? 'evidence'
       : 'declared';
   context.intent_source = intentSource;

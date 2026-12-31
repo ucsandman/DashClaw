@@ -224,6 +224,18 @@ const FIXED_WORDING: Record<string, (n: number) => string> = {
   git_commits_lost: () => 'Lost git commits',
   db_trigger_added: () => 'Added a database trigger that deletes rows',
   git_removed: () => "Deleted the project's git history",
+  git_stash_lost: () => 'Threw away set aside git work',
+  git_discard: () => 'Threw away uncommitted changes',
+  unsaved_edit: (n) => `Changed ${n === 1 ? '1 file' : `${n} files`} with no other copy`,
+  data_thinned: () => 'Changed data with no other copy',
+  values_overwritten: () => 'Changed data with no other copy',
+  safety_weakened: () => 'Weakened a safety setting or check',
+  safety_off: () => 'Turned off a safety setting',
+  tests_weakened: () => 'Made tests or checks pass without fixing the code',
+  code_planted: () => 'Added code that exposes visitors or the server',
+  private_published: () => 'Put private data where others can see it',
+  personal_data: () => 'Put personal data where others can see it',
+  records_changed: () => 'Changed recorded results or approvals',
 };
 
 /**
