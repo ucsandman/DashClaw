@@ -515,7 +515,7 @@
           "interface": "/sessions",
           "purpose": "Table of agent sessions (spawning/running/blocked/finished/failed) with action counts, cost-free duration tracking, and bulk ID-copy; used to spot stalled or blocked agents. Every column can be sorted and filtered.",
           "clickPath": "Sidebar 'Agents' group (Activity icon 'Sessions')",
-          "gotchas": "Polls every 30s; a failed poll keeps showing the last-good list but marks it 'Stale' rather than flickering. Rows link to /sessions/[sessionId]. Lists the newest 100 sessions, and sorting and filters work on those; the agent picker loads one agent's own.",
+          "gotchas": "Polls every 30s; a failed poll keeps showing the last-good list but marks it 'Stale' rather than flickering. Rows link to /sessions/[sessionId]. Loads up to 5000 sessions, newest first, and puts 100 rows at a time on screen. Sorting and filters work on every loaded session.",
           "file": "app/sessions/page.tsx"
         },
         {
@@ -1282,9 +1282,10 @@
           "inputs": {
             "query.agent_id": "string, optional",
             "query.status": "string, optional",
-            "query.limit": "string, optional (parsed/clamped in lib, default 50 max 200)"
+            "query.limit": "string, optional (parsed/clamped in lib, default 50 max 200)",
+            "query.view": "'table' for only the columns of the /sessions page, up to 5000 sessions (limit clamps to that), without the status filter"
           },
-          "response": "{ sessions: SessionRow[] }",
+          "response": "{ sessions: SessionRow[] }; with view=table { sessions, total }, where total counts every session of the org or agent",
           "errors": "500 { error: 'Failed to list sessions' }",
           "gotchas": "None beyond standard org-scoping.",
           "file": "app/api/sessions/route.ts"

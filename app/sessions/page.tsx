@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import {
   Activity, RotateCw, ChevronRight, Circle,
@@ -59,8 +59,8 @@ const FINISHED_STATUSES = ['finished', 'completed', 'closed', 'cancelled'];
 // sessions stop showing an ever-growing live duration.
 const TERMINAL_STATUSES = ['finished', 'failed', 'closed', 'completed', 'cancelled'];
 const FILTERS = ['all', 'running', 'blocked', 'failed', 'finished'];
-/** How many sessions one load asks for, newest first. */
-const LIMIT = 100;
+/** How many rows go on screen at a time. Sorting and filters work on all of them. */
+const ROWS = 100;
 
 const at = (iso: unknown) => Date.parse(String(iso ?? '')) || null;
 /** The end of a session that is over, or null while its duration still grows. */
@@ -131,16 +131,19 @@ const COLUMNS: TableColumn<any>[] = [
 export default function SessionsPage() {
   const { agentId } = useAgentFilter();
   const [sessions, setSessions] = useState<any[]>([]);
+  const [total, setTotal] = useState(0);
+  const [shown, setShown] = useState(ROWS);
   const [loading, setLoading] = useState(true);
   const [lastUpdated, setLastUpdated] = useState('');
   const [stale, setStale] = useState(false);
 
   const fetchSessions = useCallback(async () => {
     try {
-      const res = await fetch(`/api/sessions?limit=${LIMIT}${agentId ? `&agent_id=${encodeURIComponent(agentId)}` : ''}`, { cache: 'no-store' });
+      const res = await fetch(`/api/sessions?view=table${agentId ? `&agent_id=${encodeURIComponent(agentId)}` : ''}`, { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
         setSessions(data.sessions || []);
+        setTotal(data.total ?? data.sessions?.length ?? 0);
         setLastUpdated(new Date().toLocaleTimeString());
         setStale(false);
       } else {
@@ -164,26 +167,29 @@ export default function SessionsPage() {
 
   const table = useColumnTable(sessions, COLUMNS);
   const filterStatus = table.values.status || 'all';
+  const visible = useMemo(() => table.rows.slice(0, shown), [table.rows, shown]);
+  // Another order or another filter starts at the top again.
+  useEffect(() => { setShown(ROWS); }, [table.sort, table.values, agentId]);
 
-  // Selection is built over the filtered and sorted rows so
+  // Selection is built over the filtered and sorted rows on screen so
   // "select all" and bulk actions only ever touch what's currently visible.
-  const selection = useSelection<any>(table.rows, (s) => s.id);
+  const selection = useSelection<any>(visible, (s) => s.id);
   useSelectAllHotkey(selection.toggleAll);
 
   // A column filter or the periodic refetch can shrink the
   // visible set out from under an existing selection — drop any now-invisible
   // ids so a bulk action never operates on a hidden/stale row.
   useEffect(() => {
-    const visibleIds = new Set(table.rows.map((s) => s.id));
+    const visibleIds = new Set(visible.map((s) => s.id));
     const pruned = selection.selectedIds.filter((id) => visibleIds.has(id));
     if (pruned.length !== selection.selectedIds.length) {
       selection.setSelected(pruned);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [table.rows]);
+  }, [visible]);
 
   const stats = {
-    total: sessions.length,
+    total,
     running: sessions.filter((s) => s.status === 'running').length,
     blocked: sessions.filter((s) => s.status === 'blocked').length,
     failed: sessions.filter((s) => s.status === 'failed').length,
@@ -204,7 +210,7 @@ export default function SessionsPage() {
               label: 'Copy IDs',
               icon: Copy,
               onClick: () => {
-                const visibleIds = new Set(table.rows.map((s) => s.id));
+                const visibleIds = new Set(visible.map((s) => s.id));
                 const ids = selection.selectedIds.filter((id) => visibleIds.has(id));
                 navigator.clipboard?.writeText(ids.join('\n'));
               },
@@ -278,9 +284,9 @@ export default function SessionsPage() {
         title="Sessions"
         icon={Activity}
         count={table.rows.length}
-        controls={!loading && (table.filtered || sessions.length === LIMIT) ? (
+        controls={!loading && (table.filtered || total > sessions.length) ? (
           <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-tertiary">
-            {sessions.length === LIMIT && <span>The newest {LIMIT} sessions.<span className="hidden sm:inline"> Pick an agent at the top to load that agent&rsquo;s own.</span></span>}
+            {total > sessions.length && <span>The newest {sessions.length} of {total} sessions.</span>}
             {table.filtered && (
               <span role="status">
                 {table.rows.length} of {sessions.length} match.{' '}
@@ -333,7 +339,7 @@ export default function SessionsPage() {
                       <td colSpan={COLUMNS.length + 2} className="px-3 py-12 text-center text-sm text-secondary">No session matches these filters.</td>
                     </tr>
                   )}
-                  {table.rows.map((session) => (
+                  {visible.map((session) => (
                     <tr key={session.id} data-entity-type="session" data-entity-id={session.id} data-entity-status={session.status} className="hover:bg-white/[0.02] transition-colors group">
                       <td className="pl-6 pr-3"><SelectCheckbox checked={selection.isSelected(session.id)} onToggle={(e) => { e.stopPropagation(); selection.selectClick(session.id, e.shiftKey); }} label="Select row" /></td>
                       <td className="px-3 py-4">
@@ -375,6 +381,18 @@ export default function SessionsPage() {
                   ))}
                 </tbody>
               </table>
+              {table.rows.length > visible.length && (
+                <div className="flex flex-wrap items-center justify-center gap-3 border-t border-border px-4 py-4 text-xs text-tertiary">
+                  <span>{visible.length} of {table.rows.length} shown</span>
+                  <button
+                    type="button"
+                    onClick={() => setShown((n) => n + ROWS)}
+                    className="rounded-lg border border-border bg-surface-tertiary px-3 py-1.5 font-medium text-secondary transition-colors hover:border-border-hover hover:text-white"
+                  >
+                    Show {Math.min(ROWS, table.rows.length - visible.length)} more
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </CardContent>

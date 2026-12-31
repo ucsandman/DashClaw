@@ -56,4 +56,22 @@ describe('the sessions table', () => {
     fireEvent.click(within(screen.getByRole('status')).getByRole('button', { name: 'Clear filters' }));
     expect(rows()).toHaveLength(3);
   });
+
+  it('sorts and filters every loaded session, and puts 100 rows at a time on screen', async () => {
+    const many = Array.from({ length: 250 }, (_, i) => ({ ...SESSIONS[0], id: `sess_n${i}`, action_count: i }));
+    global.fetch = vi.fn(async () => ({ ok: true, json: async () => ({ sessions: many, total: 6000 }) }));
+    render(<SessionsPage />);
+    await screen.findByText('6000');
+    expect(screen.getByText('The newest 250 of 6000 sessions.')).toBeTruthy();
+    expect(rows()).toHaveLength(100);
+    sort('Actions');
+    expect(rows()[0]).toBe('sess_n249');
+    fireEvent.click(screen.getByRole('button', { name: 'Show 100 more' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show 50 more' }));
+    expect(rows()).toHaveLength(250);
+    expect(screen.queryByRole('button', { name: /^Show/ })).toBeNull();
+    sort('Actions');
+    expect(rows()).toHaveLength(100);
+    expect(rows()[0]).toBe('sess_n0');
+  });
 });
