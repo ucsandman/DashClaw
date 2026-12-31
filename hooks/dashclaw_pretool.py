@@ -149,7 +149,8 @@ _IGNORED_SETTINGS, _UNREAD_FILES = settings_files.load(__file__)
 
 from dashclaw_agent_intel import classify_bash, scan_file_operation, classify_tool, McpHealthMonitor
 from dashclaw_agent_intel.bash_classifier import is_bounded_rm, is_regenerable_artifact_rm
-from dashclaw_agent_intel.command_mask import scrub_command_text, scrub_quoted_values, scrub_values
+from dashclaw_agent_intel.command_mask import (
+    scrub_command_text, scrub_edit_values, scrub_file_values, scrub_quoted_values, scrub_values)
 from dashclaw_agent_intel.command_parser import parse_command
 from dashclaw_agent_intel.state_files import append_state, read_state, read_tail, write_state
 from dashclaw_agent_intel.patch_parser import PatchFile, parse_patch, resolve_patch_path
@@ -2641,6 +2642,7 @@ _ACT_COMMAND_CAP = 8192
 _ACT_FILE_EXCERPT_CAP = 4096
 _ACT_SCRIPT_EXCERPT_CAP = 6144
 _ACT_SCRIPT_MAX_BYTES = 64 * 1024
+_ACT_EDITED_FILE_CAP = 1024 * 1024
 
 # Same pattern set as the SDKs' scrub_act (parity; the server re-redacts).
 _ACT_SCRUB_PATTERNS = [
@@ -2649,7 +2651,11 @@ _ACT_SCRUB_PATTERNS = [
     (re.compile(r"ghp_[A-Za-z0-9]{20,}"), "[REDACTED]"),
     (re.compile(r"Bearer\s+[A-Za-z0-9._-]+", re.IGNORECASE), "Bearer [REDACTED]"),
 ]
-_ACT_SCRUB_KV = re.compile(r"(password|token|secret)\s*=\s*[^\s&\"']+", re.IGNORECASE)
+# A person approves the masked copy, so the mask must not hide what follows a
+# value: in `token=1;reboot` it ends at `;`. Shared cases: "text" in
+# __tests__/fixtures/act-masking-vectors.json.
+_ACT_SCRUB_KV = re.compile(
+    r"(password|token|secret)(?:=|[ \t]+=[ \t]*)(?!\$\(|`|>)[^\s&\"';|]+", re.IGNORECASE)
 
 
 def _scrub_act_text(text):
@@ -2780,6 +2786,27 @@ def _bind_act(act, original, not_shown=None):
     return {**act, "fingerprint": _fingerprint(text)}
 
 
+def _scrub_written(tool_name, tool_input, content, path):
+    """Mask written text by the rule for its kind of file. An edit shows only a
+    piece, so the file itself, which stays here, says where that piece stands."""
+    masked = scrub_file_values(content, path)
+    if tool_name == "Write" or masked == content:
+        return masked
+    edits = tool_input.get("edits") or [] if tool_name == "MultiEdit" else [tool_input]
+    original = None
+    try:
+        # A network path is not opened before the call is approved.
+        if not path.startswith(("\\\\", "//")):
+            if not os.path.exists(path):
+                original = ""
+            elif os.path.isfile(path) and os.path.getsize(path) <= _ACT_EDITED_FILE_CAP:
+                with open(path, encoding="utf-8", errors="replace") as f:
+                    original = f.read()
+    except (OSError, ValueError):
+        pass
+    return scrub_edit_values([e for e in edits if isinstance(e, dict)], path, original)
+
+
 def _build_act(tool_name, tool_input):
     """Evidence-first guard: attach the actual act (shell command / file
     write) so the server can classify it and fold the derived risk in,
@@ -2818,7 +2845,7 @@ def _build_act(tool_name, tool_input):
                 "bytes": len(content.encode("utf-8", errors="ignore")),
             },
         }
-        excerpt = _clip_units(_scrub_act_text(content), _ACT_FILE_EXCERPT_CAP)
+        excerpt = _clip_units(_scrub_act_text(_scrub_written(tool_name, tool_input, content, path)), _ACT_FILE_EXCERPT_CAP)
         return _bind_act({"kind": "file", "file": {**original["file"], "content_excerpt": excerpt}}, original,
                          _not_shown(tool_input, path_key, "content" if tool_name == "Write" else "new_string"))
     if tool_name == _PATCH_TOOL:

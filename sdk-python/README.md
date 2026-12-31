@@ -394,7 +394,12 @@ URLs and excerpts. The mask ends where the value ends, so whoever reviews
 `deploy --token=abc;reboot` sees `deploy --token=[REDACTED];reboot`. A quoted value
 is masked whole: `--token="a;b"` becomes `--token="[REDACTED]"`. It stays visible
 when it may hold something that runs, such as `"$(reboot)"` or a string given to
-`eval` or `sh -c`.
+`eval` or `sh -c`. A value in backticks stays visible in every file.
+In an `.ini`, `.cfg`, `.properties` or `.toml` file a setting such as
+`password= "value"` is masked too. In any other file, `.env` and `.conf` included, a
+shell may run what follows the space, so it stays visible.
+Send whole lines in `content_excerpt`: text that may start in the middle of a line, or
+that may be code, stays visible too.
 
 **One approval, one command.** When a value was masked, the client adds
 `act.fingerprint`: a digest of the original act, keyed with your API key. It is

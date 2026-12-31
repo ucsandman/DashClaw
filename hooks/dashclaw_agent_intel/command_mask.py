@@ -89,6 +89,85 @@ def scrub_quoted_values(text):
     return "".join(out) + text[last:]
 
 
+# In a settings file `password= x` is a setting, while a shell runs x. A shell can
+# source .env and .conf files, so those keep the rule for other text.
+_SETTINGS_FILE_PATTERN = re.compile(r"\.(ini|cfg|properties|toml)\Z", re.IGNORECASE)
+_SCRUB_SETTING_PATTERN = re.compile(
+    r"(?<![^\n])(?<!\\\n)(?<!\\\r\n)([ \t]*)([a-z0-9_./-]*(?:password|token|secret)[ \t]*=)"
+    r"(?:([ \t]+)((?!\$\(|`|>)(?:[^\s&\"';|\\]|\\(?!\r?\n|\Z))+"
+    r"|\"(?!\$)(?:[^\"\\`$\r\n]|\\(?![\"`$\r\n])|\$(?![({]))+\"|'[^'\r\n]+')"
+    r"|([ \t]*(\\?)\r?\n[ \t]+)(?![a-z0-9_./-]+[ \t]*=[ \t]*[^\s=])[a-z0-9_.+/=~-]+(?=[ \t]*(?:\r?\n|\Z)))",
+    re.IGNORECASE)
+
+
+def _scrub_settings(text, path):
+    """Mask `password= x`, and a value on the next line, in a settings file. Only a
+    setting that starts its line counts: `command=sh -c "token= reboot"` runs
+    something, and so may an indented line of an .ini or .cfg value or a line of a
+    triple quoted string. An excerpt may start in the middle of a line, so its start
+    does not count, and TOML has no bare text, so there a bare word is no setting.
+    Only .ini and .cfg carry a value over to the next line without a backslash.
+    SDK parity: sdk-python/dashclaw/client.py _scrub_settings."""
+    file_type = _SETTINGS_FILE_PATTERN.search(path)
+    if not file_type or '"""' in text or "'''" in text:
+        return text
+    kind = file_type.group(1).lower()
+    is_ini = kind in ("ini", "cfg")
+
+    def mask(match):
+        indent, key, space, value, next_line, backslash = match.groups()
+        if match.start() == 0 or (is_ini and indent):
+            return match.group(0)
+        if next_line:
+            carried = kind != "toml" and (is_ini or backslash)
+            return f"{indent}{key}{next_line}[REDACTED]" if carried else match.group(0)
+        quote = value[0] if value[0] in "\"'" else ""
+        if kind == "toml" and not quote:
+            return match.group(0)
+        return f"{indent}{key}{space}{quote}[REDACTED]{quote}"
+
+    return _SCRUB_SETTING_PATTERN.sub(mask, text)
+
+
+# An edit that lands in more places than this is not looked up place by place.
+_MAX_EDIT_PLACES = 50
+
+
+def scrub_file_values(text, path, before="", after=""):
+    """Mask the setting values in a settings file. Any other text comes back as it is.
+    `before` and `after` are what stands around the text in its file: `token= reboot`
+    is a setting at the start of a line and a command inside `command=sh -c "..."`.
+    `before` is None when it is not known, and then the start is left alone."""
+    around = (before or "") + "\n" + after
+    if '"""' in around or "'''" in around:
+        return text
+    lead, rest = "", after.split("\n", 1)[0]
+    if before is not None:
+        above, _, line = before.rpartition("\n")
+        lead = ("\\" if above.endswith("\\") else "") + "\n" + line
+    masked = _scrub_settings(lead + text + rest, path)
+    if not (masked.startswith(lead) and masked.endswith(rest)):
+        return text
+    return masked[len(lead):len(masked) - len(rest)]
+
+
+def scrub_edit_values(edits, path, original):
+    """Mask the new text of each edit as if the whole file were written. `original`
+    is the file before the edits, or None when it could not be read. An edit whose
+    place in the file is not certain stays as it is."""
+    out = []
+    for edit in edits:
+        old, new = str(edit.get("old_string") or ""), str(edit.get("new_string") or "")
+        parts = original.split(old) if original and old else []
+        if original == "" and not old:
+            parts = ["", ""]
+        found = {scrub_file_values(new, path, new.join(parts[:i]), new.join(parts[i:])) for i in range(1, len(parts))} \
+            if len(parts) <= _MAX_EDIT_PLACES else set()
+        out.append(found.pop() if len(found) == 1 else new)
+        original = new.join(parts) if parts else None
+    return "\n".join(out)
+
+
 def _mask_bearer(match):
     header, value = match.groups()
     if header or (len(value) >= 16 and any(c in "0123456789" for c in value)):
