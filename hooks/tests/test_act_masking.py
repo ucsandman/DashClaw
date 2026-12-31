@@ -97,46 +97,26 @@ class ActMaskingTests(unittest.TestCase):
                     with self.subTest(mask.__name__, path=path, text=row["text"]):
                         self.assertEqual(mask(path, row["text"]), row["text"])
 
-    def test_a_value_after_a_space_is_masked_in_settings_files_only(self):
-        rows = [
-            ("password= hunter2", "password= [REDACTED]"),
-            ("user=bob\ndb.password= hunter2\nport=1", "user=bob\ndb.password= [REDACTED]\nport=1"),
-            ("db.password=\n  hunter2", "db.password=\n  [REDACTED]"),
-            ("db.password=\n  hunter2==\nport=1", "db.password=\n  [REDACTED]\nport=1"),
-            ("password= \"hunter2;a b\"", "password= \"[REDACTED]\""),
-            ("password= 'hunter2'", "password= '[REDACTED]'"),
-            ("db.password=\\\n  hunter2", "db.password=[REDACTED]\n  [REDACTED]"),
-        ]
-        visible = [
-            "password=\nuser=bob",
-            "password=\n  shell=/bin/x",
-            "password=\n  shell = /bin/x",
-            "password=\n  [section]",
-            "password=\n  # reboot",
-            "password= \"$(reboot)\"",
-            "password= \"\"",
-            "[testenv]\ncommands =\n    token= reboot",
-            "command = /bin/sh -c 'token= reboot'",
-            "token= $(reboot)",
-            "token= `reboot`",
-        ]
+    def test_a_value_apart_from_its_key_is_masked_in_settings_files_only(self):
+        cases = VECTORS["settings"]
+        others = [path for path in cases["others"] if path] + [".env.local", "Makefile"]
         for mask in (self.written, self.in_a_diff):
-            for path in ("db.ini", "setup.cfg", "db.properties", "A.TOML"):
-                for text, masked in rows:
-                    with self.subTest(mask.__name__, path=path, text=text):
-                        self.assertEqual(mask(path, text), masked)
-                for text in visible:
-                    with self.subTest(mask.__name__, path=path, text=text):
-                        self.assertEqual(mask(path, text), text)
-            # A shell can source these, and there `password= reboot` runs reboot.
-            for path in (".env", ".env.local", "app.conf", "run.sh", "Makefile", "ini", "a.ini.sh"):
-                for text, _ in rows[:3]:
-                    with self.subTest(mask.__name__, path=path, text=text):
-                        self.assertEqual(mask(path, text), text)
+            # In a diff the triple quotes around a script may be out of view.
+            files = [path for path in cases["files"] if mask == self.written or not path.endswith(".toml")]
+            expected = [(path, row["text"], row["masked"]) for path in files for row in cases["masked"]]
+            expected += [(path, text, text) for path in files for text in cases["visible"]]
+            expected += [(path, row["text"], row.get("other", row["text"])) for path in others for row in cases["masked"]]
+            row = cases["indented"]
+            expected += [(path, row["text"], row["masked"] if path in cases["indented_files"] else row["text"])
+                         for path in files + others]
+            for path, text, masked in expected:
+                with self.subTest(mask.__name__, path=path, text=text):
+                    self.assertEqual(mask(path, text), masked)
+        self.assertEqual(self.in_a_diff("a.toml", "token= reboot"), "token= reboot")
 
     def test_a_diff_is_masked_file_by_file(self):
         def diff(script, value):
-            return "".join("diff --git {0} {1}\n+{2}\n".format(*part) for part in [
+            return "".join("diff --git {0} {1}\n@@ -0,0 +1 @@\n+{2}\n".format(*part) for part in [
                 ("a/run.sh", "b/run.sh", "token=`reboot`"),
                 ("a/old.sh", "b/new.ts", "token = `" + value + "`;"),
                 ('"a/\\303\\251.js"', '"b/\\303\\251.js"', "token = `" + value + "`;"),
@@ -155,7 +135,7 @@ class ActMaskingTests(unittest.TestCase):
     def test_masking_a_long_line_is_quick(self):
         text = "x='a';token=`hunter2`;" * 60000
         started = time.monotonic()
-        self.assertNotIn("hunter2", self.posttool._scrub_diff("diff --git a/a.js b/a.js\n+" + text.replace("'", "")))
+        self.assertNotIn("hunter2", self.posttool._scrub_diff("diff --git a/a.js b/a.js\n@@ -1 +1 @@\n+" + text.replace("'", "")))
         self.assertLess(time.monotonic() - started, 10)
 
     def test_a_command_with_a_secret_is_never_staged_on_a_database_branch(self):

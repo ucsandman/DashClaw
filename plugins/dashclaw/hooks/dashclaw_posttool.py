@@ -545,11 +545,22 @@ def _scrub_act_text(text, key_value=_ACT_SCRUB_KV):
     return text
 
 
+def _scrub_diff_part(part):
+    """Mask one file of a git diff by the rule for its kind of file. The rule reads
+    whole lines, so the mark before each line is taken off and put back."""
+    path = part.split("\n", 1)[0].rstrip("\r\"")
+    head, hunk, body = part.partition("\n@@ ")
+    # The quotes around a script in a .toml file can lie outside the diff.
+    if not hunk or path.lower().endswith(".toml"):
+        return part
+    lines = (hunk[1:] + body).split("\n")
+    masked = scrub_file_values("\n".join(line[1:] for line in lines), path).split("\n")
+    return head + "\n" + "\n".join(line[:1] + text for line, text in zip(lines, masked))
+
+
 def _scrub_diff(diff):
-    """Mask a git diff. Each file in it follows the rule for its own language."""
-    parts = re.split(r"(?m)^(?=diff --git )", diff or "")
-    return _scrub_act_text("".join(
-        scrub_file_values(part, part.split("\n", 1)[0].rstrip("\r\""), r"[+\- ]") for part in parts))
+    """Mask a git diff, file by file."""
+    return _scrub_act_text("".join(map(_scrub_diff_part, re.split(r"(?m)^(?=diff --git )", diff or ""))))
 
 
 def _scrub_statement(statement):

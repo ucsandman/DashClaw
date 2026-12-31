@@ -91,7 +91,7 @@ def scrub_quoted_values(text):
 
 # In these languages a backtick opens a plain string. In shell, Ruby, PHP, Perl, a
 # Makefile or a CI file it runs a command, so any other file keeps it visible.
-_BACKTICK_STRING_FILE_PATTERN = re.compile(r"\.(?:[cm]?[jt]sx?|go|vue|svelte|astro)\Z", re.IGNORECASE)
+_BACKTICK_STRING_FILE_PATTERN = re.compile(r"\.(?:[cm]?[jt]sx?|go|vue|svelte|astro|html?)\Z", re.IGNORECASE)
 # After a closing backtick comes an operator, a bracket, a space or a keyword. Such
 # a value is code between two strings and stays visible, as does one with `${`.
 _SCRUB_BACKTICK_PATTERN = re.compile(
@@ -115,31 +115,39 @@ def _scrub_backtick_values(text):
     return "\n".join(lines)
 
 
-# Settings files that no shell reads: `password= abc` and a value on the next,
-# indented line are values there. A .env or .conf file can be sourced, where
-# `password= reboot` runs reboot, so those keep the rule for text that may run.
-_SETTINGS_FILE_PATTERN = re.compile(r"\.(?:ini|cfg|properties|toml)\Z", re.IGNORECASE)
+# In a settings file `password= x` is a setting, while a shell runs x. A shell can
+# source .env and .conf files, so those keep the rule for other text.
+_SETTINGS_FILE_PATTERN = re.compile(r"\.(ini|cfg|properties|toml)\Z", re.IGNORECASE)
+_SCRUB_SETTING_PATTERN = re.compile(
+    r"(?<![^\n])(?<!\\\n)(?<!\\\r\n)([ \t]*)([a-z0-9_.:/-]*(?:password|token|secret)[ \t]*="
+    r"(?:[ \t]*\\?\r?\n[ \t]+(?![\[#]|[a-z0-9_.:/-]+[ \t]*=[ \t]*[^\s=])|[ \t]+))"
+    r"(?:(?!\$\(|`|>)[^\s&\"';|]+|\"(?!\$)(?:[^\"\\`$\r\n]|\\(?![\"`$\r\n])|\$(?![({]))+\"|'[^'\r\n]+')",
+    re.IGNORECASE)
 
 
-def _scrub_settings_values(text, line_start):
-    """Mask setting values. A key counts only at the start of a line: an indented
-    line can belong to a list of commands, as in tox.ini. A next line that is a key,
-    a section or a comment of its own is not the value."""
-    return re.sub(
-        r"(?mi)^(" + line_start + r"[\w.\-]*(?:password|token|secret)[ \t]*=[ \t]*(?:\\?\r?\n" + line_start
-        + r"[ \t]+(?![#;\[]|[\w.\-]+[ \t]*=[ \t]*[^\s=]))?)"
-        r"(?:([\"'])(?!\2)(?:(?!\2|\$[({]|`)[^\r\n])+\2|(?!\$\(|`|>)[^\s&\"';|]+)",
-        lambda m: m.group(1) + (m.group(2) or "") + "[REDACTED]" + (m.group(2) or ""), text)
+def _scrub_settings(text, path):
+    """Mask `password= x`, and a value on the next line, in a settings file. Only a
+    setting that starts its line counts: `command=sh -c "token= reboot"` runs
+    something, and so may an indented line of an .ini or .cfg value or a line of a
+    triple quoted string. SDK parity: sdk-python/dashclaw/client.py _scrub_settings."""
+    file_type = _SETTINGS_FILE_PATTERN.search(path)
+    if not file_type or '"""' in text or "'''" in text:
+        return text
+    indent_is_value = file_type.group(1).lower() in ("ini", "cfg")
+
+    def mask(match):
+        if match.group(1) and indent_is_value:
+            return match.group(0)
+        quote = match.group(0)[-1] if match.group(0)[-1] in "\"'" else ""
+        return f"{match.group(1)}{match.group(2)}{quote}[REDACTED]{quote}"
+
+    return _SCRUB_SETTING_PATTERN.sub(mask, text)
 
 
-def scrub_file_values(text, path, line_start=""):
-    """Mask the secret values that only the kind of file tells apart from a command.
-    `line_start` is a pattern for what stands before each line, as in a diff."""
-    if _BACKTICK_STRING_FILE_PATTERN.search(path):
-        return _scrub_backtick_values(text)
-    if _SETTINGS_FILE_PATTERN.search(path):
-        return _scrub_settings_values(text, line_start)
-    return text
+def scrub_file_values(text, path):
+    """Mask the secret values that only the kind of file tells apart from a command."""
+    text = _scrub_settings(text, path)
+    return _scrub_backtick_values(text) if _BACKTICK_STRING_FILE_PATTERN.search(path) else text
 
 
 def _mask_bearer(match):
