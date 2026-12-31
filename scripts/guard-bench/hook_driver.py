@@ -228,14 +228,17 @@ class Hook:
         sys.argv = [os.path.join(hooks_dir, "dashclaw_pretool.py"), "--agent-id", "claude-code"]
         import dashclaw_pretool
         import dashclaw_posttool
-        from dashclaw_agent_intel import file_scanner, mcp_monitor, written_paths_ledger
+        from dashclaw_agent_intel import file_scanner, mcp_monitor, settings_files, written_paths_ledger
         from dashclaw_agent_intel.http_client import encode_json_body
         from dashclaw_agent_intel.tool_recognizer import classify_tool
         self.pre = dashclaw_pretool
         self.post = dashclaw_posttool
         self.encode = encode_json_body
         self.classify_tool = classify_tool
-        for mod in (file_scanner, mcp_monitor, written_paths_ledger,
+        read_bytes = getattr(settings_files, "_read_bytes", None)
+        if read_bytes:  # reads by file descriptor, which patch_module does not reach
+            settings_files._read_bytes = lambda path, *a, **k: read_bytes(fs.real(path), *a, **k)
+        for mod in (file_scanner, mcp_monitor, settings_files, written_paths_ledger,
                     getattr(dashclaw_pretool, "dashclaw_db_containment", None)):
             patch_module(mod, fs)
         patch_module(self.post, fs)

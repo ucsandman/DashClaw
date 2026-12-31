@@ -3524,6 +3524,10 @@ def _build_http_get_act(tool_input):
 # --- what the server has said it can read -------------------------------------
 
 _ACT_CAPS_TTL_SECONDS = 15 * 60
+# A long command sent to a server that no longer reads one is refused and then
+# sent short (_guard_check_with_act_fallback), so this answer may be old. A short
+# one costs a person a look at a command the guard could have read.
+_LONG_COMMAND_TTL_SECONDS = 7 * 24 * 3600
 _ACT_CAPS_KNOWN = ("tool", "file_read", "long_command")
 
 
@@ -3543,8 +3547,12 @@ def _server_act_caps():
     try:
         with open(_act_caps_cache_path(), encoding="utf-8") as f:
             data = json.load(f)
-        if time.time() - float(data.get("ts", 0)) < _ACT_CAPS_TTL_SECONDS:
-            return {name: True for name in data.get("caps", []) if name in _ACT_CAPS_KNOWN}
+        age = time.time() - float(data.get("ts", 0))
+        caps = {name: True for name in data.get("caps", []) if name in _ACT_CAPS_KNOWN}
+        if age < _ACT_CAPS_TTL_SECONDS:
+            return caps
+        if age < _LONG_COMMAND_TTL_SECONDS and "long_command" in caps:
+            return {"long_command": True}
     except Exception:
         pass
     return {}
@@ -3603,7 +3611,16 @@ def _is_unknown_act_kind_rejection(guard_resp):
     return any(isinstance(d, str) and d.startswith("act.kind must be one of") for d in details)
 
 
-def _guard_check_with_act_fallback(context):
+def _is_too_long_rejection(guard_resp):
+    """True for the 400 of a server that takes only the short sizes."""
+    if not isinstance(guard_resp, dict) or guard_resp.get("decision"):
+        return False
+    details = guard_resp.get("details")
+    return isinstance(details, list) and any(
+        isinstance(d, str) and d.startswith(("act.command exceeds max length", "act exceeds max serialized size")) for d in details)
+
+
+def _guard_check_with_act_fallback(context, tool_name="", tool_input=None):
     """guard_check, then once more WITHOUT the act when the server refused the
     request only because it predates act kind "tool".
 
@@ -3620,6 +3637,16 @@ def _guard_check_with_act_fallback(context):
             and _is_unknown_act_kind_rejection(guard_resp)):
         del context["act"]
         guard_resp = guard_check(context)
+    elif act and _is_too_long_rejection(guard_resp) and _server_act_caps().get("long_command"):
+        # The server was replaced by an older one. Same act, cut where that one
+        # can see that it was cut.
+        try:
+            os.remove(_act_caps_cache_path())
+        except OSError:
+            pass
+        if not _server_act_caps():
+            context["act"] = _build_act(tool_name, tool_input or {})
+            guard_resp = guard_check(context)
     return guard_resp
 
 
@@ -3655,7 +3682,9 @@ def _build_act_script(command):
             script = {"path": resolved[:1024]}
             if not _is_sensitive_path(resolved):
                 text = raw.decode("utf-8", errors="replace")
-                script["content_excerpt"] = text.replace("\r\n", "\n").replace("\r", "\n")
+                # A lone \r stays: to a shell it is a letter, and as a line break it
+                # could turn the rest of a line into a comment.
+                script["content_excerpt"] = text.replace("\r\n", "\n")
             return script
         return None
     except Exception:
@@ -4155,7 +4184,7 @@ def main():
     # Step 5: POST /api/guard with enriched context. The body also asks the
     # server to fold the execution claim into this call (_request_folded_claim).
     _request_folded_claim(context)
-    guard_resp = _guard_check_with_act_fallback(context)
+    guard_resp = _guard_check_with_act_fallback(context, tool_name, tool_input)
     if guard_resp is AUTH_FAILED:
         handle_guard_unavailable(context, tool_use_id, reason="unauthorized")
     if guard_resp is TRANSIENT_FAILED:

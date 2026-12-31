@@ -47,6 +47,34 @@ class TestLongCommands(_Case):
         pre._remember_server_act_caps({"act_capabilities": ["tool", "long_command"]})
         self.assertTrue(pre._server_act_caps().get("long_command"))
 
+    def remember(self, age):
+        with open(pre._act_caps_cache_path(), "w", encoding="utf-8") as f:
+            json.dump({"ts": time.time() - age, "caps": ["file_read", "long_command"]}, f)
+        self.addCleanup(lambda: os.path.exists(pre._act_caps_cache_path()) and os.remove(pre._act_caps_cache_path()))
+
+    def test_the_advert_lasts_a_week_for_long_commands(self):
+        for age, caps in ((60, {"file_read": True, "long_command": True}), (3600, LONG), (8 * 24 * 3600, {})):
+            with self.subTest(age=age):
+                self.remember(age)
+                self.assertEqual(pre._server_act_caps(), caps)
+
+    def test_an_older_server_gets_the_short_command(self):
+        self.remember(3600)
+        tool_input = {"command": "echo " + "a" * 20000}
+        context = {"act": pre._build_act("Bash", tool_input)}
+        sent = []
+
+        def guard(ctx):
+            sent.append(len(ctx["act"]["command"]))
+            if sent[-1] > 8192:
+                return {"error": "Validation failed", "details": ["act.command exceeds max length of 8192"]}
+            return {"decision": "allow"}
+
+        with mock.patch.object(pre, "guard_check", guard):
+            self.assertEqual(pre._guard_check_with_act_fallback(context, "Bash", tool_input), {"decision": "allow"})
+        self.assertEqual(sent, [20005, 8192])
+        self.assertEqual(pre._server_act_caps(), {})
+
     def test_how_much_is_sent(self):
         for size, caps, sent in ((8000, {}, 8000), (20000, {}, 8192), (20000, LONG, 20000),
                                  (32768, LONG, 32768), (50000, LONG, 32768)):
@@ -257,6 +285,10 @@ class TestScriptInAnotherFolder(_Case):
             with self.subTest(command):
                 self.assertNotEqual(self.script(command), "echo harmless\n")
         self.assertEqual(self.script('cd "$DIR" && bash %s/other.sh' % self.dir), "echo other\n")
+
+    def test_a_lone_carriage_return_is_not_a_new_line(self):
+        self.write("a.sh", "echo a\r# b; npm test\r\nls\r\n")
+        self.assertEqual(self.command("bash a.sh")["script"]["content_excerpt"], "echo a\r# b; npm test\nls\n")
 
     def test_only_a_plain_file_is_read(self):
         os.symlink("/dev/zero", os.path.join(self.dir, "zero.sh"))
