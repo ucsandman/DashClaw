@@ -67,6 +67,33 @@ describe('resolvePythonCommand', () => {
 });
 
 describe('preflight', () => {
+  const timeout = () => Object.assign(new Error('timed out'), { name: 'TimeoutError' });
+
+  it('tries again when a slow instance misses the first timeout', async () => {
+    const calls = [];
+    const fetchImpl = async (url) => {
+      calls.push(url);
+      if (calls.length === 1 || calls.length === 3) throw timeout();
+      return { ok: true, status: 200 };
+    };
+    assert.equal(await preflight('http://x', 'k', { fetchImpl }), true);
+    assert.equal(calls.length, 4); // health twice, then the authenticated read twice
+  });
+
+  it('gives up after three timeouts', async () => {
+    let calls = 0;
+    const fetchImpl = async () => { calls += 1; throw timeout(); };
+    await assert.rejects(preflight('http://x', 'k', { fetchImpl }), /Could not reach .*TimeoutError/);
+    assert.equal(calls, 3);
+  });
+
+  it('does not try again when the connection is refused', async () => {
+    let calls = 0;
+    const fetchImpl = async () => { calls += 1; throw Object.assign(new Error('fetch failed'), { cause: { code: 'ECONNREFUSED' } }); };
+    await assert.rejects(preflight('http://x', 'k', { fetchImpl }), /ECONNREFUSED/);
+    assert.equal(calls, 1);
+  });
+
   it('throws an actionable message when the instance is unreachable', async () => {
     const failing = async () => { throw Object.assign(new Error('fetch failed'), { name: 'TypeError' }); };
     await assert.rejects(

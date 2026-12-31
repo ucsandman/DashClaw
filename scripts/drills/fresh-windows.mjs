@@ -10,7 +10,7 @@
 //
 //   --cli          npm package spec for the CLI, e.g. @dashclaw/cli@latest (default)
 //                   or @dashclaw/cli@0.7.2 to seed a known-broken version.
-//   --timeout-min  minutes to wait for drill-result.json before giving up (default 40 —
+//   --timeout-min  minutes to wait for drill-result.json before giving up (default 60 —
 //                   a factory-fresh Windows image installs Node, then `dashclaw up`
 //                   downloads the CLI, deps, a platform tarball, Postgres binaries, and
 //                   possibly the VC++ runtime; the first cold run is genuinely slow).
@@ -30,7 +30,7 @@ import os from 'node:os';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 function parseArgs(argv) {
-  const args = { cli: '@dashclaw/cli@latest', timeoutMin: 40, keep: false };
+  const args = { cli: '@dashclaw/cli@latest', timeoutMin: 60, keep: false };
   for (let i = 2; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === '--cli') args.cli = argv[++i];

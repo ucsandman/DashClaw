@@ -15,6 +15,10 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 
 ## [Unreleased]
 
+### Fixed
+
+- **`dashclaw install claude` and `dashclaw install openclaw` no longer stop at one slow answer.** Before it changes anything, the installer asks your DashClaw server whether it is up and whether the API key works. Each request waited 8 seconds, once, so a new server on a busy computer could miss it and the install stopped. A request that times out is now tried up to three times. A refused connection or a wrong key still fails at once. CLI 0.13.8.
+
 ## [5.44.0] - 2026-12-31
 
 Both SDKs changed. Companion versions: CLI 0.13.7, governance plugin 3.6.0, OpenClaw plugin 1.6.8 and MCP server 3.1.13. Self-hosters need migration `0083`, which adds two tables. The hook changes reach a machine only when its installer runs again or its plugin is updated.
