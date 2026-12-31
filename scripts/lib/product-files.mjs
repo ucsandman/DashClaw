@@ -46,6 +46,15 @@ const HISTORY = [
   'marketing/',
 ];
 
+// Projects that live in this repository with a version of their own. Their numbers
+// are not DashClaw's: a benchmark result names the version of each guard it ran.
+const SEPARATE_PROJECTS = ['guardrank/'];
+
+/** True for a file of a project that is versioned on its own. */
+export function isSeparateProject(file) {
+  return SEPARATE_PROJECTS.some((dir) => file.startsWith(dir));
+}
+
 const SKIP_DIRS = new Set(['.git', '.next', '__pycache__', 'coverage', 'node_modules']);
 
 function walk(root, rel = '') {

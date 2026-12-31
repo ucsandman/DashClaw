@@ -99,6 +99,11 @@ describe('typed versions in markdown', () => {
     'leaves the history in %s alone',
     (file) => { expect(scan(file, 'dashclaw v5.40.4')).toEqual([]); },
   );
+
+  it('leaves a project alone that is versioned on its own', () => {
+    expect(scan('guardrank/results/a.json', '{\n  "version": "0.1.0"\n}')).toEqual([]);
+    expect(scan('tools/results/a.json', '{\n  "version": "0.1.0"\n}')).toEqual(['field']);
+  });
 });
 
 describe('typed versions in code', () => {

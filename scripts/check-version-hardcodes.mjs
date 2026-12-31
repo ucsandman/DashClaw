@@ -35,7 +35,7 @@
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CATALOG, isDataFile, isPlainAsset, isProductDoc, isShippedCode, listFiles } from './lib/product-files.mjs';
+import { CATALOG, isDataFile, isPlainAsset, isProductDoc, isSeparateProject, isShippedCode, listFiles } from './lib/product-files.mjs';
 import { CURRENT, inDatedSection, isDatedLine, isMarked } from './lib/recorded-text.mjs';
 
 const REPO_ROOT = resolve(fileURLToPath(import.meta.url), '..', '..');
@@ -230,6 +230,7 @@ function scanText(file, text) {
 /** Every typed or misused version in the shipped code and product docs under `root`. */
 export function findVersionLiterals(root) {
   return listFiles(root)
+    .filter((file) => !isSeparateProject(file))
     .filter((f) => isProductDoc(f) || isShippedCode(f) || isPlainAsset(f) || isDataFile(f))
     .flatMap((f) => scanText(f, readFileSync(join(root, f), 'utf8')));
 }

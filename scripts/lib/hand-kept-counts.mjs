@@ -13,7 +13,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import ts from 'typescript';
-import { CATALOG, isPlainAsset, isProductDoc, isShippedCode, listFiles } from './product-files.mjs';
+import { CATALOG, isPlainAsset, isProductDoc, isSeparateProject, isShippedCode, listFiles } from './product-files.mjs';
 import { inDatedSection, isMarked } from './recorded-text.mjs';
 
 const ONES = 'two|three|four|five|six|seven|eight|nine';
@@ -188,7 +188,7 @@ function countsIn(file, source) {
 
 /** Every typed count in a checkout, as { file, line, match }. */
 export function findHandKeptCounts(root) {
-  return listFiles(root).flatMap((file) => {
+  return listFiles(root).filter((file) => !isSeparateProject(file)).flatMap((file) => {
     if (!/\.(?:[cm]?js|jsx|tsx?|py|mdx?|json|yaml|toml)$/.test(file) && !isPlainAsset(file)) return [];
     const source = readFileSync(join(root, file), 'utf8');
     return countsIn(file, source).filter(({ index }) => !isMarked(source, index)).map(({ index, match }) => ({

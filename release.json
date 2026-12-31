@@ -27,6 +27,7 @@
         "brand/**",
         "directories/**",
         "examples/**",
+        "guardrank/**",
         "release.json"
       ],
       "stamp": [

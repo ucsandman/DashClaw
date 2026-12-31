@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { isRecord } from '../../../scripts/lib/product-files.mjs';
+import { isRecord, isSeparateProject } from '../../../scripts/lib/product-files.mjs';
 
 /**
  * A copy that git tracks drifts from its original without a sound. So a copy is
@@ -53,7 +53,9 @@ describe('tracked copies', () => {
   const declared = ([a, b]) => IDENTICAL.some(([x, y]) => a.startsWith(x) && b.startsWith(y) && a.slice(x.length) === b.slice(y.length));
 
   it('has no file that is mostly another file, unless both are declared', () => {
-    expect(findCopies(files).filter((pair) => !declared(pair))).toEqual([]);
+    // Result files of a separate project resemble each other. A copy of a DashClaw file in it still counts.
+    const inside = (pair) => pair.every(isSeparateProject);
+    expect(findCopies(files).filter((pair) => !declared(pair) && !inside(pair))).toEqual([]);
   }, 60_000);
 
   it('keeps the declared copies identical', () => {
