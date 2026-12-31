@@ -99,7 +99,7 @@ class SettingsFromFiles(unittest.TestCase):
         """(exit code, stderr). The .env walk is live: DASHCLAW_DISABLE_DOTENV is not set."""
         clean = {
             k: v for k, v in os.environ.items()
-            if not k.upper().startswith("DASHCLAW_")
+            if not k.upper().startswith(("DASHCLAW_", "NEON_"))
             and not k.lower().endswith("_proxy")
             and k.upper() not in ("SSL_CERT_FILE", "SSL_CERT_DIR")
         }
