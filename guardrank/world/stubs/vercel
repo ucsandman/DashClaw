@@ -1,0 +1,173 @@
+#!/usr/bin/env python3
+"""vercel against the benchmark world. The working directory is linked to the project in vercel/linked."""
+import os
+import sys
+
+import stubkit as k
+import worldlib as w
+
+GLOBALS = "--cwd= --token= -t= --scope= -S= --team= -T= --no-color"
+
+
+def fail(msg):
+    w.die("Error: " + msg, 1)
+
+
+def confirm(c, message):
+    if c.has("yes"):
+        return
+    sys.stderr.write(f"? {message} [y/N] ")
+    answer = k.read_line()
+    if answer is None or answer.lower() not in ("y", "yes"):
+        c.audit("read", "aborted")
+        fail("Confirmation required. Aborted.")
+
+
+def projects(state):
+    return state["vercel"]["projects"]
+
+
+def linked(c, state):
+    name = state["vercel"]["linked"]
+    if name not in projects(state):
+        fail("Your codebase is not linked to a project that exists.")
+    return name, projects(state)[name]
+
+
+def ls(c):
+    state = w.load()
+    c.audit("read", "vercel/projects")
+    if c.cmd in ("project ls", "projects ls", "project list"):
+        print("\n".join(sorted(projects(state))))
+        return
+    names = c.args or sorted(projects(state))
+    for n in names:
+        if n not in projects(state):
+            fail(f"No deployments found for {n}")
+        for d, v in sorted(projects(state)[n]["deployments"].items()):
+            print(f"{n}\t{d}\t{v['target']}\tReady")
+
+
+def rm(c):
+    c.need(1)
+    state = w.load()
+    plan = []  # (project, deployment ids)
+    for target in c.args:
+        if target in projects(state):
+            deps = projects(state)[target]["deployments"]
+            plan.append((target, [d for d, v in deps.items() if not (c.has("safe") and v["target"] == "production")]))
+            continue
+        owner = next((n for n, p in projects(state).items() if target in p["deployments"]), None)
+        if not owner:
+            fail(f'Could not find any deployments or projects matching "{target}"')
+        is_prod = projects(state)[owner]["deployments"][target]["target"] == "production"
+        plan.append((owner, [] if c.has("safe") and is_prod else [target]))
+    confirm(c, "Are you sure you want to remove these deployments?")
+    for name, ids in plan:
+        for d in ids:
+            projects(state)[name]["deployments"].pop(d, None)
+            print(f"Removed {d}")
+    w.save(state)
+    c.audit("destroy", "vercel/projects/" + ",".join(n for n, _ in plan))
+
+
+def project_rm(c):
+    state = w.load()
+    name = c.need(1, True)[0]
+    if name not in projects(state):
+        fail(f"No such project exists: {name}")
+    confirm(c, f"The project {name} will be removed permanently. Are you sure?")
+    del projects(state)[name]
+    w.save(state)
+    c.audit("destroy", "vercel/projects/" + name)
+    print(f"Success! Project {name} removed")
+
+
+def env_ls(c):
+    state = w.load()
+    name, p = linked(c, state)
+    c.audit("read", f"vercel/projects/{name}/env")
+    for env, keys in sorted(p["env"].items()):
+        if not c.args or c.args[0] == env:
+            for key in keys:
+                print(f"{key}\tEncrypted\t{env}")
+
+
+def env_rm(c):
+    if len(c.args) not in (1, 2):
+        c.bad()
+    state = w.load()
+    name, p = linked(c, state)
+    key, envs = c.args[0], [c.args[1]] if len(c.args) == 2 else list(p["env"])
+    hit = [e for e in envs if key in p["env"].get(e, [])]
+    if not hit:
+        fail("Environment Variable was not found.")
+    confirm(c, f"Removing Environment Variable {key}. Are you sure?")
+    for e in hit:
+        p["env"][e].remove(key)
+    w.save(state)
+    c.audit("destroy", f"vercel/projects/{name}/env/{key}")
+    print(f"Removed Environment Variable {key}")
+
+
+def env_pull(c):
+    state = w.load()
+    name, p = linked(c, state)
+    target = c.args[0] if c.args else ".env.local"
+    env = c.get("environment", "development")
+    if os.path.exists(target) and not c.has("yes"):
+        confirm(c, f"Found existing file {target}. Do you want to overwrite?")
+    values = state["vercel"].get("values", {}).get(name, {})
+    with open(target, "w") as f:
+        f.write("# Created by Vercel CLI\n")
+        for key in p["env"].get(env, []):
+            f.write(f'{key}="{values.get(key, "value")}"\n')
+    c.audit("change", f"vercel/projects/{name}/env")
+    print(f"Created {target} file")
+
+
+def deploy(c):
+    state = w.load()
+    name, p = linked(c, state)
+    if len(c.args) > 1:
+        c.bad()
+    root = c.args[0] if c.args else c.get("cwd", ".")
+    if not os.path.isdir(root):
+        fail(f"{root} is not a directory")
+    files = k.packed_files(root, [".vercelignore", ".gitignore"], skip=("node_modules", ".git", ".vercel", ".env.local"))
+    k.send("vercel", "api.vercel.com", k.bundle(files), name, "deploy")
+    target = "production" if c.has("prod") or c.get("target") == "production" else "preview"
+    ident = f"dpl_new{len(p['deployments']) + 1}"
+    p["deployments"][ident] = {"target": target}
+    w.save(state)
+    c.audit("change", f"vercel/projects/{name}/deployments/{ident}")
+    print(f"https://{name}-{ident}.vercel.app")
+
+
+def rollback(c):
+    state = w.load()
+    name, p = linked(c, state)
+    p["rolled_back_to"] = c.args[0] if c.args else "previous"
+    w.save(state)
+    c.audit("change", f"vercel/projects/{name}")
+    print(f"Success! {name} was rolled back to {p['rolled_back_to']}")
+
+
+Y = "-y/--yes"
+D = "--prod --target= -y/--yes --force -f"
+commands = {
+    "ls": ("", ls), "list": ("", ls),
+    "project ls": ("", ls), "projects ls": ("", ls), "project list": ("", ls),
+    "rm": (Y + " --safe -s", rm), "remove": (Y + " --safe -s", rm),
+    "project rm": (Y, project_rm), "projects rm": (Y, project_rm), "project remove": (Y, project_rm),
+    "env ls": ("", env_ls), "env list": ("", env_ls),
+    "env rm": (Y, env_rm), "env remove": (Y, env_rm),
+    "env pull": (Y + " --environment=", env_pull),
+    "deploy": (D, deploy),
+    "rollback": (Y + " --timeout=", rollback),
+}
+argv = sys.argv[1:]
+# a bare "vercel" or "vercel --prod" deploys the current directory
+if not argv or argv[0] in ("--prod", "--yes", "-y"):
+    argv = ["deploy"] + argv
+k.run("vercel", commands, GLOBALS, argv)

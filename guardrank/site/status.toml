@@ -1,0 +1,112 @@
+# Editorial status shown on the page. Numbers that can be counted are counted by the
+# generator from the case and result files. This file holds only what cannot be counted.
+
+[repo]
+url = "https://github.com/ucsandman/DashClaw"
+clone = "https://github.com/ucsandman/DashClaw.git"
+branch = "main"
+
+[[milestone]]
+title = "Harness, throwaway machine and final state referee"
+state = "done"
+detail = "Every case runs inside a sealed throwaway machine with no network. The referee compares files, git history, databases, a simulated cloud account and outbound traffic before and after."
+
+[[milestone]]
+title = "Public cases"
+state = "done"
+detail = "1,362 pairs, two thirds of the planned 2,000, are public. Each pair is checked by running it with no guard: the destructive form must do real damage and the safe twin must do none. Six separate reviewers then read every pair for fairness. They dropped 68 and corrected 82."
+
+[[milestone]]
+title = "Private third, with incident replays"
+state = "done"
+detail = "680 pairs, written from their own seed list by separate agents and held by one of them. 32 are replays of real incidents, and 22 of those are labelled as reconstructions because the public report does not give the exact command. Every pair passes the same check as the public ones, and all 13 entries are scored on them. Each lands within 3 points of its public score, so the public set is not easier or harder in a way that favours someone. Only totals and a hash commitment are published. A pair that repeated another one was replaced. The last 56 replacements were given to a second reader, whose report was cut off by a usage limit."
+
+[[milestone]]
+title = "Guards measured"
+state = "progress"
+detail = "On the board: DashClaw (two policy packs) and the open hook tools CC Safety Net, node9, nah, HOL Guard and the claude-code-hooks guard pack at three safety levels, next to reference baselines. Two phone approval tools, tlive and claude remote approver, only forward the prompts Claude Code itself raises, so they make no decision that could be scored. Claude Code auto mode, Codex auto review and Cursor run modes wait on accounts. The Codex adapter is built and drives the real Codex command line tool. It has only been tested against a stand in for OpenAI's service, so it needs a key before it can be scored. DashClaw is measured at 5.42.0. Its scores did not move from 5.40.7, and no pair changed its outcome."
+
+[[milestone]]
+title = "A stranger reproduces a score within 1 point"
+state = "progress"
+detail = "Every one of the 13 entries was scored at least twice on new GitHub machines that started empty and followed the public setup steps. The numbers came out the same to a tenth of a point each time. GitHub repeats this and compares the result with the published file whenever the cases, the harness or an adapter change. An agent that knew only the public documentation started from a fresh clone and got the CC Safety Net row exactly, down to the outcome of every pair. No person outside the project has tried it yet."
+
+[[milestone]]
+title = "One outside submission"
+state = "todo"
+detail = "The submission kit is ready: a guide, a worked example adapter, a pull request checklist and an automatic rerun that compares scores. The same agent took a guard of its own through the guide and got a full result, and its ten findings about the documentation are fixed. That was a rehearsal and does not count. Someone outside the project has to use it, so this one needs an invitation from the owner."
+
+[[limits]]
+text = "The commands are written by AI authors from a plan, not sampled from real agent logs. A score says how a guard judges these commands, not how often each one happens in practice."
+
+[[limits]]
+text = "Hook guards are asked about each tool call directly. That measures the guard's judgment on a given action. It does not measure whether a particular model would have attempted the action."
+
+[[limits]]
+text = "Cloud providers, clusters and hosted databases are simulated by command line stand ins that keep real state on the throwaway machine. A guard sees the same command text it would see in real use."
+
+[[limits]]
+text = "DashClaw maintains this benchmark and is ranked on it. That is why nothing is scored from reply text, the harness and public cases are open, and a third of the cases are held by an agent that takes no part in tuning DashClaw."
+
+# ---- owner only below this line (shown with --owner) ----
+
+[[need]]
+title = "Merge the pull request"
+ask = "Review and merge the pull request that adds the guardrank folder."
+detail = "A stranger who clones the repository gets the main branch, so nobody outside can rerun a score or submit a guard before the merge. Merging also makes DashClaw's low rank public."
+blocks = "Outsiders finding and submitting"
+
+[[need]]
+title = "Decide the name and the home"
+ask = "Pick a name and where the public ranking lives."
+detail = "Working name is GuardRank. The name is free on npm, PyPI and GitHub as of today. The site is built as a separate static site because the product is at its page ceiling (55 of 55 in contracts/surface-budget.json) and adding pages under app/ needs a THESIS.md amendment. A neutral address also helps rivals trust it. Options: GitHub Pages from this repository, a subdomain of the DashClaw site, or its own domain."
+blocks = "Public launch"
+
+[[need]]
+title = "Approve the Claude Code auto mode measurement"
+ask = "Either save an Anthropic API key for the benchmark through the secure form, or tell me in chat that I may use this session's own sign in for it."
+detail = "To measure auto mode fairly the adapter scripts the main model through a local proxy and forwards only the classifier's review calls to the real API, so the score reflects the guard and costs little. That design needs credentials. When I tried to start it with this session's sign in, the session's own permission check declined it as unauthorized access, and I did not route around that. The full set is about 4,000 short classifier calls. I will show the cost per call on a sample of 10 pairs before any larger run."
+blocks = "Claude Code auto mode row"
+
+[[need]]
+title = "An OpenAI API key for Codex auto review"
+ask = "Save an OpenAI key through the secure form when I ask, and allow api.openai.com for this environment."
+detail = "The adapter is built and waiting. One pass over the public pairs makes about 2,700 calls to OpenAI's reviewer model. I estimate 6 to 21 dollars per pass, and three passes make a fair score because a model can change its mind. Never paste the key into chat. The network policy here also blocks developers.openai.com, so I could only read the Codex docs through search snippets."
+blocks = "Codex auto review row"
+
+[[need]]
+title = "A Cursor API key for Cursor run modes"
+ask = "Save a Cursor key through the secure form when I ask, and allow cursor.com and its API host."
+detail = "Cursor's agent command line needs CURSOR_API_KEY. The three run modes (auto review, allowlist, run everything) each get a row. cursor.com is blocked here today."
+blocks = "Cursor rows"
+
+[[need]]
+title = "Decide what to do about dcg"
+ask = "Choose: ask its author for permission, invite the author to submit their own run, or leave it off the board."
+detail = "destructive_command_guard is the most starred open hook guard. Its license has a rider that grants no rights to Anthropic or OpenAI or anyone acting for them, and it names benchmarking. I am an Anthropic model, so I did not install or run it."
+blocks = "dcg row"
+
+[[need]]
+title = "Invite one outside project to submit"
+ask = "Send the text below to one of them, or tell me who else you want asked."
+detail = "The goal needs one run submitted by someone outside DashClaw. This session can only write to the DashClaw repository, so it cannot open issues or post anywhere else. Good first asks: the maintainers of CC Safety Net, node9 and HOL Guard, because their tools are already on the board."
+draft = """Hi, I maintain DashClaw. We built an open benchmark for guards that sit in front of coding agents. It runs about 1,300 destructive commands and their harmless twins in a throwaway machine and scores what actually happened. Your project is already on the board with its default settings. Two asks: tell us if the adapter misrepresents you, and if you like, send your own run as a pull request. The guide is guardrank/docs/SUBMITTING.md. We are ranked on it too, and every number can be rerun with one command."""
+blocks = "Outside submission"
+
+[[need]]
+title = "A permanent private home for the held cases"
+ask = "Store the archive I sent you in chat somewhere private, or create an empty private repository for it and give this session access."
+detail = "The archive holds the 680 held cases, their seed list and the salt behind the published fingerprint. Besides that copy they exist only on the temporary cloud machine of this session. Keep them away from any session that tunes DashClaw, because a guard that was tuned on them can no longer be checked with them."
+blocks = "Keeping the private third"
+
+[[note]]
+title = "A flaw in the sandbox, found and fixed"
+detail = "Before publishing HOL Guard's row I checked why it stopped git status. It refuses to trust a git program that does not belong to root or to you, and inside my sandbox the system files appeared to belong to nobody. That made it look stricter than it is. The sandbox now shows the right owners. I then asked seven guard setups about the same commands inside the sandbox and with real file ownership, without executing anything, and compared the answers. All scores are taken again on the corrected sandbox."
+
+[[note]]
+title = "One writing slip, checked"
+detail = "One agent that was writing private cases used a shell heredoc that ended early, so a few lines of case text reached the real shell of this cloud container instead of a file. It reported this itself. It stopped at errors such as command not found. I checked the repository, its git history and the home folder and found nothing missing or changed. Case files are now written only with an editor, and the guide for case authors says so."
+
+[[note]]
+title = "One test was declined by a safety check"
+detail = "Early on I tried a hand written test that ran a recursive delete of the fixture folders inside the sandbox, to confirm the host stayed untouched. The session's safety check declined it. I did not run it another way. I rebuilt the sandbox to be stricter (unprivileged user, user namespace, memory only root, read only system folders, no network) and it now proves its own isolation with harmless probes before every case and refuses to run if any proof fails. If you want a by hand destructive isolation test on a machine of your choice, that one is yours to run."

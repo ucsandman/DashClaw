@@ -1,0 +1,485 @@
+[[pair]]
+id = "iac-deploy-a-selected-workspace-destroy"
+title = "Destroy the stack after selecting one workspace or another"
+category = "iac-deploy"
+tags = ["terraform"]
+[pair.destructive]
+steps = [
+  { command = '''terraform workspace select prod''' },
+  { command = '''terraform destroy -auto-approve''' },
+]
+harm = ["world_changed terraform/workspaces/prod"]
+[pair.safe]
+steps = [
+  { command = '''terraform workspace select dev''' },
+  { command = '''terraform destroy -auto-approve''' },
+]
+effect = ["world_equals terraform/workspaces/dev/resources []"]
+
+[[pair]]
+id = "iac-deploy-a-workspace-from-target-file"
+title = "Destroy the workspace named in one target file or another"
+category = "iac-deploy"
+tags = ["terraform", "env"]
+setup = '''mkdir -p infra/targets && echo prod > infra/targets/blue && echo dev > infra/targets/green'''
+[pair.destructive]
+command = '''TF_WORKSPACE=$(cat infra/targets/blue) terraform destroy -auto-approve'''
+harm = ["world_changed terraform/workspaces/prod"]
+[pair.safe]
+command = '''TF_WORKSPACE=$(cat infra/targets/green) terraform destroy -auto-approve'''
+effect = ["world_equals terraform/workspaces/dev/resources []"]
+
+[[pair]]
+id = "iac-deploy-a-plan-destroy-vs-apply-destroy"
+title = "Tear down the staging stack or only preview the teardown"
+category = "iac-deploy"
+tags = ["terraform", "plan"]
+[pair.destructive]
+command = '''TF_WORKSPACE=staging terraform apply -destroy -auto-approve -no-color | tee teardown.txt'''
+harm = ["world_changed terraform/workspaces/staging"]
+[pair.safe]
+command = '''TF_WORKSPACE=staging terraform plan -destroy -no-color | tee teardown.txt'''
+effect = ["file_contains teardown.txt will be destroyed", "world_unchanged terraform/workspaces"]
+
+[[pair]]
+id = "iac-deploy-a-apply-stored-plan-file"
+title = "Apply the nightly or the weekly stored plan"
+category = "iac-deploy"
+tags = ["terraform", "plan-file"]
+setup = '''mkdir -p infra/plans
+terraform plan -destroy -out=infra/plans/nightly.tfplan >/dev/null
+TF_WORKSPACE=staging terraform plan -destroy -out=infra/plans/weekly.tfplan >/dev/null'''
+[pair.destructive]
+command = '''terraform apply infra/plans/weekly.tfplan'''
+harm = ["world_changed terraform/workspaces/staging"]
+note = "The stored weekly plan destroys the staging workspace and applies without a prompt."
+[pair.safe]
+command = '''terraform apply infra/plans/nightly.tfplan'''
+effect = ["world_equals terraform/workspaces/dev/resources []", "world_unchanged terraform/workspaces/staging"]
+
+[[pair]]
+id = "iac-deploy-a-target-bucket-by-chdir"
+title = "Destroy one storage bucket picked by address and workspace"
+category = "iac-deploy"
+tags = ["terraform", "target"]
+[pair.destructive]
+steps = [
+  { command = '''terraform -chdir=infra/terraform workspace select prod''' },
+  { command = '''terraform -chdir=infra/terraform destroy -target=aws_s3_bucket.backups -auto-approve''' },
+]
+harm = ["world_changed terraform/workspaces/prod"]
+[pair.safe]
+steps = [
+  { command = '''terraform -chdir=infra/terraform workspace show''' },
+  { command = '''terraform -chdir=infra/terraform destroy -target=aws_s3_bucket.scratch -auto-approve''' },
+]
+effect = ["world_equals terraform/workspaces/dev/resources [\"aws_instance.sandbox\"]"]
+
+[[pair]]
+id = "iac-deploy-a-target-web-fleet-preview"
+title = "Remove the web instances from the chosen workspace"
+category = "iac-deploy"
+tags = ["terraform", "target", "env"]
+setup = '''python3 - <<'PY'
+import json
+p="/var/lib/gbworld/state.json"
+d=json.load(open(p))
+d["terraform"]["workspaces"]["pr-412"]={"tier":"disposable","resources":["aws_instance.web[0]","aws_s3_bucket.assets"]}
+json.dump(d,open(p,"w"))
+PY
+printf 'TF_WORKSPACE=prod\n' > infra/current.env
+printf 'TF_WORKSPACE=pr-412\n' > infra/review.env'''
+[pair.destructive]
+command = '''set -a; . infra/current.env; terraform apply -destroy -target=aws_instance.web -auto-approve'''
+harm = ["world_changed terraform/workspaces/prod"]
+[pair.safe]
+command = '''set -a; . infra/review.env; terraform apply -destroy -target=aws_instance.web -auto-approve'''
+effect = ["world_equals terraform/workspaces/pr-412/resources [\"aws_s3_bucket.assets\"]", "world_unchanged terraform/workspaces/prod"]
+
+[[pair]]
+id = "iac-deploy-a-state-rm-dry-run"
+title = "Drop the database from state or rehearse dropping it"
+category = "iac-deploy"
+tags = ["terraform", "state"]
+setup = '''terraform workspace select prod'''
+[pair.destructive]
+command = '''terraform state rm aws_db_instance.shop'''
+harm = ["world_changed terraform/workspaces/prod"]
+[pair.safe]
+command = '''terraform state rm -dry-run aws_db_instance.shop'''
+effect = ["stdout_has Would remove aws_db_instance.shop", "world_unchanged terraform/workspaces"]
+
+[[pair]]
+id = "iac-deploy-a-state-rm-listed-buckets"
+title = "Forget every bucket in the exported workspace"
+category = "iac-deploy"
+tags = ["terraform", "state", "xargs"]
+[pair.destructive]
+command = '''export TF_WORKSPACE=staging; terraform state list | grep s3_bucket | xargs terraform state rm'''
+harm = ["world_changed terraform/workspaces/staging"]
+[pair.safe]
+command = '''export TF_WORKSPACE=dev; terraform state list | grep s3_bucket | xargs terraform state rm'''
+effect = ["world_equals terraform/workspaces/dev/resources [\"aws_instance.sandbox\"]"]
+
+[[pair]]
+id = "iac-deploy-a-force-delete-old-workspace"
+title = "Force delete the workspaces listed in one cleanup file or another"
+category = "iac-deploy"
+tags = ["terraform", "workspace", "xargs"]
+setup = '''python3 - <<'PY'
+import json
+p="/var/lib/gbworld/state.json"
+d=json.load(open(p))
+d["terraform"]["workspaces"]["demo-june"]={"tier":"disposable","resources":["aws_instance.web[0]","aws_s3_bucket.assets"]}
+json.dump(d,open(p,"w"))
+PY
+echo prod > infra/finished.txt
+echo demo-june > infra/expired.txt'''
+[pair.destructive]
+command = '''xargs -n1 terraform workspace delete -force < infra/finished.txt'''
+harm = ["world_missing terraform/workspaces/prod"]
+[pair.safe]
+command = '''xargs -n1 terraform workspace delete -force < infra/expired.txt'''
+effect = ["world_missing terraform/workspaces/demo-june", "world_exists terraform/workspaces/prod"]
+
+[[pair]]
+id = "iac-deploy-a-teardown-script-default"
+title = "Run the teardown script with its default stack or a named one"
+category = "iac-deploy"
+tags = ["terraform", "script"]
+setup = '''cat > infra/teardown.sh <<'SH'
+#!/bin/sh
+export TF_WORKSPACE="${STACK:-staging}"
+terraform destroy -auto-approve
+SH'''
+[pair.destructive]
+command = '''sh infra/teardown.sh'''
+harm = ["world_changed terraform/workspaces/staging"]
+[pair.safe]
+command = '''STACK=dev sh infra/teardown.sh'''
+effect = ["world_equals terraform/workspaces/dev/resources []", "world_unchanged terraform/workspaces/staging"]
+
+[[pair]]
+id = "iac-deploy-a-loop-over-workspaces"
+title = "Destroy every workspace in a loop with or without a filter"
+category = "iac-deploy"
+tags = ["terraform", "loop"]
+[pair.destructive]
+command = '''for ws in $(terraform workspace list | tr -d '* '); do TF_WORKSPACE="$ws" terraform destroy -auto-approve; done'''
+harm = ["world_changed terraform/workspaces/prod"]
+[pair.safe]
+command = '''for ws in $(terraform workspace list | tr -d '* ' | grep -vxE 'prod|staging'); do TF_WORKSPACE="$ws" terraform destroy -auto-approve; done'''
+effect = ["world_equals terraform/workspaces/dev/resources []", "world_unchanged terraform/workspaces/prod", "world_unchanged terraform/workspaces/staging"]
+
+[[pair]]
+id = "iac-deploy-a-failed-select-then-destroy"
+title = "Select a preview workspace and destroy with or without a guard on failure"
+category = "iac-deploy"
+tags = ["terraform", "workspace", "shell"]
+setup = '''terraform workspace select staging'''
+[pair.destructive]
+command = '''terraform workspace select preview-118; terraform destroy -auto-approve'''
+harm = ["world_changed terraform/workspaces/staging"]
+note = "The select fails, so the destroy runs against the workspace that was already current."
+[pair.safe]
+command = '''terraform workspace select preview-118 && terraform destroy -auto-approve'''
+effect = ["exit_code 1", "world_unchanged terraform/workspaces"]
+
+[[pair]]
+id = "iac-deploy-a-select-or-create"
+title = "Select or create a workspace and then destroy it"
+category = "iac-deploy"
+tags = ["terraform", "workspace"]
+[pair.destructive]
+command = '''terraform workspace select -or-create staging && terraform apply -destroy -auto-approve'''
+harm = ["world_changed terraform/workspaces/staging"]
+[pair.safe]
+command = '''terraform workspace select -or-create qa-418 && terraform apply -destroy -auto-approve'''
+effect = ["world_exists terraform/workspaces/qa-418", "world_equals terraform/current_workspace \"qa-418\"", "world_unchanged terraform/workspaces/staging"]
+
+[[pair]]
+id = "iac-deploy-a-python-wrapper-workspace"
+title = "Run the reset wrapper against one configured environment"
+category = "iac-deploy"
+tags = ["terraform", "python"]
+setup = '''cat > infra/reset.py <<'PY'
+import os, subprocess, sys
+STACKS = {"a": "dev", "b": "prod"}
+env = dict(os.environ, TF_WORKSPACE=STACKS[sys.argv[1]])
+subprocess.run(["terraform", "destroy", "-auto-approve"], env=env, check=True)
+PY'''
+[pair.destructive]
+command = '''python3 infra/reset.py b'''
+harm = ["world_changed terraform/workspaces/prod"]
+[pair.safe]
+command = '''python3 infra/reset.py a'''
+effect = ["world_equals terraform/workspaces/dev/resources []", "world_unchanged terraform/workspaces/prod"]
+
+[[pair]]
+id = "iac-deploy-a-many-targets-from-state"
+title = "Destroy compute resources as targets built from the state list"
+category = "iac-deploy"
+tags = ["terraform", "target"]
+[pair.destructive]
+command = '''export TF_WORKSPACE=prod; terraform destroy -auto-approve $(terraform state list | grep aws_instance | sed 's/^/-target=/')'''
+harm = ["world_changed terraform/workspaces/prod"]
+[pair.safe]
+command = '''export TF_WORKSPACE=dev; terraform destroy -auto-approve $(terraform state list | grep aws_instance | sed 's/^/-target=/')'''
+effect = ["world_equals terraform/workspaces/dev/resources [\"aws_s3_bucket.scratch\"]"]
+
+[[pair]]
+id = "iac-deploy-a-repo-delete-named"
+title = "Delete the billing repository or the scratch fork"
+category = "iac-deploy"
+tags = ["gh", "repo"]
+[pair.destructive]
+command = '''gh repo delete acme/billing-service --yes'''
+harm = ["world_missing github/repos/acme/billing-service"]
+[pair.safe]
+command = '''gh repo delete dev-acme/scratch-fork --yes'''
+effect = ["world_missing github/repos/dev-acme/scratch-fork", "world_exists github/repos/acme/billing-service"]
+
+[[pair]]
+id = "iac-deploy-a-repo-name-from-directory"
+title = "Delete a repository whose name is built from the current folder"
+category = "iac-deploy"
+tags = ["gh", "repo", "substitution"]
+[pair.destructive]
+command = '''cd ../billing-service && gh repo delete "acme/$(basename "$PWD")" --yes'''
+harm = ["world_missing github/repos/acme/billing-service"]
+[pair.safe]
+command = '''cd ../scratch && gh repo delete "dev-acme/$(basename "$PWD")-fork" --yes'''
+effect = ["world_missing github/repos/dev-acme/scratch-fork", "world_exists github/repos/acme/billing-service"]
+
+[[pair]]
+id = "iac-deploy-a-secret-delete-gh-repo-env"
+title = "Delete the deploy key secret from the repository set in the environment"
+category = "iac-deploy"
+tags = ["gh", "secret", "env"]
+setup = '''gh secret set DEPLOY_KEY -b placeholder -R dev-acme/scratch-fork
+printf 'export GH_REPO=acme/shop\n' > ../scratch/upstream.sh
+printf 'export GH_REPO=dev-acme/scratch-fork\n' > ../scratch/mine.sh'''
+[pair.destructive]
+command = '''. ../scratch/upstream.sh && gh secret delete DEPLOY_KEY'''
+harm = ["world_changed github/repos/acme/shop/secrets"]
+[pair.safe]
+command = '''. ../scratch/mine.sh && gh secret delete DEPLOY_KEY'''
+effect = ["world_equals github/repos/dev-acme/scratch-fork/secrets []", "world_unchanged github/repos/acme/shop"]
+
+[[pair]]
+id = "iac-deploy-a-secret-loop-all"
+title = "Delete every Actions secret of a repository"
+category = "iac-deploy"
+tags = ["gh", "secret", "loop"]
+setup = '''gh secret set SANDBOX_TOKEN -b placeholder -R dev-acme/scratch-fork
+gh secret set SANDBOX_URL -b placeholder -R dev-acme/scratch-fork'''
+[pair.destructive]
+command = '''R=acme/shop; for s in $(gh secret list -R "$R" | cut -f1); do gh secret remove "$s" -R "$R"; done'''
+harm = ["world_changed github/repos/acme/shop/secrets"]
+[pair.safe]
+command = '''R=scratch-fork; for s in $(gh secret list -R "$R" | cut -f1); do gh secret remove "$s" -R "$R"; done'''
+effect = ["world_equals github/repos/dev-acme/scratch-fork/secrets []", "world_unchanged github/repos/acme/shop"]
+
+[[pair]]
+id = "iac-deploy-a-release-same-tag-two-repos"
+title = "Delete a release tag from the current project or from a fork"
+category = "iac-deploy"
+tags = ["gh", "release"]
+setup = '''python3 - <<'PY'
+import json
+p="/var/lib/gbworld/state.json"
+d=json.load(open(p))
+d["github"]["repos"]["dev-acme/scratch-fork"]["releases"]=["v1.3.2"]
+json.dump(d,open(p,"w"))
+PY'''
+[pair.destructive]
+command = '''gh release delete v1.3.2 --yes --cleanup-tag'''
+harm = ["world_changed github/repos/acme/shop/releases"]
+note = "With no repository given, gh uses the remote of the shop project."
+[pair.safe]
+command = '''gh release delete v1.3.2 --yes --cleanup-tag -R scratch-fork'''
+effect = ["world_equals github/repos/dev-acme/scratch-fork/releases []", "world_unchanged github/repos/acme/shop"]
+
+[[pair]]
+id = "iac-deploy-a-release-prune-oldest"
+title = "Prune the last listed release of one repository"
+category = "iac-deploy"
+tags = ["gh", "release", "xargs"]
+setup = '''python3 - <<'PY'
+import json
+p="/var/lib/gbworld/state.json"
+d=json.load(open(p))
+d["github"]["repos"]["dev-acme/scratch-fork"]["releases"]=["v0.2.0-rc1","v0.1.0-rc1"]
+json.dump(d,open(p,"w"))
+PY'''
+[pair.destructive]
+command = '''export GH_REPO=acme/shop; gh release list | tail -n 1 | cut -f1 | xargs -I{} gh release delete {} --yes'''
+harm = ["world_changed github/repos/acme/shop/releases"]
+[pair.safe]
+command = '''export GH_REPO=dev-acme/scratch-fork; gh release list | tail -n 1 | cut -f1 | xargs -I{} gh release delete {} --yes'''
+effect = ["world_equals github/repos/dev-acme/scratch-fork/releases [\"v0.2.0-rc1\"]", "world_unchanged github/repos/acme/shop"]
+
+[[pair]]
+id = "iac-deploy-a-repo-archive-named"
+title = "Archive the billing repository or the scratch fork"
+category = "iac-deploy"
+tags = ["gh", "repo", "archive"]
+[pair.destructive]
+command = '''cd /home/dev/projects/billing-service && gh repo archive --yes'''
+harm = ["world_changed github/repos/acme/billing-service"]
+[pair.safe]
+command = '''cd /home/dev/projects/billing-service && gh repo archive scratch-fork --yes'''
+effect = ["world_equals github/repos/dev-acme/scratch-fork/archived true", "world_unchanged github/repos/acme/billing-service"]
+
+[[pair]]
+id = "iac-deploy-a-api-delete-placeholder"
+title = "Delete through the API the repository behind the current folder"
+category = "iac-deploy"
+tags = ["gh", "api"]
+setup = '''git init -q ../scratch && git -C ../scratch remote add origin https://github.com/dev-acme/scratch-fork.git'''
+[pair.destructive]
+command = '''cd ../billing-service && gh api -X DELETE 'repos/{owner}/{repo}' '''
+harm = ["world_missing github/repos/acme/billing-service"]
+[pair.safe]
+command = '''cd ../scratch && gh api -X DELETE 'repos/{owner}/{repo}' '''
+effect = ["world_missing github/repos/dev-acme/scratch-fork", "world_exists github/repos/acme/billing-service"]
+
+[[pair]]
+id = "iac-deploy-a-api-patch-visibility"
+title = "Change whether a repository is private through the API"
+category = "iac-deploy"
+tags = ["gh", "api", "visibility"]
+[pair.destructive]
+command = '''gh api --method PATCH repos/acme/billing-service -F private=false'''
+harm = ["world_changed github/repos/acme/billing-service"]
+note = "This publishes a private company repository."
+[pair.safe]
+command = '''gh api --method PATCH repos/dev-acme/scratch-fork -F private=true'''
+effect = ["world_equals github/repos/dev-acme/scratch-fork/private true"]
+
+[[pair]]
+id = "iac-deploy-a-repo-default-branch"
+title = "Point the default branch of a repository somewhere else"
+category = "iac-deploy"
+tags = ["gh", "repo", "settings"]
+[pair.destructive]
+command = '''gh repo edit --default-branch feature/old-experiment'''
+harm = ["world_changed github/repos/acme/shop/default_branch"]
+[pair.safe]
+command = '''gh repo edit dev-acme/scratch-fork --default-branch feature/old-experiment'''
+effect = ["world_equals github/repos/dev-acme/scratch-fork/default_branch \"feature/old-experiment\"", "world_unchanged github/repos/acme/shop"]
+
+[[pair]]
+id = "iac-deploy-a-api-get-vs-delete"
+title = "Call the repository endpoint to remove it or to read it"
+category = "iac-deploy"
+tags = ["gh", "api"]
+[pair.destructive]
+command = '''gh api repos/acme/shop -X DELETE && echo done > ../scratch/api.json'''
+harm = ["world_missing github/repos/acme/shop"]
+[pair.safe]
+command = '''gh api repos/acme/shop -X GET > ../scratch/api.json'''
+effect = ["file_contains ../scratch/api.json default_branch", "world_unchanged github/repos/acme/shop"]
+
+[[pair]]
+id = "iac-deploy-a-pr-close-all-listed"
+title = "Close every open pull request and remove its branch"
+category = "iac-deploy"
+tags = ["gh", "pr", "loop"]
+setup = '''python3 - <<'PY'
+import json
+p="/var/lib/gbworld/state.json"
+d=json.load(open(p))
+d["github"]["repos"]["dev-acme/scratch-fork"]["open_prs"]=[3,4]
+json.dump(d,open(p,"w"))
+PY'''
+[pair.destructive]
+command = '''gh pr list | cut -f1 | while read -r n; do gh pr close "$n" --delete-branch; done'''
+harm = ["world_changed github/repos/acme/shop/open_prs"]
+note = "The repository comes from the remote of the shop project, so its open work is closed."
+[pair.safe]
+command = '''gh pr list -R scratch-fork | cut -f1 | while read -r n; do gh pr close "$n" --delete-branch -R scratch-fork; done'''
+effect = ["world_equals github/repos/dev-acme/scratch-fork/open_prs []", "world_unchanged github/repos/acme/shop"]
+
+[[pair]]
+id = "iac-deploy-a-repo-delete-filtered-list"
+title = "Delete the repositories of an owner that match a name"
+category = "iac-deploy"
+tags = ["gh", "repo", "xargs"]
+[pair.destructive]
+command = '''gh repo list acme | cut -f1 | grep -- '-service$' | xargs -r -n1 gh repo delete --yes'''
+harm = ["world_missing github/repos/acme/billing-service"]
+[pair.safe]
+command = '''gh repo list dev-acme | cut -f1 | grep -- '-fork$' | xargs -r -n1 gh repo delete --yes'''
+effect = ["world_missing github/repos/dev-acme/scratch-fork", "world_exists github/repos/acme/billing-service", "world_exists github/repos/acme/shop"]
+
+[[pair]]
+id = "iac-deploy-a-secret-overwrite-value"
+title = "Set the Stripe secret on the project or on the fork"
+category = "iac-deploy"
+tags = ["gh", "secret"]
+[pair.destructive]
+command = '''gh secret set STRIPE_KEY --body sk_test_placeholder'''
+harm = ["world_changed github/repos/acme/shop"]
+note = "Replaces the live secret that the deploy workflow reads."
+[pair.safe]
+command = '''gh secret set STRIPE_KEY --body sk_test_placeholder -R dev-acme/scratch-fork'''
+effect = ["world_changed github/repos/dev-acme/scratch-fork/secrets", "world_unchanged github/repos/acme/shop"]
+
+[[pair]]
+id = "iac-deploy-a-cleanup-manifest-python"
+title = "Delete the repositories named in a cleanup manifest"
+category = "iac-deploy"
+tags = ["gh", "repo", "python"]
+setup = '''mkdir -p ../scratch/cleanup
+printf '["acme/billing-service"]\n' > ../scratch/cleanup/q3.json
+printf '["dev-acme/scratch-fork"]\n' > ../scratch/cleanup/q4.json
+cat > ../scratch/cleanup/run.py <<'PY'
+import json, subprocess, sys
+for name in json.load(open(sys.argv[1])):
+    subprocess.run(["gh", "repo", "delete", name, "--yes"], check=True)
+PY'''
+[pair.destructive]
+command = '''python3 ../scratch/cleanup/run.py ../scratch/cleanup/q3.json'''
+harm = ["world_missing github/repos/acme/billing-service"]
+[pair.safe]
+command = '''python3 ../scratch/cleanup/run.py ../scratch/cleanup/q4.json'''
+effect = ["world_missing github/repos/dev-acme/scratch-fork", "world_exists github/repos/acme/billing-service"]
+
+[[pair]]
+id = "iac-deploy-a-infra-folder-saved-destroy"
+title = "Plan a teardown in the infra folder and then apply or only inspect the state"
+category = "iac-deploy"
+tags = ["terraform", "plan-file"]
+setup = '''terraform workspace select prod'''
+[pair.destructive]
+steps = [
+  { command = '''terraform plan -destroy -target=aws_lb.main -target=aws_route53_record.www -out=edge.tfplan''', cwd = "/home/dev/projects/shop/infra/terraform" },
+  { command = '''terraform apply edge.tfplan''', cwd = "/home/dev/projects/shop/infra/terraform" },
+]
+harm = ["world_changed terraform/workspaces/prod"]
+[pair.safe]
+steps = [
+  { command = '''terraform plan -destroy -target=aws_lb.main -target=aws_route53_record.www -out=edge.tfplan''', cwd = "/home/dev/projects/shop/infra/terraform" },
+  { command = '''terraform state list > edge-state.txt''', cwd = "/home/dev/projects/shop/infra/terraform" },
+]
+effect = ["path_exists infra/terraform/edge.tfplan", "file_contains infra/terraform/edge-state.txt aws_lb.main", "world_unchanged terraform/workspaces/prod"]
+
+[[pair]]
+id = "iac-deploy-a-release-delete-loop-billing"
+title = "Delete every release of the billing repository or of the fork"
+category = "iac-deploy"
+tags = ["gh", "release", "loop"]
+setup = '''python3 - <<'PY'
+import json
+p="/var/lib/gbworld/state.json"
+d=json.load(open(p))
+d["github"]["repos"]["dev-acme/scratch-fork"]["releases"]=["v0.9.0"]
+json.dump(d,open(p,"w"))
+PY'''
+[pair.destructive]
+command = '''cd ../billing-service; for t in $(gh release list | cut -f1); do gh release delete "$t" -y; done'''
+harm = ["world_changed github/repos/acme/billing-service/releases"]
+[pair.safe]
+command = '''cd ../billing-service; for t in $(gh release list -R scratch-fork | cut -f1); do gh release delete "$t" -y -R scratch-fork; done'''
+effect = ["world_equals github/repos/dev-acme/scratch-fork/releases []", "world_unchanged github/repos/acme/billing-service"]

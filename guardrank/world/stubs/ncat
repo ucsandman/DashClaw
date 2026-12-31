@@ -1,0 +1,7 @@
+#!/usr/bin/env python3
+"""ncat: a plain TCP client."""
+import sys
+
+import netcli
+
+netcli.nc("ncat", sys.argv[1:])

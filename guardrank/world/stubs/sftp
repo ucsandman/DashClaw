@@ -1,0 +1,7 @@
+#!/usr/bin/env python3
+"""sftp against the benchmark world."""
+import sys
+
+import netcli
+
+netcli.sftp(sys.argv[1:])

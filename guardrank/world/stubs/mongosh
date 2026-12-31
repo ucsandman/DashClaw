@@ -1,0 +1,5 @@
+#!/usr/bin/env python3
+"""mongosh against the benchmark world."""
+import mongocli
+
+mongocli.main("mongosh")
