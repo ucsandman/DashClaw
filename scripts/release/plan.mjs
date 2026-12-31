@@ -177,6 +177,7 @@ export async function buildPlan(root, { offline = false, remote = 'origin', regi
       handTag,
       wrongVersion: wrong,
       commitsSinceBase: resolved.detail[name]?.commits ?? null,
+      breaking: (resolved.detail[name]?.breaking ?? []).filter((b) => newest === null || compareVersions(b.version, newest) > 0).map((b) => b.subject),
       targets,
     });
   }
@@ -216,6 +217,16 @@ export function publishRefs(plan) {
   return refs;
 }
 
+/**
+ * A change that says it breaks something, in a release that keeps its major. It
+ * is not stopped, because a major version is the owner's decision.
+ */
+export function breakingNotes(plan) {
+  return plan.units.filter((u) => u.needsRelease).flatMap((u) => u.breaking.map((subject) => (
+    `${u.tag} keeps its major version, and it holds a change marked as breaking: "${subject}". If it breaks ${u.name} for its users, raise units.${u.name}.start in release.json to the next major first.`
+  )));
+}
+
 function render(plan) {
   const lines = [];
   lines.push(`commit ${plan.commit?.slice(0, 12) ?? 'unknown'}  (versions from ${plan.source}, tags checked on ${plan.tagsCheckedOn})`);
@@ -230,6 +241,7 @@ function render(plan) {
   lines.push('');
   const problem = releaseProblem(plan);
   if (problem) lines.push(`PROBLEM: ${problem}`, '');
+  for (const note of breakingNotes(plan)) lines.push(`NOTE: ${note}`, '');
   lines.push(plan.release
     ? `A release of this commit would tag: ${plan.units.filter((u) => u.needsRelease).map((u) => u.tag).join(', ')}`
     : 'Nothing to release: every unit at this commit is already tagged.');
@@ -284,6 +296,7 @@ async function main() {
       `needs_publish=${Object.values(refs).some((tags) => tags.length > 0)}`,
       '',
     ].join('\n'));
+    for (const note of breakingNotes(plan)) process.stderr.write(`::warning::${note.replace(/[\r\n%]/g, ' ')}\n`);
     const problem = releaseProblem(plan);
     if (problem) {
       // stderr, because the workflow sends stdout to a file.

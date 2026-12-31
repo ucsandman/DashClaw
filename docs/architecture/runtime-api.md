@@ -403,11 +403,11 @@ The verifier confirms that every operational token (currency amount, date, perce
 
 ### Signed, re-verifiable evidence
 
-Each `non_fabrication` decision attempts to attach a **signed Ed25519 proof receipt**, and the compliance export is a **signed, hash-chained bundle** rather than unsigned markdown/JSON. Receipt signing is best-effort and never gates the verdict: if the instance signing key is unavailable, the decision is still enforced and recorded, but `receipt` may be `null`.
+Each `non_fabrication` decision attempts to attach a **signed Ed25519 proof receipt**, and the evidence bundle of an action is a **signed, hash-chained bundle** rather than unsigned markdown/JSON. Receipt signing is best-effort and never gates the verdict: if the instance signing key is unavailable, the decision is still enforced and recorded, but `receipt` may be `null`.
 
 - Public key: `GET /.well-known/jwks.json` (also `GET /api/integrity/jwks`).
 - Re-verify a receipt or a bundle: `POST /api/integrity/verify` with `{ "receipt": … }` or `{ "bundle": … }`. Returns `{ "ok": true|false }`. No API key required.
-- The compliance export download (`/api/compliance/exports/:id/download`) returns the signed bundle JSON; the human-readable report lives in `bundle.payload.report`.
+- `POST /api/artifacts/evidence-bundle` with `{ "action_id": … }` returns the signed bundle of one action. The evidence is in `bundle.payload`.
 
 The signing key is the DashClaw instance's own Ed25519 key — generated and stored on first use, or supplied via the `DASHCLAW_SIGNING_KEY_JWK` env var. It is published once via the JWKS above; there is no separate key system.
 

@@ -337,7 +337,7 @@
           "statusEvidence": "No PageLayout/maturity system used at all — this is a fully custom public page shell (its own nav, own styling), consistent with it being a shareable/marketing-adjacent surface rather than an internal console page",
           "interface": "/replay/[actionId]",
           "purpose": "A public, screenshot/embed-friendly 'story card' for one decision (intent → governance decision → outcome) meant for sharing outside the app or embedding via iframe.",
-          "clickPath": "Clicked from a timeline entry on the /code-sessions/[projectId]/[sessionId] page",
+          "clickPath": "Linked from the public proof and share views of a decision",
           "gotchas": "No authentication required — publicly accessible by design; supports an ?embed=1 query param that strips the nav/footer for iframe embedding; includes a 'Copy Embed' button that generates the iframe snippet; links out to /decisions/[actionId] for the full internal detail and /agents/[agentId] for the agent profile.",
           "file": "app/replay/[actionId]/page.tsx"
         },
@@ -373,8 +373,8 @@
           "statusEvidence": "No PageLayout/maturity system used at all — bespoke <main> shell with export const dynamic = 'force-dynamic'; confirmed by reading Sidebar.tsx nav groups that /setup is genuinely absent from the sidebar — this is a real discoverability gap",
           "interface": "/setup",
           "purpose": "Public, unauthenticated readiness/health page for an instance: DB write-path canary, live-host canary, enforcement posture (JWT replay, act binding, guard fallback, JWKS issuer), and (hosted only) the trial activation funnel.",
-          "clickPath": "Linked from /api-keys page ('Check instance status'), /self-host marketing page, and /posture page (deep link with #live-canary hash for a specific finding fix)",
-          "gotchas": "DISCOVERABILITY GAP: not reachable from the main Sidebar nav at all — only via deep links from /api-keys, /self-host, and /posture#live-canary, or by typing the URL directly. Deliberately public/unauthenticated (pre-onboarding) — withholds raw DB errors and weakened-enforcement values from unauthenticated viewers (shows 'review recommended' instead). Runs a real DB write canary on every load, mem…",
+          "clickPath": "Linked from /api-keys page ('Check instance status'), and the /self-host marketing page",
+          "gotchas": "DISCOVERABILITY GAP: not reachable from the main Sidebar nav at all — only via links from /api-keys and /self-host, or by typing the URL directly. Deliberately public/unauthenticated (pre-onboarding) — withholds raw DB errors and weakened-enforcement values from unauthenticated viewers (shows 'review recommended' instead). Runs a real DB write canary on every load, mem…",
           "file": "app/setup/page.tsx"
         },
         {
@@ -5489,13 +5489,6 @@
         ],
         "integrations": [
           {
-            "module": "dashclaw.integrations.langchain",
-            "class": "DashClawCallbackHandler(BaseCallbackHandler)",
-            "purpose": "LangChain callback handler: auto-creates a DashClaw action on on_llm_start/on_tool_start and closes it via update_outcome on _end/_error, plus calls report_token_usage when token_usage is present in llm_output.",
-            "status": "stable",
-            "gotchas": "Falls back to dummy no-op BaseCallbackHandler/LLMResult classes if langchain-core isn't installed (import wrapped in try/except) - importing this module never hard-fails, but the handler becomes inert. Requires the optional 'langchain' extra (pip install dashclaw[langchain]) for real functionality."
-          },
-          {
             "module": "dashclaw.integrations.crewai",
             "class": "DashClawCrewIntegration",
             "purpose": "CrewAI integration: task_callback logs a completed Task as an action; instrument_agent(agent) monkeypatches agent.execute_task to log start/success/failure with duration.",
@@ -6707,10 +6700,7 @@
           "DASHCLAW_LOCAL_HOME",
           "DASHCLAW_TIMEOUT_MS",
           "DASHCLAW_HTTP_TIMEOUT_MS",
-          "DASHCLAW_HTTP_RETRIES",
-          "DASHCLAW_HTTP_RETRY_BASE_MS",
           "DASHCLAW_LOCK_STALE_MS",
-          "DASHCLAW_LOG_STARTUP",
           "DASHCLAW_MEMORY_MAX_ENTRIES",
           "DASHCLAW_AUDIT_MAX_ENTRIES",
           "DASHCLAW_GUARD_UNAVAILABLE_POLICY",
@@ -6961,7 +6951,7 @@
           },
           "response": "{pairing_id, status, pairing_url, private_key_path, next}",
           "endpoint": "POST /api/pairings (+ GET /api/pairings/{id} polling loop when wait:true)",
-          "gotchas": "Generates an RSA-2048 keypair LOCALLY. The private key is written ONLY to ~/.dashclaw/identity/<agent_id>.pem (mode 0600) — never logged, never sent, never in tool output beyond the path. Only the public key is POSTed. After pairing, mark the request message read via dashclaw_messages_mark_read."
+          "gotchas": "Generates an RSA-2048 keypair LOCALLY. The private key is written ONLY to ~/.dashclaw/identity/<agent_id>.pem (mode 0600) — never logged, never sent, never in tool output beyond the path. Only the public key is POSTed."
         },
         {
           "id": "mcp-dashclaw-status",
@@ -7341,9 +7331,9 @@
           "name": "DashClaw plugin — Hermes Agent manifest",
           "kind": "plugin",
           "status": "beta",
-          "statusEvidence": "plugins/dashclaw/.hermes-plugin/plugin.yaml version-locked at {{versions.plugin}} and fully documented (README, __init__.py registration, hermes_config_snippet.yaml with 8 hook adapters), but hermes_config_snippet.yaml defaults `hooks_auto_accept: false` (per-co…",
+          "statusEvidence": "plugins/dashclaw/.hermes-plugin/plugin.yaml version-locked at {{versions.plugin}} and fully documented (README, __init__.py registration, hermes_config_snippet.yaml with the hook adapters), but hermes_config_snippet.yaml defaults `hooks_auto_accept: false` (per-co…",
           "interface": "Manual merge of hermes_config_snippet.yaml into ~/.hermes/config.yaml (installer: scripts/install-hermes-plugin.ps1 / .sh); registers skills + 4 slash commands + `hermes dashclaw <sub>` CLI via .hermes-plugin/__init__.py",
-          "purpose": "Adapts DashClaw governance to Hermes Agent's shell-hook lifecycle, exposing capabilities the other harnesses lack: secret redaction of tool output, per-turn pre-LLM governance-context injection, and live per-turn session ingest.",
+          "purpose": "Adapts DashClaw governance to Hermes Agent's shell-hook lifecycle, exposing capabilities the other harnesses lack: secret redaction of tool output and per-turn pre-LLM governance-context injection.",
           "envVars": [
             "DASHCLAW_BASE_URL",
             "DASHCLAW_API_KEY",
@@ -7355,7 +7345,7 @@
             "DASHCLAW_APPROVAL_TIMEOUT",
             "DASHCLAW_GUARD_UNAVAILABLE_POLICY"
           ],
-          "gotchas": "DASHCLAW_HERMES_AGENT_ID (default 'hermes') beats the machine-ambient DASHCLAW_AGENT_ID so Hermes actions are never mis-attributed to another harness. The 8 shell-hook adapters referenced (dashclaw_pretool_hermes.py, dashclaw_posttool_hermes.py, dashclaw_postllm_hermes.py, dashclaw_pre_llm_hermes.py, dashclaw_on_session_start_hermes.py, dashclaw_on_session_end_hermes.py, dashclaw_transform_tool_r…"
+          "gotchas": "DASHCLAW_HERMES_AGENT_ID (default 'hermes') beats the machine-ambient DASHCLAW_AGENT_ID so Hermes actions are never mis-attributed to another harness. The shell-hook adapters live in .hermes/hooks/: dashclaw_pretool_hermes.py, dashclaw_posttool_hermes.py, dashclaw_pre_llm_hermes.py, dashclaw_on_session_start_hermes.py, dashclaw_transform_tool_result_hermes.py and dashclaw_subagent_stop_hermes.py."
         },
         {
           "id": "plugin-claude-desktop-connector",
@@ -7408,8 +7398,7 @@
             "DASHCLAW_GUARD_CONNECT_TIMEOUT",
             "DASHCLAW_APPROVAL_TIMEOUT",
             "DASHCLAW_GUARD_UNAVAILABLE_POLICY",
-            "DASHCLAW_SUBAGENT_IDENTITY",
-            "DASHCLAW_SKILL_SCAN"
+            "DASHCLAW_SUBAGENT_IDENTITY"
           ],
           "gotchas": "Exit code 2 blocks the tool call and Claude Code shows stderr to the user; any other non-zero exit is NOT a safe block signal (see run_hook.cjs's comment about why a naive `python3 X || python X` fallback double-fires the hook). Loads .env / .env.local by walking up from the hook file's directory — DASHCLAW_DISABLE_DOTENV is a test-only escape hatch, never set in production."
         },
@@ -7438,7 +7427,7 @@
           "status": "stable",
           "statusEvidence": "Since v4.71.0 split into dashclaw_agent_intel.stop_transcript / stop_state / stop_uploads with dedicated unit tests plus the existing subprocess suites (never-block, fail-silent, coverage, assumptions).",
           "interface": "hooks.json Stop (no matcher — fires on every turn end), invoked via `node run_hook.cjs dashclaw_stop.py`",
-          "purpose": "Sums assistant-turn LLM token usage from the session transcript and PATCHes tokens_in/tokens_out/model onto every action_id opened during the turn (evenly distributed); optionally triggers Code Sessions ingest and behavior-insight recording.",
+          "purpose": "Sums assistant-turn LLM token usage from the session transcript and PATCHes tokens_in/tokens_out/model onto every action_id opened during the turn (evenly distributed).",
           "envVars": [
             "DASHCLAW_DISABLE_DOTENV",
             "DASHCLAW_BASE_URL",
@@ -7446,12 +7435,9 @@
             "DASHCLAW_API_KEY",
             "DASHCLAW_AGENT_ID",
             "DASHCLAW_TRACK_TEXT_TURNS",
-            "DASHCLAW_CODE_SESSIONS_ENABLED",
-            "DASHCLAW_BEHAVIOR_INSIGHTS",
-            "DASHCLAW_BEHAVIOR_UPLOAD",
             "DASHCLAW_WORKSPACE"
           ],
-          "gotchas": "Never blocks (always exits 0). Requires .env/.env.local loading identical to pretool/posttool — the code comment explicitly warns that without it 'the Stop hook silently fails for every session that doesn't inherit vars from the shell — which is most real Claude Code sessions.' Only imports dashclaw_code_session_reporter when DASHCLAW_CODE_SESSIONS_ENABLED is truthy (opt-in, fail-silent import)."
+          "gotchas": "Never blocks (always exits 0). Requires .env/.env.local loading identical to pretool/posttool — the code comment explicitly warns that without it 'the Stop hook silently fails for every session that doesn't inherit vars from the shell — which is most real Claude Code sessions.'"
         },
         {
           "id": "plugin-hook-run-launcher",
@@ -7469,15 +7455,13 @@
           "kind": "plugin",
           "status": "stable",
           "statusEvidence": "The submodules (bash_classifier, command_parser, file_scanner, http_client, mcp_monitor, session_tracker, stop_state, stop_transcript, tool_recognizer, written_paths_ledger) each carry a docstring stating 'Uses only the Python standard library' — a deliberate no-dependen…",
-          "interface": "Imported by dashclaw_pretool.py / dashclaw_posttool.py / dashclaw_stop.py / dashclaw_code_session_reporter.py via `sys.path.insert(0, ...)`; not independently wired to any lifecycle event",
+          "interface": "Imported by dashclaw_pretool.py / dashclaw_posttool.py / dashclaw_stop.py via `sys.path.insert(0, ...)`; not independently wired to any lifecycle event",
           "purpose": "Shared classification/plumbing library: tool_recognizer catalogs agent tools with risk profiles; bash_classifier + command_parser + file_scanner classify Bash/Edit/Write intent and risk; session_tracker is an agent-session state machine; mcp_monitor tracks MCP server health; http_client is the retry-with-backoff HTTP helper (absorbs Vercel/Neo…",
           "envVars": [
             "DASHCLAW_BASE_URL",
             "DASHCLAW_URL",
             "DASHCLAW_API_KEY",
             "DASHCLAW_GUARD_RETRIES",
-            "DASHCLAW_BEHAVIOR_SAMPLES_ENABLED",
-            "DASHCLAW_BEHAVIOR_SAMPLES_DIR",
             "DASHCLAW_WORKSPACE"
           ],
           "gotchas": "http_client.py's DASHCLAW_GUARD_RETRIES defaults to 0 specifically for the latency-critical guard call, so an unreachable DashClaw instance fails closed in ~one connect timeout instead of ~8s of retries+backoff per tool call — a deliberate asymmetry vs the other request types that do retry 3x."
@@ -7510,7 +7494,7 @@
           "statusEvidence": "cli/lib/codex/install.js is idempotent by construction (sentinel-marker managed blocks, .dashclaw-bak backups on first write) and has a dedicated test file (cli/test/codex/install.test.js) — signals a maintained, not experimental, code path.",
           "interface": "`dashclaw install codex` (cli/bin/dashclaw.js → cli/lib/codex/install.js)",
           "purpose": "Provisions DashClaw governance into a plain Codex CLI install (no plugin marketplace involved): copies the Python hook scripts + dashclaw_agent_intel module into ~/.codex/hooks/dashclaw/, merges a managed block into ~/.codex/config.toml (MCP server + PreToolUse/PostToolUse/Stop/SessionStart hooks, approval_policy=\"on-request\"), and merges a govern…",
-          "gotchas": "Copies exactly HOOK_FILES = [dashclaw_pretool.py, dashclaw_posttool.py, dashclaw_stop.py, dashclaw_code_session_reporter.py, dashclaw_session_digest.py] plus the dashclaw_agent_intel/ dir — if any is missing from the source hooks/ tree the install throws rather than silently skipping. Re-running replaces only the content between `# >>> dashclaw start` / `# <<< dashclaw end` markers (TOML) or the …"
+          "gotchas": "Copies the files of HOOK_FILES in cli/lib/codex/install.js plus the dashclaw_agent_intel/ dir — if any is missing from the source hooks/ tree the install throws rather than silently skipping. Re-running replaces only the content between `# >>> dashclaw start` / `# <<< dashclaw end` markers (TOML) or the …"
         },
         {
           "id": "plugin-openclaw-gateway",

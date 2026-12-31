@@ -78,6 +78,11 @@ function isFeature(subject) {
   return /^feat(\([^)]*\))?!?:/i.test(String(subject).trim());
 }
 
+/** A subject marked with `!` says that the change breaks something (conventional commits). */
+function isBreaking(subject) {
+  return /^\w+(\([^)]*\))?!:/.test(String(subject).trim());
+}
+
 /**
  * The subject that decides a commit's bump. GitHub's default merge commit says
  * "Merge pull request #12 from ..." and carries the pull request title as the
@@ -165,7 +170,9 @@ function computeUnit(root, manifest, unitName, head = 'HEAD') {
   const fields = out.split('\0');
   const subjects = [];
   for (let i = 0; i + 1 < fields.length; i += 2) subjects.push(effectiveSubject(fields[i], fields[i + 1]));
-  return { version: foldVersion(unit.start, subjects), base, commits: subjects.length };
+  // Each change marked as breaking, with the version it first came out in.
+  const breaking = subjects.flatMap((subject, i) => (isBreaking(subject) ? [{ subject, version: foldVersion(unit.start, subjects.slice(0, i + 1)) }] : []));
+  return { version: foldVersion(unit.start, subjects), base, commits: subjects.length, breaking };
 }
 
 function deepenIfShallow(root) {
@@ -244,6 +251,7 @@ module.exports = {
   findBase,
   foldVersion,
   effectiveSubject,
+  isBreaking,
   isFeature,
   pathspecs,
   parseSemver,

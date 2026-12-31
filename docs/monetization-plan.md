@@ -90,7 +90,7 @@ promise stays intact: nothing is *removed* from self-host; paid is *additive*.
 | Need | Already in the repo |
 |---|---|
 | Checkout / billing portal | `/api/billing/checkout`, `/api/billing/portal`, Stripe webhooks |
-| Usage metering primitives | `/api/usage`, `/api/usage/costs`, action/decision counts |
+| Usage metering primitives | `/api/usage`, action/decision counts |
 | Multi-tenant + teams | orgs, teams, API keys, RBAC, `x-org-id` boundary |
 | Hosted provisioning | hosted-trial mode mints trial workspaces (`/api/hosted/*`) |
 | Compliance evidence | framework mapping, signed proof reports, exports |

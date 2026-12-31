@@ -92,7 +92,7 @@ export interface GuardDecision extends JsonObject {
   claim_protocol?: number;
   risk_score?: number;
   agent_risk_score?: number;
-  verification_status?: 'verified' | 'unverified' | 'expired' | 'failed' | 'unknown_issuer';
+  verification_status?: 'verified' | 'unverified' | 'expired' | 'failed' | 'unknown_issuer' | 'exp_too_far';
 }
 
 export interface ActionRecord extends JsonObject {

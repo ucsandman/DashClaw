@@ -104,6 +104,15 @@ jobs:
 
       # The one generated file that is committed, because making it needs Python
       # and a build host may have none. This test makes it again and compares.
+      # The SDK promises the version in its pyproject.toml, the installers promise 3.10
+      # for the hooks. tomllib is newer, and the one script that wants it does without.
+      - name: Python code runs on the oldest Python we promise
+        run: |
+          pip install --quiet vermin==1.9.3
+          oldest=$(sed -nE 's/^requires-python = ">=([0-9.]+)"$/\1/p' sdk-python/pyproject.toml)
+          vermin --no-tips --violations -t="${oldest}-" sdk-python/dashclaw
+          vermin --no-tips --violations --exclude tomllib -t=3.10- hooks/*.py hooks/dashclaw_agent_intel .hermes/hooks
+
       - name: Captured hook contexts of the stops pages are current
         run: python3 -m unittest discover -s hooks/tests -p "test_stops_hook_contexts.py"
 
@@ -176,6 +185,9 @@ jobs:
 
       - name: Run auto-migrate bootstrap
         run: node scripts/auto-migrate.mjs
+
+      - name: The migrations create every column of the schema
+        run: node scripts/check-schema-columns.mjs
 
       # `npm run build` builds the derived files first (prebuild).
       - name: Build startup smoke target

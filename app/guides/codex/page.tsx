@@ -225,13 +225,6 @@ hook before the host tool runs. The hook waits for the operator and claims the
 exact action before releasing the tool. The dashclaw_wait_for_approval MCP tool
 is also available for cooperative agent-driven workflows.
 
-### Session transcripts
-Codex writes session rollouts to ~/.codex/sessions/rollout-<ts>-<uuid>.jsonl.
-Backfill them for analytics with:
-
-  dashclaw code ingest-codex --dry-run        # preview
-  dashclaw code ingest-codex                  # write to ~/.dashclaw/codex-sessions/
-
 ### Backing out
 Delete the managed block between the # >>> dashclaw start / # <<< dashclaw end
 markers in ~/.codex/config.toml. A .dashclaw-bak file is left next to the

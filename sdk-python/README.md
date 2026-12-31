@@ -41,9 +41,9 @@ claw = DashClaw(
 ```
 
 Every `guard()` response now includes a `verification_status` field:
-`verified` | `unverified` | `expired` | `failed` | `unknown_issuer`. Without
-`auth_token`, requests resolve to `unverified` (Phase 1 trust-on-assertion is
-the fallback).
+`verified` | `unverified` | `expired` | `failed` | `unknown_issuer` |
+`exp_too_far`. Without `auth_token`, requests resolve to `unverified` (Phase 1
+trust-on-assertion is the fallback).
 
 ### Full constructor (v1 extended parameters)
 

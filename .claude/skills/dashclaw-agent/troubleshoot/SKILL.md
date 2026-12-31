@@ -171,7 +171,7 @@ Boots Next.js, hits the critical routes, and reports which (if any) fail to resp
 
 ### Pretool allows everything
 - Check `DASHCLAW_HOOK_MODE` — if set to `observe`, it logs but never blocks
-- Check `DASHCLAW_RISK_THRESHOLD` — default is 60, lower it to catch more
+- Check the `risk_threshold` policy on `/policies`: a lower threshold catches more
 - Verify policies exist: `curl -H "x-api-key: $KEY" $URL/api/policies`
 
 ### Pretool blocks everything

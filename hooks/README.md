@@ -269,10 +269,7 @@ $env:DASHCLAW_HOOK_MODE = "observe"; claude
 | `DASHCLAW_GUARD_TIMEOUT` | No | `5` | Timeout in seconds for the guard request. By default the guard makes **one attempt** (no retries); set `DASHCLAW_GUARD_RETRIES=2` to restore the old three-attempt behavior. |
 | `DASHCLAW_GUARD_RETRIES` | No | `0` | Extra guard attempts after the first (0 = single attempt). Action create/update calls retry independently (2 retries = 3 attempts). |
 | `DASHCLAW_GUARD_CONNECT_TIMEOUT` | No | `2` | Timeout in seconds for the conditional TCP preflight used when a prior turn found the guard unreachable. |
-| `DASHCLAW_SKILL_SCAN` | No | `1` | Set `0` to disable the advisory skill auto-scan fired on `Skill` tool invocations. |
 | `DASHCLAW_HOOK_DEBUG` | No | unset | Set `1` to capture PostToolUse invocation breadcrumbs (useful when diagnosing missed PostToolUse events). |
-| `DASHCLAW_BEHAVIOR_UPLOAD` | No | unset (off) | Opt-in anonymized behavior-sample upload (`1`/`true`/`yes`); requires the server-side org setting too. |
-| `DASHCLAW_BEHAVIOR_INSIGHTS` | No | on | Set `0` to opt out of the throttled behavior-insights push from the Stop hook. |
 | `DASHCLAW_TRACK_TEXT_TURNS` | No | unset (off) | Set `1` to record synthetic `conversation` actions for text-only turns so their tokens land in analytics. |
 | `DASHCLAW_GUARD_UNAVAILABLE_POLICY` | No | `block` | Behavior when the guard is unreachable after retries. `block` fails closed (exits 2). `warn` prints a stderr warning and proceeds. `allow` prints a stderr notice and proceeds. All three paths still write the orphan log for backfill. |
 | `DASHCLAW_EXECUTION_CLAIM_POLICY` | No | `proceed` | Behavior when the execution claim cannot be resolved *after* the guard has already allowed the call. The claim is the ledger's exactly-once stamp, not the authorization, so `proceed` runs the tool call and records the action unclaimed. `block` refuses it instead, for an operator who wants exactly-once enforced even when the ledger cannot answer. A claim genuinely held by **another** attempt blocks under either setting. |

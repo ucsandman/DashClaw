@@ -47,10 +47,6 @@ Every governed action lands in `/decisions` with its risk breakdown, matched pol
 
 Watch the **outcome** column, not just the decision: `lost_confirmation` means DashClaw did not receive a terminal report. It does not prove the external act failed or succeeded. Reconcile the target system before anyone retries.
 
-## Posture: the score that cannot be gamed
-
-`/posture` grades the org 0–100 across six dimensions, risk-weighted. Two properties make it trustworthy: a policy only counts once replaying real traffic proves it fires, and drafting a policy never raises the number. Findings come with a prioritized remediation queue; `dashclaw next` prints the single top gap from the terminal, and `dashclaw posture resolve <key>` dispositions a finding (fix, snooze, or accept-risk — every disposition logged).
-
 ## The emergency halt
 
 `dashclaw halt on` (or the dashboard control) flips the org kill switch: every guard evaluation returns `block` within ~3 seconds across instances. `dashclaw halt status` reads it; `dashclaw halt off` lifts it. Be precise about what this is: the halt is **absolute at the decision layer**, and execution stops mechanically only on the mechanical surfaces (hooks in enforce mode, gateway plugins, DashClaw-executed capabilities). Cooperative callers receive the block and are expected to stop. Details: [enforcement boundary](./architecture/enforcement-boundary.md), [guard enforcement contract](./guard-enforcement-contract.md).
@@ -65,13 +61,13 @@ dashclaw doctor --fix # apply safe auto-fixes (migrations, default policy, CORS,
 
 Report-only by default. The write-path canary proves inserts land using synthetic, self-cleaning rows in an isolated canary org, so a green doctor means the pipeline actually works, not just that pages load. Common findings and their meanings: [troubleshooting](./troubleshooting.md).
 
-## Spend and analytics
+## Tokens and cost
 
-`/analytics` prices every action (cost trends, per-agent spend, enforcement counts). `GET /api/finops/spend?lens=fleet|claude-code` is the rollup — also available as `dashclaw cost` from the terminal. Agent-reported costs are clamped server-side; token counts without a cost estimate are priced from the configured pricing table.
+`/decisions` shows the tokens and the cost of each action. Agent-reported costs are clamped server-side; token counts without a cost estimate are priced from the configured pricing table.
 
 ## Evidence for auditors
 
-Compliance evidence bundles are produced from real action records — signed, hash-chained exports (Ed25519), re-verifiable by anyone via `POST /api/integrity/verify` against the instance's published JWKS (`/.well-known/jwks.json`), no API key required. What a signature does and does not prove is spelled out in [runtime-api.md](./architecture/runtime-api.md#non-fabrication-policy--signed-evidence).
+`POST /api/artifacts/evidence-bundle` produces the evidence of one action from its real record: a signed, hash-chained bundle (Ed25519), re-verifiable by anyone via `POST /api/integrity/verify` against the instance's published JWKS (`/.well-known/jwks.json`), no API key required. What a signature does and does not prove is spelled out in [runtime-api.md](./architecture/runtime-api.md#non-fabrication-policy--signed-evidence).
 
 ## The cadence that works
 

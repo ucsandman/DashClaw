@@ -587,11 +587,7 @@ behavior-learning adoption inserts drafts with `active: 0` and requires
 compute-on-read, apply-on-PATCH. The calibration controller was **designed
 into** this invariant: mode is a settings flag flipped only by the admin-gated
 controller route (audit-logged), tightening is inside the automation allowance
-the charter grants, loosening only ever surfaces as evidence. **One finding:**
-`POST /api/behavior/suggestions` creates *inactive drafts* without an admin
-role check (any authenticated member) — the enforcement flip is still
-admin-gated, so I3 holds, but draft creation is looser than the sibling routes;
-worth tightening for hygiene.
+the charter grants, loosening only ever surfaces as evidence.
 
 **I4 — Degradation is governed (the fail-open incident class).**
 `G( evaluation fails ∨ deadline → decision ∈ {resolveDegradedAction()} ∧ audited )` —

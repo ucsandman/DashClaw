@@ -17,7 +17,7 @@ When the guard **cannot complete** an evaluation, it no longer defaults to
 
 | Priority | Source | Values |
 |---|---|---|
-| 1 | Per-policy override (`rules.on_timeout` for `webhook_check`, `rules.fallback` for `semantic_check`) | `allow` \| `block` \| `require_approval` |
+| 1 | Per-policy override (`rules.on_timeout` for `webhook_check`) | `allow` \| `block` \| `require_approval` |
 | 2 | `DASHCLAW_GUARD_FALLBACK` env var (global) | `allow` \| `block` \| `require_approval` |
 | 3 | Built-in default | **`require_approval`** (fail closed) |
 
@@ -26,10 +26,6 @@ Degradation sites covered:
 - **Webhook timeout/failure** (`webhook_check` policies): a failed or
   timed-out customer webhook resolves through the contract. `on_timeout:
   "require_approval"` is honored; the old implicit fail-open default is gone.
-- **Semantic LLM failure** (`semantic_check` policies): an LLM call that
-  returns nothing resolves through the contract. The *missing-key* behavior is
-  unchanged — no `GUARD_LLM_KEY`/`OPENAI_API_KEY` configured still yields
-  `require_approval` with an explanatory reason.
 - **Evaluation deadline exceeded** (below).
 
 `DASHCLAW_GUARD_FALLBACK=allow` is the self-hoster escape hatch that restores

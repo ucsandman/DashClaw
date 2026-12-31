@@ -2,7 +2,7 @@ import { afterAll, describe, expect, it, vi } from 'vitest';
 import { check, expectedBlock } from '../../../scripts/release/gitignore.mjs';
 import { cleanup, commitAll, git, initRepo, tempDir, write, writeManifest } from './helpers.mjs';
 
-afterAll(cleanup);
+afterAll(cleanup, 60_000);
 
 const MANIFEST = {
   units: {},

@@ -3,6 +3,7 @@ import { defineConfig, globalIgnores } from 'eslint/config'
 // core-web-vitals only — the eslint-config-next/typescript preset is a new
 // (stricter) surface, not something the repo ever gated on.
 import nextVitals from 'eslint-config-next/core-web-vitals'
+import nodePlugin from 'eslint-plugin-n'
 
 const eslintConfig = defineConfig([
   ...nextVitals,
@@ -19,6 +20,17 @@ const eslintConfig = defineConfig([
     files: ['**/*.{js,jsx,mjs,ts,tsx,mts,cts}'],
     rules: {
       'react-hooks/set-state-in-effect': 'off',
+    },
+  },
+  {
+    // A published package may only use what the oldest Node of its `engines`
+    // has. CI runs a newer Node, so no test would notice.
+    files: ['sdk/**/*.{js,cjs,mjs}', 'cli/{bin,lib}/**/*.{js,cjs,mjs}', 'mcp-server/bin/**/*.{js,cjs,mjs}'],
+    plugins: { n: nodePlugin },
+    rules: {
+      'n/no-unsupported-features/node-builtins': ['error', { allowExperimental: true }],
+      'n/no-unsupported-features/es-builtins': 'error',
+      'n/no-unsupported-features/es-syntax': 'error',
     },
   },
   {

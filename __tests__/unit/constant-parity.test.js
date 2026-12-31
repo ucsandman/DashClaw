@@ -44,6 +44,8 @@ const APPROVALS = 'app/lib/repositories/actions.repository.approvals.ts';
 const DEVIATIONS = 'app/lib/repositories/plan-deviations.repository.ts';
 const ACTION_LIST = 'app/lib/repositories/actions.repository.list.ts';
 const SCHEMA = 'schema/schema.js';
+const SDK_TYPES = 'sdk/dashclaw.d.ts';
+const IDENTITY_TYPES = 'app/lib/types/identity.ts';
 const DECISIONS_PAGE = 'app/decisions/page.tsx';
 const CLAUDE_INSTALL = 'cli/lib/claude/install.js';
 const CODEX_INSTALL = 'cli/lib/codex/install.js';
@@ -525,9 +527,23 @@ const PAIRS = [
     text(SCHEMA, /table\.outcomeStatus\} IN \(([^)]+)\)/, quotedWords),
     js(ACTION_LIST, 'validOutcomes'),
     js('app/lib/types/actions.ts', 'OutcomeStatus'),
+    text(SDK_TYPES, /interface ActionOutcome [^}]*?status: ([^;]+);/, quotedWords),
     js('app/components/OutcomeBadge.tsx', 'VARIANT_BY_STATUS'),
     js('app/components/OutcomeBadge.tsx', 'LABEL_BY_STATUS'),
     text(DECISIONS_PAGE, /value=\{filterOutcome\}(.*?)<\/select>/, ([select]) => [...select.matchAll(/value="(\w+)"/g)].map((hit) => hit[1])),
+  ] },
+  { holds: 'guard decisions', sides: [
+    js('app/lib/types/governance.ts', 'DecisionType'),
+    text(SDK_TYPES, /type GuardVerdict = ([^;]+);/, quotedWords),
+    text(JS_SDK, /decision: ('[^\n]*'allow_contained'),/, quotedWords),
+    text(PY_SDK, /decision {9}: ('.*?)reason/, quotedWords),
+  ] },
+  { holds: 'verification statuses', sides: [
+    js(IDENTITY_TYPES, 'VerificationStatus'),
+    text(SDK_TYPES, /verification_status\?: ([^;]+);/, quotedWords),
+    text(JS_SDK, /verification_status: ('verified'[^\n]+),/, quotedWords),
+    text(PY_SDK, /verification_status : ('.*?)agent_id/, quotedWords),
+    text('docs/agent-identity.md', /(\| `verified` .*?)\n\n/, ([table]) => [...table.matchAll(/^\| `(\w+)`/gm)].map((hit) => hit[1])),
   ] },
   { holds: 'containment statuses', sides: [
     text(SCHEMA, /table\.containmentStatus\} IN \(([^)]+)\)/, quotedWords),

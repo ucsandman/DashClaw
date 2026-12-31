@@ -9,7 +9,7 @@ const require = createRequire(import.meta.url);
 const { resolveVersions, computeUnit, findBase, foldVersion, effectiveSubject, isFeature, pathspecs, toPep440, readStamp } =
   require('../../../scripts/release/lib/versions.cjs');
 
-afterAll(cleanup);
+afterAll(cleanup, 60_000);
 
 const resolve = (root) => resolveVersions(root, { deepen: false });
 

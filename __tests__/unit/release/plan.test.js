@@ -1,10 +1,10 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
-import { buildPlan, releaseProblem, publishRefs } from '../../../scripts/release/plan.mjs';
+import { breakingNotes, buildPlan, releaseProblem, publishRefs } from '../../../scripts/release/plan.mjs';
 import { cleanup, commitAll, git, initRepo, manifest, tempDir, touch, writeManifest } from './helpers.mjs';
 
-afterAll(cleanup);
+afterAll(cleanup, 60_000);
 
 function repo() {
   const root = initRepo();
@@ -36,6 +36,26 @@ describe('buildPlan --offline', () => {
     const next = await buildPlan(root, { offline: true });
     expect(byName(next).app.needsRelease).toBe(false);
     expect(byName(next).lib).toMatchObject({ tag: 'lib-v0.4.1', needsRelease: true, commitsSinceBase: 1 });
+  });
+
+  it('says so when a change marked as breaking would ship without a new major', async () => {
+    const root = repo();
+    git(root, 'tag', 'v1.2.3');
+    git(root, 'tag', 'lib-v0.4.0');
+    touch(root, 'lib/index.js', 'feat(lib)!: drop the old call');
+    const before = await buildPlan(root, { offline: true });
+    expect(byName(before).lib).toMatchObject({ version: '0.5.0', breaking: ['feat(lib)!: drop the old call'] });
+    expect(breakingNotes(before)).toEqual([expect.stringMatching(/^lib-v0\.5\.0 keeps its major version/)]);
+
+    // It is out: the next release has nothing to say about it.
+    git(root, 'tag', 'lib-v0.5.0');
+    touch(root, 'lib/index.js', 'fix: lib');
+    expect(breakingNotes(await buildPlan(root, { offline: true }))).toEqual([]);
+
+    // A raised start in the same commit is the decision, so there is nothing to ask.
+    writeManifest(root, manifest({ lib: '1.0.0' }));
+    touch(root, 'lib/index.js', 'feat(lib)!: drop another call');
+    expect(breakingNotes(await buildPlan(root, { offline: true }))).toEqual([]);
   });
 
   it('never proposes a release when versions could not come from git', async () => {
