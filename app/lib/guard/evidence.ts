@@ -9,6 +9,7 @@
  */
 import { psqlSources, readShellCommands, type DatabaseSource } from './shell-reader';
 import { readSqlStatements, type SqlStatement } from './sql-reader';
+import { isCutCommand } from '../act-limits';
 
 import { analyzeAct } from './engine';
 import { analyzeToolAct } from './engine/tool';
@@ -429,6 +430,15 @@ function isDatabaseCommand(tokens: string[]): boolean {
   if (isDatabaseClient(cmd)) return true;
   const subcommands = DB_MIGRATION_TOOLS.get(toolName(cmd));
   return subcommands ? subcommands.test(tokens.slice(1).join(' ')) : false;
+}
+
+/** Does every command in this text talk to the database, or do nothing the engine would remark on? */
+export function runsOnlyDatabaseClients(command: string): boolean {
+  if (isCutCommand(command)) return false;
+  return readShellCommands(command).every(({ words }) => isDatabaseCommand(commandSlotTokens(words))
+    // `"select 1" | psql` in PowerShell: a bare string is text, not a program.
+    || (words.length === 1 && /\s/.test(words[0] as string))
+    || readActWithEngine({ kind: 'shell', command: words.map((w) => `'${w.replaceAll("'", "'\\''")}'`).join(' ') })?.harm === 'none');
 }
 
 /** True when this segment's command slot targets a database. Reads the scan
@@ -1185,12 +1195,27 @@ export function classifyAct(act: unknown): EvidenceClassification | null {
   return gradeAct(act).evidence;
 }
 
+/**
+ * The client names the language, and `find / -delete` is a text search in cmd
+ * but a deletion in a Unix shell, also when PowerShell starts it there. So the
+ * engine overrules `protected_target` only when no reading of the text is harmful.
+ */
+function harmlessInAnyShell(act: unknown): boolean {
+  const { shell } = act as { shell?: unknown };
+  if (shell !== 'powershell' && shell !== 'cmd') return true;
+  return readActWithEngine({ ...(act as object), shell: 'sh' })?.harm === 'none';
+}
+
 /** classifyAct plus the engine reading it was joined with, for a caller that also needs the words. */
 export function gradeAct(act: unknown): { evidence: EvidenceClassification | null; reading: EngineResult | null } {
   const legacy = classifyActLegacy(act);
   const reading = readActWithEngine(act);
   try {
-    return { evidence: mergeEngineReading(legacy, reading), reading };
+    const evidence = mergeEngineReading(legacy, reading);
+    if (evidence && legacy?.flags.includes('protected_target') && !evidence.flags.includes('protected_target') && !harmlessInAnyShell(act)) {
+      evidence.flags.push('protected_target');
+    }
+    return { evidence, reading };
   } catch {
     return { evidence: legacy, reading };
   }

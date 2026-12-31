@@ -4,6 +4,7 @@
 // URLs normalize to their host; file paths group by their first two segments.
 
 import { RISK_HIGH_MIN } from './riskThresholds';
+import { readAsDestructive } from './grantable';
 import { pathInFolder, readScope, scopeFolder, scopeText } from './rule-scope';
 
 export interface ActionShape {
@@ -624,6 +625,40 @@ export function commandShapeKey(declaredGoal: unknown): string | null {
   }
   if (words.length === 0) return null;
   return words.join(' ');
+}
+
+// One program with its arguments. Anything that can start a second one, or send
+// output to a file, is more than the shape says.
+const MORE_THAN_ONE_COMMAND = /[;&|<>`\n\r]|\$[({]/;
+const RUNS_ITS_ARGUMENT = /(?:^|[\s/\\])(?:ba|z|da|k)?sh(?:\.exe)?\s|(?:^|[\s/\\])(?:powershell|pwsh|cmd)(?:\.exe)?\s|(?:^|\s)(?:eval|source|xargs)\s/i;
+
+/**
+ * The shape exception that covers this request, or null. "Stop asking about
+ * `npm run`" is about what runs, so the shape comes from the act when there is
+ * one: the goal line is the agent's own text. Where the guard read the act as
+ * destructive, the act must also be that one command and nothing else.
+ */
+export function exceptedShape(
+  rules: { shape_exceptions?: unknown },
+  context: { declared_goal?: unknown; act?: unknown; evidence_flags?: unknown },
+): string | null {
+  const exceptions = Array.isArray(rules.shape_exceptions) ? rules.shape_exceptions : [];
+  if (exceptions.length === 0) return null;
+  const act = context.act as { kind?: unknown; command?: unknown; tool?: { name?: unknown } } | null | undefined;
+  const command = act?.kind === 'shell' && typeof act.command === 'string' ? act.command : null;
+  const shape = commandShapeKey(command === null ? context.declared_goal : `Bash: ${command}`);
+  if (!shape || !exceptions.includes(shape)) return null;
+  if (command !== null) {
+    if (readAsDestructive(context) && (MORE_THAN_ONE_COMMAND.test(command) || RUNS_ITS_ARGUMENT.test(command))) return null;
+  } else if (act) {
+    // The goal of any other act must name that kind of act, and the tool that is called.
+    const goal = String(context.declared_goal);
+    if (!SHAPE_TOOL_PREFIX.test(goal) || /^(bash|powershell|pwsh|shell)\s*:/i.test(goal.trim())) return null;
+    const called = typeof act.tool?.name === 'string' ? act.tool.name.toLowerCase() : '';
+    const plainName = (name: string) => name.replace(/^(mcp:)?(mcp__)?/, '').replace(/__|\/|\./g, ' ');
+    if (shape.startsWith('mcp:') && plainName(shape) !== plainName(called)) return null;
+  }
+  return shape;
 }
 
 /** Shape of a stored guard_decisions row (action_type column + context JSON text). */

@@ -111,9 +111,10 @@ describe('guard engine: every answer comes in time', () => {
 
 describe('guard engine: an act that costs too much is not harmless', () => {
   const costly = fill('npx ');
-  it('is gray, not parsed and not understood', () => {
-    for (const r of [analyzeAct({ kind: 'shell', command: costly }), analyzeToolAct(toolAct('mcp__box__run_command', { command: costly })), analyzeFileWrite('a.sh', costly)]) {
-      expect(r?.harm).toBe('gray');
+  it('is held as unread, not parsed and not understood', () => {
+    // a file that is only written has not run anything yet
+    for (const [r, harm] of [[analyzeAct({ kind: 'shell', command: costly }), 'stop'], [analyzeToolAct(toolAct('mcp__box__run_command', { command: costly })), 'stop'], [analyzeFileWrite('a.sh', costly), 'gray']] as const) {
+      expect(r?.harm).toBe(harm);
       expect(r?.parsed).toBe(false);
       expect(r?.understood).toBe(false);
     }

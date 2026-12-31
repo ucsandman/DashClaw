@@ -8,6 +8,7 @@
  *
  * Pure and synchronous. No I/O, no network, no language model. Never throws.
  */
+import { isCutCommand } from '../../act-limits';
 import type { Effect, EngineResult, Harm, SimpleCommand, Word } from './types';
 import type { ShCommand, ShNode } from './parse';
 import { commandsOf, mkWord, parseShell, staticOutput } from './parse';
@@ -617,7 +618,7 @@ const MAX_STORED = 200;
  * The result of one act. The label and the flags come from every effect; only
  * the list that is kept has a cap, and stops are the last to be left out.
  */
-export function build(effectsIn: Effect[], commands: SimpleCommand[], parsedIn: boolean): EngineResult {
+export function build(effectsIn: Effect[], commands: SimpleCommand[], parsedIn: boolean, written = false): EngineResult {
   const work = workState();
   const parsed = parsedIn && !work.over;
   const seen = new Set<string>();
@@ -630,7 +631,8 @@ export function build(effectsIn: Effect[], commands: SimpleCommand[], parsedIn: 
   } catch {
     ordered = effectsIn;
   }
-  if (work.over) ordered = ordered.concat(eff('exec_opaque', 'gray', 'core.time.unread', 'sh', { sure: false }));
+  // A command that costs too much to read may do anything. A file that is only written runs nothing yet.
+  if (work.over) ordered = ordered.concat(eff('exec_opaque', written ? 'gray' : 'stop', 'core.time.unread', 'sh', { sure: false }));
   let harm: Harm = 'none';
   const flags: string[] = [];
   const flag = (f: string): void => {
@@ -898,9 +900,9 @@ function readFileAct(path: string, content?: string, secretsFound = 0): EngineRe
     }
     ctx.literal = false;
     flushPending(ctx, effects);
-    return build(effects, ctx.seen ?? [], true);
+    return build(effects, ctx.seen ?? [], true, true);
   } catch {
-    return workState().over ? build(effects, [], false) : UNREAD;
+    return workState().over ? build(effects, [], false, true) : UNREAD;
   }
 }
 
@@ -908,7 +910,6 @@ function readFileAct(path: string, content?: string, secretsFound = 0): EngineRe
 /* The wire shape                                                       */
 /* ------------------------------------------------------------------ */
 
-const MAX_COMMAND = 8192;
 const MAX_SCRIPT_EXCERPT = 6144;
 const MAX_FILE_EXCERPT = 4096;
 
@@ -976,10 +977,11 @@ function readAct(act: unknown): EngineResult | null {
       if (cwd !== undefined) opts.cwd = cwd;
       // the client cuts at these lengths and does not say so: an act this long may have lost its end
       if (opts.script && (opts.script.content ?? '').length >= MAX_SCRIPT_EXCERPT) miss();
-      if (command.length < MAX_COMMAND) return readShellAct(command, opts);
+      if (!isCutCommand(command)) return readShellAct(command, opts);
+      // The end was never seen, and anything can stand there.
       miss();
       const r = readShellAct(command, opts);
-      return r.harm === 'none' ? { ...r, harm: 'gray', flags: ['effect_gray'], effects: r.effects.concat(eff('exec_opaque', 'gray', 'core.cut.unread', 'sh', { sure: false })) } : r;
+      return r.harm === 'stop' ? r : build(r.effects.concat(eff('exec_opaque', 'stop', 'core.cut.unread', 'sh', { sure: false })), [], false);
     }
     if (kind === 'file') {
       const f = obj(a.file);
@@ -994,13 +996,13 @@ function readAct(act: unknown): EngineResult | null {
       const statement = str(a.statement);
       if (statement === undefined) return null;
       let effects: Effect[] = [];
-      if (statement.length >= MAX_COMMAND) miss();
+      if (isCutCommand(statement)) miss();
       try {
         effects = readSql(statement, 'unknown');
       } catch {
         effects = [eff('exec_opaque', 'gray', 'core.sql_reader_failed', 'sql', { sure: false })];
       }
-      if (statement.length >= MAX_COMMAND) effects.push(eff('exec_opaque', 'gray', 'core.cut.unread', 'sql', { sure: false }));
+      if (isCutCommand(statement)) effects.push(eff('exec_opaque', 'stop', 'core.cut.unread', 'sql', { sure: false }));
       return build(effects, [], true);
     }
     if (kind === 'http') {

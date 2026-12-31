@@ -1,6 +1,7 @@
 import { isUnboundMaskedAct, UNBOUND_MASKED_ACT_WARNING } from '../act-fingerprint';
+import { ACT_COMMAND_LIMIT, isCutCommand } from '../act-limits';
 import { redactAny, redactionMarker, scanSensitiveData } from '../security';
-import { describeAction, readingOf } from './index';
+import { describeAction, describeRestricted, readingOf, type DescribeInput } from './index';
 import type { PermissionMode } from '../guard/scoped-permissions';
 import type { Confidence, PlainDescription } from './types';
 
@@ -46,8 +47,7 @@ export interface ApprovalPreview {
 }
 
 const HOOK_GOAL_LIMIT = 2000;
-const ACT_COMMAND_LIMIT = 8192;
-const DISPLAY_LIMIT = 12000;
+const DISPLAY_LIMIT = ACT_COMMAND_LIMIT;
 const REDACTION_MARKER = /\[REDACTED(?::[^\]]*)?\]/i;
 // A key that was cut off has no END line. Then only lines that look like a key are hidden.
 const PRIVATE_KEY = /-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----(?:[\s\S]*?-----END (?:[A-Z]+ )*PRIVATE KEY-----|(?:(?:\s|\\[nr])+[A-Za-z0-9+/=]{20,})*)/g;
@@ -86,7 +86,7 @@ export function maskSecrets(value: string): string {
     .redacted.replace(BEARER, maskBearer).replace(STORED_BEARER, (match, header?: string) =>
       header ? match : '[REDACTED:bearer_token_may_hide_a_command]').replace(INLINE_CREDENTIAL, (match, variable?: string, bare?: string) =>
       REDACTION_MARKER.test(match) || (variable && bare) ? match : redactionMarker('credential', match))
-    .replace(/[\u202a-\u202e\u2066-\u2069]/g, '\ufffd');
+    .replace(/\p{Cf}/gu, '\ufffd');
 }
 
 function safeText(value: unknown): string | null {
@@ -140,6 +140,24 @@ function fileConsequence(file: Record<string, unknown>): string[] {
 }
 
 /**
+ * What the guard recorded about an action, for `describeAction`. Every surface
+ * uses this one, so a chat message and the approvals page say the same.
+ */
+export function recordedFacts(contextValue: unknown, declaredGoal: unknown): Pick<DescribeInput, 'act' | 'evidence_flags' | 'reading'> {
+  const context = readContext(contextValue);
+  const act = record(context.act);
+  // What the guard read when it decided. A reading of the goal line speaks for
+  // the agent's own words, so beside a captured act it does not count.
+  const stored = readingOf(context, declaredGoal) as { from?: unknown } | null;
+  return {
+    // A redacted copy, so a sentence never quotes half a secret.
+    act: act ? redactAny(act, []) : undefined,
+    evidence_flags: context.evidence_flags,
+    reading: act && stored?.from !== 'act' ? null : stored,
+  };
+}
+
+/**
  * Review data for local operator surfaces. Treat arbitrary text as untrusted for outbound channels.
  * `restricted` is for someone who may not review the evidence: no evidence and
  * no stated intent, and what the guard read in the act is told in fixed phrases
@@ -157,20 +175,14 @@ export function buildApprovalPreview(input: ActionReviewInput, { restricted = fa
   const goal = text(input.declared_goal);
   const agentReasoning = safeText(input.reasoning);
   const unstructuredGoal = goal && !/^[\w.-]+: /.test(goal) ? safeText(goal) : null;
-  // What the guard read when it decided. A reading of the goal line speaks for
-  // the agent's own words, so beside a captured act it does not count.
-  const stored = readingOf(context, input.declared_goal) as { from?: unknown } | null;
-  const reading = act && stored?.from !== 'act' ? null : stored;
   const label = act?.shell === 'powershell' ? 'PowerShell' : 'Bash';
   const legacyCommand = goal?.match(/^(?:Bash|PowerShell): ([\s\S]+)$/)?.[1];
-  const translated = (!act && input.plain) || describeAction({
+  const translated = (!act && input.plain) || (restricted ? describeRestricted : describeAction)({
     action_type: input.action_type,
     declared_goal: command ? `${label}: ${command}` : act ? null : goal,
     risk_score: input.risk_score,
     target,
-    evidence_flags: context.evidence_flags,
-    // Read from a redacted copy, so a sentence never quotes half a secret.
-    ...(restricted ? {} : { act: act ? redactAny(act, []) : undefined, reading }),
+    ...recordedFacts(context, input.declared_goal),
   });
   const engineRead = translated.ruleId === 'engine' || translated.ruleId === 'engine.stop';
   const translatedEvidence = Boolean(command || engineRead || (!act && goal && /^[\w.-]+: /.test(goal)))
@@ -185,7 +197,7 @@ export function buildApprovalPreview(input: ActionReviewInput, { restricted = fa
     ? Object.fromEntries(Object.entries(act).filter(([field]) => !['kind', 'command', 'script', 'fingerprint'].includes(field)
       && !(field === 'shell' && legacyCommand && goal?.startsWith(`${label}: `)))) : null;
   const items: ApprovalEvidence[] = [];
-  if (command) items.push(evidence('command', 'guard', command, partialAct || command.length >= ACT_COMMAND_LIMIT - 1));
+  if (command) items.push(evidence('command', 'guard', command, partialAct || isCutCommand(command)));
   if (script) {
     const recorded = evidenceJson(script);
     if (recorded) items.push(evidence('tool', 'guard', recorded, true));

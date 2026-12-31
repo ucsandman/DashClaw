@@ -10,7 +10,7 @@
  *    allow_contained (negotiation converts to require_approval — version skew
  *    only tightens).
  */
-import { classifyAct, NON_DATABASE_EFFECT_FLAGS } from './evidence';
+import { classifyAct, NON_DATABASE_EFFECT_FLAGS, runsOnlyDatabaseClients } from './evidence';
 import type { GuardEvalContext } from './types';
 import type { GuardAccumulator } from './evaluate';
 
@@ -56,6 +56,10 @@ export function isContainableAct(context: GuardEvalContext): { eligible: boolean
     const blocking = cls.flags.filter((f) => NON_DATABASE_EFFECT_FLAGS.includes(f) || isNonDatabaseEngineStop(f));
     if (blocking.length > 0) {
       return { eligible: false, basis: `database act carries non-database effects [${blocking.join(',')}]` };
+    }
+    // A branch holds the database part only. The rest of the command would run for real.
+    if (typeof act.command === 'string' && !runsOnlyDatabaseClients(act.command)) {
+      return { eligible: false, basis: 'the command does more than talk to the database' };
     }
     return { eligible: true, basis: DB_BASIS };
   }

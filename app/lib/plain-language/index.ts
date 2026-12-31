@@ -150,15 +150,19 @@ export const ENGINE_STOP_WARNING = 'The guard read this as something a person sh
 
 const ENGINE_FALLBACK_RE = /^i (could not|couldn't|can't|cannot) (read|tell)/i;
 
+/** Worst first. The agent chooses the order of the steps, so that order must not decide which are named. */
+const STOP_ORDER: EffectKind[] = [
+  'device_write', 'db_destroy', 'cloud_destroy', 'secret_send', 'git_destroy', 'delete', 'guard_tamper', 'spend',
+  'overwrite', 'move', 'exec_remote', 'exec_opaque', 'persist', 'publish', 'db_change', 'cloud_change', 'net_send', 'system',
+  'perm', 'secret_read', 'git_local', 'write', 'run', 'read',
+];
+const STOP_RANK = new Map(STOP_ORDER.map((kind, i) => [kind, i]));
+
 function stopPhrases(engine: EngineResult): string[] {
-  const out: string[] = [];
-  for (const e of engine.effects) {
-    if (!e || e.harm !== 'stop') continue;
-    const phrase = STOP_PHRASES[e.kind];
-    if (phrase && !out.includes(phrase)) out.push(phrase);
-    if (out.length >= 3) break;
-  }
-  return out;
+  const kinds = [...new Set(engine.effects.filter((e) => e?.harm === 'stop' && STOP_PHRASES[e.kind]).map((e) => e.kind))]
+    .sort((a, b) => (STOP_RANK.get(a) ?? 99) - (STOP_RANK.get(b) ?? 99));
+  const left = kinds.length - 3;
+  return [...kinds.slice(0, 3).map((k) => STOP_PHRASES[k]), ...(left > 0 ? [`It does ${left} more thing${left > 1 ? 's' : ''} the guard would hold.`] : [])];
 }
 
 /** The engine's reading of the goal line alone: a shell command, or a path that is written. */
@@ -170,7 +174,9 @@ function readGoal(input: DescribeInput): EngineResult | null {
   if (label === null) return null;
   if (SHELL_LABELS.has(label)) {
     if (!payload.trim()) return null;
-    return analyzeShell(payload, label === 'PowerShell' ? { shell: 'powershell' } : {});
+    const read = analyzeShell(payload, label === 'PowerShell' ? { shell: 'powershell' } : {});
+    // A harmless start says nothing about the part that was cut off.
+    return goal.length >= GOAL_CAP && read.harm !== 'stop' ? null : read;
   }
   if (FILE_LABELS.has(label)) {
     const path = (input.target || payload || '').trim();
@@ -406,14 +412,22 @@ export function withEngineSentence(desc: PlainDescription, engine: EngineResult 
 
 /** Today's wording alone, with no engine. Kept for the rig, to compare the two. */
 export function describeActionLegacy(input: DescribeInput): PlainDescription {
-  return describe(input, false);
+  return describe(input, null);
 }
 
 export function describeAction(input: DescribeInput): PlainDescription {
-  return describe(input, true);
+  return describe(input, readEngine);
 }
 
-function describe(input: DescribeInput, useEngine: boolean): PlainDescription {
+/**
+ * For a reader who may not see the evidence: the engine's sentence can name a
+ * table, a file or a host, so only the recorded tags speak, in fixed phrases.
+ */
+export function describeRestricted(input: DescribeInput): PlainDescription {
+  return describe(input, ({ evidence_flags }) => recordedStop(evidence_flags));
+}
+
+function describe(input: DescribeInput, read: ((input: DescribeInput) => EngineResult | null) | null): PlainDescription {
   let desc: PlainDescription;
   try {
     desc = route(input);
@@ -423,17 +437,18 @@ function describe(input: DescribeInput, useEngine: boolean): PlainDescription {
     console.warn('[plain-language] describeAction failed:', (err as Error)?.message);
     return unknownDescription('translator-error');
   }
-  if (useEngine) {
+  if (read) {
     try {
-      desc = withEngineSentence(desc, readEngine(input));
+      desc = withEngineSentence(desc, read(input));
     } catch {
       /* today's wording stands */
     }
   }
 
   // Silent truncation at the hook's cap means the tail is unknowable.
+  // Not when the guard read the whole recorded act.
   const goal = input.declared_goal || '';
-  if (goal.length >= GOAL_CAP && desc.confidence === 'high') {
+  if (goal.length >= GOAL_CAP && desc.confidence === 'high' && !(input.act && input.reading)) {
     desc = {
       ...desc,
       confidence: 'partial',

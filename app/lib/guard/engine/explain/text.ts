@@ -21,7 +21,8 @@ export function cleanTarget(value: unknown, max: number = MAX_TARGET): string | 
     const code = value.charCodeAt(k);
     flat += code < 32 || code === 127 || (code >= 0x2028 && code <= 0x202f) ? ' ' : value.charAt(k);
   }
-  flat = flat.replace(/\s+/g, ' ').trim();
+  // direction marks and invisible characters make a name read as another one
+  flat = flat.replace(/\p{Cf}/gu, '\ufffd').replace(/\s+/g, ' ').trim();
   if (!flat) return null;
   // A value that reads as prose would become our words. Refuse it.
   if (/[.!?]\s+[A-Za-z]/.test(flat)) return null;

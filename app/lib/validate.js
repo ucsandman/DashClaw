@@ -3,6 +3,7 @@
  * No external dependencies - matches existing project style.
  */
 
+import { ACT_COMMAND_LIMIT } from './act-limits';
 import { stripUnstorableChars } from './pg-text.js';
 import { isActFingerprint } from './act-fingerprint';
 import { ruleScopeError } from './rule-scope';
@@ -389,7 +390,8 @@ const GUARD_INPUT_SCHEMA = {
 // an excerpt of the scrubbed arguments, and how many secret values the client
 // removed from them (the values themselves never leave the client).
 const ACT_KINDS = ['shell', 'http', 'sql', 'file', 'tool'];
-const ACT_MAX_BYTES = 16 * 1024;
+// Room for a command of ACT_COMMAND_LIMIT (app/lib/act-limits.ts) and its script.
+const ACT_MAX_BYTES = 64 * 1024;
 // file.op says what the call does to the path. Absent means a write (every
 // client before `op` existed only ever sent writes).
 const ACT_FILE_OPS = ['read', 'write', 'edit', 'delete'];
@@ -414,7 +416,7 @@ function validateActField(act, addError) {
     return;
   }
   if (serialized.length > ACT_MAX_BYTES) {
-    addError('act exceeds max serialized size of 16KB (ACT_TOO_LARGE)');
+    addError('act exceeds max serialized size of 64KB (ACT_TOO_LARGE)');
     return;
   }
   if (!ACT_KINDS.includes(act.kind)) {
@@ -430,11 +432,11 @@ function validateActField(act, addError) {
   }
   if (act.kind === 'shell') {
     if (typeof act.command !== 'string' || act.command.length === 0) addError('act.command must be a non-empty string for kind "shell"');
-    else if (act.command.length > 8192) addError('act.command exceeds max length of 8192');
+    else if (act.command.length > ACT_COMMAND_LIMIT) addError(`act.command exceeds max length of ${ACT_COMMAND_LIMIT}`);
     if (act.shell !== undefined && !ACT_SHELLS.includes(act.shell)) addError(`act.shell must be one of: ${ACT_SHELLS.join(', ')}`);
     // The local script the command executes (spend gap 2026-09-04): its body
     // is graded alongside the command text. Excerpt cap keeps command +
-    // excerpt under the 16KB act ceiling.
+    // excerpt under the act ceiling.
     if (act.script !== undefined) {
       if (!isPlainObject(act.script)) addError('act.script must be an object for kind "shell"');
       else {

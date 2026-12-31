@@ -6,7 +6,7 @@
 import { computeActContentHash } from '../act-content-hash';
 import { isUnboundMaskedAct, UNBOUND_MASKED_ACT_REASON } from '../act-fingerprint';
 import { readAsDestructive } from '../grantable';
-import { grantMatches, grantCoversOnlyPart, grantIsExpired, grantCoversRisk, grantMaxRisk, commandShapeKey } from '../policy-shapes';
+import { grantMatches, grantCoversOnlyPart, grantIsExpired, grantCoversRisk, grantMaxRisk, commandShapeKey, exceptedShape } from '../policy-shapes';
 import { INTERRUPTION_BUDGET_DEFAULTS } from '../posture/loosening';
 import type { GuardEvalContext, PolicyRow, PolicyRules } from './types';
 import { actualActionTypes, evaluatePolicy, isKnownPolicyType, otherActionTypes } from './policy';
@@ -55,12 +55,10 @@ export async function runLocalPolicies(
       continue;
     }
 
-    if (Array.isArray(rules.shape_exceptions) && rules.shape_exceptions.length > 0) {
-      const shape = commandShapeKey(context.declared_goal);
-      if (shape && rules.shape_exceptions.includes(shape)) {
-        acc.warnings.push(`Policy "${policy.name}" skipped: shape "${shape}" is an exception you added`);
-        continue;
-      }
+    const excepted = exceptedShape(rules, context);
+    if (excepted) {
+      acc.warnings.push(`Policy "${policy.name}" skipped: shape "${excepted}" is an exception you added`);
+      continue;
     }
 
     const result = await evaluatePolicy(policy, rules, context, sql, orgId, adjustedRiskScore);
@@ -100,6 +98,18 @@ export function gatingEntry(
 }
 
 /**
+ * Did the guard read this act as destructive in a way its action type does not
+ * say? A standing grant and a plan step without an exact act name a type, a
+ * goal and a target, and the last two are the agent's own words. "Migrate" does
+ * say that tables can go, so there a person knew what they allowed.
+ */
+function outgrowsItsType(context: GuardEvalContext): boolean {
+  if (!readAsDestructive(context)) return false;
+  const effects = (context.evidence_flags ?? []).filter((f) => f === 'protected_target' || (f.startsWith('effect_') && f !== 'effect_stop' && f !== 'effect_gray'));
+  return context.action_type !== 'migrate' || effects.some((f) => f !== 'effect_db_destroy' && f !== 'effect_db_change');
+}
+
+/**
  * allow_grant post-pass: a matching grant downgrades warn / require_approval
  * to allow. It can NEVER override block — blocks are absolute.
  */
@@ -126,6 +136,10 @@ export function applyAllowGrants(
   const ungrantable = acc.gatingPolicies.find((g) => g.ungrantable);
   if (ungrantable) {
     acc.warnings.push(`${ungrantable.name}: marked ungrantable — allow_grant policies cannot clear this verdict`);
+    return;
+  }
+  if (outgrowsItsType(context)) {
+    acc.warnings.push('A standing grant does not cover everything this action does: the guard read it as destructive');
     return;
   }
   for (const policy of policies) {
@@ -660,6 +674,11 @@ export async function applyPlanStepGrant(deps: GuardPhaseDeps, acc: GuardAccumul
     const others = otherActionTypes(context);
     if (others.length > 0 && !grant.act_content_hash) {
       acc.warnings.push(`Plan ${grant.plan_id} step ${grant.seq} covers ${context.action_type}, but this command also does: ${others.join(', ')}`);
+      return null;
+    }
+    // The person who approved such a step saw a goal, not this act.
+    if (!grant.act_content_hash && (outgrowsItsType(context) || acc.gatingPolicies.some((gate) => gate.ungrantable))) {
+      acc.warnings.push(`Plan ${grant.plan_id} step ${grant.seq} was approved without the exact action, so it does not cover this one`);
       return null;
     }
     acc.executionAuthorization = { kind: 'plan', id: String(grant.step_id) };

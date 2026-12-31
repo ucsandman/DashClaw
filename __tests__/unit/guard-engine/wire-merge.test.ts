@@ -176,7 +176,7 @@ describe('what the fold puts on the context', () => {
   });
 
   it('the server says which act shapes it reads', () => {
-    expect(ACT_CAPABILITIES).toEqual(['tool', 'file_read']);
+    expect(ACT_CAPABILITIES).toEqual(['tool', 'file_read', 'long_command']);
   });
 });
 

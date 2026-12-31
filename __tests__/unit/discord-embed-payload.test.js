@@ -147,7 +147,7 @@ describe('the full message, for a channel an admin lets answer any request', () 
     // record cap, and the channel now says so instead of the operator finding
     // out only if they open the card.
     expect(embed.description).toBe([
-      `Removes "/tmp/${'a'.repeat(54)}…" in a temporary folder and everything in it (rm).`,
+      `Deletes /tmp/${'a'.repeat(75)}… and everything inside it.`,
       'Deleted files do not go to the Recycle Bin.',
       'This command was too long to record in full, so I can only read the start of it.',
       'This is the agent\'s own description. No command was recorded.',

@@ -750,13 +750,13 @@ describe('validateGuardInput — act payload caps', () => {
   });
 
   it('rejects an over-length command', () => {
-    const r = base({ kind: 'shell', command: 'x'.repeat(8193) });
+    const r = base({ kind: 'shell', command: 'x'.repeat(32769) });
     expect(r.valid).toBe(false);
-    expect(r.errors.some((e) => e.includes('exceeds max length of 8192'))).toBe(true);
+    expect(r.errors.some((e) => e.includes('exceeds max length of 32768'))).toBe(true);
   });
 
   it('rejects an oversized act (ACT_TOO_LARGE)', () => {
-    const r = base({ kind: 'shell', command: 'ls', junk: 'y'.repeat(20000) });
+    const r = base({ kind: 'shell', command: 'ls', junk: 'y'.repeat(66000) });
     expect(r.valid).toBe(false);
     expect(r.errors.some((e) => e.includes('ACT_TOO_LARGE'))).toBe(true);
   });
@@ -809,8 +809,8 @@ describe('validateGuardInput — act payload caps', () => {
     }
   });
 
-  it('rejects a tool act over the 16KB ceiling like any other kind', () => {
-    const r = base({ kind: 'tool', tool: { name: 'Task', input_excerpt: 'x'.repeat(8000), extra: 'y'.repeat(9000) } });
+  it('rejects a tool act over the 64KB ceiling like any other kind', () => {
+    const r = base({ kind: 'tool', tool: { name: 'Task', input_excerpt: 'x'.repeat(8000), extra: 'y'.repeat(58000) } });
     expect(r.valid).toBe(false);
     expect(r.errors.some((e) => e.includes('ACT_TOO_LARGE'))).toBe(true);
   });

@@ -1122,6 +1122,13 @@ function toolEffects(nameText: string, excerpt: string, secretsFound: number, ou
 /* Entry point                                                          */
 /* ------------------------------------------------------------------ */
 
+/** A tool that runs a command, a query or code it is given. */
+function runsItsInput(nameText: string, excerpt: string): boolean {
+  const name = readName(nameText);
+  if (isSubAgentTool(name)) return false;
+  return SHELL_TOOL_RE.test(name.leaf) || readInput(excerpt).some((e) => SHELL_KEYS.has(e.key) || SQL_KEYS.has(e.key));
+}
+
 function count(v: unknown): number {
   return typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0;
 }
@@ -1154,12 +1161,13 @@ function readToolAct(act: unknown): EngineResult | null {
         toolEffects(t.name, excerpt, count(t.secrets_found), effects);
       } catch {
         miss();
-        effects.push(eff('exec_opaque', 'gray', 'tool.input.unread', t.name.slice(0, 80), { sure: false }));
+        effects.push(eff('exec_opaque', 'stop', 'tool.input.unread', t.name.slice(0, 80), { sure: false }));
       }
       // An excerpt cut in the middle is read as far as it goes and says so.
-      const cut = isCut(excerpt);
+      // For a tool that runs what it is given, the part nobody saw can be anything.
+      const cut = isCut(excerpt) || (excerpt === '' && count(t.input_bytes) > 2);
       if (cut) miss();
-      if (cut) effects.push(eff('exec_opaque', 'gray', 'tool.input.unread', t.name.slice(0, 80), { sure: false }));
+      if (cut) effects.push(eff('exec_opaque', runsItsInput(t.name, excerpt) ? 'stop' : 'gray', 'tool.input.unread', t.name.slice(0, 80), { sure: false }));
       return result(effects, !cut);
     }
     if (a.kind === 'http') {

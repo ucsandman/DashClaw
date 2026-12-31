@@ -191,7 +191,7 @@ function table(rows: Row[], settings = new Map<string, string>()) {
   };
   const sql = async (strings: TemplateStringsArray, ...v: unknown[]): Promise<unknown[]> => {
     const text = strings.join('?');
-    if (/SELECT DISTINCT org_id/.test(text)) return [...new Set(rows.filter((r) => r.name === v[0]).map((r) => r.org_id))].map((org_id) => ({ org_id }));
+    if (/SELECT org_id, MAX/.test(text)) return [...new Set(rows.filter((r) => r.name === v[0]).map((r) => r.org_id))].map((org_id) => ({ org_id, active: Math.max(...rows.filter((r) => r.name === v[0] && r.org_id === org_id).map((r) => r.active)) }));
     if (/SELECT value FROM settings/.test(text)) return settings.has(`${v[0]} ${v[1]}`) ? [{ value: settings.get(`${v[0]} ${v[1]}`) }] : [];
     if (/INSERT INTO settings/.test(text)) {
       settings.set(`${v[0]} ${v[2]}`, v[3] as string);
@@ -199,14 +199,17 @@ function table(rows: Row[], settings = new Map<string, string>()) {
     }
     if (/SELECT id FROM guard_policies/.test(text)) return rows.filter((r) => r.org_id === v[0] && r.name === v[1]);
     if (/INSERT INTO guard_policies/.test(text)) {
-      rows.push({ id: v[0] as string, org_id: v[1] as string, name: v[2] as string, policy_type: v[3] as string, rules: v[4] as string, active: 1 });
+      rows.push({ id: v[0] as string, org_id: v[1] as string, name: v[2] as string, policy_type: v[3] as string, rules: v[4] as string, active: v[5] as number });
       return [];
     }
     if (/UPDATE guard_policies/.test(text)) {
       updates.push(text);
       const [patch, , name, shipped] = v as [string, string, string, string];
       const hit = rows.filter((r) => r.name === name && same(JSON.parse(r.rules), JSON.parse(shipped)));
-      for (const r of hit) r.rules = JSON.stringify({ ...JSON.parse(r.rules), ...JSON.parse(patch) });
+      for (const r of hit) {
+        const { except_git_push: _gone, ...kept } = JSON.parse(r.rules);
+        r.rules = JSON.stringify({ ...kept, ...JSON.parse(patch) });
+      }
       return hit.map((r) => ({ id: r.id }));
     }
     throw new Error(`unexpected statement: ${text}`);
@@ -242,6 +245,21 @@ describe('seedLateAddedPackLines', () => {
   });
 });
 
+describe('an org that switched the pack off', () => {
+  it('gets the new lines switched off', async () => {
+    const t = table([row('a', 'org_1', MASS, oldMass, 0)]);
+    expect(await seedLateAddedPackLines(t.sql)).toBe(5);
+    expect(t.rows.every((r) => r.active === 0)).toBe(true);
+  });
+  it('waits for another deploy that is doing the same', async () => {
+    const t = table([row('a', 'org_1', MASS, oldMass)]);
+    const seen: string[] = [];
+    const tx = (s: TemplateStringsArray, ...v: unknown[]) => { seen.push(s.join('?')); return /advisory/.test(s.join('')) ? Promise.resolve([]) : t.sql(s, ...v); };
+    expect(await seedLateAddedPackLines(Object.assign(t.sql, { begin: (run: (q: typeof tx) => unknown) => run(tx) }))).toBe(5);
+    expect(seen[0]).toMatch(/pg_advisory_xact_lock/);
+  });
+});
+
 describe('a pack line an operator deleted', () => {
   it('is not added again by the next deploy, and neither is one they renamed', async () => {
     const t = table([row('a', 'org_1', MASS, oldMass), row('m', 'org_2', MASS, oldMass)]);
@@ -274,7 +292,9 @@ describe('keyPackLinesOnEffects', () => {
     expect(await keyPackLinesOnEffects(t.sql)).toBe(3);
     const mass = JSON.parse(t.rows[0]?.rules ?? '{}');
     const packMass = lines.find((l) => l.id === 'hold_mass_destructive')?.rules;
-    expect(mass).toEqual({ ...oldMass, threshold: packMass?.threshold, only_evidence_flags: packMass?.only_evidence_flags });
+    // The force push exception let other harm through beside a push.
+    const { except_git_push: _gone, ...keptMass } = oldMass;
+    expect(mass).toEqual({ ...keptMass, threshold: packMass?.threshold, only_evidence_flags: packMass?.only_evidence_flags });
     expect(JSON.parse(t.rows[1]?.rules ?? '{}')).toEqual({ ...oldSpend, threshold: 0, only_evidence_flags: ['spend', 'effect_spend'] });
     expect(t.rows.map((r) => [r.id, r.active])).toEqual([['a', 1], ['b', 1], ['c', 0]]);
     const after = JSON.stringify(t.rows);

@@ -275,7 +275,7 @@ describe('with the switch on', () => {
 
   it('keeps the headline intact even when the raw command is long enough to be truncated (field report 2026-08-07)', async () => {
     const { text } = await sendRow({ declared_goal: `Bash: rm -rf /tmp/${'a'.repeat(5000)}` });
-    const headline = `Removes "/tmp/${'a'.repeat(54)}…" in a temporary folder and everything in it (rm).`;
+    const headline = `Deletes /tmp/${'a'.repeat(75)}… and everything inside it.`;
     expect(text.indexOf(headline)).toBeGreaterThan(-1);
     expect(text.indexOf(headline)).toBeLessThan(text.indexOf('Request: '));
     // The cut is named, the id after it survives, and Telegram's limit is used in full.

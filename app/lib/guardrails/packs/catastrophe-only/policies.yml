@@ -22,7 +22,9 @@ policies:
   # Everything that is not this class runs and is logged. `rm -rf` on a
   # project path keeps its security/100 grade in the ledger but does not
   # interrupt; bounded/regenerable rm re-maps to cleanup. git push --force
-  # is carved out to line 3 so the force-push line owns its approval card.
+  # carries none of these tags, so the force-push line owns its approval card.
+  # It needed an exception while this line went by score alone; the exception
+  # is gone, because it also let `git push -f origin x > /dev/sda` through.
   #
   # 2026-12-29: holds follow EFFECTS now. The guard engine reads the act and
   # tags what it does (`effect_delete` for a recursive delete of the working
@@ -50,8 +52,6 @@ policies:
         - effect_perm
         - effect_device_write
         - effect_write
-      except_git_push:
-        force: true
       short_list: true
     tests:
       - name: holds_rm_rf_home

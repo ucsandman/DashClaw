@@ -185,7 +185,7 @@ export function publishGuardDecisionEvent(input: GuardFinalizeInput): void {
  * matched against write lines). An older server answers without the field and
  * the hook keeps secret-file reads to itself.
  */
-export const ACT_CAPABILITIES: readonly string[] = ['tool', 'file_read'];
+export const ACT_CAPABILITIES: readonly string[] = ['tool', 'file_read', 'long_command'];
 
 export function buildGuardResult(input: GuardFinalizeInput) {
   const { context, acc, statuses } = input;

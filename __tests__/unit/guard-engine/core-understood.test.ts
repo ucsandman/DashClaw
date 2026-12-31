@@ -144,7 +144,8 @@ describe('guard engine: tool arguments that were cut or are very many', () => {
   });
   it('a command as long as the client sends may have lost its end', () => {
     const r = analyzeAct({ kind: 'shell', command: `echo ${filler}`.slice(0, 8192) });
-    expect(r?.harm).toBe('gray');
+    expect(r?.harm).toBe('stop');
+    expect(r?.effects.map((e) => e.rule)).toContain('core.cut.unread');
     expect(r?.understood).toBe(false);
     expect(analyzeAct({ kind: 'shell', command: `echo ${filler}`.slice(0, 8000) })?.harm).toBe('none');
   });

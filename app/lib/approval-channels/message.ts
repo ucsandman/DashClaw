@@ -5,7 +5,7 @@
  */
 import { describeAction, plainNotificationLines } from '../plain-language';
 import { IRREVERSIBLE_TEXT } from '../plain-language/types';
-import { buildApprovalPreview, maskSecrets } from '../plain-language/approval-preview';
+import { buildApprovalPreview, maskSecrets, recordedFacts } from '../plain-language/approval-preview';
 import type { RemoteApprovalPreview } from '../remoteApprovals';
 import type { ApprovalActionView, ApprovalMessageContent } from './types';
 
@@ -42,7 +42,7 @@ function isIrreversible(flag: unknown): boolean {
 export function visibleText(text: string): string {
   return text
     .replace(/\r\n?/g, '\n')
-    .replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]|(?![\n\t])\p{Cc}/gu, '\ufffd');
+    .replace(/\p{Cf}|(?![\n\t])\p{Cc}/gu, '\ufffd');
 }
 
 /** For a labelled field: a line break in an agent's name must not start a line of its own. */
@@ -98,6 +98,7 @@ export function buildApprovalContent(action: ApprovalActionView, context: unknow
     declared_goal: command ? `Bash: ${command}` : actText ? null : goal,
     risk_score: action.risk_score,
     target: review.target,
+    ...recordedFacts(context, action.declared_goal),
   });
   const plainLines = plainNotificationLines(plain).map(visibleText);
   const sentence = plainLines[0];

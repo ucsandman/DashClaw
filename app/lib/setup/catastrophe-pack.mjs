@@ -70,6 +70,8 @@ export async function seedCatastrophePack(sql, orgId) {
     imported += 1;
   }
 
+  // The org was born with every line, so one it deletes later stays deleted.
+  await writeSeededLines(sql, orgId, new Set([...(await readSeededLines(sql, orgId)), ...LATE_ADDED_LINE_IDS]));
   return { imported, skipped };
 }
 
@@ -161,17 +163,27 @@ async function writeSeededLines(sql, orgId, ids) {
 
 /**
  * Seed pack lines added after the pack shipped into every org that already
- * carries the pack, each line once per org. Returns the number of rows inserted.
+ * carries the pack, each line once per org. An org that switched the pack's
+ * first line off gets them switched off. Returns the number of rows inserted.
  * @param {(strings: TemplateStringsArray, ...values: unknown[]) => Promise<unknown[]>} sql postgres.js tag
  */
 export async function seedLateAddedPackLines(sql) {
+  if (typeof sql.begin !== 'function') return addLatePackLines(sql);
+  // Two deploys can run this at once: the second waits, then finds nothing to add.
+  return sql.begin(async (tx) => {
+    await tx`SELECT pg_advisory_xact_lock(hashtext('dashclaw:catastrophe-pack'))`;
+    return addLatePackLines(tx);
+  });
+}
+
+async function addLatePackLines(sql) {
   const policies = loadCatastrophePackPolicies().filter((p) => LATE_ADDED_LINE_IDS.includes(p.id));
   if (policies.length === 0) return 0;
   const orgs = await sql`
-    SELECT DISTINCT org_id FROM guard_policies WHERE name = ${PACK_ANCHOR_LINE}
+    SELECT org_id, MAX(active) AS active FROM guard_policies WHERE name = ${PACK_ANCHOR_LINE} GROUP BY org_id
   `;
   let inserted = 0;
-  for (const { org_id: orgId } of orgs) {
+  for (const { org_id: orgId, active } of orgs) {
     const seeded = await readSeededLines(sql, orgId);
     const known = seeded.size;
     for (const policy of policies) {
@@ -186,7 +198,7 @@ export async function seedLateAddedPackLines(sql) {
         const rules = JSON.stringify(policy.rules);
         await sql`
           INSERT INTO guard_policies (id, org_id, name, policy_type, rules, active, created_at, updated_at)
-          VALUES (${id}, ${orgId}, ${name}, ${policy.policy_type}, ${rules}, 1, ${now}, ${now})
+          VALUES (${id}, ${orgId}, ${name}, ${policy.policy_type}, ${rules}, ${Number(active) === 0 ? 0 : 1}, ${now}, ${now})
         `;
         inserted += 1;
       }
@@ -278,7 +290,7 @@ export async function keyPackLinesOnEffects(sql) {
       // JSON string, match nothing and (in the merge) corrupt the rule.
       const rows = await sql`
         UPDATE guard_policies
-        SET rules = (rules::jsonb || ${patch}::text::jsonb)::text,
+        SET rules = ((rules::jsonb - 'except_git_push') || ${patch}::text::jsonb)::text,
             updated_at = ${now}
         WHERE name = ${name}
           AND rules::jsonb = ${shipped}::text::jsonb

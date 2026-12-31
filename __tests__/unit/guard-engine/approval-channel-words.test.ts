@@ -22,7 +22,7 @@ describe('what a message in an approval channel says about a destructive act', (
 
   it('shows what the guard read, and the act, where an admin let the channel answer any request', () => {
     const content = buildApprovalContent(action, context);
-    expect(content.summary).toMatch(/^Deletes the table "users": /);
+    expect(content.summary).toBe('Deletes the table "users".');
     expect(content.reversibleLabel).toBe('irreversible');
     expect(content.goal).toContain('DROP TABLE users');
   });
