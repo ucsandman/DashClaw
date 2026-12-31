@@ -14,6 +14,7 @@ import { resolveAgentIdentity } from '../../lib/identity-resolution';
 import { estimateCost } from '../../lib/billing';
 import { EVENTS, publishOrgEvent } from '../../lib/events';
 import { evaluateGuard } from '../../lib/guard';
+import { isLivenessProbeBlock } from '../../lib/guard/liveness-probe';
 import { fireActionAlert } from '../../lib/actionAlerts';
 import { fireNewConnectAlert } from '../../lib/notification-adapters/discord';
 import { fireApprovalSurfaces } from '../../lib/approvalSurfaces';
@@ -551,7 +552,10 @@ export async function POST(request: Request) {
         action: blockedAction,
       });
 
-      fireActionAlert('blocked', blockedAction as Record<string, unknown>, sql, orgId);
+      // The enforcement test blocks its own write on every run: not news.
+      if (!isLivenessProbeBlock(guardDecision)) {
+        fireActionAlert('blocked', blockedAction as Record<string, unknown>, sql, orgId);
+      }
 
       return NextResponse.json({
         error: 'Action blocked by policy',
