@@ -159,6 +159,21 @@ describe('policyFormModel', () => {
       })
     ).toContain('guard.example.com');
   });
+
+  it.each([
+    ['require_approval', 'hold the action for approval'],
+    ['block', 'block the action'],
+    ['allow', 'allow the action'],
+    [undefined, 'hold the action for approval'],
+  ])('says what a webhook timeout of %s does in words, not as the setting name', (webhookOnTimeout, outcome) => {
+    const form = { type: 'webhook_check', webhookUrl: 'https://guard.example.com/check', webhookOnTimeout };
+    expect(buildPolicySummary({ ...form, agentIds: [] })).toBe(
+      `Call guard.example.com before allowing the action. If the webhook times out, ${outcome}.`,
+    );
+    expect(buildPolicySummary({ ...form, agentIds: ['a', 'b'] })).toBe(
+      `Call guard.example.com before allowing the action. If the webhook times out, ${outcome} for 2 selected agents.`,
+    );
+  });
 });
 
 describe('custom action types — form output matches Import on the guard-matched fields', () => {
