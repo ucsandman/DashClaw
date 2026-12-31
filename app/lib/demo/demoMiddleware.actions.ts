@@ -234,6 +234,7 @@ export function demoListActions(fixtures: DemoFixtures, url: URL) {
     total: statsSource.length,
     completed: statsSource.filter(a => a.status === 'completed').length,
     failed: statsSource.filter(a => a.status === 'failed').length,
+    unknown: statsSource.filter(a => a.status === 'unknown').length,
     running: statsSource.filter(a => a.status === 'running').length,
     high_risk: statsSource.filter(a => (parseInt(a.risk_score, 10) || 0) >= 70).length,
     avg_risk: statsSource.length ? (statsSource.reduce((s, a) => s + (parseInt(a.risk_score, 10) || 0), 0) / statsSource.length) : 0,

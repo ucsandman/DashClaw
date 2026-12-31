@@ -176,7 +176,7 @@ cp -r /path/to/DashClaw/hooks/dashclaw_agent_intel .claude/hooks/
 
 The `dashclaw_agent_intel/` module is required — `dashclaw_pretool.py` imports it for semantic tool classification, so omitting it raises `ImportError` on the first governed tool call.
 
-2. Add hook configuration to `.claude/settings.json` — three entries are needed: `PreToolUse` (governance gate), `PostToolUse` (outcome recorder), and `Stop` (LLM token + cost capture, plus auto-close fallback for any actions that PostToolUse missed):
+2. Add hook configuration to `.claude/settings.json` — four entries are needed: `PreToolUse` (governance gate), `PostToolUse` and `PostToolUseFailure` (outcome recorder for calls that succeeded and calls that failed), and `Stop` (LLM token + cost capture, plus auto-close fallback for actions with no reported outcome):
 
 ```json
 {
@@ -210,6 +210,17 @@ The `dashclaw_agent_intel/` module is required — `dashclaw_pretool.py` imports
           {
             "type": "command",
             "command": "python .claude/hooks/dashclaw_stop.py"
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "Bash|PowerShell|Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python .claude/hooks/dashclaw_posttool.py"
           }
         ]
       }

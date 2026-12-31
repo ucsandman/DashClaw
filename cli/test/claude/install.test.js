@@ -197,7 +197,7 @@ describe('installClaude', () => {
     });
     assert.equal(result.python, 'python3');
     const settings = JSON.parse(fs.readFileSync(result.settingsPath, 'utf8'));
-    for (const event of ['PreToolUse', 'PostToolUse', 'Stop']) {
+    for (const event of ['PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'Stop']) {
       const entry = settings.hooks[event].find(isManagedHookEntry);
       assert.match(entry.hooks[0].command, /^python3 /);
     }
@@ -307,6 +307,12 @@ describe('buildHookEntries / buildHookEnv', () => {
     const entries = buildHookEntries('/tmp/hooks', 'python3');
     assert.match(entries.PreToolUse[0].matcher, /Workflow/);
     assert.match(entries.PostToolUse[0].matcher, /Workflow/);
+  });
+
+  it('registers the outcome hook for failed calls, with the shells in its matcher and no timeout', () => {
+    const [entry] = buildHookEntries('/tmp/hooks', 'python3').PostToolUseFailure;
+    assert.match(entry.hooks[0].command, /dashclaw_posttool\.py/);
+    for (const tool of ['Bash', 'PowerShell', 'Edit', 'Workflow']) assert.ok(entry.matcher.split('|').includes(tool));
   });
 
   it('hook env keeps the observe param default (backward compat for direct callers) and writes a 120s timeout', () => {

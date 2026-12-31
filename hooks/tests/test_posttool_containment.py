@@ -674,6 +674,26 @@ class TestPosttoolContainmentDiff(unittest.TestCase):
         entries = _read_contained_turn_actions(session_id, self.base_url)
         self.assertEqual(entries, [action_id + "\t" + ref])
 
+    def test_failed_call_is_not_offered_for_promotion(self):
+        tool_use_id = "post-cont-tu-009"
+        session_id = "sess-cont-009"
+        worktree, base_sha = _make_worktree_with_staged_change()
+        self.addCleanup(_rm_worktree, worktree)
+        _write_contained_action(tool_use_id, "act-cont-009", "dashclaw/contained-sess-009", worktree,
+                                self.base_url, base_sha=base_sha)
+        self.addCleanup(_cleanup_temp_action, tool_use_id, self.base_url)
+        self.addCleanup(_safe_remove_path, _contained_turn_path(session_id, self.base_url))
+
+        code, _, err = _run_hook(
+            {"tool_use_id": tool_use_id, "session_id": session_id, "tool_name": "Bash",
+             "hook_event_name": "PostToolUseFailure", "error": "Exit code 1"},
+            self._env(),
+        )
+        self.assertEqual(code, 0, msg=err)
+        self.assertEqual(self._artifact_posts(), [])
+        self.assertEqual(self._containment_patches(), [])
+        self.assertEqual(_read_contained_turn_actions(session_id, self.base_url), [])
+
     # -----------------------------------------------------------------------
     # Non-contained action: zero artifact calls (regression proof)
     # -----------------------------------------------------------------------

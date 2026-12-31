@@ -81,12 +81,13 @@ function appendImplicitOutcomeClauses(setClauses: string[], fields: string[]): v
     `outcome_status = CASE
           WHEN outcome_status = 'pending' AND ${statusParam} = 'completed' THEN 'completed'
           WHEN outcome_status = 'pending' AND ${statusParam} IN ('failed', 'cancelled', 'blocked') THEN 'failed'
+          WHEN outcome_status = 'pending' AND ${statusParam} = 'unknown' THEN 'lost_confirmation'
           ELSE outcome_status
         END`
   );
   setClauses.push(
     `outcome_at = CASE
-          WHEN outcome_status = 'pending' AND ${statusParam} IN ('completed', 'failed', 'cancelled', 'blocked') THEN NOW()
+          WHEN outcome_status = 'pending' AND ${statusParam} IN ('completed', 'failed', 'cancelled', 'blocked', 'unknown') THEN NOW()
           ELSE outcome_at
         END`
   );
@@ -180,10 +181,11 @@ async function updateActionOutcomeViaTaggedSql(
       outcome_status    = CASE
         WHEN outcome_status = 'pending' AND ${newStatus} = 'completed' THEN 'completed'
         WHEN outcome_status = 'pending' AND ${newStatus} IN ('failed', 'cancelled', 'blocked') THEN 'failed'
+        WHEN outcome_status = 'pending' AND ${newStatus} = 'unknown' THEN 'lost_confirmation'
         ELSE outcome_status
       END,
       outcome_at        = CASE
-        WHEN outcome_status = 'pending' AND ${newStatus} IN ('completed', 'failed', 'cancelled', 'blocked') THEN NOW()
+        WHEN outcome_status = 'pending' AND ${newStatus} IN ('completed', 'failed', 'cancelled', 'blocked', 'unknown') THEN NOW()
         ELSE outcome_at
       END,
       updated_at        = CURRENT_TIMESTAMP

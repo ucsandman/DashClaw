@@ -58,6 +58,17 @@ export default async function ClaudeCodeGuidePage() {
           }
         ]
       }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "Agent|Task|Bash|PowerShell|Edit|Write|MultiEdit|mcp__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python .claude/hooks/dashclaw_posttool.py"
+          }
+        ]
+      }
     ]
   }
 }`;

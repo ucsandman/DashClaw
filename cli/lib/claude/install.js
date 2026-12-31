@@ -207,6 +207,8 @@ const HOOK_EVENTS = {
   PreToolUse: { matcher: 'Agent|Task|Workflow|Bash|Edit|Write|MultiEdit|Skill|mcp__.*', script: 'dashclaw_pretool.py', timeout: 3660 },
   PostToolUse: { matcher: 'Agent|Task|Workflow|Bash|Edit|Write|MultiEdit|mcp__.*', script: 'dashclaw_posttool.py' },
   Stop: { script: 'dashclaw_stop.py' },
+  // Claude Code sends a call that ran and failed here, not to PostToolUse.
+  PostToolUseFailure: { matcher: 'Agent|Task|Workflow|Bash|PowerShell|Edit|Write|MultiEdit|mcp__.*', script: 'dashclaw_posttool.py' },
   // Enforcement-liveness probe (v8.2): runs once at session start, self-throttles
   // to once/12h, detaches, and files a verdict at /setup. `optional` means the
   // event is skipped when the script is absent from the hooks dir (older hosted

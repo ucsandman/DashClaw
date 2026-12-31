@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import {
   isManagedHookCommand,
@@ -189,6 +190,29 @@ describe('install-hooks python interpreter selection (Linux python3 fix)', () =>
   it('threads the interpreter through the global Stop merge', () => {
     const merged = mergeGlobalStopHook({}, 'C:\\Projects\\DashClaw', { python: 'python3' });
     expect(merged.hooks.Stop[0].hooks[0].command).toBe('python3 "C:/Projects/DashClaw/hooks/dashclaw_stop.py" --agent-id claude-code');
+  });
+});
+
+describe('PostToolUseFailure hook', () => {
+  const shipped = (file) => JSON.parse(readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8')).hooks;
+
+  it.each([
+    ['project installer', hookBlocks('python3')],
+    ['global governance installer', globalGovernanceBlocks('/repo', 'python3')],
+    ['hooks/settings.json', shipped('hooks/settings.json')],
+    ['plugin hooks.json', shipped('plugins/dashclaw/hooks/hooks.json')],
+  ])('%s sends failed calls to the outcome hook, for every tool that PostToolUse covers', (_name, blocks) => {
+    const [failure] = blocks.PostToolUseFailure;
+    expect(failure.hooks[0].command).toBe(blocks.PostToolUse[0].hooks[0].command);
+    expect(failure.matcher.split('|')).toEqual(expect.arrayContaining(blocks.PostToolUse[0].matcher.split('|')));
+  });
+
+  it('is replaced by a reinstall and removed by an uninstall', () => {
+    const own = { matcher: 'Bash', hooks: [{ type: 'command', command: 'node mine.js' }] };
+    const once = mergeGlobalGovernanceHooks({ hooks: { PostToolUseFailure: [own] } }, '/repo', { python: 'python3' });
+    const twice = mergeGlobalGovernanceHooks(once, '/repo', { python: 'python3' });
+    expect(twice.hooks.PostToolUseFailure).toHaveLength(2);
+    expect(mergeGlobalGovernanceHooks(twice, '/repo', { remove: true }).hooks.PostToolUseFailure).toEqual([own]);
   });
 });
 

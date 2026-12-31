@@ -544,6 +544,10 @@ export async function computeSignals(
       FROM action_records
       WHERE status = 'failed'
         AND org_id = ${orgId}
+        -- A tool call that a hook reports as failed, such as a test run with a
+        -- failing test, is routine for a coding agent and is not counted here.
+        -- A denied approval keeps outcome_status 'pending' and still counts.
+        AND NOT (harness_session_id IS NOT NULL AND outcome_status = 'failed')
         AND timestamp_start::timestamptz > NOW() - INTERVAL '24 hours'
       GROUP BY agent_id, agent_name
       HAVING COUNT(*) > 3

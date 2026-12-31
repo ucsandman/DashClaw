@@ -66,7 +66,8 @@ export const ACTION_EDGE_ACTORS: Readonly<Partial<Record<ActionEdge, readonly Ac
   'running>completed': ['agent', 'system', 'cron'],
   'running>failed': ['agent', 'system', 'cron'],
   'running>cancelled': ['agent', 'user'],
-  'running>unknown': ['cron'],
+  // system: the PATCH route, for a close that the hooks mark as unconfirmed.
+  'running>unknown': ['cron', 'system'],
   'pending>completed': ['agent', 'cron'],
   'pending>failed': ['agent', 'cron'],
   'pending>unknown': ['cron'],
