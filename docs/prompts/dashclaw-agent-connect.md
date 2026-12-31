@@ -81,7 +81,13 @@ Commands:
 
 When an agent calls `waitForApproval()`, the SDK prints the action ID and a replay link to stdout. Approve from any terminal and the agent unblocks instantly via SSE.
 
-## Step 3b (Optional): Telegram Approval Channel
+## Step 3b (Optional): Approval Channels
+
+The instance may also send approvals to Slack, Microsoft Teams, email, SMS,
+PagerDuty, Discord or a phone notification. These are for the human operator.
+Your code does not change.
+
+### Telegram
 
 If the DashClaw instance has Telegram configured (`TELEGRAM_BOT_TOKEN` set on
 the server), the operator will also receive inline Approve/Reject buttons in

@@ -13,7 +13,8 @@ vi.mock('@/lib/webhooks', () => ({ fireWebhooksForApproval: async () => {} }));
 vi.mock('@/lib/approvalNotifications', () => ({ recordSentApprovalNotification: async () => {} }));
 vi.mock('@/lib/repositories/actions.repository', () => ({ getActionRecord: actionRow }));
 vi.mock('@/lib/repositories/guardrails.repository', () => ({ getGuardDecisionById: guardRow }));
-vi.mock('@/lib/repositories/settings.repository', () => ({ getSettings: async () => [] }));
+// Phone notifications need no setup and are always on, so they are switched off here.
+vi.mock('@/lib/repositories/settings.repository', () => ({ getSettings: async () => [{ key: 'DASHCLAW_APPROVALS_PUSH', value: 'false' }] }));
 vi.mock('@/lib/repositories/orgsTeam.repository', () => ({ getTeamOrgAndMembers: async () => ({ members: [] }) }));
 
 import { fireApprovalSurfaces, sendApprovalReminder } from '@/lib/approvalSurfaces';

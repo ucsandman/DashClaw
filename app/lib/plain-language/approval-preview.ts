@@ -80,7 +80,8 @@ function text(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value : null;
 }
 
-function scan(value: string): string {
+/** Text with its secrets masked, the way every reviewer sees it. */
+export function maskSecrets(value: string): string {
   return scanSensitiveData(value.replace(PRIVATE_KEY, (key) => redactionMarker('private_key', key, !KEY_TEXT.test(key))))
     .redacted.replace(BEARER, maskBearer).replace(STORED_BEARER, (match, header?: string) =>
       header ? match : '[REDACTED:bearer_token_may_hide_a_command]').replace(INLINE_CREDENTIAL, (match, variable?: string, bare?: string) =>
@@ -90,21 +91,21 @@ function scan(value: string): string {
 
 function safeText(value: unknown): string | null {
   const original = text(value);
-  return original ? scan(original).slice(0, DISPLAY_LIMIT) : null;
+  return original ? maskSecrets(original).slice(0, DISPLAY_LIMIT) : null;
 }
 
 function evidence(kind: ApprovalEvidence['kind'], source: ApprovalEvidence['source'], raw: string, incomplete: boolean): ApprovalEvidence {
-  const safe = scan(raw);
+  const safe = maskSecrets(raw);
   const clipped = safe.length > DISPLAY_LIMIT;
   return { kind, source, text: safe.slice(0, DISPLAY_LIMIT), redacted: REDACTION_MARKER.test(safe), incomplete: incomplete || clipped };
 }
 
 function evidenceJson(act: Record<string, unknown>): string | null {
   try {
-    return JSON.stringify(act, (key, value: unknown) => {
-      if (key === 'fingerprint') return undefined;
+    // The client's own fingerprint of the act. A field of that name deeper down belongs to the request.
+    return JSON.stringify({ ...act, fingerprint: undefined }, (key, value: unknown) => {
       if (SENSITIVE_KEY.test(key)) return '[REDACTED:credential_field]';
-      return typeof value === 'string' ? scan(value) : value;
+      return typeof value === 'string' ? maskSecrets(value) : value;
     }, 2);
   } catch { return null; }
 }
@@ -220,7 +221,7 @@ export function buildApprovalPreview(input: ActionReviewInput, { restricted = fa
     target: safeText(target),
     consequences: [
       ...(isUnboundMaskedAct(act) ? [UNBOUND_MASKED_ACT_WARNING] : []),
-      ...(translatedEvidence ? translated.warnings.map(scan)
+      ...(translatedEvidence ? translated.warnings.map(maskSecrets)
         : file ? fileConsequence(file)
           : method && /^(?:POST|PUT|PATCH|DELETE)$/.test(method) ? ['The receiving service may change data.'] : []),
     ],

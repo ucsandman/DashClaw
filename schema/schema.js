@@ -1960,6 +1960,49 @@ export const approvalNotifications = pgTable('approval_notifications', {
   actionIdx: index('idx_approval_notifications_action').on(t.orgId, t.actionId),
 }));
 
+// @domain governance
+// The stored half of a signed approval link and of a typed reply code
+// (email, SMS, PagerDuty, Teams). A row is what makes either single-use:
+// `consumedAt` is set atomically when the decision lands, and every live row
+// for an action is superseded once it is resolved. See drizzle/0083.
+export const approvalChannelTokens = pgTable('approval_channel_tokens', {
+  id: text('id').primaryKey(),
+  orgId: text('org_id').notNull().references(() => organizations.id, { onDelete: 'cascade' }),
+  actionId: text('action_id').notNull(),
+  channel: text('channel').notNull(),
+  recipient: text('recipient'),
+  tokenHash: text('token_hash').unique(),
+  replyCode: text('reply_code'),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  consumedAt: timestamp('consumed_at', { withTimezone: true }),
+  consumedDecision: text('consumed_decision'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  actionIdx: index('idx_approval_channel_tokens_action').on(t.orgId, t.actionId),
+  liveCodeUnique: uniqueIndex('uq_approval_channel_tokens_live_code')
+    .on(t.orgId, t.channel, t.replyCode)
+    .where(sql`${t.consumedAt} IS NULL AND ${t.replyCode} IS NOT NULL`),
+}));
+
+// @domain governance
+// Web Push subscriptions for the phone approval app (/approve). One row per
+// browser installation; removed when the push service reports it gone.
+export const pushSubscriptions = pgTable('push_subscriptions', {
+  id: text('id').primaryKey(),
+  orgId: text('org_id').notNull().references(() => organizations.id, { onDelete: 'cascade' }),
+  userId: text('user_id').notNull(),
+  endpoint: text('endpoint').notNull().unique(),
+  p256dh: text('p256dh').notNull(),
+  auth: text('auth').notNull(),
+  userAgent: text('user_agent'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  lastSuccessAt: timestamp('last_success_at', { withTimezone: true }),
+  lastFailureAt: timestamp('last_failure_at', { withTimezone: true }),
+  failureCount: integer('failure_count').notNull().default(0),
+}, (t) => ({
+  orgIdx: index('idx_push_subscriptions_org').on(t.orgId),
+}));
+
 // --- Work Orders (task-grade contracts + receipts ledger) ---
 
 export const workOrderTypes = pgTable('work_order_types', {

@@ -3,6 +3,7 @@
  * Handles all database operations for settings table
  */
 import type { SqlTag } from '../types/db';
+import { ANSWER_ANY_KEYS, APPROVER_LINKS_KEY, parseApproverLinks } from '../approval-channels/policy-settings';
 import { parseRemoteApprovalRouting, REMOTE_APPROVAL_ROUTING_KEY } from '../remoteApprovalRouting';
 
 // Allowlist of valid setting keys (security: prevent arbitrary key injection)
@@ -38,6 +39,22 @@ export const VALID_SETTING_KEYS = [
   'DASHCLAW_ALERT_EMAIL', 'SLACK_CHANNEL_ID', 'SLACK_WEBHOOK_URL',
   'DISCORD_WEBHOOK_URL', 'GITHUB_REPO',
   'SENDGRID_DEFAULT_TO', 'SENDGRID_FROM_EMAIL',
+  // Approval channels (app/lib/approval-channels): where a human can answer a
+  // pending approval. Same names work as env vars for the default org.
+  'SLACK_APPROVAL_CHANNEL_ID', 'SLACK_APPROVER_USER_IDS', 'SLACK_TEAM_ID',
+  'TEAMS_APP_ID', 'TEAMS_APP_PASSWORD', 'TEAMS_TENANT_ID', 'TEAMS_APPROVER_AAD_IDS',
+  // Written by the Teams callback when the bot is installed in a chat (where to post).
+  'TEAMS_CONVERSATION_REF',
+  'APPROVAL_EMAIL_TO', 'APPROVAL_EMAIL_FROM',
+  'SMS_APPROVER_NUMBERS',
+  'PAGERDUTY_ROUTING_KEY', 'PAGERDUTY_WEBHOOK_SECRET', 'PAGERDUTY_APPROVER_USER_IDS',
+  // Web Push identity for the phone approval app. Generated on first use.
+  'VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'VAPID_SUBJECT',
+  'DASHCLAW_APPROVALS_SLACK', 'DASHCLAW_APPROVALS_TEAMS', 'DASHCLAW_APPROVALS_EMAIL',
+  'DASHCLAW_APPROVALS_SMS', 'DASHCLAW_APPROVALS_PAGERDUTY', 'DASHCLAW_APPROVALS_PUSH',
+  // Who may answer what (app/lib/approval-channels/policy.ts): one "answer any
+  // request" switch per channel, and which DashClaw admin each approver is.
+  ...ANSWER_ANY_KEYS, APPROVER_LINKS_KEY,
   // Cost alerts — per-action cost cap in USD. When a PATCH resolves with
   // cost_estimate > threshold, the action.cost_exceeded event fires and
   // webhooks + native adapters deliver a signal. Empty/unset = disabled.
@@ -314,17 +331,31 @@ export async function upsertSetting(
       (category !== 'integration' || agent_id || encrypted || !parseRemoteApprovalRouting(value))) {
     throw new Error('Invalid remote approval routing rules');
   }
+  if (ANSWER_ANY_KEYS.includes(key) &&
+      (category !== 'integration' || agent_id || encrypted || (value !== 'true' && value !== 'false'))) {
+    throw new Error('Invalid value: this switch is true or false, for the whole org');
+  }
+  if (key === APPROVER_LINKS_KEY &&
+      (category !== 'integration' || agent_id || encrypted || !parseApproverLinks(value))) {
+    throw new Error('Invalid approver account links');
+  }
   if (value && value.length > 10000) {
     throw new Error('Value too long (max 10000 chars)');
+  }
+  // The driver sends an empty list as '', which would land on the org's own row.
+  if (agent_id && typeof agent_id !== 'string') {
+    throw new Error('Invalid agent_id: must be text');
   }
   if (agent_id && agent_id.length > 255) {
     throw new Error('agent_id too long (max 255 chars)');
   }
 
-  // Use COALESCE-based conflict target matching the functional unique index
+  // Use COALESCE-based conflict target matching the functional unique index. An
+  // empty agent id means the org: stored as '' it would hold the org's place in
+  // that index while no read ever found it.
   await sql`
     INSERT INTO settings (org_id, agent_id, key, value, category, encrypted, updated_at)
-    VALUES (${orgId}, ${agent_id}, ${key}, ${value}, ${category}, ${encrypted}, NOW())
+    VALUES (${orgId}, ${agent_id || null}, ${key}, ${value}, ${category}, ${encrypted}, NOW())
     ON CONFLICT (org_id, COALESCE(agent_id, ''), key) DO UPDATE SET
       value = ${value},
       category = ${category},
@@ -337,6 +368,40 @@ export async function upsertSetting(
  * Delete a setting
  * When agentId is provided, deletes agent-specific row only
  */
+/**
+ * Add or replace ONE entry of a setting whose value is a JSON object, in a
+ * single statement. Two writers that each add a different entry at the same
+ * moment both land; a read, change and upsert in application code would let
+ * the second writer erase the first. A stored value that is not a JSON object
+ * is replaced. Org level, unencrypted settings only. The ::text cast matters:
+ * without it the driver sees a jsonb parameter and encodes the string again.
+ */
+export async function mergeJsonObjectSetting(
+  sql: SqlTag,
+  orgId: string,
+  { key, entryKey, entry, category = 'general' }: { key: string; entryKey: string; entry: unknown; category?: string },
+): Promise<void> {
+  if (!VALID_SETTING_KEYS.includes(key)) throw new Error(`Invalid setting key: ${key}`);
+  if (!VALID_CATEGORIES.includes(category)) throw new Error(`Invalid category: ${category}`);
+  if (!entryKey || entryKey.length > 255) throw new Error('Invalid entry key');
+  const patch = JSON.stringify({ [entryKey]: entry });
+  if (patch.length > 2000) throw new Error('Entry too long (max 2000 chars)');
+  await sql`
+    INSERT INTO settings (org_id, agent_id, key, value, category, encrypted, updated_at)
+    VALUES (${orgId}, NULL, ${key}, ${patch}, ${category}, false, NOW())
+    ON CONFLICT (org_id, COALESCE(agent_id, ''), key) DO UPDATE SET
+      value = (
+        CASE WHEN pg_input_is_valid(settings.value, 'jsonb')
+          THEN CASE WHEN jsonb_typeof(settings.value::jsonb) = 'object' THEN settings.value::jsonb ELSE '{}'::jsonb END
+          ELSE '{}'::jsonb
+        END || ${patch}::text::jsonb
+      )::text,
+      category = ${category},
+      encrypted = false,
+      updated_at = NOW()
+  `;
+}
+
 export async function deleteSetting(
   sql: SqlTag,
   orgId: string,

@@ -18,15 +18,22 @@ Two policy behaviors to internalize:
 
 ## Approvals
 
-When a policy answers `require_approval`, the action parks in a queue and the agent waits. You resolve it from whichever surface you're nearest to — all five hit the same endpoint, and SDK waiters use SSE for low latency while reconciling authoritative action state:
+When a policy answers `require_approval`, the action parks in a queue and the agent waits. You resolve it from whichever surface you are nearest to. All of them end in the same atomic resolve, and SDK waiters use SSE for low latency while reconciling authoritative action state:
 
 | Surface | Where | Setup |
 |---|---|---|
 | Dashboard | `/approvals` | none |
 | CLI | `dashclaw approvals` (interactive), `dashclaw approve <id>` / `deny <id>` | `npm i -g @dashclaw/cli` |
-| Mobile PWA | `/approve` — add to home screen | none |
-| Telegram | inline Approve/Reject in an admin chat | [telegram-setup.md](./telegram-setup.md) |
+| Mobile PWA | `/approve`, added to the home screen | none; tap "Turn on notifications" for push |
+| Slack | Approve/Deny buttons in one channel | [approval-channels.md](./approval-channels.md#slack) |
+| Microsoft Teams | card with buttons in your chat with the bot | [approval-channels.md](./approval-channels.md#microsoft-teams) |
+| Email | link, then confirm on the DashClaw page | [approval-channels.md](./approval-channels.md#email) |
+| SMS | reply `YES` or `NO` with the code, or open the link | [approval-channels.md](./approval-channels.md#sms-twilio) |
+| PagerDuty | incident note `approve` or `deny` with the code | [approval-channels.md](./approval-channels.md#pagerduty) |
+| Telegram | Approve/Deny buttons in a private chat | [telegram-setup.md](./telegram-setup.md) |
 | Discord | Approve/Deny buttons on DM embeds | `.env.example`, Discord section |
+
+Every row from Slack down is strict by default: it can answer only a low risk directory listing, and anything else arrives as a link to the dashboard. An admin can let one channel answer any request, under **Integrations**. See [What a channel may answer](./approval-channels.md#what-a-channel-may-answer).
 
 What keeps the queue honest:
 
