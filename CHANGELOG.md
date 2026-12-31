@@ -49,6 +49,11 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 - **The alert switches on `/integrations` show whether alerts are on.** Alerts are sent unless the switch is saved as off, but a switch that was never set showed off. It now shows on, and one click turns alerts off. Saving a card without touching its switch no longer stores a value for it.
 - **The Telegram card on `/integrations` says where Telegram is set up.** Telegram approvals read environment variables on the server, so the token, chat ID and switch on the card had no effect on them. The card now lists the variables and links to the setup guide and to the Approval channels section, which shows whether Telegram is ready. A value saved there earlier is kept until an admin removes it, because a capability can use any saved setting as its credential.
 - **An approver on a password sign in instance could not be linked for Telegram or Discord.** The setup guides say to copy "Your user ID" from Settings. On such an instance that is `usr_local_admin`, which the check refused because the account has no row in the users table. It is now accepted while `DASHCLAW_LOCAL_ADMIN_PASSWORD` is set, for the instance's own org.
+- **The enforcement test on `/setup` no longer depends on your rules.** The test sends one harmless write through the installed hook and checks that it was stopped. Without a rule that holds `.env` writes nothing stopped it, so the test failed on a working hook, and the page advised a rule that a full Short List could not take. The guard now always blocks the test's own write, so the test works with no rules at all. It still fails when the hook is missing, cancelled by its timeout, in observe mode, or lets a blocked write through.
+  - The page says which of those happened, and what to do. It also says what the test does not prove: whether your own rules cover the right actions.
+  - Claude Code hooks that reported as "unknown" are now named after the settings file the test found them in.
+  - The test's own block is recorded as before, under the test agent, and sends no Discord alert.
+  - The change is in the server, so installed Claude Code and Codex hooks need no reinstall. On Hermes the test still needs a rule that holds `.env` writes, because its adapter reports under its own agent name.
 
 ### Security
 

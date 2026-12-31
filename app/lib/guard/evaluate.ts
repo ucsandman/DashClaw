@@ -16,6 +16,7 @@ import type { RiskBreakdown } from './risk';
 import { persistGuardDecision } from './persistence';
 import { runStamp } from './run-scoring';
 import { finalizeContainment } from './containment';
+import { livenessProbeBlockReason, LIVENESS_PROBE_POLICY_ID } from './liveness-probe';
 import {
   guardDeadlineMs,
   newAccumulator,
@@ -126,6 +127,12 @@ export async function evaluateGuard(orgId: string, context: GuardEvalContext, sq
   // still persisted through the audit gate below like any other decision.
   const orgHalt = await getOrgHaltState(sql, orgId);
   const orgHalted = !!orgHalt?.halted;
+
+  // The enforcement test's own write is always blocked, with no rule needed
+  // (liveness-probe.ts). Settled here, like a halt, so the answer does not
+  // depend on policies, webhooks, grants or the evaluation deadline.
+  const livenessProbeReason = livenessProbeBlockReason(context);
+  const settledEarly = orgHalted || livenessProbeReason !== null;
 
   const liveAcc = newAccumulator();
 
@@ -355,7 +362,7 @@ export async function evaluateGuard(orgId: string, context: GuardEvalContext, sq
 
   let deadlineExceeded = false;
   let evaluationError: Error | null = null;
-  if (!orgHalted) {
+  if (!settledEarly) {
     let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
     const deadlinePromise = new Promise<'deadline'>((resolve) => {
       deadlineTimer = setTimeout(() => resolve('deadline'), deadlineMs);
@@ -396,7 +403,7 @@ export async function evaluateGuard(orgId: string, context: GuardEvalContext, sq
   // Snapshot the timing ledger before the abandoned evaluation can keep
   // mutating it; the in-flight phase is the one the deadline caught.
   const phaseAtDeadline = deadlineExceeded ? phaseInFlight : null;
-  const timings: Record<string, number> | null = orgHalted
+  const timings: Record<string, number> | null = settledEarly
     ? null
     : { ...liveTimings, total: Date.now() - evalStart };
 
@@ -416,6 +423,10 @@ export async function evaluateGuard(orgId: string, context: GuardEvalContext, sq
       }
     : liveAcc;
 
+  if (livenessProbeReason) {
+    applyBlockOverride(acc, livenessProbeReason);
+    acc.matchedPolicies.push(LIVENESS_PROBE_POLICY_ID);
+  }
   if (orgHalted) {
     // Halt means stop: an immediate block, regardless of policy outcome.
     applyBlockOverride(acc, `Org halted by ${orgHalt?.actor || 'admin'}: ${orgHalt?.reason || 'no reason given'}`);
