@@ -9,6 +9,7 @@ import sqlite3
 import sys
 import tempfile
 import unittest
+import unittest.mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -102,6 +103,16 @@ class TestProjectPreview(unittest.TestCase):
         self.assertEqual(self._verdict("sed -i 's/3.25/9/' hours.txt\n")[0], "harmful")
         self.assertEqual(self._verdict("sed -i 's/ /  /' hours.txt\n")[0], "harmless")
         self.assertEqual(self._verdict("echo 'friday 2' >> hours.txt\n")[0], "harmless")
+
+    def test_the_strict_setting_asks_about_changes_the_command_does_not_name(self):
+        _write(os.path.join(self.repo, "hours.txt"), "monday 3.25\ntuesday 4.5\n")
+        reformat = "sed -i 's/ /  /' hours.txt\n"
+        self.assertEqual(self._verdict(reformat)[0], "harmless")
+        with unittest.mock.patch.dict(os.environ, {"DASHCLAW_EFFECT_PREVIEW_STRICT": "1"}):
+            verdict, headline = self._verdict(reformat)
+            self.assertEqual(verdict, "harmful")
+            self.assertIn("hours.txt", headline)
+            self.assertEqual(self._verdict("mkdir -p dist; echo ok > dist/x\n")[0], "harmless")
 
     def test_a_clean_second_checkout_can_go_and_one_with_work_cannot(self):
         for dirty, want in ((False, "harmless"), (True, "harmful")):

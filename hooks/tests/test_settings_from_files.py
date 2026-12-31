@@ -373,6 +373,7 @@ class SettingsFromFiles(unittest.TestCase):
             ("DASHCLAW_NEON_API_BASE", self.other.url),
             ("DASHCLAW_EFFECT_PREVIEW", "0"),
             ("DASHCLAW_EFFECT_PREVIEW_APPLY", "0"),
+            ("DASHCLAW_EFFECT_PREVIEW_STRICT", "0"),
             ("DASHCLAW_PREVIEW_TIMEOUT", "0.1"),
             ("DASHCLAW_PREVIEW_GIT", "/tmp/git"),
             ("DASHCLAW_PREVIEW_DIR", "/tmp"),

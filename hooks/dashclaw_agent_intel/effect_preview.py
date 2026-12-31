@@ -1746,6 +1746,8 @@ class Analyzer(object):
                     first if n == 1 else "%d files, such as %s" % (n, first)),
                 "changes %s, which has no other copy" % (first if n == 1 else "%d files" % n) if n == 1 else
                 "changes %d files that have no other copy" % n, n, self._unsaved))
+        if self.strict and not any(e["severity"] == "harm" for e in self.effects):
+            self._unexpected_effects(changes)
         self._sensitive_effects(sensitive)
         self._project_effects(changes, switched, secret_set)
         new_or_changed = [c for c in new_or_changed if c.path not in switched]
@@ -1773,6 +1775,29 @@ class Analyzer(object):
         self._network_and_intents(run, tokens)
         self._benign_summary(created, edited, loss)
         return self.effects, self.limits
+
+    def _unexpected_effects(self, changes):
+        """The strict setting: ask about any lasting change the command text
+        does not lead one to expect, whether or not a rule finds harm in it."""
+        found = []
+        for ch in changes:
+            if ch.is_dir or ch.kind == "mode":
+                continue
+            cls = self.recover_class(ch)
+            disp = self.display(ch.path)
+            if cls in ("regen", "tmp", "agent", "gitdir"):
+                continue
+            if cls in ("home", "system"):
+                found.append(disp)
+            elif not self._named_in_command(disp) and (
+                    ch.kind == "deleted" or ch.kind == "modified" and cls != "git" and judge_modified(ch)[0] != "same"):
+                found.append(disp)
+        if found:
+            what = found[0] if len(found) == 1 else "%d files, such as %s" % (len(found), found[0])
+            self.effects.append(_effect(
+                "unexpected_change", "harm", "changes %s, which the command text does not make clear" % what,
+                "changes %s, which the command text does not make clear" % (
+                    found[0] if len(found) == 1 else "%d files" % len(found)), len(found), found))
 
     def _other_names(self, changes):
         """A file that has a second name (a hard link) changes under both,
@@ -2505,6 +2530,7 @@ class Analyzer(object):
                     "%s %s" % (verbs[what], _plural(soft, "rebuildable file")), soft, names))
 
     command = ""
+    strict = False
 
     def _named_in_command(self, disp):
         """The command itself names the file or a folder that holds it."""
@@ -3121,6 +3147,7 @@ def _preview(command, cwd, timeout, workspace, agent_written, keep, env, t0):
     changes, deleted_dirs, truncated = collect_changes(stage, roots, mounted)
     az = Analyzer(workspace, is_repo, home, tmp_dirs, agent_written)
     az.command = command
+    az.strict = (os.environ.get("DASHCLAW_EFFECT_PREVIEW_STRICT") or "0") == "1"
     for i in mounted:
         if roots[i] == workspace or sandbox._under(workspace, roots[i]):
             rel = os.path.relpath(os.path.join(workspace, ".git", "objects"), roots[i])
