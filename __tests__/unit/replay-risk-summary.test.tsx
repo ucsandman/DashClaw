@@ -29,3 +29,19 @@ it('explains the risk score in words that add up', async () => {
   ).toBeTruthy());
   expect(document.body.textContent).not.toContain('Private name');
 });
+
+it('shows a waiting action as waiting, not as failed or allowed', async () => {
+  const action = { action_id: 'act_1', agent_id: 'agent', declared_goal: 'push the release', action_type: 'deploy', status: 'pending_approval', risk_score: 90 };
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ action }) })));
+  render(<PublicReplayPage />);
+  await waitFor(() => expect(screen.getByText('Waiting for approval')).toBeTruthy());
+  expect(screen.getByText('REQUIRE APPROVAL')).toBeTruthy();
+  expect(document.body.textContent).not.toMatch(/failed|ALLOW/i);
+});
+
+it('does not call an unconfirmed action completed', async () => {
+  const action = { action_id: 'act_1', agent_id: 'agent', declared_goal: 'push the release', action_type: 'deploy', status: 'completed', outcome_status: 'lost_confirmation' };
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ action, guard_decision: { decision: 'allow' } }) })));
+  render(<PublicReplayPage />);
+  await waitFor(() => expect(screen.getByText('Outcome unconfirmed')).toBeTruthy());
+});
