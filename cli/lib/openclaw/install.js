@@ -771,11 +771,18 @@ export async function installOpenclaw({
   // back rather than inferred from `plugins enable` exiting 0.
   let verified = null;
   if (verify) {
-    const [validated, doctor, live] = await Promise.all([
+    const getEnabled = ['config', 'get', `plugins.entries.${PLUGIN_ENTRY_KEY}.enabled`];
+    let [validated, doctor, live] = await Promise.all([
       exec(['config', 'validate']),
       exec(['plugins', 'doctor']),
-      complete() ? { ok: true, stdout: 'true' } : exec(['config', 'get', `plugins.entries.${PLUGIN_ENTRY_KEY}.enabled`]),
+      complete() ? { ok: true, stdout: 'true' } : exec(getEnabled),
     ]);
+    // Side by side saves seconds, but one command can lock openclaw's own
+    // database for a moment ("undergoing offline maintenance") and fail the
+    // other. So what failed is asked once more, alone.
+    if (!validated.ok) validated = await exec(['config', 'validate']);
+    if (!doctor.ok && !onlyConversationAccessNotes(doctor.stdout)) doctor = await exec(['plugins', 'doctor']);
+    if (!live.ok) live = await exec(getEnabled);
     const isEnabled = live.ok && lastLine(live.stdout) === 'true';
     const conversationOnly = !doctor.ok && onlyConversationAccessNotes(doctor.stdout);
     const pluginsOk = doctor.ok || conversationOnly;
