@@ -70,9 +70,16 @@ describe('docs, pages and agent skills name only', () => {
 
     const options = new Set(files.filter((file) => /^(cli|packages\/dashclaw-demo|sdk|scripts\/drills)\/.*\.[cm]?js$/.test(file))
       .flatMap((file) => read(file).match(/--[a-z][\w-]*/g) ?? []));
-    const call = /(?:^|[`$\s])(?:@dashclaw\/cli(?:@latest)?|dashclaw|dashclaw-demo) (?:[a-z][\w-]* ?)*((?: ?--?[a-z][\w-]*(?:[ =][^\s`-][^\s`]*)?)+)/g;
+    // What follows our command, up to the end of the code or the next command on the line.
+    const call = /(?:^|[`$\s])(?:@dashclaw\/cli(?:@latest)?|dashclaw|dashclaw-demo) ([^`|&;]+)/g;
+    // The options come first or right after the subcommands. After any other word it is a sentence.
+    const optionsOf = (rest) => {
+      const words = rest.trim().split(/\s+/);
+      const start = words.findIndex((word) => !/^(?:[a-z][\w-]*|<\w+>)$/.test(word));
+      return start < 0 || !words[start].startsWith('-') ? [] : words.slice(start).filter((word) => /^--[a-z]/.test(word)).map((word) => /^--[\w-]+/.exec(word)[0]);
+    };
     const refused = current.flatMap((file) => read(file).split('\n').flatMap((line, i) => [...line.matchAll(call)]
-      .flatMap((m) => m[1].match(/--[a-z][\w-]*/g) ?? []).filter((option) => !options.has(option)).map((option) => `${file}:${i + 1} ${option}`)));
+      .flatMap((m) => optionsOf(m[1])).filter((option) => !options.has(option)).map((option) => `${file}:${i + 1} ${option}`)));
     expect(refused).toEqual([]);
   });
 
