@@ -15,14 +15,14 @@ pip install dashclaw
 Python agents typically pair the SDK with one or more of these:
 
 - **[`@dashclaw/cli`](https://www.npmjs.com/package/@dashclaw/cli)** — `dashclaw approvals`, `dashclaw approve <id>`, `dashclaw deny <id>` for terminal approvals. Also `dashclaw doctor` (report-only diagnosis; `--fix` applies safe repairs) and `dashclaw logout`. Config at env vars or `~/.dashclaw/config.json` (`600`).
-- **[`@dashclaw/mcp-server`](https://www.npmjs.com/package/@dashclaw/mcp-server)** — Model Context Protocol server exposing governance as **17 tools** across 5 groups: core governance (`dashclaw_guard`, `dashclaw_record`, `dashclaw_invoke`, `dashclaw_capabilities_list`, `dashclaw_policies_list`, `dashclaw_wait_for_approval`, `dashclaw_session_start`, `dashclaw_session_end`, `dashclaw_session_retro`), retrospection (`dashclaw_decisions_recent`, `dashclaw_assumption_record`), agent identity (`dashclaw_pair`), team tasks (`dashclaw_task_create`, `dashclaw_task_event`, `dashclaw_task_update`), plans (`dashclaw_plan_submit`, `dashclaw_plan_status`). Plus 3 resources: `dashclaw://policies`, `dashclaw://agent/{agent_id}/history`, `dashclaw://status`. stdio or Streamable HTTP at `POST /api/mcp`.
+- **[`@dashclaw/mcp-server`](https://www.npmjs.com/package/@dashclaw/mcp-server)** — Model Context Protocol server exposing governance as **tools** in these groups: core governance (`dashclaw_guard`, `dashclaw_record`, `dashclaw_invoke`, `dashclaw_capabilities_list`, `dashclaw_policies_list`, `dashclaw_wait_for_approval`, `dashclaw_session_start`, `dashclaw_session_end`, `dashclaw_session_retro`), retrospection (`dashclaw_decisions_recent`, `dashclaw_assumption_record`), agent identity (`dashclaw_pair`), team tasks (`dashclaw_task_create`, `dashclaw_task_event`, `dashclaw_task_update`), plans (`dashclaw_plan_submit`, `dashclaw_plan_status`). Plus resources: `dashclaw://policies`, `dashclaw://agent/{agent_id}/history`, `dashclaw://status`. stdio or Streamable HTTP at `POST /api/mcp`.
 - **[`@dashclaw/openclaw-plugin`](https://www.npmjs.com/package/@dashclaw/openclaw-plugin)** — Governance plugin for OpenClaw lifecycle hooks (`PreToolUse` / `PostToolUse`) that calls guard / record / wait-for-approval automatically.
 - **Self-host Doctor** — Operators run `npm run doctor` on the DashClaw host for filesystem-level fixes (env writes, migrations, default policy seed, drift guard).
 - **Claude governance skill** — Anthropic Managed Agents or Claude Code can load the `@dashclaw/governance` skill to teach the agent the MCP usage protocol. Pairs with the MCP server.
 
 ## Quick Start
 
-The Python SDK exposes the governance-core surface (62 methods). The constructor accepts both v2-compatible and v1-extended parameters.
+The Python SDK exposes the governance-core surface. The constructor accepts both v2-compatible and v1-extended parameters.
 
 ### v2-compatible constructor (recommended for new agents)
 
@@ -41,9 +41,9 @@ claw = DashClaw(
 ```
 
 Every `guard()` response now includes a `verification_status` field:
-`verified` | `unverified` | `expired` | `failed` | `unknown_issuer`. Without
-`auth_token`, requests resolve to `unverified` (Phase 1 trust-on-assertion is
-the fallback).
+`verified` | `unverified` | `expired` | `failed` | `unknown_issuer` |
+`exp_too_far`. Without `auth_token`, requests resolve to `unverified` (Phase 1
+trust-on-assertion is the fallback).
 
 ### Full constructor (v1 extended parameters)
 
@@ -55,7 +55,6 @@ claw = DashClaw(
     api_key="your-api-key",            # Required (v2)
     agent_id="my-python-agent",        # Required (v2)
     agent_name="My Python Agent",      # Optional (v2) — stored in audit trail
-    auto_recommend="warn",             # v1 only: off | warn | enforce
     hitl_mode="wait",                  # v1 only: automatically wait for human approval
 )
 
@@ -370,7 +369,7 @@ path.
 ```python
 claw.run_governed(
     {"kind": "shell", "command": "vercel deploy --prod"},
-    {"action_type": "deploy", "declared_goal": "Ship release 2.13.4 to production", "risk_score": 75},
+    {"action_type": "deploy", "declared_goal": "Ship v2.4.0 to production", "risk_score": 75},
     lambda: subprocess.run(["vercel", "deploy", "--prod"], check=True),
 )
 ```
@@ -569,7 +568,7 @@ claw.create_delegation_constraint(
 | `test_policies()` | Run guardrails tests against all active policies |
 | `get_proof_report(format="json")` | Generate compliance proof report. Format: "json" or "md" |
 | `import_policies(pack=None, yaml=None)` | Import a policy pack or raw YAML. Packs: enterprise-strict, smb-safe, startup-growth, development |
-| `create_delegation_constraint(rules, name=None, agent_ids=None)` | Create a `delegation_constraint` policy: caps a composed subagent's (`parent:child` identity) risk ceiling, action types, path scope, and spawn depth. Attenuation only tightens. The sibling `role_constraint` type (v5.17.0, per-role authority bundles for top-level agents) has no dedicated wrapper by design — create it via `POST /api/policies` with `policy_type: "role_constraint"` or in the `/policies` UI. |
+| `create_delegation_constraint(rules, name=None, agent_ids=None)` | Create a `delegation_constraint` policy: caps a composed subagent's (`parent:child` identity) risk ceiling, action types, path scope, and spawn depth. Attenuation only tightens. The sibling `role_constraint` type (since v5.17.0, per-role authority bundles for top-level agents) has no dedicated wrapper by design — create it via `POST /api/policies` with `policy_type: "role_constraint"` or in the `/policies` UI. |
 
 ## Security Scanning
 
@@ -750,9 +749,9 @@ integration.instrument_agent(assistant)
 
 ## API Parity
 
-This SDK exposes the governance surface (62 methods): policy checks, action recording, approval, execution claims, and outcome reporting, plus read/admin conveniences such as webhooks, org management, and activity logs. Lower-level guard and record methods are cooperative; use `run_governed` or a host enforcement seam for consequential effects.
+This SDK exposes the governance surface: policy checks, action recording, approval, execution claims, and outcome reporting, plus read/admin conveniences such as webhooks, org management, and activity logs. Lower-level guard and record methods are cooperative; use `run_governed` or a host enforcement seam for consequential effects.
 
-The Node.js SDK exposes a curated subset of **42 methods** focused on agent governance. The following core methods are available in both the Node.js SDK and this Python SDK:
+The Node.js SDK exposes a **curated subset** focused on agent governance. The following core methods are available in both the Node.js SDK and this Python SDK:
 
 | Category | Node method | Python equivalent |
 |----------|-------------|-------------------|
@@ -811,7 +810,7 @@ run_the_agent()                                # only now does a model get calle
 
 ## Containment Verdicts (RFC 2026-07-06)
 
-A provably file-scoped act can come back from `guard()` as `decision: "allow_contained"` — the server lets it proceed but holds it for an operator promote/discard verdict, **only when the caller declared `client_capabilities: ["allow_contained"]`** in the guard context. The SDK never adds that capability itself; `run_governed()` only adds `"execution_claims"` while preserving caller-supplied capabilities. These two methods manage rows that reached `awaiting_promotion` through an opted-in caller or the dashboard.
+A provably file-scoped act can come back from `guard()` as `decision: "allow_contained"` — the server lets it proceed but holds it for an operator promote/discard verdict, **only when the caller declared `client_capabilities: ["allow_contained"]`** in the guard context. The SDK never adds that capability itself; `run_governed()` only adds `"execution_claims"` while preserving caller-supplied capabilities. These methods manage rows that reached `awaiting_promotion` through an opted-in caller or the dashboard.
 
 - `resolve_containment(action_id, verdict)` -- `POST /api/actions/:id/containment`. Operator verdict on a contained action awaiting promotion (admin credential required). `verdict`: `"promote" | "discard"`, validated client-side before the request is sent. Returns `{"action": ..., "promotion_action_id": ...}` -- `promotion_action_id` is present only on `"promote"`.
 - `list_contained(status="awaiting_promotion", limit=None)` -- `GET /api/actions?containment_status=...`. List actions by containment status.
@@ -843,10 +842,10 @@ Every approved action carries an outcome state: `pending`, `completed`, `partial
 
 ```python
 # Report success
-claw.report_action_outcome(action_id, "completed", summary="Deployed dashclaw 2.13.4")
+claw.report_action_outcome(action_id, "completed", summary="Deployed billing-api")
 
 # Convenience wrappers
-claw.report_action_success(action_id, summary="Deployed dashclaw 2.13.4")
+claw.report_action_success(action_id, summary="Deployed billing-api")
 claw.report_action_failure(action_id, error_message="Downstream API returned 503")
 claw.report_action_partial(action_id, progress={"step": 2, "of": 5})
 

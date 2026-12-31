@@ -1,0 +1,324 @@
+# Turns a green commit on main into a release, with no version edit and no
+# hand built file anywhere. Three jobs, so that no job both runs package code
+# and can write to the repository:
+#
+#   plan      computes each package's version from history (release.json) and
+#             prints the plan. Installs nothing, writes nothing.
+#   build     installs packages, builds every derived file, and makes ONE commit
+#             that sits one step off main with the real version numbers. Proves
+#             that commit is exactly "main plus derived files" (verify.mjs).
+#             Can only read the repository.
+#   push      checks what that commit contains (shape.mjs), pushes the tags (v*,
+#             sdk-v*, cli-v*, mcp-v*, plugin-v*), moves the `stable` branch and
+#             creates the GitHub Release. Then it starts release.yml and
+#             release-mcp-server.yml on the new tags. They publish to npm, PyPI
+#             and the MCP Registry through trusted publishing (OIDC): no token
+#             exists for a person or an agent to hold. Installs nothing.
+#
+# A last job waits for the registries and records the minutes from merge to
+# registry.
+#
+# The switch. Publishing is a credential gated act that belongs to the owner
+# (MAINTAINER.md section 4), so this workflow ships switched OFF:
+#   off (default)  every green commit on main only prints its release plan.
+#                  The owner publishes with one click: Actions, release-on-merge,
+#                  Run workflow, on main.
+#   on             set the repository variable RELEASE_ON_MERGE to `true`
+#                  (Settings, Secrets and variables, Actions, Variables). Every
+#                  green commit on main is then released and published by itself.
+# The variable lives in the repository settings, not in any file an agent edits.
+#
+# A version that is tagged is not cut again, a version that is on a registry is
+# not published again, and a run that stopped half way is finished by the next
+# one. Running an old commit again never replaces a newer release.
+
+name: release-on-merge
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish to npm, PyPI and the MCP Registry
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+# One release at a time, in order. Never cancel a release that is under way.
+concurrency:
+  group: release-on-merge
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Release plan
+    # A run of CI for a fork's pull request can also be named `main`; only a
+    # run on this repository's own main branch may start a release.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # ask whether CI passed on the commit
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+      ARMED: ${{ vars.RELEASE_ON_MERGE }}
+      PUBLISH_INPUT: ${{ inputs.publish }}
+    outputs:
+      mode: ${{ steps.mode.outputs.mode }}
+      publish: ${{ steps.mode.outputs.publish }}
+      needs_release: ${{ steps.plan.outputs.needs_release }}
+    steps:
+      - name: Decide what this run does
+        id: mode
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+              echo "::error::Releases are cut from main. Run this workflow on the main branch."
+              exit 1
+            fi
+            MODE=release
+            PUBLISH="$PUBLISH_INPUT"
+          elif [ "$ARMED" = "true" ]; then
+            MODE=release
+            PUBLISH=true
+          else
+            MODE=plan
+            PUBLISH=false
+          fi
+          echo "mode=$MODE" >> "$GITHUB_OUTPUT"
+          echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
+          echo "This run: $MODE (publish: $PUBLISH)"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.SHA }}
+          # Versions are computed from history, so the whole history is needed.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: The commit is on main
+        run: |
+          set -euo pipefail
+          if ! git merge-base --is-ancestor "$SHA" refs/remotes/origin/main; then
+            echo "::error::$SHA is not on main. Nothing was released."
+            exit 1
+          fi
+
+      # The automatic path only starts after CI succeeded. A manual run must
+      # meet the same bar: CI on main itself, not on a pull request.
+      - name: CI passed on this commit
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          COUNT=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$SHA&branch=main&status=success&per_page=100" \
+            --jq '[.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch")] | length')
+          if [ "$COUNT" -lt 1 ]; then
+            echo "::error::CI has not passed on $SHA. Wait for CI to finish, or fix it, then run this again."
+            exit 1
+          fi
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+
+      - name: Release plan
+        id: plan
+        run: |
+          set -euo pipefail
+          node scripts/release/plan.mjs --github-output > "$RUNNER_TEMP/plan.txt"
+          {
+            echo '### Release plan'
+            echo '```'
+            cat "$RUNNER_TEMP/plan.txt"
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Switched off, plan only
+        if: steps.mode.outputs.mode == 'plan'
+        run: |
+          {
+            echo
+            echo 'Automatic releases are switched off, so nothing was tagged or published.'
+            echo
+            echo '- Publish this commit now: Actions, release-on-merge, Run workflow, on main.'
+            echo "- Release every green commit on main by itself: set the repository variable RELEASE_ON_MERGE to true."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    name: Build and verify the release commit
+    needs: plan
+    if: needs.plan.outputs.mode == 'release' && needs.plan.outputs.needs_release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      commit: ${{ steps.cut.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - name: Install
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      # Rebuilds the release commit from its parent and compares the two byte
+      # for byte before it writes anything.
+      - name: Cut and verify
+        id: cut
+        run: node scripts/release/cut.mjs --bundle "$RUNNER_TEMP/release"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-commit
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: error
+          retention-days: 7
+
+  push:
+    name: Tag it and start the publish
+    needs: [plan, build]
+    # `build` is skipped when every version is tagged already: this job then
+    # finishes whatever an earlier run left undone.
+    if: >-
+      !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.mode == 'release' &&
+      (needs.build.result == 'success' || needs.build.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # This job can write, so it must never install or build a package.
+    permissions:
+      contents: write # push the release tags, move the stable branch, create the GitHub Release
+      actions: write # start the publish workflows on the new tags
+    outputs:
+      dispatched: ${{ steps.dispatch.outputs.dispatched }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.build.result == 'success'
+        with:
+          name: release-commit
+          path: ${{ runner.temp }}/release
+      - name: Push the tags and move the stable branch
+        env:
+          BUILT: ${{ needs.build.result }}
+          # The commit the build job verified. The artifact must hold exactly that one.
+          VERIFIED: ${{ needs.build.outputs.commit }}
+        run: |
+          set -euo pipefail
+          if [ "$BUILT" = "success" ]; then
+            node scripts/release/push.mjs "$RUNNER_TEMP/release" --expect "$VERIFIED"
+          else
+            node scripts/release/push.mjs --finish
+          fi
+
+      # Read the state back from the remote and the registries, so a rerun
+      # finishes whatever an interrupted run left undone.
+      - name: Where the release stands
+        id: state
+        run: node scripts/release/plan.mjs --github-output
+
+      - name: GitHub Release
+        if: steps.state.outputs.platform_tagged == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.state.outputs.platform_tag }}
+          # `dashclaw up` installs the latest release, so an older commit that is
+          # run again must not become the latest.
+          NEWEST: ${{ steps.state.outputs.platform_newest }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "GitHub Release $TAG already exists"
+            exit 0
+          fi
+          git fetch --quiet origin "+refs/tags/$TAG:refs/tags/$TAG"
+          node scripts/release/shape.mjs "refs/tags/$TAG" --tag "$TAG"
+          mkdir -p "$RUNNER_TEMP/assets"
+          for f in dashclaw-governance.zip dashclaw-governance-plugin.zip dashclaw-claude-code-hooks.zip; do
+            git show "refs/tags/$TAG:public/downloads/$f" > "$RUNNER_TEMP/assets/$f"
+          done
+          (cd "$RUNNER_TEMP/assets" && sha256sum -- *.zip > SHA256SUMS)
+          node scripts/release/notes.mjs "$RUNNER_TEMP/notes.md"
+          gh release create "$TAG" --verify-tag --latest="$NEWEST" --title "DashClaw $TAG" --notes-file "$RUNNER_TEMP/notes.md" "$RUNNER_TEMP"/assets/*
+
+      # A tag pushed with the workflow token does not start other workflows, so
+      # the publish workflows are started here. Each package is published from
+      # its own tag (the release commit where its version was cut), so its
+      # provenance names exactly the commit it was built from.
+      - name: Start the publish workflows
+        id: dispatch
+        if: needs.plan.outputs.publish == 'true' && steps.state.outputs.needs_publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SDK_CLI_TAGS: ${{ steps.state.outputs.publish_release }}
+          MCP_TAGS: ${{ steps.state.outputs.publish_release_mcp_server }}
+        run: |
+          set -euo pipefail
+          for TAG in $SDK_CLI_TAGS; do
+            gh workflow run release.yml --ref "$TAG"
+            echo "Publishing $TAG has started (workflow: release)." >> "$GITHUB_STEP_SUMMARY"
+          done
+          for TAG in $MCP_TAGS; do
+            gh workflow run release-mcp-server.yml --ref "$TAG"
+            echo "Publishing $TAG has started (workflow: release-mcp-server)." >> "$GITHUB_STEP_SUMMARY"
+          done
+          echo "dispatched=true" >> "$GITHUB_OUTPUT"
+
+  registries:
+    name: Registries have it
+    needs: push
+    if: ${{ !cancelled() && needs.push.outputs.dispatched == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ env.SHA }}
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      # The registries are the judge: this fails unless npm, PyPI and the MCP
+      # Registry serve this commit's versions within the budget.
+      - name: Wait for npm, PyPI and the MCP Registry
+        id: wait
+        run: node scripts/release/plan.mjs --wait 840
+      - name: Minutes from merge to registry
+        if: always()
+        env:
+          MINUTES: ${{ steps.wait.outputs.minutes }}
+        run: |
+          if [ -n "$MINUTES" ]; then
+            echo "### Merge to registry: $MINUTES minutes (budget 15)" >> "$GITHUB_STEP_SUMMARY"
+            if node -e "process.exit(Number(process.argv[1]) > 15 ? 0 : 1)" "$MINUTES"; then
+              echo "::warning::Merge to registry took $MINUTES minutes, over the 15 minute budget."
+            fi
+          else
+            echo "### The registries did not have this release in time" >> "$GITHUB_STEP_SUMMARY"
+          fi

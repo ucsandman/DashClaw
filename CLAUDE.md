@@ -17,6 +17,9 @@ npm run lint         # eslint
 npm run typecheck    # tsc --noEmit — required for any changed .ts file, even outside app/
 npm test             # vitest; one file: npm test -- <file> (full suite before push: npx vitest run)
 npm run build        # next build — required for any change under app/**
+npm run derive       # rebuild every derived file (install, dev, build and tests already do it)
+npm run invariants   # source checks: script syntax, doc links, route SQL, surface budget, version literals, contracts
+npm run release:plan # each unit's computed version and what the registries have (read only)
 npm run db:migrate   # apply pending schema to local DB (auto-loads .env.local; idempotent)
 ```
 
@@ -32,7 +35,7 @@ CLAUDE.md is advisory; CI is not. A push is its own step - run these and READ th
 - For any changed `.ts` file (even outside `app/`), run `npm run typecheck` before pushing - vitest transpiles without type-checking and will pass; the build runs `tsc` and will not.
 - **Entry-path drills (v8.3, `scripts/drills/README.md`)**: a release touching `cli/**`, `scripts/setup.mjs`, or the `up` path runs `npm run drill:fresh-windows` (and/or `drill:fresh-linux`) first; one touching hosted mint/export/import runs `npm run drill:hosted`. A drill failure is a broken ship - fix on the spot, log it in the maintainer log. These test the DISTRIBUTION path on factory-fresh machines; CI's `up-smoke.yml` (from-source, dev-imaged runners) does not cover that class.
 
-CI also gates `openapi:check`, `api:inventory:check`, `route-sql:check`, and `version:check`. The pre-commit hook lints staged JS/TS, typechecks when a staged file is `.ts`/`.tsx`, and regenerates the doc/contract/bundle artifacts for you (see "Generated artifacts").
+CI runs five gates before the tests: derived files (`derive` then `derive:check`), lint, typecheck, `npm run invariants`, and the security scan. The pre-commit hook lints staged JS/TS, typechecks when a staged file is `.ts`/`.tsx`, blocks a tracked derived file, blocks a version literal, and runs the contracts check as a warning. It builds and stages nothing.
 
 Session discipline (from usage-log audit, 2026-08-03):
 
@@ -43,8 +46,8 @@ Session discipline (from usage-log audit, 2026-08-03):
 
 - **After pulling changes that touch `schema/schema.js` or `drizzle/*.sql`, run `npm run db:migrate`.** Otherwise your local DB stays on the old schema while middleware/routes expect new columns; the auth lookup fails and **every authenticated request answers 503 `SCHEMA_NOT_INITIALIZED` naming the migrate fix** (before v4.61.0 this surfaced as a misleading 401 "Invalid or missing API key"). One-command fix.
 - **No direct SQL in route files.** `app/api/**/route.js` must go through repositories (`app/lib/repositories/*.repository.js`); `npm run route-sql:check` blocks any increase in per-file direct SQL. Repositories are exempt.
-- **`.gitattributes` drifts silently.** living-merge install + CRLF normalization leave `.gitattributes` modified-but-unstaged, which silently blocks `git pull --rebase`, `git push`, and worktree ops. Before those, run `git status` and either `git add .gitattributes && git commit` or `git checkout -- .gitattributes` if the diff is LF/whitespace-only. Starting a session with `M .gitattributes` is the norm here, not an anomaly.
-- **Documented counts derive themselves — don't hand-edit them.** Cited counts (route totals, MCP tool/resource, SDK method, guard policy, shield) are written from source-of-truth by `scripts/check-doc-counts.mjs`, not maintained by hand. Pre-commit runs `--write --staged-only`, which rewrites those numbers in files **already staged** and re-stages them; a drift in an unstaged file is reported instead, so it can never sweep unrelated edits into your commit. Run `npm run doc:counts:fix` to derive them everywhere, `npm run doc:counts` to just look. CI's `--strict` run stays authoritative. Two things stay manual on purpose: MCP tool **enumerations** (the group taxonomy is editorial) and `last-verified` **date stamps** (auto-advancing one would assert a human verified something they did not).
+- **`.gitattributes` should no longer drift.** The living-merge install stopped writing a block into it, and removes the old block once if a branch still has it. The file only pins LF, for `hooks/` and `plugins/dashclaw/` (their bytes go into the download zips) and for `.claude/workflows/*.js`. If it shows as modified, read the diff: a removed living-merge block is that cleanup and can be committed, and anything else is a real edit.
+- **Counts are derived, so never write one in prose.** Route totals, SDK methods, MCP tools and resources, policy types and shields are computed from source into `app/lib/derived/counts.json` by `npm run derive`. Pages import that file. Docs name the thing without a number, and `__tests__/unit/derived-counts.test.js` fails on a typed count, in digits or spelled out, in any current doc, manifest, example or page. MCP tool **enumerations** (the group taxonomy is editorial) and `last-verified` **date stamps** stay manual on purpose: advancing a stamp asserts that a human verified the doc.
 
 ## Governance boundary
 
@@ -71,7 +74,8 @@ Read these for depth instead of duplicating them here:
 ## Tech stack
 
 - Node 20+, Next.js 16 (App Router), Postgres (Neon recommended).
-- Versions live in their manifests (`package.json`, `sdk/package.json`, `sdk-python/pyproject.toml`, `plugins/dashclaw/.claude-plugin/plugin.json`) and are injected into UI strings via `next.config.js`. **Never hardcode a version number in this file** - `npm run version:check` fails the build if you do. The platform and both SDKs (`package.json`, `sdk/package.json`, `sdk-python/pyproject.toml`) share **one version** - bump them together with `npm run version:set <x.y.z>`, enforced by `npm run version:sync:check` (the `plugin.json` bundle keeps its own version). A DEPRECATED `dashclaw/legacy` SDK subpath exists for older integrations (removed in v5.0.0; see `docs/sdk-parity.md`).
+- Versions are **computed, never bumped by hand**. `release.json` gives each unit (platform, SDKs, CLI, MCP server, plugin, OpenClaw plugin, demo launcher) a `start`, and commits on main that touch the unit's paths raise it: a `feat` subject raises the minor, anything else the patch. Manifests on main hold a placeholder. The only version edit is `start`, for a major. **Units are numbered separately**: the platform and the SDKs no longer share one version, while the Node and Python SDKs still match each other. UI strings get versions through `next.config.js`. **Never hardcode a version number**: `npm run version:check` fails on a typed version in shipped code or in any current doc, this file included, and on an install command that names a version. A DEPRECATED `dashclaw/legacy` SDK subpath exists for older integrations (removed in v5.0.0; see `docs/sdk-parity.md`).
+- The release workflow is prepared by agents and **published by the owner**, by one click or by the `RELEASE_ON_MERGE` switch. Agents never publish, push release tags or change the switch. Full explanation: `docs/releases/how-releases-work.md`.
 
 ## Definition of done includes a human-visible, human-OPERABLE surface
 
@@ -102,9 +106,19 @@ skill enforces this as a UI-discoverability gate at ship time; this rule exists 
 surface is *designed in* at build time, not bolted on at the gate. The marketing site
 is updated with new features **in the same ship** (`HUMAN-EXPERIENCE.md` clause 4).
 
-## Generated artifacts - never edit by hand
+## Generated artifacts: never commit or edit by hand
 
-`public/downloads/*.zip` bundles and the `plugins/dashclaw/` skill/hook mirrors are produced by `npm run bundles:refresh` (`scripts/refresh-bundles.mjs`), which mirrors the hand-authored `public/downloads/dashclaw-governance/` skill and canonical `hooks/` scripts into `plugins/dashclaw/` and rebuilds the three download zips. The pre-commit hook runs it automatically when staged changes touch `hooks/`, `plugins/dashclaw/`, or `public/downloads/dashclaw-governance/`, and stages the result. **Editing the mirrors/zips by hand is pointless - the next refresh overwrites it.** Regenerate instead.
+Derived files are **not committed on main at all**. `release.json` lists each one with its source, and `npm run derive` builds them. Edit the source:
+
+- governance skill copies: `plugins/dashclaw/skills/dashclaw-governance/`
+- plugin hook scripts and `.claude/hooks/dashclaw_*`: `hooks/`
+- `mcp-server/lib/` and `packages/openclaw-plugin/dist/`: the `src/` next to them
+- platform guide data: `app/guides/platform/guide-source.json`
+- API inventory, OpenAPI and counts: the code itself
+- `app/lib/stops/verdicts.generated.json`: `app/lib/stops/catalog/`, the guard and the policy packs (after a catalog or hook change, `npm run stops:generate` and commit `hook-contexts.generated.json`, the one captured input)
+- `public/downloads/*.zip`: the skill, plugin and hook sources above
+
+They are in a managed `.gitignore` block. `git add -f` of a derived file is blocked by the pre-commit hook and by CI (`npm run derive:check`).
 
 ## Design changes
 

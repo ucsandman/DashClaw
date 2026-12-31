@@ -1,0 +1,70 @@
+# Proves the checked out commit is a release commit: its parent is on main, and
+# it is exactly that parent plus the derived files and version numbers that the
+# parent's own build produces. Every publish job depends on this.
+#
+# The caller checks out two things and uses the copy of this action from main:
+#
+#   - uses: actions/checkout      the release tag, at the workspace root, fetch-depth: 0
+#   - uses: actions/checkout      main, at .trusted
+#   - uses: ./.trusted/.github/actions/verify-release
+#
+# So the check is never read from the commit it checks. The workflow file that
+# calls it still comes from the tag: see "It has limits" in
+# docs/releases/how-releases-work.md.
+#
+# Run it in a job without id-token or write permission. It installs packages.
+name: Verify release commit
+description: Fail unless HEAD is a reproducible release commit cut from main.
+
+inputs:
+  units:
+    description: The run must be on the release tag of one of these units (comma separated names from release.json)
+    required: true
+
+outputs:
+  version:
+    description: The version that the tag names
+    value: ${{ steps.read.outputs.version }}
+
+runs:
+  using: composite
+  steps:
+    - name: This run is on a release tag
+      shell: bash
+      run: |
+        if [[ "$GITHUB_REF" != refs/tags/* ]]; then
+          echo "::error::$GITHUB_REF is not a tag. Packages are published from a release tag: choose one under \"Use workflow from\", Tags."
+          exit 1
+        fi
+
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: '22'
+
+    # Before any package is installed: the commit holds no source, script or
+    # lockfile change of its own, so everything below runs code that is on main.
+    - name: The commit adds only derived files and versions to a commit on main
+      shell: bash
+      env:
+        UNITS: ${{ inputs.units }}
+      run: node .trusted/scripts/release/shape.mjs HEAD --root . --tag "$GITHUB_REF_NAME" --units "$UNITS"
+
+    - name: Install
+      shell: bash
+      run: npm ci --ignore-scripts --no-audit --no-fund
+
+    - name: Rebuild from the parent and compare byte for byte
+      shell: bash
+      run: node .trusted/scripts/release/verify.mjs HEAD --root .
+
+    - name: Read the version
+      id: read
+      shell: bash
+      run: |
+        set -euo pipefail
+        VERSION="${GITHUB_REF_NAME##*v}"
+        if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          echo "::error::$GITHUB_REF_NAME does not end in a version."
+          exit 1
+        fi
+        echo "version=$VERSION" >> "$GITHUB_OUTPUT"

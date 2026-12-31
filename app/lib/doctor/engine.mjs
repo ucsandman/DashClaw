@@ -9,6 +9,7 @@ import { runChecks as openclawPluginChecks } from './checks/openclawPlugin.mjs';
 import { runChecks as hostedChecks } from './checks/hosted.mjs';
 import { runChecks as dataHygieneChecks } from './checks/data-hygiene.mjs';
 import { runChecks as writeCanaryChecks } from './checks/write-canary.mjs';
+import { CATEGORY_ORDER } from './categories.mjs';
 
 const CHECK_RUNNERS = {
   database: databaseChecks,
@@ -22,8 +23,6 @@ const CHECK_RUNNERS = {
   'data-hygiene': dataHygieneChecks,
   'write-canary': writeCanaryChecks,
 };
-
-const CATEGORY_ORDER = ['database', 'config', 'auth', 'deployment', 'sdk', 'governance', 'write-canary', 'openclaw-plugin', 'hosted', 'data-hygiene'];
 
 /**
  * @param {Object} [options]

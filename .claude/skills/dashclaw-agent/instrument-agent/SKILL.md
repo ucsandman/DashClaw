@@ -4,7 +4,6 @@ description: Integrate DashClaw SDK into any agent using the 4-step governance l
 license: MIT
 metadata:
   author: ucsandman
-  version: "1.0.0"
   category: integration
 ---
 
@@ -96,13 +95,13 @@ if (decision.decision === 'block') {
 ```
 
 ```python
-decision = claw.guard(
-    action_type="deploy",
-    declared_goal="Deploy build #402 to production",
-    risk_score=85,
-    systems_touched=["production", "database"],
-    reversible=False
-)
+decision = claw.guard({
+    "action_type": "deploy",
+    "declared_goal": "Deploy build #402 to production",
+    "risk_score": 85,
+    "systems_touched": ["production", "database"],
+    "reversible": False
+})
 
 if decision["decision"] == "block":
     print(f"Blocked: {decision['reason']}")
@@ -168,11 +167,11 @@ await claw.recordAssumption({
 ```
 
 ```python
-claw.record_assumption(
-    action_id=action["action_id"],
-    assumption="Staging tests passed successfully",
-    source="ci-pipeline"
-)
+claw.record_assumption({
+    "action_id": action["action_id"],
+    "assumption": "Staging tests passed successfully",
+    "source": "ci-pipeline"
+})
 ```
 
 ## Step 4: Outcome — Record the Result

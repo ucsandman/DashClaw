@@ -12,9 +12,8 @@ The contract system exists to stop feature work from silently drifting across:
 - setup scripts and readiness prerequisites
 - environment and deployment prerequisites
 - public SDK surface
-- SDK release intent
 
-The first shipped checks focus on `action_records` runtime schema convergence and canonical SDK surface/version planning.
+The first shipped checks focus on `action_records` runtime schema convergence and the canonical SDK surface.
 
 ## Contract Layout
 
@@ -47,14 +46,11 @@ npm run contracts:check:warn
 
 That keeps local iteration flexible while still making repo drift a merge blocker.
 
-## SDK Release Plan Rule
+## SDK Surface Rule
 
-If the public SDK surface changes, you must update:
+If the public SDK surface changes, you must update `contracts/sdk/public-surface.json`. The validator treats undeclared public methods as CI failures.
 
-- `contracts/sdk/public-surface.json`
-- `contracts/sdk/release-plan.json`
-
-The validator treats undeclared public methods or stale release-plan versions as CI failures.
+No SDK version or release plan is declared by hand. See [how releases work](../releases/how-releases-work.md).
 
 ## Current V1 Scope
 
@@ -64,6 +60,5 @@ The validator treats undeclared public methods or stale release-plan versions as
 - shared env prerequisites for production, readiness, and self-host startup
 - canonical Node SDK `execution.capabilities` surface
 - canonical Python execution-studio domains for capabilities, workflows, model strategies, and knowledge
-- SDK release-plan version consistency
 
 Expand contract coverage only when the checks remain high-signal.

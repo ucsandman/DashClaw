@@ -1,136 +1,71 @@
 # DashClaw surface inventory
 
-The exhaustive map for `dashclaw-ship`. Read during Phase 2 (audit) and Phase 3
-(update). Paths are repo-relative to `C:\Projects\DashClaw`.
+The list for Phase 2 of `dashclaw-ship`. Paths are relative to the repo root.
 
-## Canonical fact sources (read live — never hardcode)
+## Derived: never edit, never commit
 
-| Fact | Source of truth | How to read |
-|---|---|---|
-| Route count + stable/beta/experimental split | `docs/api-inventory.md` | summary header (`Total N / X stable / Y beta / Z experimental`) |
-| SDK method counts (Node / Python) | the exported `DashClaw` class | `npm run sdk:count` |
-| MCP tool count + group count | `mcp-server/lib/tools.js` | count the `name: 'dashclaw_*'` entries + distinct groups (hand-curated; new routes add none) |
-| MCP resource count | `mcp-server/lib/resources.js` | count the resource entries |
-| Pre-built guard policies ("N safety switches") | `app/policies/lib/shields.js` | count the entries (drifts silently — the README prose is already behind) |
-| Platform + SDK version (one shared number) | `package.json`, `sdk/package.json`, `sdk-python/pyproject.toml` | `npm run version:check` |
-| Today's date (for freshness stamps) | the clock | `Get-Date -Format yyyy-MM-dd`, or the session current-date context |
+`release.json` lists every derived file with its source. `node scripts/release/derive.mjs --list` prints the list, and `npm run derive` builds it. When you need a fact, read it from here:
 
-These numbers appear on MANY surfaces. When one changes, grep the OLD number
-repo-wide before assuming you found every copy. **Nothing in CI reconciles them**
-— `docs:check` only validates links + the Next.js version, `version:check` only the
-unified version literal — so this sweep is the sole guard against count/date drift.
+| Fact | Where to read it |
+|---|---|
+| Routes, SDK methods, MCP tools and resources, policy types, shields | `app/lib/derived/counts.json` |
+| Route list and maturity | `docs/api-inventory.md` |
+| Unit versions and what each registry has | `npm run release:plan` |
 
-## Generated artifacts (regenerate — never hand-edit)
+The OpenAPI file covers only the stable routes in its critical set. A new experimental route is missing from it by design.
 
-| Path | Generator | Read-only check |
-|---|---|---|
-| `docs/openapi/critical-stable.openapi.json` | `npm run openapi:generate` | `npm run openapi:check` |
-| `docs/api-inventory.json` + `docs/api-inventory.md` | `npm run api:inventory:generate` | `npm run api:inventory:check` |
-| `plugins/dashclaw/skills/dashclaw-governance/*` (mirror of `public/downloads/dashclaw-governance/`) | `npm run bundles:refresh` | git status after refresh |
-| `plugins/dashclaw/hooks/*.py` (mirror of repo-root `hooks/`) | `npm run bundles:refresh` | — |
-| `public/downloads/*.zip` + `*.manifest` | `npm run bundles:refresh` | "zip unchanged (hash …)" |
+State no count in prose. In a page, import `app/lib/derived/counts.json`. Versions reach pages through `next.config.js`.
 
-Note: the **critical-stable OpenAPI spec intentionally omits experimental routes** — new experimental routes being absent there is by design, not a gap.
+## Authored: edit these
 
-## Hand-authored surfaces (edit these)
+### Architecture and README
 
-### Architecture + readme
-- `PROJECT_DETAILS.md` — canonical system map. Update: the route-count prose line; the domain table (Tier-2 governance-extensions — add a row per new subsystem: route + one-line description + repo file + maturity); the primary-UI-surfaces table (add new pages); remove any hardcoded SDK version (point at `sdk/package.json` instead).
-- `README.md` — **the densest count-carrier; sweep every one of these, they all go stale together:**
-  - the route total + split — "the full inventory (**N routes**: X stable, Y beta, Z experimental)" in the REST-API path;
-  - the MCP line — "**N governance MCP tools** across M groups … plus K read-only resources" in the MCP-server path;
-  - the SDK lines — "**N-method canonical Node surface**" and "the Python SDK exposes **M methods**";
-  - the safety-model line — "**N pre-built safety switches**" (source: `app/policies/lib/shields.js`);
-  - the governance-skill line — "**N new sections** for handoffs, secret hygiene, …".
+- `PROJECT_DETAILS.md`: the system map. Update the domain table, the UI surfaces table and the route descriptions.
+- `README.md`: the feature tables and integration paths, if a major subsystem shipped or a path changed.
+- `docs/README.md`: the index. Update it when you add, rename or retire a doc people read.
+- `docs/documentation-governance.md` says which docs need a metadata header.
 
-  Plus: the feature/surface list (the "What DashClaw does" + "Beyond the basics" tables) if a major subsystem shipped, and the lucide/badge links if a path changed. `README.md` carries no freshness date-stamp of its own, but `validate-docs.mjs` *does* check its Next.js version mentions — keep those in step with `package.json`.
+### The /docs page
 
-### Website developer docs
-- `app/docs/page.js` — the `/docs` page; the most user-facing doc surface (its "Copy as Markdown" button serves `sdk/README.md`). Add a `navItems` entry + a `<section>` with `MethodEntry` components for new endpoints, mirroring the existing section structure exactly. Frame operator-only endpoints (no SDK wrapper) with a raw-fetch example, not the SDK client.
+- `app/docs/page.tsx`: add a `navItems` entry and a section for a new endpoint, in the shape of the existing sections. For an endpoint with no SDK method, show a raw fetch example. The MCP tool groups on this page are written by hand.
 
-### SDK docs (when an SDK method was added/changed)
-- `sdk/README.md` — Node SDK README (the canonical method catalogue). Add the new method section.
-- `sdk-python/README.md` — Python SDK README (snake_case). Mirror, noting any Node-only methods.
-- `docs/sdk-parity.md` — method counts + category status matrix.
-- `docs/sdk-reference.md` — a pointer/redirect file; add concise method lists + cross-links, don't duplicate the full catalogue.
-- After any SDK method change: `npm run sdk:count` and reconcile every cited count (grep the old number repo-wide first).
+### SDK docs, when a method is added or changed
 
-### Reference narratives (HAND-AUTHORED SOURCES — mirrored by bundles:refresh)
-Edit ONLY this source copy; `bundles:refresh` overwrites the plugin / `.claude` / `~/.claude` mirrors from it:
-- `public/downloads/dashclaw-governance/references/governance-patterns.md` — governance protocol patterns and examples. Update when the guard/approval/recording protocol changes.
+1. `app/docs/page.tsx`
+2. `sdk/README.md` (the Node method catalogue, also served by "Copy as Markdown" on `/docs`)
+3. `sdk-python/README.md` (note any method only one SDK has)
+4. `docs/sdk-parity.md`
+5. `docs/sdk-reference.md` (short lists and links)
+6. `PROJECT_DETAILS.md`
 
-### Marketing / landing (in-app — there is NO separate marketing repo; an explicit step EVERY ship)
-Honor `.impeccable.md` (read it): declarative voice, lucide icons, CSS tokens (no hardcoded hex), four anti-references (x402/payments = governed capability spend, never crypto/web3/wallet). For each page, check feature *presence* (grep the feature name), not just counts.
-- `app/page.tsx` — the landing page (redesigned v4.57.1 as a 9-beat narrative: hero decision record → live demo → vs-tracing → four-call loop → stack tabs → enforcement boundary → use cases → control room → CTA). **The rendered feature lists are the inline arrays in this file** (`LOOP_STEPS`, `OPERATE_SURFACES`, plus `frameworkQuickstarts`/`signals` from landingData). The dead-array trap was removed in v2.6d (2026-07-03): if you're tempted to add a feature array to landingData, put the copy in `app/page.tsx` instead. After editing, grep `app/page.tsx` for the feature name to prove it renders. CAUTION: the `UseCases` tabs document *different* features — don't conflate.
-- `app/landingData.js` — keep its gated counts current (the MCP tool/resource strings are drift-gated). Only `frameworkQuickstarts` (rendered by `app/components/StackQuickstarts.tsx`) and `signals` (rendered by `app/page.tsx`) live here; everything else renders inline in `app/page.tsx`. (`corePrimitives` was removed in the v4.57.1 redesign.)
-- `app/downloads/page.tsx` — Node + Python SDK blurbs (keep feature lists in parity); SDK counts here must match `npm run sdk:count`.
-- `app/self-host/page.tsx` — **NOT optional**: the "What you just deployed" grid claims "the full governance API surface — every feature works out of the box," so a major subsystem missing a category card is a false completeness claim. Add a card (category + 4 feature lines) for any major new capability.
-- `app/connect/page.tsx` — integration onboarding: every install command, env var (`DASHCLAW_URL` = MCP server, `DASHCLAW_BASE_URL` = hooks; the SDK takes `baseUrl` as a constructor option, no env read), and package name must match the code. New capabilities only belong here if they add an integration path.
-- `app/guides/*` — framework guides: verify install commands and pins still work; never pin the `dashclaw` package to an old version (unpinned beats stale). A new feature rarely needs a new guide — accuracy is the bar here.
+### Agent facing sources
 
-## Freshness date-stamps (no old dates — but only the living ones)
+- `plugins/dashclaw/skills/dashclaw-governance/`: the governance skill. Update it when the guard, approval or recording protocol changes. The copies under `public/downloads/`, `.agents/`, `.claude/` and `.hermes/` are derived from it.
+- `hooks/`: the hook scripts. The copies in `plugins/dashclaw/hooks/` are derived. `hooks.json` and `run_hook.cjs` in that folder are authored.
+- `mcp-server/src/tools.ts` and `mcp-server/src/resources.ts`: written by hand. A new route adds no tool. Check that tool descriptions still match what the server does, and update `mcp-server/README.md` and `docs/integrations/mcp.md`.
+- `app/guides/platform/guide-source.json`: the platform guide catalogue. Use its `{{versions.*}}` and `{{counts.*}}` placeholders instead of numbers.
+- `plugins/dashclaw/PLUGIN_PARITY.md`: what each agent runtime supports.
 
-The operator's rule is *no stale dates anywhere*, which means the stamps that claim
-"current as of" must advance — while the dates that record history must not move.
-Pull today's date once (Phase 1) and apply it only to the first list.
+### Marketing, every ship
 
-### Advance to today — but only on a doc you actually edited this sweep
-| Stamp | File | Form |
-|---|---|---|
-| `last-verified` front-matter | `PROJECT_DETAILS.md` | `last-verified: <date>` |
-| `last-verified` front-matter | `docs/sdk-reference.md` | `last-verified: <date>` |
-| `last-verified` front-matter | `docs/sdk-parity.md` | `last-verified: <date>` |
-| "Last updated" footer | `.impeccable.md`, `brand/*` | `_Last updated: <date> …_` (only if the doc itself changed) |
+Read `.impeccable.md` first. Use a direct voice, lucide icons and CSS tokens, never hex values.
 
-Editing the doc but leaving its stamp behind is itself a stale-date bug — bump the two together.
+- `app/page.tsx`: the landing page. Its feature lists are arrays inside the file (`LOOP_STEPS`, `WEDGE_ROWS`, `SUPPORT_SURFACES`). Grep the file for the feature name after you edit, to prove the copy is there.
+- `app/landingData.js`: only the framework quickstarts. Do not add an export that no page renders.
+- `app/self-host/page.tsx`: the "What you just deployed" grid. Add any major new capability.
+- `app/downloads/page.tsx`: the SDK and bundle descriptions.
+- `app/connect/page.tsx`: install commands and environment variables must match the code. `DASHCLAW_URL` is for the MCP server and `DASHCLAW_BASE_URL` is for the hooks.
+- `app/guides/*`: check that install commands work. Do not pin the `dashclaw` package to an old version.
 
-### Never touch — these record history, a past date is correct
-- `CHANGELOG.md` release headings (`## [x.y.z] — <date>`) and every dated entry under them.
-- "shipped/landed/added on `<date>`" notes, commit-history references, ADR/spec dates.
-- Anything under `.supergoal/`, `.organism/`, `docs/superpowers/`, `docs/archive/AUDIT_FINDINGS.md`, `.audit-findings-full.md`, memory files, and other scratch/working artifacts — these are dated logs, not living docs (and most aren't even shipped surfaces).
+## Dates
 
-### A frozen clock in code is a bug, not a stamp
-A literal `new Date('YYYY-MM-DD')` in app code (vs `new Date()`) freezes that page's
-countdowns/filters to a fixed day. If your feature touched such a file, flag it as a
-code fix — it's not part of the doc sweep, but it is exactly the kind of "old date" that
-silently rots.
+- **Advance**, only on a doc you checked and edited: `last-verified` in a doc's header, and "Last updated" footers such as the one in `.impeccable.md`.
+- **Never change**: `CHANGELOG.md`, dated specs, plans and release notes, "shipped on" notes, and anything under `docs/archive/` or `docs/superpowers/`.
+- A fixed `new Date('...')` in app code that should mean "now" is a code bug, not a stamp.
 
-## The SDK-doc checklist (when ANY route or SDK method is added)
+## Boundaries that keep the docs true
 
-All of these must be updated together:
-1. `app/docs/page.js` (website docs)
-2. `sdk/README.md` (Node — serves `/docs` "Copy as Markdown" via `/api/docs/raw`)
-3. `sdk-python/README.md` (Python)
-4. `docs/sdk-parity.md` (parity matrix)
-5. `docs/api-inventory.md` (auto-regenerated by the pre-commit hook)
-6. `PROJECT_DETAILS.md` (route list / domain table)
-
-Then run: `npm run docs:check`, `npm run route-sql:check`, `npm run openapi:generate` + `openapi:check`, `npm run api:inventory:generate` + `api:inventory:check`.
-
-## Version bump + SDK release (Phases 5–6)
-
-DashClaw ships **one unified version** — `package.json`, `sdk/package.json`, and `sdk-python/pyproject.toml` must agree (`npm run version:sync:check`, in CI + pre-commit). That number also lives, by hand, in two more files; keep all of these in step:
-
-| File | Holds the version as | How it updates |
-|---|---|---|
-| `package.json` / `sdk/package.json` / `sdk-python/pyproject.toml` | the three authoritative manifests | `npm run version:set -- <x.y.z>` (never edit one alone) |
-| `package-lock.json` | locked dependency version | `npm install` after `version:set` |
-| `contracts/sdk/release-plan.json` | `node.current_version` + `python.current_version` (+ `reason`, `next_bump`) | edit by hand to match |
-| `CHANGELOG.md` | the `## [<x.y.z>] — <date>` heading | rename `[Unreleased]` → dated, then add a fresh empty `[Unreleased]` |
-
-All *displayed* version strings (Sidebar build stamp, `/docs`, `/downloads`) derive from the manifests at build time via `next.config.js` — never hardcode a version in `app/**`; `npm run version:check` enforces this.
-
-**Decide bump-or-not first:** compare `node -p "require('./package.json').version"` against `npm view dashclaw version`. Equal → the new work owes a bump. Manifest already ahead → a bump is staged; don't double-bump, just confirm the release-plan + CHANGELOG match.
-
-**Increment:** major = breaking SDK change; minor = additive method/route/subsystem; patch = platform-only / hardening / docs-accuracy sweep. The version *number* bumps on every ship (the unified manifests + `release-plan.json` must agree — both `version:sync:check` and `contracts:check` enforce it). The **publish** is what's conditional: republish the SDKs only when the SDK *source* changed this release (diff `git diff --name-only <base>..HEAD -- sdk sdk-python` before the bump). A platform-only ship advances the number but leaves npm + PyPI at the last SDK release.
-
-**Publishing is automated on tag push.** `release.yml` publishes the SDKs and `@dashclaw/cli` via OIDC trusted publishing when the version tag lands (each job skips versions already on the registry; the CLI job publishes only when `cli/package.json` is ahead of npm). `npm run release:sdks` is the owner-run local fallback (needs `npm login` + a PyPI token) and covers the same three packages; the Actions "Run workflow" button re-triggers publishing without a new tag. `@dashclaw/mcp-server` is published by its own workflow, `release-mcp-server.yml`, on any release tag (`v*` or `platform-v*`): npm via OIDC trusted publishing, then the MCP Registry via `mcp-publisher login github-oidc`, each skipped when that version is already there. `npm run release:mcp` is its owner-run local fallback.
-
-**Out of the sync check:** the plugin bundle (`plugins/dashclaw/.claude-plugin/plugin.json`) and the CLI version independently — bump those only if the plugin/CLI itself changed. **A `cli/**` source change without a `cli/package.json` bump ships stale bits under the same npm version — always bump the CLI version in the same commit.** For a **major** bump, leave the repo-root self-dep (`"dashclaw": "^4.x"`) on the OLD major until the SDK publish has run, or `npm ci` in CI fails on an unresolvable lockfile.
-
-## Boundary reminders (so docs stay truthful)
-
-- **FinOps / aggregation endpoints are repository functions, not SDK methods** — they don't change SDK counts and don't belong in SDK method lists.
-- **MCP tools are hand-curated** — new routes ≠ new tools.
-- **govern-not-do**: DashClaw records/polices/aggregates; it never holds a wallet or executes a provider call. Keep copy on the governance side of that line.
-- `dist/` is an untracked build output — ignore it.
+- An aggregation endpoint backed by a repository function is not an SDK method. Do not list it as one.
+- DashClaw governs, records and checks. It does not carry out an agent's goals for it.
+- Say "blocks" without qualification only where enforcement is mechanical. `docs/architecture/enforcement-boundary.md` has the rule.
+- **Major SDK version:** the root `package.json` depends on the published `dashclaw` package. Keep that range on the old major until the new one is on npm, or `npm ci` fails.

@@ -13,6 +13,7 @@
  */
 
 import { buildAgentDefense } from './agent-defense';
+import { TERMINAL_STATUSES } from './session-statuses';
 
 type Row = Record<string, any>;
 
@@ -53,10 +54,6 @@ export interface SessionRetro {
   goal_timeline: Array<{ goal: string; first_action_id: string | null; action_count: number }>;
   findings: RetroFinding[];
 }
-
-// Mirrors TERMINAL_STATUSES in app/lib/sessions.ts (not imported to keep this
-// module dependency-free of the DB layer for unit testing).
-const TERMINAL = new Set(['finished', 'failed', 'closed', 'completed', 'cancelled']);
 
 const DRIFT_RISK_FLOOR = 40;
 const SPIKE_RISK_FLOOR = 70;
@@ -270,7 +267,7 @@ export function buildSessionRetro(data: SessionRetroData): SessionRetro {
       agent_id: typeof session.agent_id === 'string' ? session.agent_id : null,
       status: typeof session.status === 'string' ? session.status : null,
       created_at: session.created_at ?? null,
-      ended_at: TERMINAL.has(String(session.status)) ? (session.updated_at ?? null) : null,
+      ended_at: TERMINAL_STATUSES.includes(String(session.status)) ? (session.updated_at ?? null) : null,
       action_count: actionsTotal,
     },
     posture,

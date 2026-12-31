@@ -18,6 +18,7 @@ import { useColumnTable, type TableColumn } from '../lib/useColumnTable';
 import { ColumnFilters, ColumnSort } from '../components/ColumnControls';
 import { SelectCheckbox } from '../components/selection/SelectCheckbox';
 import { BulkActionBar } from '../components/selection/BulkActionBar';
+import { TERMINAL_STATUSES } from '../lib/session-statuses';
 
 function timeAgo(dateString: string) {
   const seconds = Math.floor((Date.now() - new Date(dateString).getTime()) / 1000);
@@ -54,10 +55,6 @@ const statusBadge: Record<string, string> = {
 
 // Statuses the "Finished" filter rolls up (any non-failed terminal state).
 const FINISHED_STATUSES = ['finished', 'completed', 'closed', 'cancelled'];
-// All terminal statuses — a session in any of these has ended, so its duration
-// is frozen at updated_at. Includes 'failed' so OpenClaw 'completed' / 'failed'
-// sessions stop showing an ever-growing live duration.
-const TERMINAL_STATUSES = ['finished', 'failed', 'closed', 'completed', 'cancelled'];
 const FILTERS = ['all', 'running', 'blocked', 'failed', 'finished'];
 /** How many rows go on screen at a time. Sorting and filters work on all of them. */
 const ROWS = 100;

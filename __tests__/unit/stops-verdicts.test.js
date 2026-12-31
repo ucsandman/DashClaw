@@ -5,7 +5,7 @@
 // policy mode. This test recomputes all of it with the real evaluator, from
 // the stored hook contexts, and compares. A page can therefore never show a
 // verdict the code does not give: change the guard, a pack or the catalog and
-// this fails until `npm run stops:generate` is run and its diff committed.
+// `npm run derive` rebuilds it. This test recomputes it a second way.
 //
 // The hook half (literal tool call to hook context) is pinned by
 // hooks/tests/test_stops_hook_contexts.py.
@@ -35,7 +35,7 @@ import { SHORT_LIST_CAP } from '../../app/lib/guardrails/short-list.ts';
 import { INCIDENTS } from '../../app/lib/stops/catalog/incidents.js';
 
 const ROOT = process.cwd();
-const REGENERATE = 'Run `npm run stops:generate` and commit the result.';
+const REGENERATE = 'Run `npm run stops:generate` and commit hook-contexts.generated.json.';
 const DECISIONS = ['allow', 'warn', 'allow_contained', 'require_approval', 'block'];
 const plain = (value) => JSON.parse(JSON.stringify(value));
 const source = (file) => readFileSync(path.join(ROOT, file), 'utf8');

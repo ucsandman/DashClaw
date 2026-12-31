@@ -160,7 +160,11 @@ export const tools = {
 // Routing through a registered DashClaw capability instead (inner call is
 // guarded and recorded server side as well):
 //
-//   run: async (input) => JSON.stringify(await claw.invokeCapability('cap_abc123', input))
+//   run: async (input) => (await fetch(`${process.env.DASHCLAW_BASE_URL}/api/capabilities/cap_abc123/invoke`, {
+//     method: 'POST',
+//     headers: { 'x-api-key': process.env.DASHCLAW_API_KEY, 'content-type': 'application/json' },
+//     body: JSON.stringify(input),
+//   })).text()
 // ---------------------------------------------------------------------------
 
 export function toolDefinitions() {

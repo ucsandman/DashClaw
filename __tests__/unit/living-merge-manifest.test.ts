@@ -6,7 +6,8 @@ describe('living-merge manifest — generated projections', () => {
     'public/downloads/dashclaw-governance.zip',
     'public/downloads/dashclaw-governance-plugin.zip',
     'public/downloads/dashclaw-claude-code-hooks.zip',
-    'plugins/dashclaw/skills/dashclaw-governance/SKILL.md',
+    'public/downloads/dashclaw-governance/SKILL.md',
+    '.claude/skills/dashclaw-governance/SKILL.md',
     'plugins/dashclaw/hooks/dashclaw_pretool.py',
     'plugins/dashclaw/hooks/dashclaw_agent_intel/session_tracker.py',
     'docs/api-inventory.json',
@@ -23,8 +24,8 @@ describe('living-merge manifest — generated projections', () => {
 });
 
 describe('living-merge manifest — AUTHORED files MUST stay protected', () => {
-  // The load-bearing boundary: marking ANY of these merge=regenerate would
-  // silently DISCARD hand edits on merge. Guard it with a test.
+  // Listing ANY of these as generated would hide a real collision between two
+  // sessions, and `npm run derive` would overwrite the hand edits.
   const authored = [
     'sdk/dashclaw.js',
     'sdk/index.cjs',
@@ -36,7 +37,7 @@ describe('living-merge manifest — AUTHORED files MUST stay protected', () => {
     'plugins/dashclaw/.claude-plugin/plugin.json',
     'plugins/dashclaw/hooks/hooks.json',
     'hooks/dashclaw_pretool.py', // canonical source, NOT the plugin mirror
-    'public/downloads/dashclaw-governance/SKILL.md',
+    'plugins/dashclaw/skills/dashclaw-governance/SKILL.md', // the source, NOT the served copy
     'app/api/guard/route.ts',
     'middleware.js',
     'schema/schema.js',
@@ -52,9 +53,9 @@ describe('living-merge manifest — boundary invariants', () => {
     expect(isGenerated('plugins/dashclaw/hooks/dashclaw_pretool.py')).toBe(true); // mirror = generated
     expect(isGenerated('hooks/dashclaw_pretool.py')).toBe(false); // source = authored
   });
-  it('generates the plugin governance-skill mirror but protects its canonical source', () => {
-    expect(isGenerated('plugins/dashclaw/skills/dashclaw-governance/SKILL.md')).toBe(true);
-    expect(isGenerated('public/downloads/dashclaw-governance/SKILL.md')).toBe(false);
+  it('protects the authored governance skill and treats its copies as generated', () => {
+    expect(isAuthored('plugins/dashclaw/skills/dashclaw-governance/SKILL.md')).toBe(true);
+    expect(isGenerated('.agents/skills/dashclaw-governance/SKILL.md')).toBe(true);
   });
   it('has no empty patterns', () => {
     expect(GENERATED_PATTERNS.every((p) => p.length > 0)).toBe(true);

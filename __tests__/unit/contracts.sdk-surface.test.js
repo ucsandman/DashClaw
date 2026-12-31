@@ -31,66 +31,15 @@ describe('checkSdkSurface', () => {
             },
           },
         },
-        'release-plan': {
-          node: { current_version: '2.10.0', next_bump: 'minor' },
-          python: { current_version: '2.10.0', next_bump: 'none' },
-        },
       },
     }, {
       nodeMethods: ['invoke'],
       pythonMethods: { capabilities: [], workflows: [], model_strategies: [], knowledge: [] },
-      nodeVersion: '2.10.0',
-      pythonVersion: '2.10.0',
     });
 
     expect(result.ok).toBe(false);
     expect(result.findings[0].code).toBe('missing_node_sdk_method');
     expect(result.findings[0].message).toMatch(/test/i);
-  });
-
-  it('fails when the release plan version does not match the published SDK version', async () => {
-    const result = await checkSdkSurface({
-      sdk: {
-        'public-surface': {
-          node: {
-            canonical_root: 'execution.capabilities',
-            required_methods: ['invoke'],
-          },
-          python: {
-            domains: {
-              capabilities: {
-                canonical_root: 'capabilities',
-                required_methods: [],
-              },
-              workflows: {
-                canonical_root: 'workflows',
-                required_methods: [],
-              },
-              model_strategies: {
-                canonical_root: 'model_strategies',
-                required_methods: [],
-              },
-              knowledge: {
-                canonical_root: 'knowledge',
-                required_methods: [],
-              },
-            },
-          },
-        },
-        'release-plan': {
-          node: { current_version: '2.9.0', next_bump: 'minor' },
-          python: { current_version: '2.10.0', next_bump: 'none' },
-        },
-      },
-    }, {
-      nodeMethods: ['invoke'],
-      pythonMethods: { capabilities: [], workflows: [], model_strategies: [], knowledge: [] },
-      nodeVersion: '2.10.0',
-      pythonVersion: '2.10.0',
-    });
-
-    expect(result.ok).toBe(false);
-    expect(result.findings[0].code).toBe('node_release_plan_version_mismatch');
   });
 
   it('fails when the discovered Node public surface has undeclared methods', async () => {
@@ -122,16 +71,10 @@ describe('checkSdkSurface', () => {
             },
           },
         },
-        'release-plan': {
-          node: { current_version: '2.10.0', next_bump: 'minor' },
-          python: { current_version: '2.10.0', next_bump: 'none' },
-        },
       },
     }, {
       nodeMethods: ['invoke', 'test'],
       pythonMethods: { capabilities: [], workflows: [], model_strategies: [], knowledge: [] },
-      nodeVersion: '2.10.0',
-      pythonVersion: '2.10.0',
     });
 
     expect(result.ok).toBe(false);
@@ -139,7 +82,7 @@ describe('checkSdkSurface', () => {
     expect(result.findings[0].message).toMatch(/test/i);
   });
 
-  it('passes when required methods and release-plan versions are aligned', async () => {
+  it('passes when required methods are aligned', async () => {
     const result = await checkSdkSurface({
       sdk: {
         'public-surface': {
@@ -168,16 +111,10 @@ describe('checkSdkSurface', () => {
             },
           },
         },
-        'release-plan': {
-          node: { current_version: '2.10.0', next_bump: 'minor' },
-          python: { current_version: '2.10.0', next_bump: 'none' },
-        },
       },
     }, {
       nodeMethods: ['list', 'invoke', 'test'],
       pythonMethods: { capabilities: [], workflows: [], model_strategies: [], knowledge: [] },
-      nodeVersion: '2.10.0',
-      pythonVersion: '2.10.0',
     });
 
     expect(result.ok).toBe(true);
@@ -213,10 +150,6 @@ describe('checkSdkSurface', () => {
             },
           },
         },
-        'release-plan': {
-          node: { current_version: '2.10.0', next_bump: 'minor' },
-          python: { current_version: '2.10.0', next_bump: 'minor' },
-        },
       },
     }, {
       nodeMethods: ['invoke'],
@@ -226,8 +159,6 @@ describe('checkSdkSurface', () => {
         model_strategies: [],
         knowledge: [],
       },
-      nodeVersion: '2.10.0',
-      pythonVersion: '2.10.0',
     });
 
     expect(result.ok).toBe(false);
@@ -264,10 +195,6 @@ describe('checkSdkSurface', () => {
             },
           },
         },
-        'release-plan': {
-          node: { current_version: '2.10.0', next_bump: 'minor' },
-          python: { current_version: '2.10.0', next_bump: 'minor' },
-        },
       },
     }, {
       nodeMethods: ['invoke'],
@@ -277,8 +204,6 @@ describe('checkSdkSurface', () => {
         model_strategies: [],
         knowledge: [],
       },
-      nodeVersion: '2.10.0',
-      pythonVersion: '2.10.0',
     });
 
     expect(result.ok).toBe(false);
@@ -286,7 +211,7 @@ describe('checkSdkSurface', () => {
     expect(result.findings[0].message).toMatch(/test_capability/i);
   });
 
-  it('passes when required Python methods and release-plan versions are aligned', async () => {
+  it('passes when required Python methods are aligned', async () => {
     const result = await checkSdkSurface({
       sdk: {
         'public-surface': {
@@ -325,10 +250,6 @@ describe('checkSdkSurface', () => {
             },
           },
         },
-        'release-plan': {
-          node: { current_version: '2.10.0', next_bump: 'minor' },
-          python: { current_version: '2.10.0', next_bump: 'minor' },
-        },
       },
     }, {
       nodeMethods: ['invoke'],
@@ -348,8 +269,6 @@ describe('checkSdkSurface', () => {
         model_strategies: [],
         knowledge: [],
       },
-      nodeVersion: '2.10.0',
-      pythonVersion: '2.10.0',
     });
 
     expect(result.ok).toBe(true);
@@ -389,10 +308,6 @@ describe('checkSdkSurface', () => {
             },
           },
         },
-        'release-plan': {
-          node: { current_version: '2.10.0', next_bump: 'minor' },
-          python: { current_version: '2.10.0', next_bump: 'minor' },
-        },
       },
     }, {
       nodeMethods: ['invoke'],
@@ -402,8 +317,6 @@ describe('checkSdkSurface', () => {
         model_strategies: [],
         knowledge: [],
       },
-      nodeVersion: '2.10.0',
-      pythonVersion: '2.10.0',
     });
 
     expect(result.ok).toBe(false);
@@ -440,10 +353,6 @@ describe('checkSdkSurface', () => {
             },
           },
         },
-        'release-plan': {
-          node: { current_version: '2.10.0', next_bump: 'minor' },
-          python: { current_version: '2.10.0', next_bump: 'minor' },
-        },
       },
     }, {
       nodeMethods: ['invoke'],
@@ -453,8 +362,6 @@ describe('checkSdkSurface', () => {
         model_strategies: [],
         knowledge: [],
       },
-      nodeVersion: '2.10.0',
-      pythonVersion: '2.10.0',
     });
 
     expect(result.ok).toBe(false);
@@ -494,10 +401,6 @@ describe('checkSdkSurface', () => {
             },
           },
         },
-        'release-plan': {
-          node: { current_version: '2.10.0', next_bump: 'minor' },
-          python: { current_version: '2.10.0', next_bump: 'minor' },
-        },
       },
     }, {
       nodeMethods: ['invoke'],
@@ -507,8 +410,6 @@ describe('checkSdkSurface', () => {
         model_strategies: ['list_model_strategies'],
         knowledge: [],
       },
-      nodeVersion: '2.10.0',
-      pythonVersion: '2.10.0',
     });
 
     expect(result.ok).toBe(false);
@@ -545,10 +446,6 @@ describe('checkSdkSurface', () => {
             },
           },
         },
-        'release-plan': {
-          node: { current_version: '2.10.0', next_bump: 'minor' },
-          python: { current_version: '2.10.0', next_bump: 'minor' },
-        },
       },
     }, {
       nodeMethods: ['invoke'],
@@ -558,8 +455,6 @@ describe('checkSdkSurface', () => {
         model_strategies: ['list_model_strategies', 'complete_with_strategy'],
         knowledge: [],
       },
-      nodeVersion: '2.10.0',
-      pythonVersion: '2.10.0',
     });
 
     expect(result.ok).toBe(false);
@@ -599,10 +494,6 @@ describe('checkSdkSurface', () => {
             },
           },
         },
-        'release-plan': {
-          node: { current_version: '2.10.0', next_bump: 'minor' },
-          python: { current_version: '2.10.0', next_bump: 'minor' },
-        },
       },
     }, {
       nodeMethods: ['invoke'],
@@ -612,8 +503,6 @@ describe('checkSdkSurface', () => {
         model_strategies: ['complete_with_strategy'],
         knowledge: ['list_knowledge_collections'],
       },
-      nodeVersion: '2.10.0',
-      pythonVersion: '2.10.0',
     });
 
     expect(result.ok).toBe(false);
@@ -650,10 +539,6 @@ describe('checkSdkSurface', () => {
             },
           },
         },
-        'release-plan': {
-          node: { current_version: '2.10.0', next_bump: 'minor' },
-          python: { current_version: '2.10.0', next_bump: 'minor' },
-        },
       },
     }, {
       nodeMethods: ['invoke'],
@@ -663,8 +548,6 @@ describe('checkSdkSurface', () => {
         model_strategies: ['complete_with_strategy'],
         knowledge: ['list_knowledge_collections', 'search_knowledge_collection'],
       },
-      nodeVersion: '2.10.0',
-      pythonVersion: '2.10.0',
     });
 
     expect(result.ok).toBe(false);

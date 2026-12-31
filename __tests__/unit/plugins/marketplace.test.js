@@ -28,21 +28,30 @@ describe('.claude-plugin/marketplace.json', () => {
     expect(mkt.owner?.name).toBeTruthy();
   });
 
-  it('lists the dashclaw plugin with a resolvable source', () => {
+  // The built plugin (hook mirrors, real version) lives on the stable branch,
+  // so the marketplace reads it from there, never from main.
+  it('lists the dashclaw plugin from the stable branch that release.json names', () => {
     expect(Array.isArray(mkt.plugins)).toBe(true);
     expect(mkt.plugins).toHaveLength(1);
     const entry = mkt.plugins[0];
     expect(entry.name).toBe('dashclaw');
-    const pluginRoot = mkt.metadata?.pluginRoot ?? '.';
-    const pluginDir = join(ROOT, pluginRoot, entry.source);
-    expect(existsSync(join(pluginDir, '.claude-plugin', 'plugin.json'))).toBe(true);
+    expect(entry.source).toEqual({
+      source: 'git-subdir',
+      url: 'https://github.com/ucsandman/DashClaw.git',
+      path: 'plugins/dashclaw',
+      ref: 'stable',
+    });
+    expect(existsSync(join(ROOT, entry.source.path, '.claude-plugin', 'plugin.json'))).toBe(true);
+    // One name, three readers: the push script, this file and the CLI lookup.
+    const { stableBranch } = JSON.parse(readFileSync(join(ROOT, 'release.json'), 'utf8'));
+    expect(entry.source.ref).toBe(stableBranch);
+    expect(readFileSync(join(ROOT, 'cli', 'lib', 'up', 'fetch-app.js'), 'utf8')).toContain(`const STABLE_BRANCH = '${stableBranch}';`);
   });
 
   it('marketplace plugin name matches the plugin manifest name', () => {
     const entry = mkt.plugins[0];
-    const pluginRoot = mkt.metadata?.pluginRoot ?? '.';
     const manifest = JSON.parse(
-      readFileSync(join(ROOT, pluginRoot, entry.source, '.claude-plugin', 'plugin.json'), 'utf8')
+      readFileSync(join(ROOT, entry.source.path, '.claude-plugin', 'plugin.json'), 'utf8')
     );
     expect(manifest.name).toBe(entry.name);
   });

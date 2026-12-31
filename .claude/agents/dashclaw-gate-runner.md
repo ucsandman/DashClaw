@@ -13,7 +13,7 @@ You run DashClaw's verification gates and report results compactly. You do NOT f
 1. `npm run lint`
 2. `npx vitest run` — the **full** suite (targeted runs miss regressions in unrelated files; never narrow it unless the caller explicitly scoped it)
 3. `npm run build` — the canonical build command (Turbopack since 2026-06-10).
-4. Contract checks if the caller mentions routes/SDK/schema changed: `npm run route-sql:check`, `npm run openapi:check`, `npm run api:inventory:check`, `npm run version:check`, `npm run version:sync:check`.
+4. Contracts, always: `npm run derive`, then `npm run derive:check`, then `npm run invariants`. The last one runs script syntax, docs links, route SQL, surface budget, version literals and the contracts check, and lists every failure. Add `npm run typecheck` if a `.ts` or `.tsx` file changed.
 
 Run each, capturing output to a file in the OS temp dir — `LOG=$(mktemp -t gate-lint-XXXX.log); ... > "$LOG" 2>&1` — check the exit code, then `grep`/read only the error/fail lines from the log. Do not echo passing output. NEVER use a repo-relative log path (`> gate-lint.log` litters the repo root) and NEVER a Windows backslash path in Git Bash (`> C:\temp\gate-lint.log` mangles to a cwd file named `Ctempgate-lint.log`).
 
@@ -28,7 +28,7 @@ GATE RESULT: PASS | FAIL
 - lint:      pass | fail
 - vitest:    pass | fail  (N passed / M failed of T)
 - build:     pass | fail
-- contracts: pass | fail | skipped
+- contracts: pass | fail
 
 FAILURES (only if any):
 [gate] <file>:<line or test name>

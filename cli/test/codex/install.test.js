@@ -360,6 +360,19 @@ describe('codexHome / codexConfigPath / codexHooksDir', () => {
 });
 
 describe('installCodex (end-to-end)', () => {
+  it('names npm run derive when the MCP server has not been built', async () => {
+    const repoRoot = makeTempDir('dc-codex-underived-');
+    fs.mkdirSync(path.join(repoRoot, 'mcp-server', 'bin'), { recursive: true });
+    fs.writeFileSync(path.join(repoRoot, 'mcp-server', 'bin', 'dashclaw-mcp.js'), '');
+    const codexHomeDir = path.join(makeTempDir('dc-codex-home-'), 'codex');
+
+    await assert.rejects(
+      installCodex({ repoRoot, env: { CODEX_HOME: codexHomeDir }, trustHooks: false, logger: silentLogger }),
+      /npm run derive/,
+    );
+    assert.equal(fs.existsSync(codexHomeDir), false, 'nothing may be written');
+  });
+
   it('installs hooks, merges config, drops AGENTS.md', async () => {
     const codexHomeDir = makeTempDir('dc-codex-home-');
     const projectDir = makeTempDir('dc-codex-proj-');
@@ -381,6 +394,7 @@ describe('installCodex (end-to-end)', () => {
       'dashclaw_stop.py',
       'enforcement_liveness_probe.py',
       'dashclaw_scope_sync.py',
+      'dashclaw_db_containment.py',
     ]) {
       assert.equal(
         fs.existsSync(path.join(codexHomeDir, 'hooks', 'dashclaw', file)),

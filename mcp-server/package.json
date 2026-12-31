@@ -1,6 +1,6 @@
 {
   "name": "@dashclaw/mcp-server",
-  "version": "3.1.13",
+  "version": "0.0.0-dev",
   "mcpName": "io.github.ucsandman/dashclaw",
   "description": "DashClaw policy checks, approvals, action records, and governed execution of registered HTTP capabilities over MCP.",
   "type": "module",
@@ -57,6 +57,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "verify": "npm run test -- test/route-drift.test.ts && npm run typecheck && npm run build && npm test && npm audit",
+    "prepack": "npm run build",
     "prepublishOnly": "npm run verify"
   },
   "dependencies": {

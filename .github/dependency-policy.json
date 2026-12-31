@@ -8,7 +8,7 @@
   "requiredChecks": [
     {
       "workflow": ".github/workflows/ci.yml",
-      "jobs": ["build-and-test", "startup-smoke", "hosted-integration"]
+      "jobs": ["build-and-test", "python", "startup-smoke", "hosted-integration"]
     },
     {
       "workflow": ".github/workflows/codeql.yml",
@@ -22,7 +22,7 @@
     {
       "directory": "/",
       "automerge": true,
-      "tests": "ci.yml build-and-test, startup-smoke and hosted-integration",
+      "tests": "ci.yml build-and-test, python, startup-smoke and hosted-integration",
       "allow": [
         "@cfworker/json-schema",
         "@isaacs/nonrecursive-glob-match",

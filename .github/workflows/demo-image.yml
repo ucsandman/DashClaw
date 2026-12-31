@@ -9,6 +9,8 @@ on:
       - 'app/**'
       - 'sdk/**'
       - 'scripts/run-demo.mjs'
+      - 'scripts/release/**'
+      - 'release.json'
       - 'packages/dashclaw-demo/**'
   workflow_dispatch:
 
@@ -22,6 +24,18 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Versions are computed from history, so the whole history is needed.
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      # The Docker build context has no .git, so the versions are written to
+      # release/stamp.json here and read from it inside the build.
+      - name: Write the version stamp for the build context
+        run: node scripts/release/derive.mjs --versions-only
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v4

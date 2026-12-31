@@ -2,7 +2,7 @@
   "id": "dashclaw-governance",
   "name": "DashClaw Governance",
   "description": "Policy checks, remote approvals, and execution claims at OpenClaw's supported tool hook boundary.",
-  "version": "1.6.8",
+  "version": "0.0.0-dev",
   "entry": "dist/index.js",
   "main": "./dist/index.js",
   "configSchema": {
@@ -52,7 +52,9 @@
       },
       "highRiskTools": {
         "type": "array",
-        "items": { "type": "string" },
+        "items": {
+          "type": "string"
+        },
         "default": [],
         "description": "Tool names that should always get risk_score 80+ (e.g. bash, exec, deploy)"
       },
@@ -64,16 +66,50 @@
     }
   },
   "uiHints": {
-    "dashclawApiKey": { "sensitive": true, "label": "DashClaw API Key" },
-    "dashclawUrl": { "label": "DashClaw URL", "placeholder": "https://my-dashclaw.vercel.app" },
-    "baseUrl": { "label": "DashClaw URL (alias)", "advanced": true },
-    "apiKey": { "sensitive": true, "label": "DashClaw API Key (alias)", "advanced": true },
-    "agentId": { "label": "Agent ID" },
-    "defaultModel": { "label": "Default model (for cost pricing)", "placeholder": "openai-codex/gpt-5.4", "advanced": true },
-    "failClosed": { "label": "Fail-closed when DashClaw unreachable", "advanced": true },
-    "autoPairing": { "label": "Auto-answer pairing requests", "advanced": true },
-    "riskScoreDefault": { "label": "Default risk score", "advanced": true },
-    "highRiskTools": { "label": "High-risk tool names", "advanced": true },
-    "approvalWaitMs": { "label": "Approval wait (ms)", "advanced": true }
+    "dashclawApiKey": {
+      "sensitive": true,
+      "label": "DashClaw API Key"
+    },
+    "dashclawUrl": {
+      "label": "DashClaw URL",
+      "placeholder": "https://my-dashclaw.vercel.app"
+    },
+    "baseUrl": {
+      "label": "DashClaw URL (alias)",
+      "advanced": true
+    },
+    "apiKey": {
+      "sensitive": true,
+      "label": "DashClaw API Key (alias)",
+      "advanced": true
+    },
+    "agentId": {
+      "label": "Agent ID"
+    },
+    "defaultModel": {
+      "label": "Default model (for cost pricing)",
+      "placeholder": "openai-codex/gpt-5.4",
+      "advanced": true
+    },
+    "failClosed": {
+      "label": "Fail-closed when DashClaw unreachable",
+      "advanced": true
+    },
+    "autoPairing": {
+      "label": "Auto-answer pairing requests",
+      "advanced": true
+    },
+    "riskScoreDefault": {
+      "label": "Default risk score",
+      "advanced": true
+    },
+    "highRiskTools": {
+      "label": "High-risk tool names",
+      "advanced": true
+    },
+    "approvalWaitMs": {
+      "label": "Approval wait (ms)",
+      "advanced": true
+    }
   }
 }

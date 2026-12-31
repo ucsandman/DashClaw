@@ -46,7 +46,7 @@ export default function PlatformGuidePage() {
               <span className="tabular-nums">{counts.experimental || 0} experimental</span>
               <span className="tabular-nums">{counts.deprecated || 0} deprecated</span>
               <span className="tabular-nums">{counts.archived || 0} archived</span>
-              <span>generated {generatedAt}</span>
+              <span>examples captured {generatedAt}</span>
             </div>
           </div>
         </section>

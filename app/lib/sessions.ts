@@ -1,5 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { SessionRetroData } from './session-retro';
+import { TERMINAL_STATUSES } from './session-statuses';
+
+export { TERMINAL_STATUSES };
 
 type SqlClient = {
   (s: TemplateStringsArray, ...v: unknown[]): Promise<Record<string, unknown>[]>;
@@ -13,12 +16,6 @@ declare global {
   // eslint-disable-next-line no-var
   var __dashclaw_sessions_table_checked: boolean | undefined;
 }
-
-// Statuses that mean a session has ended. Used both to compute a session's
-// effective end time (for the action-window fallback) and shared with the
-// frontend duration logic. A session in any of these is "done"; everything
-// else is treated as live.
-export const TERMINAL_STATUSES = ['finished', 'failed', 'closed', 'completed', 'cancelled'];
 
 // The session↔action match predicate, shared by the aggregate counts and
 // getSessionActions so the "# Actions" card and the actions list can never

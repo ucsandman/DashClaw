@@ -146,12 +146,12 @@ Auth chain: middleware strips client-sent `x-org-id`/`x-org-role`/`x-user-id` �
 **Request:**
 ```json
 {
-  "decision": "approved",
+  "decision": "allow",
   "reasoning": "Reviewed deployment plan — safe to proceed"
 }
 ```
 
-**Decision values:** `approved`, `denied`
+**Decision values:** `allow`, `deny`
 
 ---
 
@@ -206,9 +206,9 @@ Three of those are the **enforcement-visibility** set — they answer "is govern
 **Response:**
 ```json
 {
-  "status": "ok",
-  "database": "connected",
-  "version": "2.x.x"
+  "status": "healthy",
+  "version": "x.y.z",
+  "checks": { "database": { "status": "healthy" } }
 }
 ```
 
@@ -216,50 +216,20 @@ Three of those are the **enforcement-visibility** set — they answer "is govern
 
 ## Extension Routes
 
-### Compliance
-- `POST /api/compliance/exports` — Create compliance export
-- `GET /api/compliance/exports` — List exports
-- `GET /api/compliance/exports/:id` — Get export details
-- `GET /api/compliance/exports/:id/download` — Download export
-- `GET /api/compliance/evidence` — Get live compliance evidence
-
-### Drift Detection
-- `POST /api/drift/:agentId/baselines` — Compute drift baselines
-- `POST /api/drift/:agentId/detect` — Run drift detection
-- `GET /api/drift/:agentId/alerts` — List drift alerts
-- `GET /api/drift/:agentId/stats` — Get drift statistics
-
-### Evaluations
-- `POST /api/evaluations/scorers` — Create scorer
-- `GET /api/evaluations/scorers` — List scorers
-- `POST /api/evaluations/scores` — Create score
-- `POST /api/evaluations/runs` — Create eval run
-- `GET /api/evaluations/stats` — Get eval statistics
-
-### Scoring
-- `POST /api/scoring/profiles` — Create scoring profile
-- `POST /api/scoring/:profileId/score` — Score action with profile
-- `POST /api/scoring/:profileId/calibrate` — Auto-calibrate profile
-
-### Prompts
-- `POST /api/prompts/templates` — Create prompt template
-- `POST /api/prompts/render` — Render prompt with variables
-- `POST /api/prompts/templates/:id/versions` — Create version
-- `POST /api/prompts/templates/:id/versions/:vid/activate` — Activate version
-
-### Learning
-- `POST /api/learning/velocity` — Compute learning velocity
-- `POST /api/learning/curves` — Compute learning curves
-- `GET /api/learning/summary` — Get analytics summary
-
 ### Webhooks
 - `POST /api/webhooks` — Create webhook subscription
 - `GET /api/webhooks` — List webhooks
 - `POST /api/webhooks/:id/test` — Send test event
 
 ### Agents
-- `POST /api/agents` — Register agent
-- `POST /api/agents/heartbeat` — Send heartbeat
+- `GET /api/agents` — List the agents that recorded an action
+
+### Evidence
+- `POST /api/artifacts/evidence-bundle` — The signed evidence bundle of one action
+- `POST /api/integrity/verify` — Check a signed receipt or bundle, no API key needed
+- `GET /api/integrity/jwks` — The public signing key
+
+An agent is registered by its first recorded action. The generated list of every route is `docs/api-inventory.md`, which `npm run derive` builds.
 
 ---
 
@@ -272,16 +242,6 @@ Three of those are the **enforcement-visibility** set — they answer "is govern
 | `as_` | Assumptions |
 | `act_gd_` | Guard decisions |
 | `pol_` | Policies |
-| `sn_` | Snippets |
-| `mt_` | Message threads |
-| `ct_` | Context threads |
-| `es_`, `sc_`, `er_` | Evaluation (scorers, scores, runs) |
-| `pt_`, `pv_` | Prompt (templates, versions) |
-| `fb_` | Feedback |
-| `ce_`, `cs_` | Compliance (exports, schedules) |
-| `da_`, `db_`, `ds_` | Drift (alerts, baselines, snapshots) |
-| `sp_`, `sd_`, `ps_` | Scoring (profiles, dimensions, scores) |
-| `rt_` | Risk templates |
 
 ## Rate Limits
 

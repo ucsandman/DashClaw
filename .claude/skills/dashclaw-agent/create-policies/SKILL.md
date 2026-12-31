@@ -4,7 +4,6 @@ description: Create and test DashClaw guard policies for agent governance
 license: MIT
 metadata:
   author: ucsandman
-  version: "1.0.0"
   category: configuration
 ---
 
@@ -118,14 +117,17 @@ const response = await fetch(`${baseUrl}/api/policies`, {
 });
 ```
 
-### Via Legacy SDK Policy Packs
+### Via Policy Packs
 ```javascript
-import { DashClaw } from 'dashclaw/legacy';
-
-const claw = new DashClaw({ baseUrl, apiKey, agentId });
-
-// Import a preset pack
-await claw.importPolicies({ pack: 'enterprise-strict' });
+// POST /api/policies/import, with an admin key. In Python: claw.import_policies(pack="enterprise-strict")
+await fetch(`${baseUrl}/api/policies/import`, {
+  method: 'POST',
+  headers: {
+    'Content-Type': 'application/json',
+    'x-api-key': process.env.DASHCLAW_API_KEY
+  },
+  body: JSON.stringify({ pack: 'enterprise-strict' })
+});
 // Available packs: enterprise-strict, smb-safe, startup-growth, development
 ```
 
@@ -151,16 +153,16 @@ const result = await fetch(`${baseUrl}/api/policies/test`, {
 // Response: which policies would trigger and what decisions they'd produce
 ```
 
-### Test All Policies (Legacy SDK)
-```javascript
-const results = await claw.testPolicies();
-// Returns pass/fail for each policy with explanation
+### Test All Policies (Python SDK)
+```python
+results = claw.test_policies()
+# Returns pass/fail for each policy with explanation
 ```
 
 ### Generate Proof Report
-```javascript
-const report = await claw.getProofReport({ format: 'md' });
-// Generates compliance-ready report showing all policies and their test results
+```python
+report = claw.get_proof_report(format="md")
+# Generates compliance-ready report showing all policies and their test results
 ```
 
 ## Common Policy Patterns

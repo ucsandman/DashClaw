@@ -7,7 +7,7 @@ on:
     # paths filter would see zero changed files and silently skip most tag runs. Run on every
     # main push and every v* tag instead of trying to filter both cleanly in one block.
     branches: [main]
-    tags: ['v*']
+    tags: ['v[0-9]*']
   workflow_dispatch:
 
 jobs:
@@ -20,6 +20,9 @@ jobs:
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Versions are computed from history, so the whole history is needed.
+          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v7

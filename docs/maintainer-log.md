@@ -277,6 +277,218 @@ This release carries it: platform and both SDKs 5.41.2, governance plugin 3.5.1
 and OpenClaw plugin 1.6.6. There is no database migration. Clients that are not
 updated keep asking for approval when a command holds a masked value.
 
+## 2026-12-29 — Derived files leave the repo, and a release becomes a function of a commit
+
+This entry describes a pull request, not a ship. Nothing here is on main yet,
+nothing was tagged and nothing was published. Wes set that boundary for the
+session and it held.
+
+The problem was measured before it was touched. Of the last 1,000 commits on
+main, 45 percent changed a file that is computed from another file: a version
+number in a manifest, a plugin bundle, a copy of a hook, the API inventory, a
+count in a README. Fourteen checks ran before any test, most of them to notice
+when one of those copies had gone stale. The registries trailed the repo
+anyway, because a publish waited for a person at a terminal.
+
+The change has one idea. A derived file is built, never committed.
+`release.json` is now the single list: every unit with its starting version,
+and every derived path with the source it comes from. `npm run derive`
+builds all of them on install, on dev start, on build and before the tests.
+Versions are computed from history: a `feat` commit that touches a unit raises
+its minor, any other commit raises its patch. Manifests on main hold a
+placeholder. Two machines at the same commit always compute the same numbers,
+and no person or agent edits one.
+
+A release is one commit that sits one step off main. It holds the source tree
+plus every derived file and the real version numbers. Tags point at it and the
+publish workflows build from it. Before anything leaves, the workflow rebuilds
+that commit from its parent and compares the two trees byte for byte. That
+check is what replaces the person at the terminal. Publishing itself uses
+trusted publishing, so there is no token for anyone to hold.
+
+Section 4 of the charter says publishes stay human. This work does not change
+that and could not. The release workflow ships switched off. With the switch
+off, a merge prints a plan and Wes publishes with one click. Turning it on is
+his decision, and a proposed wording for the charter is in
+`docs/releases/charter-amendment-proposal.md` for him to accept or reject.
+
+What went wrong along the way, all found before the pull request opened. A
+test agent found three bugs in the release core: a failed verification leaked
+its temporary worktree, and two places read the history of an unrelated outer
+repository when a release tarball was unpacked inside one. A documentation
+agent, told to trust only the code, found that a change to one unit's starting
+version alone would be tagged but never published, because the workflow
+dispatched on the wrong tag. Each package is now published from its own tag.
+The first measurement of the baseline was also wrong: an early path list gave
+32 percent where the careful count gives 45.
+
+A security review came after the pull request opened, and it stopped the merge.
+The first version of the release job installed npm packages while holding a
+token that could push tags, and the MCP server job installed the whole platform
+while it could publish. One bad dependency could have shipped to every user
+with real provenance. The jobs are now split: what installs and builds can only
+read, and what can write or publish installs nothing. A test holds that line.
+The review also found that a branch named `release` can never exist here,
+because `release/5.40.7` does, so the branch is called `stable`. The owner had
+already been told to create it under the wrong name. The lesson: test an
+instruction before giving it, the same as code.
+
+Then the hidden test. A separate agent took 42 past drift incidents from this
+log and seeded them again. Of those, 20 could no longer happen, 9 were caught,
+12 went through and one no longer applied. Two of the twelve were regressions:
+the guide check that this work deleted had still guarded typed versions in the
+guide data and the age of its captured examples. The author of the fix never
+saw the seeds, only the kind of hole behind each miss, and closed each kind:
+
+- Two published packages, the OpenClaw plugin and the demo launcher, were not
+  in `release.json` at all. They are units now, and a test wants every package
+  that is not private to be one.
+- The build script and the compiler count as part of the package they build.
+- What used to surface only at publish time (an entry that points at source, a
+  `files` list that forgets a file, a missing repository field) is a test.
+- The installed hook copies in `.claude/hooks/` had fallen behind `hooks/`.
+  They are derived now, and a test finds any other tracked copy, also one that
+  has already drifted.
+- CI asks a running server for every captured example in the guide and
+  compares the shape, so an example is current or the run is red.
+- The version and count checks read every current doc, the guide data and all
+  shipped code, where they used to read a list of files. An install command may
+  not name a version at all.
+- Tables that two files keep by hand, often one in Python and one in JavaScript,
+  are compared from their real sources in `constant-parity.test.js`. Where two
+  files can import one list, they do, and there is no row.
+
+The last one paid for itself at once. Both CLI installers forgot to copy
+`dashclaw_db_containment.py`, so an install made with the CLI skipped database
+containment and the database credential scrub without a word. `npm run doctor`
+ran two checks and never printed them. The secret filter of the agent importer
+had a token pattern that could not match. All three are fixed. Differences that
+are a choice about policy, such as a purchase address that only one side
+recognizes, are listed in the test as "Open:" for the owner to decide.
+
+While this pull request was open, main shipped a release the old way. Merging
+it gave 33 conflicts, and nearly every one was a version, a count or a built
+file: the exact lines this work removes. It also showed a hole. The hand made
+release tag had the same version as the `start` written here, so the first
+automatic release would have looked finished and been skipped. The starts are
+now above it, and the plan, the cut and the daily check stop with an error when
+that version was already released by hand, under any of its tag names or
+straight to a registry. The same comparison test found one
+real miss in the new code: pack previews did not know the two new policy types
+and would have shown a hard deny as a warning.
+
+The second run of the hidden test found no miss among the 42: 23 prevented, 18
+caught, one no longer applies. Then the same agent invented 69 new mistakes of
+the same kinds, and 36 went through. That number is the more honest one. The
+past is covered and the next mistake is only partly covered. One round of
+fixes followed, again without a look at the seeds:
+
+- The worst one was silent. A `start` set below a released version, or a path
+  list that stops counting a commit, gives a number the registry has already
+  passed. The unit was skipped as old and the daily check stayed green. The
+  plan now knows the commit each release was cut from, so it can tell an old
+  commit that is run again from a number that went backwards.
+- A registry that did not answer counted as fine. It is asked three times now,
+  and then the check fails and says that it could not ask.
+- The job that pushes tags accepted whatever bundle it was handed. It now wants
+  the exact commit that the build job verified.
+- Path lists, plugin configs, runtime data files and undeclared dependencies
+  are tested in general form, from what each package really ships. That test
+  found that the app serves three prompt files from `docs/`, which no version
+  counted.
+- The guide check compares the call, the status and the sample code, and not
+  only the shape of the answer.
+- The version and count checks also read installers, image recipes,
+  requirements files and static pages. They stopped blocking seven kinds of
+  ordinary sentence, such as how many tools an agent used in one run. A true
+  sentence that no rule foresees gets a comment with its reason.
+
+Main moved again meanwhile, with the `/stops` pages. Their verdict file is
+computed from the guard, so it is derived now. The hook contexts next to it
+need Python to make, which a build host may not have. They are the one
+generated file that stays committed, and CI makes them again and compares.
+
+That step broke CI, and the way it broke matters more than the break. All local
+runs were on Node 22 and CI runs on Node 20, where the loader takes the app's
+files for the old module format. The first error was loud. The next one was
+not: with a partial fix, most policy packs failed to load, the generator noted
+them as skipped, and the public page would have lost them without a word. The
+generator is bundled with esbuild now, the bytes are the same on Node 20, 22
+and 24, and a skipped pack stops the build. The rule: run the full suite on the
+oldest Node we support before a push, not on the newest one at hand.
+
+5.41.2, 5.42.0, 5.43.0 and 5.44.0 then shipped by hand and are merged in. Each
+took the planned start number again. The platform and the SDKs now start at
+5.45.0 and the plugin at 3.7.0.
+
+The third run of the hidden test has the same score on the 42: no miss. Of the
+36 that went through before, 30 are stopped. Then the agent wrote 25 new ones,
+and 19 went through. Half of its ordinary edits were blocked by mistake. The
+lesson of the second run holds: the past is covered, and a new kind of mistake
+is found by doing what a user does, not by one more comparison of files. One
+more round of fixes followed, from the kinds alone:
+
+- Nothing installed the packages. A missing install script or a command that no
+  shell can start passed every check and would have broken `npm install` for
+  everybody. CI packs, installs and starts each package now
+  (`npm run install:check`).
+- The release starts when the workflow named CI ends. Renaming CI would have
+  stopped every release without a word. A test ties the two names together, and
+  others tie each timeout to the wait it has to cover.
+- The SDK calls in the docs are checked against the SDKs. That found docs for
+  methods that are gone, a pairing timeout a thousand times too short, a
+  LangChain snippet on `/connect` with an import that does not exist, and a
+  Muse guide that called two methods nobody has. The Codex guide named the hook
+  timeout in a way that Codex ignores.
+- The Hermes adapter ended the hook after 30 seconds, and the guard call and the
+  approval wait together may take 35.
+- The version check knows whose a number is from the word in front of it, so the
+  long list of other products is gone. The count check lets small numbers and
+  other people's tools pass.
+
+The fourth run was the last. Of the 25 cases, 21 are stopped now, and none of 21
+ordinary edits was blocked by mistake. Nothing that was stopped before got
+through. Then the agent aimed ten new cases at places where nothing looked, and
+all ten went through. The cheap kinds have a check now, proven by my own tests
+only: names of packages, tools, settings, commands and routes that do not exist,
+a database column without a migration, and code that needs a newer Node or
+Python than we promise. Those checks found real mistakes on their first run.
+Docs still described half a dozen features that version 5 removed, demo data
+named an SDK package that nobody owns, and the SDK types missed a status that
+the server returns. A change marked as breaking now gets a note in the release
+plan, because a major version stays a decision. Four small kinds stay open, such
+as a loose count in a sentence and an option in the platform guide that no
+method has.
+
+The last look before review was at the clock, and it found two mistakes of mine.
+I had written that CI takes four to six minutes. The suite has grown since, and
+it took up to nine and a half, which used up most of the 15 minutes a release
+may take. And I had written that most hook tests do not run in CI. They do,
+under the name of the Python SDK suite, and that step was the slow one. It is a
+job of its own now, next to the others.
+
+The 5.43.0 merge tested the checks from the other side. The version check
+stopped three true comments about what older releases did, and it reads such
+sentences now. The comparison of hand kept tables found that the secret mask for
+file text differed between the hooks and the SDKs. It was listed as open until
+#378 and #380 gave both the same rule, and the exception is gone. A test of
+mine for the pinned OpenClaw plugin version had never run, because the old CLI
+test command skipped files at the top level. It was wrong, and it is rewritten.
+
+What is not proven. No release has run on GitHub, so the minutes from merge to
+registry are a budget and not a measurement. The bundles are byte identical
+across rebuilds on Linux; Windows has not been tried. Whether the workflow
+token may move the `stable` branch across a change to a workflow file is
+unknown, so that step is allowed to fail without failing the release. Someone
+with write access can still publish around the checks from an old branch until
+the owner sets the environment names and rules listed in
+`docs/releases/how-releases-work.md`.
+
+**Next:** Wes reviews the pull request, creates the `stable` branch, and
+decides on the switch. The first real release is the test that matters.
+
+---
+
 ## 2026-12-29: the acquisition engine, and what the guard really stops out of the box
 
 Wes asked for the acquisition engine in one piece: a public page for every

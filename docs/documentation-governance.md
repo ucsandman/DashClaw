@@ -22,7 +22,7 @@ When documents disagree, use this precedence order:
 1. `docs/decisions/*.md` and ADR-status files in `docs/architecture/` (`enforcement-boundary.md`, `trust-and-failure-model.md`)
 2. `docs/rfcs/*.md` with `Status: Approved` for active roadmap commitments
 3. `PROJECT_DETAILS.md` for architecture and system behavior
-4. Generated artifacts (`docs/api-inventory.md`, `docs/openapi/*.json`) for route-level facts — regenerate, never hand-edit
+4. Generated artifacts (`docs/api-inventory.md`, `docs/openapi/*.json`) for route-level facts. `npm run derive` builds them; they are not committed and are never edited by hand
 5. `README.md`, `QUICK-START.md`, and the guides under `docs/` (concepts, integrations, operations, troubleshooting) for onboarding and usage
 6. `CLAUDE.md` / `AGENTS.md` for coding-agent handoff notes (non-canonical, but kept current)
 
@@ -60,5 +60,5 @@ doc-type: architecture|decision|rfc|status|governance|pointer
 2. If behavior changed, add or update a decision doc in `docs/decisions/` (or supersede the relevant ADR).
 3. Synchronize dependent docs in the same PR — and if a doc was added, retired, or renamed, update `docs/README.md`.
 4. Set `last-verified` to the merge date of the change.
-5. Counts (routes, SDK methods, MCP tools, policy types) are gated by `node scripts/check-doc-counts.mjs --strict` — cite a derived number, then register the citation in that script's `COUNT_CHECKS` so it cannot rot silently.
+5. Counts (routes, SDK methods, MCP tools, policy types) are built by `npm run derive` into `app/lib/derived/counts.json`. Do not write a count into a doc; name the source instead.
 6. Enforcement claims follow the copy rule in [`docs/architecture/enforcement-boundary.md`](./architecture/enforcement-boundary.md): say "blocks" without qualification only where enforcement is mechanical.

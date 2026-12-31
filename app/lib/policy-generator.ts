@@ -5,16 +5,10 @@
  */
 
 import { executeCompletion } from './providers';
-import { validatePolicy, POLICY_TYPES } from './validate.js';
+import { validatePolicy, ACTION_TYPES, POLICY_TYPES } from './validate.js';
 import type { SqlTag } from './types/db';
 import { createHash } from 'node:crypto';
 import { getDefaultProviderModel } from './providers/providerRegistry';
-
-const ACTION_TYPES = [
-  'build', 'deploy', 'post', 'apply', 'security', 'message', 'api',
-  'calendar', 'research', 'review', 'fix', 'refactor', 'test', 'config',
-  'monitor', 'alert', 'cleanup', 'sync', 'migrate', 'other',
-];
 
 const POLICY_TYPE_SCHEMAS: Record<string, string> = {
   risk_threshold: '{ "threshold": <number 0-100>, "action": "block"|"warn"|"require_approval" }',

@@ -273,6 +273,12 @@ describe('local_cli_shim_stale (machine)', () => {
     expect(byId(checks, 'local_cli_shim_stale').status).toBe('pass');
   });
 
+  it('skips the comparison when this CLI has no release version', async () => {
+    const exec = vi.fn(async () => ({ code: 0, stdout: '0.1.8\n', stderr: '' }));
+    const checks = await runLocalChecks(ctxDefaults({ exec, cliVersion: '0.14.0-dev' }));
+    expect(byId(checks, 'local_cli_shim_stale').status).toBe('pass');
+  });
+
   it('passes when no shim is on PATH', async () => {
     const exec = vi.fn(async (cmd) => {
       if (cmd === 'dashclaw') throw new Error('ENOENT');
@@ -386,6 +392,21 @@ describe('machine-only mode (no repo)', () => {
 });
 
 describe('applyLocalFixes', () => {
+  const mcpCheck = [{ id: 'local_mcp_lib_stale', status: 'fail', fix: { type: 'auto', action: 'rebuild_mcp_lib' } }];
+
+  it('rebuilds mcp-server/lib with npm run derive at the repo root', async () => {
+    const exec = vi.fn(async () => ({ code: 0, stdout: '', stderr: '' }));
+    const [result] = await applyLocalFixes(mcpCheck, ctxDefaults({ repoRoot: '/repo', exec }));
+    expect(exec).toHaveBeenCalledWith('npm', ['run', 'derive'], expect.objectContaining({ cwd: '/repo' }));
+    expect(result.applied).toBe(true);
+  });
+
+  it('does not claim a rebuild when derive kept lib because TypeScript is missing', async () => {
+    const exec = vi.fn(async () => ({ code: 0, stdout: '[derive] typescript is not installed, keeping the lib', stderr: '' }));
+    const [result] = await applyLocalFixes(mcpCheck, ctxDefaults({ repoRoot: '/repo', exec }));
+    expect(result.applied).toBe(false);
+  });
+
   it('applies only auto-fixable failing checks and reports results', async () => {
     const exec = vi.fn(async () => ({ code: 0, stdout: '', stderr: '' }));
     const ctx = ctxDefaults({ repoRoot: '/repo', exec });

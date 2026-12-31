@@ -217,7 +217,7 @@ Browser checks (any human or a driven browser):
 - `https://hosted.dashclaw.io/connect` → the "Try it hosted" section appears, the Turnstile check renders (or passes invisibly), and clicking the mint button returns a workspace ID + `oc_live_…` key + config snippet.
 - `https://hosted.dashclaw.io/setup` → the deployment-truth page shows green database/schema/environment sections.
 
-Then continue with the post-deploy flip checks in [`HOSTED_TRIAL_RUNBOOK.md`](./HOSTED_TRIAL_RUNBOOK.md) (starter policies, the `--trial` installer, `dashclaw cost`).
+Then continue with the post-deploy flip checks in [`HOSTED_TRIAL_RUNBOOK.md`](./HOSTED_TRIAL_RUNBOOK.md) (starter policies and the `--trial` installer).
 
 ---
 

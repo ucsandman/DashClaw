@@ -5,10 +5,10 @@ import { NextResponse } from 'next/server';
 import { getSql } from '../../lib/db';
 import { getRealtimeHealth } from '../../lib/events';
 import { checkCoreTables } from '../../lib/schemaCheck';
-import { createRequire } from 'module';
 
-const require = createRequire(import.meta.url);
-const { version } = require('../../../package.json');
+// Inlined at build time by next.config.js from the release resolver. It is
+// missing only outside the Next build, in unit tests.
+const version = process.env.NEXT_PUBLIC_DASHCLAW_VERSION || 'unknown';
 
 /**
  * Health check endpoint for DashClaw

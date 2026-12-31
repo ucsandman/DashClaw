@@ -8,7 +8,7 @@ last-updated: 2026-08-09
 # DashClaw Monetization Plan (draft for review)
 
 > **Status: proposal only.** No pricing or checkout surface ships from this
-> document. DashClaw retracted all monetization UI in 2.18.0 ("no pricing,
+> document. All monetization UI was removed in 2.18.0 ("no pricing,
 > period"); this plan exists so that decision is *deliberate and re-openable*,
 > not accidental. Nothing here changes code or UI until explicitly approved.
 
@@ -45,12 +45,12 @@ needs, never the adopter's.
 
 The complete governance runtime. Never gated:
 
-- Full guard loop, all 22 policy types, decisions ledger, approvals (dashboard /
+- Full guard loop, all policy types, decisions ledger, approvals (dashboard /
   CLI / mobile PWA / Telegram / Discord).
 - Agent identity (Phase 2 JWKS, 2b replay, 2c action binding).
 - Durable execution finality, capability runtime, execution studio (workflows /
   knowledge / model strategies), scoring, learning, drift, Code Sessions.
-- All SDKs (Node + Python), MCP server (17 tools / 3 resources), coding-agent
+- All SDKs (Node + Python), MCP server (all tools and resources), coding-agent
   plugins + hooks.
 - Single organization, community support, in-memory realtime.
 
@@ -90,7 +90,7 @@ promise stays intact: nothing is *removed* from self-host; paid is *additive*.
 | Need | Already in the repo |
 |---|---|
 | Checkout / billing portal | `/api/billing/checkout`, `/api/billing/portal`, Stripe webhooks |
-| Usage metering primitives | `/api/usage`, `/api/usage/costs`, action/decision counts |
+| Usage metering primitives | `/api/usage`, action/decision counts |
 | Multi-tenant + teams | orgs, teams, API keys, RBAC, `x-org-id` boundary |
 | Hosted provisioning | hosted-trial mode mints trial workspaces (`/api/hosted/*`) |
 | Compliance evidence | framework mapping, signed proof reports, exports |
@@ -116,7 +116,7 @@ nickel-and-dimed; charge teams/enterprises for scale, evidence, and support.
 2. **Cloud free-tier gating** — soft caps with clear in-product signals (never
    silent failures), honoring the calm-under-pressure design principle.
 3. **Re-introduce a pricing page** — one honest page, brand-restrained, that
-   explains OSS-vs-Cloud-vs-Enterprise. (Reverses the 2.18.0 retraction — your
+   explains OSS-vs-Cloud-vs-Enterprise. (Reverses the no-pricing retraction — your
    explicit call.)
 4. **Enterprise add-ons** — SSO + compliance scheduling, sold, not flagged.
 
@@ -126,5 +126,5 @@ nickel-and-dimed; charge teams/enterprises for scale, evidence, and support.
 - **Value metric:** governed-actions + seats — agree, or prefer agents-governed?
 - **Cloud vs enterprise-first:** chase self-serve cloud, or land-and-expand
   enterprise (SSO + compliance) first? The buyer analysis above leans enterprise.
-- **Re-open 2.18.0?** This plan assumes the no-pricing retraction is reversible.
+- **Re-open the retraction?** This plan assumes the no-pricing retraction is reversible.
   Confirm before any pricing surface returns.

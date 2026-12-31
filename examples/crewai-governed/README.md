@@ -37,8 +37,8 @@ do not access customer data or publish an external report.
 
 ## What it does
 
-This example creates two CrewAI tools using the `@tool` decorator pattern.
-Each tool passes its exact act and callback to `run_governed`, which evaluates
+This example creates a lower risk and a higher risk CrewAI tool with the `@tool`
+decorator pattern. Each tool passes its exact act and callback to `run_governed`, which evaluates
 current policy, records one action, waits when required, claims one execution
 attempt, and reports the outcome.
 
@@ -54,7 +54,7 @@ without requiring an LLM provider.
 | **HITL Approval** | High-risk tools wait for human approval when policy requires it |
 | **Execution Claim** | Protocol 1 claims one exact attempt before the callback |
 | **Outcome Tracking** | Callback failure and completion confirmation are reported separately |
-| **Multi-Tool Governance** | Two tools with different risk profiles show graduated governance |
+| **Multi-Tool Governance** | Tools with different risk profiles show graduated governance |
 
 ## Note
 

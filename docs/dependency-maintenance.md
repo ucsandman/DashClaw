@@ -25,6 +25,7 @@ Every line below must hold. Anything the checker does not recognize is held.
 | Base | The branch contains the newest commit on `main` |
 | People | Not a draft, no `hold` label, no requested changes |
 
+<!-- typed-number-ok: what one past pull request changed, which stays true -->
 The checker reads the lockfile and ignores the title. PR #366 shows why: its title says `js-yaml` 4.3.2 to 4.3.3, a development patch, but it also moves the production `js-yaml` from 5.5.0 to 5.6.2.
 
 The policy is [`.github/dependency-policy.json`](../.github/dependency-policy.json). The rules are in [`scripts/dependency-maintenance/policy.mjs`](../scripts/dependency-maintenance/policy.mjs).
@@ -33,7 +34,7 @@ The policy is [`.github/dependency-policy.json`](../.github/dependency-policy.js
 
 Both steps are the owner's.
 
-1. **Make GitHub require the checks.** In the `protect-main` ruleset, add "Require status checks to pass" with "Require branches to be up to date", and pick `build-and-test`, `startup-smoke`, `hosted-integration`, `Analyze (javascript-typescript)` and `Analyze (python)`, each with GitHub Actions as its source. The workflow refuses to merge without this. The cost: a direct push to `main` is rejected unless those checks have already passed on that commit.
+1. **Make GitHub require the checks.** In the `protect-main` ruleset, add "Require status checks to pass" with "Require branches to be up to date", and pick `build-and-test`, `python`, `startup-smoke`, `hosted-integration`, `Analyze (javascript-typescript)` and `Analyze (python)`, each with GitHub Actions as its source. The workflow refuses to merge without this. The cost: a direct push to `main` is rejected unless those checks have already passed on that commit.
 2. **Approve the policy.** Create the repository variable `DEPENDENCY_POLICY_APPROVED` (Settings, Secrets and variables, Actions, Variables) and paste the policy fingerprint from the latest report.
 
 The fingerprint covers the policy, the checker, its workflow, and the CI and CodeQL workflows it relies on. Any later edit to one of them changes it, and merging stops until the new fingerprint is approved.

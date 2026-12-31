@@ -83,7 +83,7 @@ Missing:
 
 - [check-sdk-surface.mjs](../../../scripts/lib/contracts/check-sdk-surface.mjs)
 - [public-surface.json](../../../contracts/sdk/public-surface.json)
-- [release-plan.json](../../../contracts/sdk/release-plan.json)
+- `release-plan.json`
 
 Current SDK contract enforcement only covers:
 

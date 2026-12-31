@@ -52,7 +52,7 @@ Every item has its URL and field text in
 |---|---|---|
 | Cline MCP Marketplace | Issue form with repo URL, 400x400 PNG logo, and a ticked box saying the submitter tested that Cline can set the server up from `README.md` or `llms-install.md`. [README](https://github.com/cline/mcp-marketplace), [template](https://github.com/cline/mcp-marketplace/blob/main/.github/ISSUE_TEMPLATE/mcp-server-submission.yml) | `llms-install.md` and logo ready. The attestation is still Wes's: run it in Cline first |
 | Docker MCP Registry | Pull request adding `servers/<name>/server.yaml`, a Dockerfile in the source repo, pinned commit, permissive license, CI, Docker team review, test credentials by form. [CONTRIBUTING](https://github.com/docker/mcp-registry/blob/main/CONTRIBUTING.md) | Entry written and its checks pass. Open question: the image installs from npm, so the pinned commit does not pin the running code |
-| Smithery | CLI 4.11.1 publishes a public server URL or an `.mcpb` bundle (25 MB limit). `smithery.yaml` supplies only the name and target. Source: the [`@smithery/cli`](https://www.npmjs.com/package/@smithery/cli) package. smithery.ai could not be opened | Bundle tested, `mcp-server/smithery.yaml` written. Needs Wes's sign in. A bundle may crash on Claude Desktop's bundled Node, as the retired `.mcpb` did (untested) |
+| Smithery | Smithery CLI 4.11.1 publishes a public server URL or an `.mcpb` bundle (25 MB limit). `smithery.yaml` supplies only the name and target. Source: the [`@smithery/cli`](https://www.npmjs.com/package/@smithery/cli) package. smithery.ai could not be opened | Bundle tested, `mcp-server/smithery.yaml` written. Needs Wes's sign in. A bundle may crash on Claude Desktop's bundled Node, as the retired `.mcpb` did (untested) |
 | mcp.so | A submit form at https://mcp.so/submit asking for a GitHub URL, with paid plans reported. From web search only, the page could not be opened | Fields ready. The 2026-07-05 finding of no submission path is out of date |
 | hesreallyhim/awesome-claude-code | Web issue form, submitted by a person. Resource at least 14 days old or 100 stars. [CONTRIBUTING](https://github.com/hesreallyhim/awesome-claude-code/blob/main/CONTRIBUTING.md) | Form prefilled in Wes's voice. DashClaw not found in their README on 2026-12-29 |
 
@@ -88,10 +88,9 @@ Every item has its URL and field text in
 
 ## Keeping the official registry current
 
-`npm run release:mcp` (idempotent) re-syncs `mcp-server/server.json`, skips the
-npm publish when the version is already up, and pushes the registry entry via
-`mcp-publisher` (one time GitHub device flow login on first run). Run it whenever
-the MCP server version bumps.
+Nothing to run by hand: the `release-mcp-server` workflow publishes each MCP
+server release to npm and to the registry. See
+[how releases work](./releases/how-releases-work.md).
 **Verify:** the registry search URL above shows the same version as
 `npm view @dashclaw/mcp-server version`.
 

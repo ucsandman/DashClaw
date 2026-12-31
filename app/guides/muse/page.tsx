@@ -44,20 +44,23 @@ const decision = await claw.guard({
 });
 
 if (decision.decision === 'block') throw new Error('blocked: ' + decision.reason);
-if (decision.decision === 'require_approval') {
-  // 2-3. Record, then wait for the human in /approvals
-  const action = await claw.recordAction({
-    action_type: 'deploy',
-    declared_goal: 'Deploy ${exampleVersion} to staging after all tests passed',
-  });
-  await claw.waitForApproval(action.action_id); // resolves on approve, throws on deny/expiry
+
+// 2. Record the action. A blocked one throws.
+const { action, action_id } = await claw.createAction({
+  action_type: 'deploy',
+  declared_goal: 'Deploy ${exampleVersion} to staging after all tests passed',
+});
+
+// 3. Wait for the human in /approvals
+if (action?.status === 'pending_approval') {
+  await claw.waitForApproval(action_id); // resolves on approve, throws on deny/expiry
 }
 
 // 4. Act — run the real effect with your own tools.
 await deployToStaging('${exampleVersion}');
 
 // 5. Outcome — completed, partial, or failed. One-shot: the first call wins.
-await claw.recordOutcome(action.action_id, { status: 'completed' });`;
+await claw.updateOutcome(action_id, { status: 'completed' });`;
 
   const planCodeBody = `# One approval for a whole run, instead of one per action.
 curl -s -X POST "${baseUrl}/api/plans" \\

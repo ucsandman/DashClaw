@@ -2,7 +2,7 @@
 
 These endpoints define the minimal governance contract for custom agent integrations: policy, approval, execution claim, and recorded outcome. The operator dashboard and registered capability executor build on this contract. SDK callers remain responsible for routing their actual effect through the governed callback.
 
-This page documents the minimal runtime contract. For the complete generated route inventory, see [`../api-inventory.md`](../api-inventory.md). For durable outcome semantics, see [`durable-execution-finality.md`](./durable-execution-finality.md).
+This page documents the minimal runtime contract. For the complete generated route inventory, see [`../api-inventory.md`](https://github.com/ucsandman/DashClaw/blob/stable/docs/api-inventory.md) (built at release time; `npm run derive` builds it locally). For durable outcome semantics, see [`durable-execution-finality.md`](./durable-execution-finality.md).
 
 ## The Governance Loop
 
@@ -170,7 +170,7 @@ Worked example: a `Constrain subagents` policy sets `{ parent: '*', child_types:
 
 The evaluator fires only on composed identities — an `agent_id` containing the reserved `:` delimiter. Provenance-mode callers (a base `agent_id` plus `intel.subagent`) are documented **out of v1 scope**; only the composed-id calling convention is constrained today. Attenuation only tightens: this policy type can escalate a decision to `require_approval` or `block`, but it has no grant path of its own. Like every other raiser (risk calibration, other policies), a `require_approval` it produces can still be covered by an operator-sanctioned grant — `allow_grant`, a plan grant, or an operator approval; `block` remains absolute.
 
-**Role constraints (`role_constraint` policy type, v5.17.0).** The same tighten-only bundle for **top-level** agents: a named authority profile ("workbench") per agent role. The policy row is the role — its `name` is the role name, its `agent_ids` targeting is the membership — and the rules are the bundle. There is no composed-id gate: the evaluator fires for any agent the policy targets, and composed `parent:child` callers inherit their parent's role automatically (targeted policies already match the base id).
+**Role constraints (`role_constraint` policy type, since v5.17.0).** The same tighten-only bundle for **top-level** agents: a named authority profile ("workbench") per agent role. The policy row is the role — its `name` is the role name, its `agent_ids` targeting is the membership — and the rules are the bundle. There is no composed-id gate: the evaluator fires for any agent the policy targets, and composed `parent:child` callers inherit their parent's role automatically (targeted policies already match the base id).
 
 | Rule field | Type | Effect |
 |---|---|---|
@@ -403,11 +403,11 @@ The verifier confirms that every operational token (currency amount, date, perce
 
 ### Signed, re-verifiable evidence
 
-Each `non_fabrication` decision attempts to attach a **signed Ed25519 proof receipt**, and the compliance export is a **signed, hash-chained bundle** rather than unsigned markdown/JSON. Receipt signing is best-effort and never gates the verdict: if the instance signing key is unavailable, the decision is still enforced and recorded, but `receipt` may be `null`.
+Each `non_fabrication` decision attempts to attach a **signed Ed25519 proof receipt**, and the evidence bundle of an action is a **signed, hash-chained bundle** rather than unsigned markdown/JSON. Receipt signing is best-effort and never gates the verdict: if the instance signing key is unavailable, the decision is still enforced and recorded, but `receipt` may be `null`.
 
 - Public key: `GET /.well-known/jwks.json` (also `GET /api/integrity/jwks`).
 - Re-verify a receipt or a bundle: `POST /api/integrity/verify` with `{ "receipt": … }` or `{ "bundle": … }`. Returns `{ "ok": true|false }`. No API key required.
-- The compliance export download (`/api/compliance/exports/:id/download`) returns the signed bundle JSON; the human-readable report lives in `bundle.payload.report`.
+- `POST /api/artifacts/evidence-bundle` with `{ "action_id": … }` returns the signed bundle of one action. The evidence is in `bundle.payload`.
 
 The signing key is the DashClaw instance's own Ed25519 key — generated and stored on first use, or supplied via the `DASHCLAW_SIGNING_KEY_JWK` env var. It is published once via the JWKS above; there is no separate key system.
 
@@ -417,7 +417,7 @@ The signing key is the DashClaw instance's own Ed25519 key — generated and sto
 
 ## Minimal SDK Flow
 
-The canonical Node SDK is `dashclaw` on npm (version tracked in `sdk/package.json`). The canonical SDK file `sdk/dashclaw.js` exposes 42 public methods across the core runtime and extension surfaces (verify with `npm run sdk:count`).
+The canonical Node SDK is `dashclaw` on npm (version tracked in `sdk/package.json`). The canonical SDK file `sdk/dashclaw.js` exposes public methods across the core runtime and extension surfaces (count them with `npm run sdk:count`).
 
 The minimal governance loop uses only a small subset:
 

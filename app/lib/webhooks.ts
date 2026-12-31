@@ -461,7 +461,7 @@ export function formatWebhookPayload(
               content: {
                 $schema: 'http://adaptivecards.io/schemas/adaptive-card.json',
                 type: 'AdaptiveCard',
-                version: '1.2',
+                version: '1.2', // typed-number-ok: the Adaptive Cards schema
                 body: [
                   { type: 'TextBlock', text: 'DashClaw', weight: 'Bolder', size: 'Medium' },
                   { type: 'TextBlock', text: summary, wrap: true },

@@ -52,8 +52,8 @@ describe('hostedTemplates', () => {
   it('renders a Python snippet for langchain', () => {
     const { language, code } = renderTemplate('langchain', SAMPLE);
     expect(language).toBe('python');
-    expect(code).toContain('DASHCLAW_URL');
-    expect(code).toContain('DASHCLAW_API_KEY');
+    expect(code).toContain('from dashclaw import DashClaw\n');
+    expect(code).toContain('claw.run_governed(');
     expect(code).toContain('oc_live_abc123def456');
     expect(code).toContain('https://hosted.example.com');
   });

@@ -60,8 +60,9 @@ This project is indexed by GitNexus as **DashClaw** (32131 symbols, 63068 relati
 
 The global `~/.codex/AGENTS.md` covers core behavior; these are DashClaw-specific and not otherwise in this file:
 
-- **Before "done", run and READ:** `npm run lint && npm run typecheck && npx vitest run && npx next build` (full vitest — targeted runs miss cross-file regressions). CI also gates `contracts:check`, `openapi:check`, `api:inventory:check`, `route-sql:check`, `version:check`, `version:sync:check`.
-- **One shared version** across `package.json`, `sdk/package.json`, `sdk-python/pyproject.toml` — bump with `npm run version:set <x.y.z>`; never hardcode a version (`version:check` fails the build). The version number advances on every ship; **republish the SDKs (`npm run release:sdks`) only when the SDK source actually changed** — a platform-only release bumps the number but leaves npm/PyPI at the last SDK release.
+- **Before "done", run and READ:** `npm run lint && npm run typecheck && npx vitest run && npx next build` (full vitest — targeted runs miss cross-file regressions). Before the tests, CI also gates the derived files (`npm run derive && npm run derive:check`), `npm run invariants` and `node scripts/security-scan.js`.
+- **Versions are computed from git history** (the `start` values are in `release.json`). Manifests on `main` hold the placeholder `0.0.0-dev`, so nobody bumps a version by hand; never hardcode one (`version:check` fails the build). `npm run release:plan` shows what the next release would contain. See [how releases work](docs/releases/how-releases-work.md).
+- **Derived files are not committed.** `npm run derive` builds them on install, dev start, build and before tests; `release.json` lists them under `derived`.
 - **No direct SQL in `app/api/**/route.js`** — go through `app/lib/repositories/*.repository.js` (`route-sql:check` blocks regressions).
 - **Model/provider drift:** update `app/lib/providers/providerRegistry.ts` and run `npm run pricing:refresh`; verify current model ids before wiring (`gpt-5.x-codex` ids drift and crash the bot).
 - **DashClaw MCP env:** only `DASHCLAW_URL` + `DASHCLAW_API_KEY` (+ optional `DASHCLAW_AGENT_ID`); `org_id` is not needed for MCP.
@@ -103,11 +104,7 @@ This repository is an agent-governance and documentation platform end-to-end: it
 ### Risk Hotspots
 | File | Churn | 90d Commits | Owner |
 |------|-------|-------------|-------|
-| `public/guides/platform-guide-data.json` | 100.0th percentile | 59 | Wes Sander |
-| `mcp-server/lib/routes-inventory.generated.json` | 100.0th percentile | 34 | Wes Sander |
 | `docs/maintainer-log.md` | 99.9th percentile | 117 | Wes Sander |
-| `app/lib/doctor/generated/last-snapshot.json` | 99.9th percentile | 71 | Wes Sander |
-| `app/lib/doctor/generated/shape.json` | 99.9th percentile | 71 | Wes Sander |
 
 ### Repowise MCP Workflow
 

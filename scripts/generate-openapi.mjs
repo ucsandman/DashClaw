@@ -6,11 +6,11 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { discoverApiRoutes } from './lib/api-route-inventory.mjs';
 
-// Read the live platform version from package.json rather than hardcoding it —
-// the OpenAPI spec's info.version must track the unified platform/SDK version
-// (bumped via `npm run version:set`), not drift on a stale literal.
+// The spec's info.version is the platform version, which comes from the one
+// resolver (scripts/release/lib/versions.cjs), never from a literal or a
+// manifest: package.json on main holds only a placeholder.
 const require = createRequire(import.meta.url);
-const { version: PKG_VERSION } = require('../package.json');
+const { resolveVersions } = require('./release/lib/versions.cjs');
 
 const METHODS_WITH_BODY = new Set(['POST', 'PUT', 'PATCH']);
 
@@ -216,7 +216,8 @@ function sortObjectDeep(value) {
   return value;
 }
 
-export async function generateOpenApiSpec(rootDir = process.cwd()) {
+export async function generateOpenApiSpec(rootDir = process.cwd(), { version } = {}) {
+  const specVersion = version || resolveVersions(rootDir).versions.platform;
   const routes = await discoverApiRoutes(rootDir);
   const stableRoutes = routes.filter((route) => route.maturity === 'stable');
   const paths = {};
@@ -232,7 +233,7 @@ export async function generateOpenApiSpec(rootDir = process.cwd()) {
     openapi: '3.0.3',
     info: {
       title: 'DashClaw Critical Stable API',
-      version: PKG_VERSION,
+      version: specVersion,
       description:
         'Generated OpenAPI spec for critical stable DashClaw endpoints. Source: app/api/**/route.js',
     },
@@ -255,8 +256,8 @@ export function serializeOpenApiSpec(spec) {
   return `${JSON.stringify(spec, null, 2)}\n`;
 }
 
-export async function writeOpenApiSpec(rootDir = process.cwd()) {
-  const spec = await generateOpenApiSpec(rootDir);
+export async function writeOpenApiSpec(rootDir = process.cwd(), options = {}) {
+  const spec = await generateOpenApiSpec(rootDir, options);
   const outputPath = getOpenApiOutputPath(rootDir);
   await fs.mkdir(path.dirname(outputPath), { recursive: true });
   await fs.writeFile(outputPath, serializeOpenApiSpec(spec), 'utf8');

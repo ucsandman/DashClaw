@@ -8,6 +8,7 @@
 // Uses dummy credentials only. It never contacts a DashClaw instance: the dummy URL is 127.0.0.1:9.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { release, type as osType } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -44,9 +45,10 @@ function describe(title, key, r) {
 
 // 1. Registry truth
 const npmView = JSON.parse(sh('npm', ['view', '@dashclaw/mcp-server', 'version', 'dist-tags', 'bin', '--json']));
-const repo = JSON.parse(readFileSync(join(root, 'mcp-server/package.json'), 'utf8'));
-say('## Registry', '', `- npm \`version\`: ${npmView.version}, dist-tags: ${JSON.stringify(npmView['dist-tags'])}, bin: ${JSON.stringify(npmView.bin)}`, `- \`mcp-server/package.json\` version: ${repo.version}`, '');
-check('npm version equals mcp-server/package.json', npmView.version === repo.version, `${npmView.version} / ${repo.version}`);
+// The manifest on main holds a placeholder. The version is computed from history.
+const repoVersion = createRequire(import.meta.url)('../release/lib/versions.cjs').resolveVersions(root).versions.mcp;
+say('## Registry', '', `- npm \`version\`: ${npmView.version}, dist-tags: ${JSON.stringify(npmView['dist-tags'])}, bin: ${JSON.stringify(npmView.bin)}`, `- Version this commit computes: ${repoVersion}`, '');
+check('npm version equals the version of this commit', npmView.version === repoVersion, `${npmView.version} / ${repoVersion}`);
 
 // 2. Fresh npx start, exactly as the README says
 say('## Fresh npx start of the published package', '', 'Empty HOME, empty npm cache, empty working directory. `npx -y @dashclaw/mcp-server`.', '');

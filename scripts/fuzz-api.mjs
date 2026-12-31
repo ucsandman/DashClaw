@@ -3,7 +3,7 @@
  * Schemathesis fuzz harness for the DashClaw critical-stable API surface.
  *
  * Property-based fuzz testing: schemathesis reads `docs/openapi/critical-stable.openapi.json`
- * and auto-generates thousands of requests (valid, edge-case, and adversarial) against
+ * (a build output of `npm run derive`; generated on the fly when absent) and auto-generates thousands of requests (valid, edge-case, and adversarial) against
  * every endpoint, asserting:
  *   - no 500 (unhandled exception)
  *   - response status matches declared options
@@ -34,11 +34,12 @@ process.on('unhandledRejection', (reason) => {
 });
 
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { generateOpenApiSpec, serializeOpenApiSpec } from './generate-openapi.mjs';
 
 const REPO_ROOT = process.cwd();
-const SPEC_PATH = resolve(REPO_ROOT, 'docs', 'openapi', 'critical-stable.openapi.json');
+const BUILT_SPEC_PATH = resolve(REPO_ROOT, 'docs', 'openapi', 'critical-stable.openapi.json');
 const REPORT_DIR = resolve(REPO_ROOT, '.fuzz-report');
 
 // Load .env.local so API_KEY works without manual export (matches test-full-api.mjs pattern)
@@ -59,12 +60,6 @@ try {
 const BASE_URL = process.env.DASHCLAW_BASE_URL || 'http://localhost:3000';
 const API_KEY = process.env.DASHCLAW_API_KEY || '';
 
-if (!existsSync(SPEC_PATH)) {
-  console.error(`OpenAPI spec not found: ${SPEC_PATH}`);
-  console.error('Run `npm run openapi:generate` first.');
-  process.exit(1);
-}
-
 if (!API_KEY) {
   console.warn('[fuzz] DASHCLAW_API_KEY not set — every request will return 401.');
   console.warn('[fuzz] Set it in .env.local or the environment, then retry.');
@@ -72,6 +67,13 @@ if (!API_KEY) {
 }
 
 mkdirSync(REPORT_DIR, { recursive: true });
+
+// schemathesis needs a file, so a spec generated here lands in the report dir.
+let SPEC_PATH = BUILT_SPEC_PATH;
+if (!existsSync(SPEC_PATH)) {
+  SPEC_PATH = resolve(REPORT_DIR, 'critical-stable.openapi.json');
+  writeFileSync(SPEC_PATH, serializeOpenApiSpec(await generateOpenApiSpec(REPO_ROOT)));
+}
 
 // Note: header value is `NAME:VALUE` with NO space after the colon. A space
 // here breaks argument parsing when spawn goes through a shell on Windows.

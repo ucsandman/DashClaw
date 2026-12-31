@@ -15,7 +15,7 @@ DashClaw is not an agent framework and not an observability-only product. It doe
 
 This file describes the runtime architecture, primary surfaces, and integration model. [THESIS.md](./THESIS.md) is authoritative for the product boundary. Mechanical enforcement is limited to installed hooks and the bounded capability executor; SDK and ordinary MCP/API callers must route their actual effects through the governed path.
 
-Generated inventories remain authoritative for generated facts:
+Generated inventories remain authoritative for generated facts (`npm run derive` builds them; they are not committed on `main`):
 
 | Fact | Source |
 |:---|:---|
@@ -24,14 +24,14 @@ Generated inventories remain authoritative for generated facts:
 | SDK parity by domain | `docs/sdk-parity.md` |
 | Durable execution finality spec | `docs/architecture/durable-execution-finality.md` |
 
-As of this verification (2026-08-12), generated API inventory reports **140 routes**: **43 stable**, **18 beta**, **79 experimental**.
+The generated API inventory marks every route as **stable**, **beta**, or **experimental** and reports the current totals.
 
 ## Product boundary
 
 ### DashClaw owns
 
 - **Attribution**: which principal and reported agent submitted an action, with `agent_id`, optional `agent_name`, org scoping, and fleet lineage. Harness-integrated rows carry `harness_session_id`; subagent leaves can carry `subagent_uuid`, and spawn rows can carry `outcome_metadata.spawned_agent_uuid`, so recorded multi-agent fan-out evidence can be joined at read time without inventing missing links.
-- **Attestation** (v5.36.0): which model and which harness the client declared it was running on — `attested_model`, `harness`, `harness_version` on the guard context, lifted onto every reader of a guard decision and shown as a chip on the `/decisions` detail. The Claude Code hook reads the model from the harness's own session transcript (it is on neither hook stdin nor the environment); Codex and Hermes declare the harness and no model. Client-declared, never proof: same posture as `enforcement_mode`, and no policy grants on it.
+- **Attestation** (since v5.36.0): which model and which harness the client declared it was running on — `attested_model`, `harness`, `harness_version` on the guard context, lifted onto every reader of a guard decision and shown as a chip on the `/decisions` detail. The Claude Code hook reads the model from the harness's own session transcript (it is on neither hook stdin nor the environment); Codex and Hermes declare the harness and no model. Client-declared, never proof: same posture as `enforcement_mode`, and no policy grants on it.
 - **Policy decisions**: `allow < warn < allow_contained < require_approval < block`, evaluated before governed execution. The strictest applicable verdict wins; the calling execution seam must enforce it (`docs/architecture/enforcement-boundary.md`).
 - **Execution claims**: protocol 1 atomically claims one attempt for the recorded action, principal, agent, exact act, and a fresh policy decision. Operator and plan authority is consumed at claim time. A claim does not make an external effect exactly once or prove its outcome.
 - **Human-in-the-loop approval**: approval queues and chat/native approval bridges.
@@ -84,7 +84,7 @@ These routes define the minimum DashClaw category. They are stable or runtime-cr
 | `/api/approvals/:actionId/grant` | Preview or mint a scoped `allow_grant` from an approval card | `GET ?ttl_hours=…` previews the exact server-derived target and matching pending approvals; `POST { ttl_hours: 1 \| 24 \| 168 \| 720 }` repeats that validation, enforces the risk-70 ceiling, unscoped-grant rejection, refusal when the grant would not cover the action it came from, expiry, separation of duties, and `ungrantable` gate, then returns up to 200 `release_ids` plus `truncated`. The route approves nothing itself. The UI releases each id over `/api/approvals/:actionId` and reports partial failures, preserving one approval/audit path. |
 | `/api/assumptions` | Reasoning integrity records | Assumption tracking linked to actions. |
 | `/api/signals` | Runtime/anomaly signals | Signal listing and detection outputs. |
-| `/api/policies` | Policy CRUD | Guard policy management across all 20 policy types, from `non_fabrication` to `assumption_hold` (hold the next consequential action after an operator invalidates one of the agent's assumptions, 2026-09-05), `catastrophe_floor` (hold irreversible destructive action types at or above a risk floor, 2026-09-08) and `verification_contract` (block a failed or unrun check, hold when the spec never settled an obligation, 2026-09-15). |
+| `/api/policies` | Policy CRUD | Guard policy management across all policy types, from `non_fabrication` to `assumption_hold` (hold the next consequential action after an operator invalidates one of the agent's assumptions, 2026-09-05), `catastrophe_floor` (hold irreversible destructive action types at or above a risk floor, 2026-09-08) and `verification_contract` (block a failed or unrun check, hold when the spec never settled an obligation, 2026-09-15). |
 | `/api/policies/generate` | Iterative natural-language policy generator | Dry-run returns `{ drafts, assumptions, clarifications }` and never dead-ends; accepts answered clarifications to refine. Authored from Policies → Custom → AI generator. |
 | `/api/policies/modes` | Policy Modes catalog | `GET` lists the built-in operating modes (Claude Code, OpenClaw, SOC 2, …); each compiles to a pack of ordinary guard policies. See `docs/policy-modes.md`. |
 | `/api/policies/modes/preview` | Preview a mode | `POST { mode_id }` → generated policy list + decision summary + best-effort friction simulation. No writes; unknown mode → 400. |
@@ -115,7 +115,7 @@ These modules consume core runtime data and add operator value without changing 
 | Artifacts | `/api/artifacts/*` | Durable artifacts linked to actions, plus signed evidence bundles. `GET /api/artifacts/evidence-bundle` signs via `app/lib/integrity/bundle` (the compliance-era signed export folded into the Prove layer). |
 | Capability invoke seam | `GET /api/capabilities`, `POST /api/capabilities`, `/api/capabilities/[id]/invoke`, `/api/capabilities/[id]/access/check` | The `dashclaw_invoke` enforcement seam: server-executed HTTP capabilities pass through guard + per-agent access rules + the action ledger before they run. An `http_api` capability resolves `${input.<field>}` path parameters from the invocation body and `$settings.<KEY>` request-mapping values from server-held settings, decrypting an encrypted one before it is sent, so the credential never reaches the agent. `POST /api/capabilities` registers a row (admin-only, 201/400/409, activity-logged); there is no page and no CRUD beyond create, because registration is a dev act by recorded decision and the human's role is the approve click on `/approvals`. |
 | Sessions and coverage | `/api/sessions/*`, `GET /api/coverage`, `GET /api/agents/fanouts` | Session lifecycle + retrospection used by the coding-agent hooks and SDK; per-turn expected-vs-recorded tool-use coverage (`close_source` provenance, explicit "no evidence" state); and a fan-outs view of recent multi-agent harness sessions. |
-| Plan attestation (`experimental`) | `POST /api/plans/[planId]/attest` | Run-start seam for preflight plan authorization (v5.28.0): an unattended runner posts the plan hash (`plan_hash`) it is about to act under and gets a yes/no before its first model call. Agent-facing org-scoped credential, not the operator verdict's admin auth. Fails closed (`403` with `reason` one of `not_approved \| expired \| revoked \| hash_mismatch`, `404 not_found`) and never echoes the stored hash back on a mismatch; journals `attest_count`/`attested_at`/`last_attest_result` on every call, rendered in the approvals UI. `app/api/plans/[planId]/attest/route.ts`. |
+| Plan attestation (`experimental`) | `POST /api/plans/[planId]/attest` | Run-start seam for preflight plan authorization (since v5.28.0): an unattended runner posts the plan hash (`plan_hash`) it is about to act under and gets a yes/no before its first model call. Agent-facing org-scoped credential, not the operator verdict's admin auth. Fails closed (`403` with `reason` one of `not_approved \| expired \| revoked \| hash_mismatch`, `404 not_found`) and never echoes the stored hash back on a mismatch; journals `attest_count`/`attested_at`/`last_attest_result` on every call, rendered in the approvals UI. `app/api/plans/[planId]/attest/route.ts`. |
 | Operations summary | `GET /api/operations/summary` | Read-only runtime metrics over the ledger. |
 
 ## Durable execution finality
@@ -228,7 +228,7 @@ DashClaw ships a Node SDK and a Python SDK. The DEPRECATED `dashclaw/legacy` sub
 | Canonical Node SDK | `import { DashClaw } from 'dashclaw'` from `sdk/dashclaw.js` | npm package `dashclaw`; the SDK for all work (version tracked in `sdk/package.json`). |
 | Python SDK | `sdk-python/dashclaw/client.py` | Broad Python surface with route-contract parity for critical domains. |
 
-The canonical Node SDK currently exposes **42 public methods** in `sdk/dashclaw.js` and the Python SDK **62** in `sdk-python/dashclaw/client.py` (both reproducible via `npm run sdk:count` — excludes the constructor and `_`-private methods). The Node surface includes:
+The canonical Node SDK exposes its public methods in `sdk/dashclaw.js` and the Python SDK in `sdk-python/dashclaw/client.py` (`npm run sdk:count` counts both — excludes the constructor and `_`-private methods). The Node surface includes:
 
 - core governance: `guard`, `createAction`, `updateOutcome`, `getAction`, `approveAction`, `getPendingApprovals`, `waitForApproval`, `recordAssumption`
 - durable finality: `reportActionOutcome`, `getActionOutcome`, `reportActionSuccess`, `reportActionFailure`, `reportActionPartial`, `deriveIdempotencyKey`
@@ -249,23 +249,25 @@ Use `docs/sdk-parity.md` for domain-level parity and consolidation status.
 | `npm run lint` | ESLint. |
 | `npm run docs:check` | Validate source-of-truth doc metadata and generated-doc expectations. |
 | `npm run route-sql:check` | Guard against direct route SQL growth. |
-| `npm run openapi:check` | Ensure stable OpenAPI artifact is current. |
-| `npm run api:inventory:check` | Ensure generated API inventory is current. |
+| `npm run derive` | Build the derived files (API inventory, OpenAPI, plugin mirrors, download zips and the rest listed in `release.json`). Runs by itself on install, dev start, build and before tests. |
+| `npm run derive:check` | Fail if a derived file is tracked. |
+| `npm run invariants` | Script syntax, docs links, route SQL ratchet, surface budget, version literals and contracts. |
 | `npm test -- --run` | Full Vitest suite in CI mode. |
 | `npm run sdk:integration:python` | Python SDK integration harness, live-network cases skipped by default. |
 | `PYTHONPATH=sdk-python python -m unittest discover -s sdk-python/tests -p "test_sdk_v2_surface.py"` | Targeted Python v2 surface test. |
-| `npm run bundles:refresh` | Mirror the governance skill + hooks into `plugins/dashclaw/` and rebuild the download zips. |
 
 ### CI/CD expectations
 
 Every PR to `main` should keep these clean:
 
-1. `npm run lint`
-2. `npm run docs:check`
-3. `npm run route-sql:check`
-4. `npm run openapi:check`
-5. `npm run api:inventory:check`
+1. `npm run derive && npm run derive:check`
+2. `npm run lint`
+3. `npm run typecheck`
+4. `npm run invariants`
+5. `node scripts/security-scan.js`
 6. `npm test -- --run`
+
+Versions and releases are automated: see [how releases work](docs/releases/how-releases-work.md).
 
 Release-readiness passes may additionally run SDK integration checks, startup smoke checks, and migration checks when the target environment is safe.
 

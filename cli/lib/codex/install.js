@@ -79,6 +79,9 @@ const HOOK_FILES = [
   // policy's blocked_tools into deny rules at session start (see
   // hooks/README.md). Wired the same way as the liveness probe above.
   'dashclaw_scope_sync.py',
+  // Not wired as a hook. The pretool and posttool scripts import it, and without
+  // it they skip database containment.
+  'dashclaw_db_containment.py',
 ];
 const HOOK_INTEL_DIR = 'dashclaw_agent_intel';
 
@@ -620,6 +623,13 @@ export async function installCodex({
 
   if (!existsSync(mcpServerPath)) {
     throw new Error(`MCP server entrypoint missing: ${mcpServerPath}`);
+  }
+  // The entrypoint imports lib/, which is built from src and not committed.
+  const mcpLibPath = join(repoRoot, 'mcp-server', 'lib', 'index.js');
+  if (!existsSync(mcpLibPath)) {
+    throw new Error(
+      `MCP server is not built: ${mcpLibPath} is missing. Run \`npm run derive\` in ${repoRoot}, then re-run the install.`,
+    );
   }
   if (includeNotify && !existsSync(dashclawCliPath)) {
     throw new Error(`dashclaw CLI not found at ${dashclawCliPath} — can't wire notify`);

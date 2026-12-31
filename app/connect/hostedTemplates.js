@@ -68,16 +68,22 @@ export DASHCLAW_API_KEY="${apiKey}"
 
 function langchain({ endpoint, apiKey }) {
   return `# pip install dashclaw
-import os
-from dashclaw import DashclawClient
+from dashclaw import DashClaw
 
-os.environ["DASHCLAW_URL"] = "${endpoint}"
-os.environ["DASHCLAW_API_KEY"] = "${apiKey}"
+claw = DashClaw(
+    base_url="${endpoint}",
+    api_key="${apiKey}",
+    agent_id="my-langchain-agent",
+)
 
-client = DashclawClient()
-# Wrap each tool call:
-#   decision = client.guard(agent_id="my-agent", action_type="...", ...)
-#   if decision.allow: ... ; client.record_outcome(...)`;
+# Wrap each tool call. It checks policy, waits for an approval if one is
+# needed, runs the tool and records the result.
+def run_tool(tool, tool_input):
+    return claw.run_governed(
+        None,
+        {"action_type": tool.name, "declared_goal": f"Run {tool.name}"},
+        lambda: tool.invoke(tool_input),
+    )`;
 }
 
 const RENDERERS = {

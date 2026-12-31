@@ -4,7 +4,6 @@ description: Set up a DashClaw instance, install the CLI tool, and configure Cla
 license: MIT
 metadata:
   author: ucsandman
-  version: "1.0.0"
   category: setup
 ---
 
@@ -129,7 +128,7 @@ Risk scores are color-coded: green (<40), yellow (40-70), red (70+).
 
 ## Claude Code Hooks
 
-DashClaw provides pre/post tool hooks for Claude Code that create a policy-enforced execution pipeline. Hooks v2 govern 40+ tool types (not just Bash/Edit/Write/MultiEdit) with semantic classification via the bundled `dashclaw_agent_intel` module.
+DashClaw provides pre/post tool hooks for Claude Code that create a policy-enforced execution pipeline. Hooks v2 govern many tool types (not just Bash/Edit/Write/MultiEdit) with semantic classification via the bundled `dashclaw_agent_intel` module.
 
 ### How It Works
 
@@ -236,7 +235,6 @@ export DASHCLAW_BASE_URL=http://localhost:3000
 export DASHCLAW_API_KEY=your-api-key
 export DASHCLAW_AGENT_ID=claude-code
 export DASHCLAW_HOOK_MODE=observe    # Start with observe, switch to enforce later
-export DASHCLAW_RISK_THRESHOLD=60    # Default risk threshold
 export DASHCLAW_GOVERNED_CATEGORIES=all  # Comma-separated tool categories or "all" (see below before narrowing)
 export DASHCLAW_PERMISSION_MODE=standard # standard | elevated | admin
 ```
@@ -299,11 +297,4 @@ Blocked decisions may also carry a **recovery recipe**: actionable remediation s
 
 ### Session Setup (Recommended)
 
-For long-running Claude Code sessions, create a session to enable lifecycle tracking and recovery:
-
-```bash
-# Sessions are created automatically by hooks when DASHCLAW_SESSION_TRACKING=true
-export DASHCLAW_SESSION_TRACKING=true
-```
-
-Session tracking is optional. When enabled, the pretool hook creates a session on first invocation and reports status updates throughout the session. If a session is interrupted, DashClaw records the last checkpoint for recovery.
+For a long session, connect the MCP server as well. The agent then calls `dashclaw_session_start` when it begins and `dashclaw_session_end` when it is done, and the session appears on `/sessions`. The hooks do not create sessions on their own.

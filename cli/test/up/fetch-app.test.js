@@ -62,6 +62,53 @@ describe('resolveAppVersion', () => {
     assert.match(warnings.join(' '), /using npm latest 4\.63\.2/);
   });
 
+  test('ignores a release tag that names no platform version and uses npm', async () => {
+    for (const tag of ['sdk-v4.67.0', 'cli-v4.67.0', '4.67.0', 'v4.67']) {
+      const urls = [];
+      const fetchImpl = async (url) => {
+        urls.push(url);
+        if (url.endsWith('/releases/latest')) {
+          return new Response(JSON.stringify({ tag_name: tag }), { status: 200 });
+        }
+        if (url === 'https://registry.npmjs.org/dashclaw/latest') {
+          return new Response(JSON.stringify({ version: '4.63.2' }), { status: 200 });
+        }
+        return new Response(null, { status: 200 });
+      };
+      assert.strictEqual(await resolveAppVersion(fetchImpl, quiet), '4.63.2', tag);
+      assert.ok(!urls.some((u) => u.includes('4.67')), `no tarball URL built from ${tag}`);
+    }
+  });
+
+  test('reads the stable branch stamp when the GitHub API fails, before npm', async () => {
+    const urls = [];
+    const fetchImpl = async (url, opts = {}) => {
+      urls.push(url);
+      if (url.endsWith('/releases/latest')) return new Response('rate limited', { status: 403 });
+      if (url.endsWith('/stable/release/stamp.json')) {
+        return new Response(JSON.stringify({ versions: { platform: '5.41.3', sdk: '5.41.0' } }), { status: 200 });
+      }
+      assert.strictEqual(opts.method, 'HEAD');
+      return new Response(null, { status: 200 });
+    };
+    assert.strictEqual(await resolveAppVersion(fetchImpl, quiet), '5.41.3');
+    assert.ok(urls.some((u) => u.endsWith('/refs/tags/v5.41.3')));
+    assert.ok(!urls.some((u) => new URL(u).hostname === 'registry.npmjs.org'), 'npm must not be consulted when the stamp answers');
+  });
+
+  test('ignores a stable branch stamp without a plain platform version', async () => {
+    for (const body of ['{"versions":{"platform":"5.41.0-dev"}}', '{"versions":{}}', 'not json']) {
+      const fetchImpl = async (url, opts = {}) => {
+        if (url.endsWith('/releases/latest')) return new Response('down', { status: 500 });
+        if (url.endsWith('/stable/release/stamp.json')) return new Response(body, { status: 200 });
+        if (new URL(url).hostname === 'registry.npmjs.org') return new Response(JSON.stringify({ version: '4.63.2' }), { status: 200 });
+        assert.strictEqual(opts.method, 'HEAD');
+        return new Response(null, { status: 200 });
+      };
+      assert.strictEqual(await resolveAppVersion(fetchImpl, quiet), '4.63.2', body);
+    }
+  });
+
   test('falls back to npm when the GitHub release tag has no tarball', async () => {
     const fetchImpl = async (url) => {
       if (url.endsWith('/releases/latest')) {

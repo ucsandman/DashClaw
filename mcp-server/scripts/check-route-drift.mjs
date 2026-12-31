@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const defaultRoot = path.resolve(__dirname, "..");
@@ -13,11 +13,15 @@ const SOURCE_FILES = [
   "src/dashclaw/evidence.ts",
 ];
 
-export function findRouteDrift(root = defaultRoot) {
-  // Ground truth is the repo-root API inventory (regenerated pre-commit by
-  // scripts/generate-api-inventory.mjs).
-  const inventoryPath = path.join(root, "..", "docs", "api-inventory.json");
-  const inventory = JSON.parse(readFileSync(inventoryPath, "utf8"));
+export async function findRouteDrift(root = defaultRoot) {
+  // Ground truth is the route files themselves. docs/api-inventory.json is built
+  // from them and is not committed, so the inventory is generated in memory here:
+  // it works in a fresh clone and can never be out of date. The generator uses
+  // only Node built-ins, so the root packages do not need to be installed.
+  const repoRoot = path.join(root, "..");
+  const generator = path.join(repoRoot, "scripts", "generate-api-inventory.mjs");
+  const { generateApiInventory } = await import(pathToFileURL(generator).href);
+  const inventory = await generateApiInventory(repoRoot);
 
   const activeRoutes = new Set();
   collectActiveRoutes(inventory, activeRoutes);
@@ -37,10 +41,10 @@ export function findRouteDrift(root = defaultRoot) {
   };
 }
 
-export function main() {
-  const { references, missing } = findRouteDrift();
+export async function main() {
+  const { references, missing } = await findRouteDrift();
   if (missing.length > 0) {
-    console.error("[dashclaw-mcp] Route drift detected. Referenced MCP routes missing from docs/api-inventory.json:");
+    console.error("[dashclaw-mcp] Route drift detected. Referenced MCP routes with no handler under app/api:");
     for (const ref of missing) {
       console.error(`- ${ref.file}: ${ref.route}`);
     }
@@ -50,7 +54,7 @@ export function main() {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  main();
+  await main();
 }
 
 function collectActiveRoutes(value, routes) {
@@ -91,7 +95,7 @@ function normalizeRoute(route) {
 
 function normalizeInventoryRoute(route) {
   // Inventory dynamic segments appear as `[actionId]` (Next.js style) or
-  // `{actionId}` (OpenAPI style, used by docs/api-inventory.json).
+  // `{actionId}` (OpenAPI style, used by the inventory).
   return cleanRoute(route)
     .replace(/\[[^\]/]+\]/g, "[param]")
     .replace(/\{[^}/]+\}/g, "[param]");

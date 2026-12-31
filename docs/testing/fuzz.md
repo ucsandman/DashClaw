@@ -95,8 +95,7 @@ The spec covers **40 stable-maturity paths** (via `maturity === 'stable'` in `sc
 To promote a route family to `stable`, add its prefix to `API_MATURITY_RULES.stable` in that file, then:
 
 ```bash
-npm run openapi:generate       # regenerates the spec
-npm run openapi:check          # confirms it's committed
+npm run derive                 # rebuilds the spec (it is not committed)
 ```
 
 ## CI integration (future)

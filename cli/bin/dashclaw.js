@@ -15,6 +15,7 @@ import { resolveConfig, clearConfigFile, configPath, ask, askSecret, readConfigF
 import { installCodex, codexConfigPath, codexHooksDir } from '../lib/codex/install.js';
 import { isHelpInvocation } from '../lib/argv.js';
 import { installClaude } from '../lib/claude/install.js';
+import { cliVersion } from '../lib/version.js';
 import { installOpenclaw, OPENCLAW_PLUGIN_VERSION } from '../lib/openclaw/install.js';
 import { resolveOpenclawOnboarding } from '../lib/openclaw/wizard.js';
 import { runTelegramSetup } from '../lib/telegram/setup.js';
@@ -154,9 +155,7 @@ ${bold('Config:')}
 }
 
 async function cmdVersion() {
-  const pkgPath = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'package.json');
-  const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'));
-  console.log(pkg.version);
+  console.log(cliVersion());
 }
 
 async function cmdLogout() {
@@ -176,8 +175,6 @@ async function cmdDoctor() {
   const catValue = catIdx !== -1 ? args[catIdx + 1] : undefined;
   const repoIdx = args.indexOf('--repo');
   const repoValue = repoIdx !== -1 ? args[repoIdx + 1] : undefined;
-  const pkgPath = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'package.json');
-  const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'));
   await runDoctorCommand({
     baseUrl,
     apiKey,
@@ -186,7 +183,7 @@ async function cmdDoctor() {
     noFix: noFixFlag,
     category: catValue,
     repo: repoValue,
-    cliVersion: pkg.version,
+    cliVersion: cliVersion(),
   });
 }
 

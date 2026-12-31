@@ -30,22 +30,12 @@ const npxPrefix = npmExecPath ? [npmExecPath, 'exec', '--'] : [];
 const STATIC_STEPS = [
   ['lint', npmCmd, [...npmPrefix, 'run', 'lint']],
   ['typecheck', npmCmd, [...npmPrefix, 'run', 'typecheck']],
-  ['docs', npmCmd, [...npmPrefix, 'run', 'docs:check']],
-  ['openapi', npmCmd, [...npmPrefix, 'run', 'openapi:check']],
-  ['api-inventory', npmCmd, [...npmPrefix, 'run', 'api:inventory:check']],
-  // CI: `node scripts/check-doc-counts.mjs --strict`
-  ['doc-counts', process.execPath, ['scripts/check-doc-counts.mjs', '--strict']],
-  ['route-sql', npmCmd, [...npmPrefix, 'run', 'route-sql:check']],
-  // CI: `npm run surface:check` (anti-regrowth brake)
-  ['surface', npmCmd, [...npmPrefix, 'run', 'surface:check']],
-  ['version-hardcodes', npmCmd, [...npmPrefix, 'run', 'version:check']],
-  ['version-sync', npmCmd, [...npmPrefix, 'run', 'version:sync:check']],
-  ['contracts', npmCmd, [...npmPrefix, 'run', 'contracts:check']],
-  // CI: `npm run guide:drift:check`
-  ['guide-drift', npmCmd, [...npmPrefix, 'run', 'guide:drift:check']],
+  ['derive', npmCmd, [...npmPrefix, 'run', 'derive']],
+  ['derived-files', npmCmd, [...npmPrefix, 'run', 'derive:check']],
+  // Script syntax, docs links, route SQL, surface budget, version literals, contracts
+  ['invariants', npmCmd, [...npmPrefix, 'run', 'invariants']],
   // CI: `node scripts/security-scan.js`
   ['security-scan', process.execPath, ['scripts/security-scan.js']],
-  ['script-syntax', npmCmd, [...npmPrefix, 'run', 'scripts:check-syntax']],
   ['vitest', npxCmd, [...npxPrefix, 'vitest', 'run']],
   ['cli-tests', npmCmd, [...npmPrefix, 'test', '--prefix', 'cli']],
   ['mcp-tests', npmCmd, [...npmPrefix, 'test', '--prefix', 'mcp-server']],

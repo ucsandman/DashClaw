@@ -1,6 +1,7 @@
 {
   "name": "anthropic-governed-agent",
   "version": "1.0.0",
+  "private": true,
   "description": "DashClaw + Anthropic Claude SDK: Deployment Agent with Human-in-the-Loop",
   "type": "module",
   "scripts": {

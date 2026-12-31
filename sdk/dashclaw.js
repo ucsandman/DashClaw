@@ -658,7 +658,7 @@ class DashClaw {
    *   decision: 'allow'|'block'|'require_approval'|'warn'|'allow_contained',
    *   reason: string,
    *   signals: string[],
-   *   verification_status: 'verified'|'unverified'|'expired'|'failed'|'unknown_issuer',
+   *   verification_status: 'verified'|'unverified'|'expired'|'failed'|'unknown_issuer'|'exp_too_far',
    *   agent_id: string|null,
    *   agent_name: string|null,
    *   containment?: { status: 'contained', basis: string, ref: string },
@@ -679,6 +679,7 @@ class DashClaw {
    *   expired        — token expired; consider refreshing before next call
    *   failed         — bad signature, malformed token, or audience mismatch
    *   unknown_issuer — issuer not in DASHCLAW_ALLOWED_ISSUER (server config)
+   *   exp_too_far    — token lives longer than the server allows (DASHCLAW_JTI_MAX_TTL_SECONDS)
    */
   async guard(context, { record = false } = {}) {
     const payload = {
