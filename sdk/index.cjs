@@ -88,7 +88,7 @@ function quoteTracker(text) {
 
 // Places where a variable stands behind `&` or at the start of a line and is only a
 // value: a quoted web address, and the elements of an array.
-const NOT_RUN_RE = /"[a-z][a-z0-9+.-]{0,30}:\/\/(?:[^"\s`\\$]|\$(?![({]))*"|[A-Za-z0-9_]\+?=\((?:[\sA-Za-z0-9_./:=@%+,{}-]|\$[A-Za-z0-9_]+|\$\{[A-Za-z0-9_]+\}|"(?:[^"`$\\\n]|\$[A-Za-z0-9_]+|\$\{[A-Za-z0-9_]+\})*"|'[^'\n]*')*/g;
+const NOT_RUN_RE = /"[a-z][a-z0-9+.-]{0,30}:\/\/(?:[^"\s`\\$]|\$(?![({]))*"|[A-Za-z0-9_]\+?=\((?:[\sA-Za-z0-9_./:=@%+,{}-]|\$(?=[A-Za-z0-9_])|\$\{[A-Za-z0-9_]+\}|"(?:[^"`$\\\n]|\$(?=[A-Za-z0-9_])|\$\{[A-Za-z0-9_]+\})*"|'[^'\n]*')*/g;
 const GENERATED_RE = /^(?!\.{0,2}\/|-|(?:.*\/)?[a-z]{3,}(?:\/|$))[A-Za-z0-9+/=_.-]{16,}$/;
 
 /**

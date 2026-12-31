@@ -246,6 +246,9 @@ class TestCertainSecretsInCommands(_Case):
             pre._scrub_shell_command(unit * (65536 // len(unit)))
             with self.subTest(unit):
                 self.assertLess(time.perf_counter() - started, 3)
+        started = time.perf_counter()
+        pre._scrub_shell_command('a=("' + "$aaaa" * 10000 + '\n) token="a b"')  # a list element without its last quote
+        self.assertLess(time.perf_counter() - started, 3)
 
 
 _INFO = {"risk_profile": {"base_risk": 10}, "category": "execution", "required_permission": "x"}

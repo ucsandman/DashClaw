@@ -93,6 +93,9 @@ export function canon(o: string): string {
 
 export class Reader {
   toks: Tok[] = [];
+  private prefixEnds = new Map<number, number>();
+  private bareEnds = new Map<number, number>();
+  private bareLim = -1;
   mate: Int32Array = new Int32Array(0);
   env = new Map<string, Val>();
   prior = new Map<string, Val>();
@@ -857,9 +860,14 @@ export class Reader {
   }
 
   private bareEnd(j: number, lim: number): number {
+    if (lim !== this.bareLim) { this.bareEnds.clear(); this.bareLim = lim; }
+    const known = this.bareEnds.get(j);
+    if (known !== undefined) return known;
+    const seen: number[] = [];
     let k = j;
     while (k < lim) {
       spend(1);
+      seen.push(k);
       const t = this.tk(k);
       if (t.t === 'op') {
         if (t.v === '(' || t.v === '[' || (t.v === '{' && this.isOp(k - 1, ','))) { const m = this.closeOf(k, lim); if (m < 0) break; k = m + 1; continue; }
@@ -869,6 +877,8 @@ export class Reader {
       if (t.t === 'id' && k > j && (t.v === 'if' || t.v === 'unless' || t.v === 'while' || t.v === 'until' || t.v === 'do' || t.v === 'or' || t.v === 'and' || t.v === 'then' || t.v === 'for' || t.v === 'foreach' || t.v === 'rescue')) break;
       k++;
     }
+    // a scan that starts at a word this one went over ends at the same place
+    for (const at of seen) if (at < k) this.bareEnds.set(at, k);
     return k;
   }
 
@@ -1100,17 +1110,29 @@ export class Reader {
 
   // ---- expressions ----------------------------------------------------------
 
+  /** Where the words and signs before a value end. Kept for each place in the run:
+   * `print print print ...` asks from every one of them. */
+  private prefixEnd(from: number): number {
+    const known = this.prefixEnds.get(from);
+    if (known !== undefined) return known;
+    let a = from;
+    while (a < this.toks.length) {
+      const t = this.tk(a);
+      if (t.t === 'id' && PREFIX_WORDS.has(t.v) && !this.isOp(a + 1, '.') && !this.isOp(a + 1, '(') && !this.isOp(a + 1, '=')) a++;
+      else if (t.t === 'op' && (t.v === '*' || t.v === '**' || t.v === '...' || t.v === '&' || t.v === '\\' || t.v === '!' || t.v === '@')) a++;
+      else break;
+    }
+    if (a - from > 1) for (let k = from; k <= a; k++) this.prefixEnds.set(k, a);
+    return a;
+  }
+
   ev(a0: number, b0: number): Val {
     let b = b0;
     if (--this.budget < 0) { this.capped = true; return vUnk(); }
     spend(8);
-    let a = a0;
-    while (a < b) {
-      const t = this.tk(a);
-      if (t.t === 'id' && PREFIX_WORDS.has(t.v) && a + 1 < b && !this.isOp(a + 1, '.') && !this.isOp(a + 1, '(') && !this.isOp(a + 1, '=')) a++;
-      else if (t.t === 'op' && (t.v === '*' || t.v === '**' || t.v === '...' || t.v === '&' || t.v === '\\' || t.v === '!' || t.v === '@')) a++;
-      else break;
-    }
+    if (a0 >= b) return vUnk();
+    let a = this.prefixEnd(a0);
+    if (a >= b) a = this.tk(b - 1).t === 'id' ? b - 1 : b;
     if (a >= b) return vUnk();
     if (this.lang === 'node') {
       // TypeScript: `value as T`, `value satisfies T`

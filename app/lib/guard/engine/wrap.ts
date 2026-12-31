@@ -571,7 +571,7 @@ function langOfPath(path: string, content: string): Lang | 'make' | 'just' | 'ta
   }
   const p = path.replace(/\\/g, '/');
   if (/(^|\/)(\.git\/hooks|\.husky)\/[^/]+$/.test(p)) return 'sh';
-  if (/^\.?(bashrc|zshrc|profile|bash_profile|zprofile|zshenv|bash_login)$/.test(b.replace(/^\./, '.')) || /^\.(bashrc|zshrc|profile|bash_profile|zprofile|zshenv)$/.test(b)) return 'sh';
+  if (/^\.?(bashrc|zshrc|profile|bash_profile|zprofile|zshenv|bash_login)$/.test(b) || /^\.(bashrc|zshrc|profile|bash_profile|zprofile|zshenv)$/.test(b)) return 'sh';
   return null;
 }
 

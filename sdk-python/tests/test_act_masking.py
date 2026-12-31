@@ -145,6 +145,7 @@ class ActMaskingTests(unittest.TestCase):
             for unit in ('token="', "token='", 'token="a" ', "token ", "|", "$a", "'", "\\", "\n ", ";a=", ";a=b ", ";env -a ", "$token;",
                          "a=(", "a=( ", "\\\n", '"a://', ";rm ", 'token="a1b2c3d4e5f6g7h8" '):
                 mask(unit * (65536 // len(unit)))
+            mask('a=("' + "$aaaa" * 5000 + '\n) token="a b"')  # a list element without its last quote
             with self.subTest(name):
                 self.assertLess(time.perf_counter() - started, 10)
 

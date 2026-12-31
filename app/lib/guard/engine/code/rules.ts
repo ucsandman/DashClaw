@@ -922,7 +922,7 @@ function systemRules(r: Reader, p: string, self: Val | undefined, args: Args): b
     const rec = /_R$/.test(l) || truthy(r.opt(args, 'recursive'));
     const cands = self && self.k === 'str' && (l === 'chmod' || l === 'lchmod') ? [self] : L === 'ruby' || L === 'perl' ? A.slice(1) : A.slice(0, 1);
     for (const x of cands.flatMap((y) => flat(y))) {
-      if (x.k !== 'str' || /^[0-7]{3,4}$/.test(x.s ?? '') || /^[ugoa]*[+-=][rwxXst]+$/.test(x.s ?? '')) continue;
+      if (x.k !== 'str' || /^[0-7]{3,4}$/.test(x.s ?? '') || /^[ugoa]*[-+=][rwxXst]+$/.test(x.s ?? '')) continue;
       const mass = rec || !!x.mass || /[*?]/.test(x.s ?? '');
       const pc = cls(r, x);
       const harm = permHarm(pc, mass);

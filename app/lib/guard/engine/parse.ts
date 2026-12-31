@@ -1693,7 +1693,7 @@ class Reader {
     if (!this.consumeAfterSep('done')) {
       if (!this.consumeWord('}')) this.complete = false;
     }
-    if (opened && name && values && values.length > 1 && this.depth < MAX_DEPTH) {
+    if (opened && /^\w+$/.test(name) && values && values.length > 1 && this.depth < MAX_DEPTH) {
       const bodyText = this.src.slice(bodyStart, bodyEnd);
       // a round that never looks at the loop's name, or a bare counter, is the same round again
       const looks = this.env.funcs.size > 0 || /(^|[;&|\n{(])\s{0,99}eval\s/.test(bodyText) || new RegExp('\\$[({]*[#!]?' + name + '\\b|\\b' + name + '\\b[^\\n]*\\)\\)').test(bodyText);
