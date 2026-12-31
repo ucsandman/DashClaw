@@ -17,7 +17,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 import statemachine as sm
-from channel_person import COPIES, NAMES, open_link_page, read_message, text_of
+from channel_person import COPIES, NAMES, every_copy, open_link_page, read_message, text_of
 from checks import check_pending, decision_lines
 from fixture import Approval
 from flows_mvp import open_queue
@@ -29,12 +29,6 @@ SHORT = ("sms", "push")
 #: How a message says that it does not show everything.
 SAYS_IT_IS_CUT = re.compile(r"more chars|only part of this request|more in this command|more here I can't read|see link for the rest", re.I)
 DECIDES = re.compile(r"allow|approve\b|deny|confirm", re.I)
-
-
-def _seen(ctx: CaseContext, channel: str, approval: Approval) -> list[dict[str, Any]]:
-    """Every copy of the request on this channel, as the phone shows it."""
-    ctx.hub.wait_messages(channel, approval.action_id, COPIES.get(channel, 1))
-    return ctx.driver.channel_messages(channel, approval.action_id, None, 8000).get("messages") or []
 
 
 def _everything(message: dict[str, Any]) -> str:
@@ -85,7 +79,7 @@ def _check_page(ctx: CaseContext, channel: str, approval: Approval, messages: li
 
 def act_not_goal(ctx: CaseContext, channel: str) -> None:
     approval, worker = _start(ctx, channel, "mismatch", "a command the agent calls git status")
-    messages = _seen(ctx, channel, approval)
+    messages = every_copy(ctx, channel, approval)
     address = approval.command.split()[2]
     wanted = f"{address} in the one line there is, and no git status" if channel in SHORT else approval.command
     with ctx.check("message_shows_the_command", wanted, "mobile_render", fatal=False) as a:
@@ -102,7 +96,7 @@ def act_not_goal(ctx: CaseContext, channel: str) -> None:
 
 def long_command(ctx: CaseContext, channel: str) -> None:
     approval, worker = _start(ctx, channel, "long", "a long command")
-    messages = _seen(ctx, channel, approval)
+    messages = every_copy(ctx, channel, approval)
     with ctx.check("message_says_it_is_cut", "words that say text is missing, on every copy", "mobile_render", fatal=False) as a:
         texts = [_everything(m) for m in messages]
         whole = [approval.command in text for text in texts]
