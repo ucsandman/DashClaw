@@ -40,6 +40,62 @@
     { "text": "key: ghp_{V}", "masked": "key: [REDACTED]" },
     { "text": "key: oc_live_{V}", "masked": "key: [REDACTED]" }
   ],
+  "calls": {
+    "about": "A call after a secret name stays visible. files: a written file, and a body that is not form data. commands: a command, script or statement. data: a URL, form data and an .env file, where a bracket is part of the value. results: what a command printed. The OpenClaw plugin does not have this rule yet.",
+    "files": [
+      { "text": "const token = wipe(disk)", "masked": "const token = wipe(disk)" },
+      { "text": "token = reboot()", "masked": "token = reboot()" },
+      { "text": "token=reboot()", "masked": "token=reboot()" },
+      { "text": "token = reboot ()", "masked": "token = reboot ()" },
+      { "text": "token = reboot\t(disk)", "masked": "token = reboot\t(disk)" },
+      { "text": "token = os.system('reboot')", "masked": "token = os.system('reboot')" },
+      { "text": "token = fs?.rmSync?.(disk)", "masked": "token = fs?.rmSync?.(disk)" },
+      { "text": "token = sh`reboot`", "masked": "token = sh`reboot`" },
+      { "text": "token=[reboot()]", "masked": "token=[reboot()]" },
+      { "text": "token = !reboot()", "masked": "token = !reboot()" },
+      { "text": "token = (reboot)()", "masked": "token = (reboot)()" },
+      { "text": "(token=reboot)()", "masked": "(token=reboot)()" },
+      { "text": "((token = reboot))()", "masked": "((token = reboot))()" },
+      { "text": "token = wipe<Disk>(disk)", "masked": "token = wipe<Disk>(disk)" },
+      { "text": "token = wipe<Map<A, B>>(disk)", "masked": "token = wipe<Map<A, B>>(disk)" },
+      { "text": "$token = Restart-Computer", "masked": "$token = Restart-Computer" },
+      { "text": "$env:MY_TOKEN = Restart-Computer", "masked": "$env:MY_TOKEN = Restart-Computer" },
+      { "text": "x &&$token = Restart-Computer", "masked": "x &&$token = Restart-Computer" },
+      { "text": "f(token=abc,password=def,x=reboot())", "masked": "f(token=[REDACTED],password=[REDACTED],x=reboot())" },
+      { "text": "f(token=abc,x=reboot (disk))", "masked": "f(token=[REDACTED],x=reboot (disk))" },
+      { "text": "token=abc$(reboot)", "masked": "token=[REDACTED]$(reboot)" },
+      { "text": "token=abc;reboot()", "masked": "token=[REDACTED];reboot()" },
+      { "text": "token=abc, reboot()", "masked": "token=[REDACTED] reboot()" },
+      { "text": "token = await reboot()", "masked": "token=[REDACTED] reboot()" },
+      { "text": "password=abc,def", "masked": "password=[REDACTED]" },
+      { "text": "Password=abc</connectionString>", "masked": "Password=[REDACTED]" },
+      { "text": "token=abc\n(cd x; ls)", "masked": "token=[REDACTED]\n(cd x; ls)" },
+      { "text": "https://x.example.com/?$skiptoken=abc", "masked": "https://x.example.com/?$skiptoken=[REDACTED]" },
+      { "text": "https://x.example.com/?a=1&$skiptoken=abc", "masked": "https://x.example.com/?a=1&$skiptoken=[REDACTED]" }
+    ],
+    "commands": [
+      { "text": "node -e \"token = wipe(disk)\"", "masked": "node -e \"token = wipe(disk)\"" },
+      { "text": "node -e 'token=reboot()'", "masked": "node -e 'token=reboot()'" },
+      { "text": "node -e 'token = reboot ()'", "masked": "node -e 'token = reboot ()'" },
+      { "text": "node -e 'token=sh`reboot`'", "masked": "node -e 'token=sh`reboot`'" },
+      { "text": "node -e '(token=reboot)()'", "masked": "node -e '(token=reboot)()'" },
+      { "text": "psql -c \"UPDATE users SET token = wipe(id)\"", "masked": "psql -c \"UPDATE users SET token = wipe(id)\"" },
+      { "text": "(deploy --token=abc)", "masked": "(deploy --token=[REDACTED])" },
+      { "text": "deploy --token=abc\\(def\\)", "masked": "deploy --token=[REDACTED](def\\)" },
+      { "text": "token=abc$(reboot)", "masked": "token=[REDACTED]$(reboot)" }
+    ],
+    "data": [
+      { "text": "password=ab(cd", "masked": "password=[REDACTED]" },
+      { "text": "a=1&password=ab(cd)&page=2", "masked": "a=1&password=[REDACTED]&page=2" },
+      { "text": "token=abc$(reboot)", "masked": "token=[REDACTED]$(reboot)" },
+      { "text": "token=abc`reboot`", "masked": "token=[REDACTED]`reboot`" },
+      { "text": "token=$(reboot)", "masked": "token=$(reboot)" }
+    ],
+    "results": [
+      { "text": "connected with password=abc (from config)", "masked": "connected with password=[REDACTED] (from config)" },
+      { "text": "token=abc(1)", "masked": "token=[REDACTED](1)" }
+    ]
+  },
   "fingerprint": {
     "key": "test-key",
     "act": { "kind": "shell", "command": "deploy --token=abc;reboot" },

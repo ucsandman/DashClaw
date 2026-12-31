@@ -139,6 +139,44 @@ const CONTAINMENT_VERDICTS = new Set(['promote', 'discard']);
 // `|`, so `token=1;reboot` in a script being written still shows the reboot.
 const TEXT_SECRET_RE = /(password|token|secret)(?:=|[ \t]+=[ \t]*)(?!\$\(|`|>)[^\s&"';|]+/gi;
 
+// `token = wipe(disk)`, "token = sh`rm`" and PowerShell's `$token = Restart-Computer`
+// run something, so they stay visible. This is what follows a name that is called:
+// also `wipe (disk)`, `wipe<Disk>(disk)` and `(token = wipe)()`.
+const CALLED_RE = /(?:<[^()`\r\n]{0,200}>|\)+)?[ \t]*[(`]/y;
+const TEXT_PART_RE = /(password|token|secret)(?:=|[ \t]+=[ \t]*)(?!\$\(|`|>)(?:[^\s&"';|(),`<$]|\$(?!\())+/gi;
+const VARIABLE_CHAR_RE = /[A-Za-z0-9_:{.[\]]/;
+// Text in which nothing is called by name: a URL, form data (no spaces or double
+// quotes) and an .env file. `password=ab(cd` is a password there, but a shell that
+// reads the .env file still runs `$(reboot)` and anything between backticks.
+const DATA_SECRET_RE = /(password|token|secret)(?:=|[ \t]+=[ \t]*)(?!\$\(|`|>)(?:[^\s&"';|`$]|\$(?!\())+/gi;
+const FORM_DATA_RE = /^[^\s"]*$/;
+const ENV_FILE_RE = /(?:^|[\\/])\.env(?:\.[^\\/]*)?$|\.env$/i;
+
+/** Whether the name that ends here is called. `abc\(` is an escaped bracket. */
+function isCalled(text, end) {
+  CALLED_RE.lastIndex = end;
+  return text[end - 1] !== '\\' && CALLED_RE.test(text);
+}
+
+/** Whether a key is the end of a `$variable`. In a URL `?$skiptoken=` is a parameter. */
+function isVariable(text, index) {
+  let at = index;
+  while (at > 0 && VARIABLE_CHAR_RE.test(text[at - 1])) at -= 1;
+  return text[at - 1] === '$' && text[at - 2] !== '?' && (text[at - 2] !== '&' || text[at - 3] === '&');
+}
+
+/**
+ * Mask one TEXT_SECRET_RE match, unless it runs something. In `f(token=abc,x=wipe())`
+ * only the value before the comma is masked.
+ */
+function maskTextValue(match, key, index, text) {
+  if (isVariable(text, index)) return match;
+  const called = /[(`]/.test(match) || isCalled(text, index + match.search(/<|$/));
+  if (!called) return `${key}=[REDACTED]`;
+  return match.replace(TEXT_PART_RE, (part, name, at) =>
+    (isCalled(text, index + at + part.length) ? part : `${name}=[REDACTED]`));
+}
+
 // A quoted value is masked whole, separators included. `$(`, `${` and a backtick
 // run inside double quotes, so a value that holds one stays visible.
 const QUOTED_SECRET_RE = /((?:password|token|secret)(?:=|[ \t]+=[ \t]*))(?:"(?!\$)(?:[^"\\`$\r\n]|\\(?!["`$\r\n])|\$(?![({]))+"|'[^'\r\n]+')/gi;
@@ -196,15 +234,15 @@ function scrubQuotedValues(text) {
   return out + text.slice(last);
 }
 
-/** Mask secret-looking substrings in a URL, body or content excerpt. */
-function scrubActText(text) {
+/** Mask secret-looking substrings in a URL, body or content excerpt. `isData`: see DATA_SECRET_RE. */
+function scrubActText(text, isData = false) {
   if (typeof text !== 'string' || !text) return text;
   return scrubQuotedValues(text)
     .replace(/oc_live_[A-Za-z0-9_-]+/g, '[REDACTED]')
     .replace(/sk-[A-Za-z0-9_-]{10,}/g, '[REDACTED]')
     .replace(/ghp_[A-Za-z0-9]{20,}/g, '[REDACTED]')
     .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer [REDACTED]')
-    .replace(TEXT_SECRET_RE, (_m, key) => `${key}=[REDACTED]`);
+    .replace(isData ? DATA_SECRET_RE : TEXT_SECRET_RE, isData ? '$1=[REDACTED]' : maskTextValue);
 }
 
 // A person approves the masked copy of a command, so its mask must never swallow
@@ -218,8 +256,11 @@ function scrubActText(text) {
 const BEARER_RE = /(Authorization["']?[ \t]*:[ \t]*["']?)?Bearer[ \t]+([A-Za-z0-9._-]+)/gi;
 const COMMAND_SECRET_RE = /(\$[A-Za-z0-9_:{.[\]]*)?(password|token|secret)(?:=|[ \t]+=[ \t]*)(?:[^\s&"';|<>()`$\\]|\\(?![nrtcxu0-7]))+/gi;
 
-/** Mask secret-looking substrings in text that runs: a command, script or statement. */
-function scrubCommandText(text) {
+/**
+ * Mask secret-looking substrings in text that runs: a command, script or statement.
+ * `isResult` is for what came out of it: nothing runs there, so nothing is a call.
+ */
+function scrubCommandText(text, isResult = false) {
   if (typeof text !== 'string' || !text) return text;
   return scrubQuotedValues(text)
     .replace(/oc_live_[A-Za-z0-9_-]+/g, '[REDACTED]')
@@ -227,7 +268,8 @@ function scrubCommandText(text) {
     .replace(/ghp_[A-Za-z0-9]{20,}/g, '[REDACTED]')
     .replace(BEARER_RE, (match, header, value) =>
       (header || (value.length >= 16 && /\d/.test(value)) ? `${header ?? ''}Bearer [REDACTED]` : match))
-    .replace(COMMAND_SECRET_RE, (match, variable, key) => (variable ? match : `${key}=[REDACTED]`));
+    .replace(COMMAND_SECRET_RE, (match, variable, key, index, text) =>
+      (variable || (!isResult && isCalled(text, index + match.length)) ? match : `${key}=[REDACTED]`));
 }
 
 /** Drop Authorization/Cookie/x-api-key entries from a headers map. */
@@ -256,14 +298,14 @@ function scrubAct(act) {
     clone.script.content_excerpt = scrubCommandText(clone.script.content_excerpt);
   }
   if (clone.request && typeof clone.request === 'object') {
-    if (typeof clone.request.url === 'string') clone.request.url = scrubActText(clone.request.url);
+    if (typeof clone.request.url === 'string') clone.request.url = scrubActText(clone.request.url, true);
     if (typeof clone.request.body_excerpt === 'string') {
-      clone.request.body_excerpt = scrubActText(clone.request.body_excerpt);
+      clone.request.body_excerpt = scrubActText(clone.request.body_excerpt, FORM_DATA_RE.test(clone.request.body_excerpt));
     }
     if (clone.request.headers) clone.request.headers = scrubActHeaders(clone.request.headers);
   }
   if (clone.file && typeof clone.file === 'object' && typeof clone.file.content_excerpt === 'string') {
-    clone.file.content_excerpt = scrubActText(clone.file.content_excerpt);
+    clone.file.content_excerpt = scrubActText(clone.file.content_excerpt, ENV_FILE_RE.test(clone.file.path));
   }
   return clone;
 }
@@ -303,7 +345,7 @@ function scrubDurableAct(act, apiKey) {
 function scrubOutcome(outcome) {
   const clean = { ...outcome };
   for (const field of ['error_message', 'output_summary', 'summary']) {
-    if (typeof clean[field] === 'string') clean[field] = scrubCommandText(clean[field]);
+    if (typeof clean[field] === 'string') clean[field] = scrubCommandText(clean[field], true);
   }
   return clean;
 }
@@ -917,14 +959,14 @@ class DashClaw {
       if (requestUrl !== act.request.url || (body != null && body !== act.request.body_excerpt)) {
         throw new TypeError('Strict HTTP execution requires the full URL and a complete string body when present.');
       }
-      if (body != null && scrubActText(body) !== body) {
+      if (body != null && scrubActText(body, FORM_DATA_RE.test(body)) !== body) {
         throw new TypeError('Strict HTTP execution requires request-body evidence without redacted fields.');
       }
       return fetch(requestUrl, strictInit);
     };
     return this.runGoverned(act, {
       action_type: 'api',
-      declared_goal: `HTTP ${method} ${scrubActText(requestUrl)}`,
+      declared_goal: `HTTP ${method} ${scrubActText(requestUrl, true)}`,
       ...params,
     }, execute);
   }

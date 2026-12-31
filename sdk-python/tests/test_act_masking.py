@@ -102,11 +102,37 @@ class ActMaskingTests(unittest.TestCase):
                 with self.subTest(name, text=text):
                     self.assertEqual(mask(text), text)
 
+    def test_a_call_stays_visible(self):
+        def file(text, path="src/a.py"):
+            return scrub_act({"file": {"path": path, "content_excerpt": text}})["file"]["content_excerpt"]
+        for row in VECTORS["calls"]["files"]:
+            with self.subTest(text=row["text"]):
+                self.assertEqual(file(row["text"]), row["masked"])
+                self.assertEqual(FIELDS["body"]('{"code": 1} ' + row["text"]), '{"code": 1} ' + row["masked"])
+        for row in VECTORS["calls"]["commands"]:
+            for name in ("command", "statement", "script"):
+                with self.subTest(name, text=row["text"]):
+                    self.assertEqual(FIELDS[name](row["text"]), row["masked"])
+        for row in VECTORS["calls"]["data"]:
+            with self.subTest("data", text=row["text"]):
+                for name in ("url", "body"):
+                    self.assertEqual(FIELDS[name](row["text"]), row["masked"])
+                for path in (".env", "/w/.env.local", "C:\\w\\.env", "prod.env"):
+                    self.assertEqual(file(row["text"], path), row["masked"])
+        self.assertEqual(file("password=ab(cd", "/w/.env/a.py"), "password=ab(cd")
+        for row in VECTORS["calls"]["results"]:
+            with self.subTest("result", text=row["text"]):
+                client = Client()
+                client.update_outcome("act_1", status="failed", error_message=row["text"])
+                self.assertEqual(client.sent[0]["error_message"], row["masked"])
+
     def test_the_mask_stays_fast_on_long_repeated_input(self):
         for name, mask in FIELDS.items():
             started = time.perf_counter()
-            for unit in ('token="', "token='", 'token="a" ', "token ", "|", "$a", "'", "\\"):
+            for unit in ('token="', "token='", 'token="a" ', "token ", "|", "$a", "'", "\\",
+                         "token=a<", "token=a)", "token=a(", "token=a, "):
                 mask(unit * (65536 // len(unit)))
+            mask("token=a" + " " * 65536)
             with self.subTest(name):
                 self.assertLess(time.perf_counter() - started, 10)
 

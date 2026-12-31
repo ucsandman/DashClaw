@@ -55,6 +55,9 @@ const SENSITIVE_KEY = /^(?:authorization|proxy[-_]authorization|cookie|set[-_]co
 // A bare value ends at a shell operator and never starts on the next line, and a
 // bare word given to a $variable is a PowerShell command, so what runs stays visible.
 const INLINE_CREDENTIAL = /(\$[\w:.{[\]]*)?(?:\b(?:password|passwd|token|secret|api[_-]?key)(?:=|[ \t]+=[ \t]*)|--(?:password|passwd|token|secret|api[_-]?key|authorization)[ \t]+)(?:\[REDACTED(?::[^\]]*)?\]|"[^"\n]*"|'[^'\n]*'|([^\s&'"\];|<>()`$]+))/gi;
+// What follows a name that is called: `wipe(disk)`, `wipe (disk)`, `wipe<Disk>(disk)`,
+// `(token = wipe)()`, `list[0](disk)` and "sh`rm`". The same rule as the clients.
+const CALLED = /(?:<[^()`\r\n]{0,200}>|[)\]]+)?[ \t]*[(`]/y;
 // `x=Bearer reboot` runs reboot: the same rule as the clients.
 const BEARER = /(Authorization["']?[ \t]*:[ \t]*["']?)?Bearer[ \t]+(\[REDACTED(?::[^\]]*)?\]|"[^"\n]*"|'[^'\n]*'|[^\s&'"\];|<>()`$]+)/gi;
 const STORED_BEARER = /(Authorization:[ \t]+)?\[REDACTED:bearer_token\]/gi;
@@ -65,6 +68,16 @@ function maskBearer(match: string, header: string | undefined, value: string): s
   if (value.startsWith('[REDACTED:') || (plainHeader && value === '[REDACTED]')) return match;
   const token = header || value === '[REDACTED]' || (value.length >= 16 && /\d/.test(value));
   return token ? `${header ?? ''}${redactionMarker('credential', match, !plainHeader || undefined)}` : match;
+}
+
+/** `token = wipe(disk)` runs wipe, so a reviewer has to see it. `--token abc (x)` runs nothing. */
+function maskInlineCredential(match: string, variable: string | undefined, bare: string | undefined, at: number, whole: string): string {
+  if (REDACTION_MARKER.test(match) || (variable && bare)) return match;
+  CALLED.lastIndex = at + match.length;
+  if (!bare || match.startsWith('--') || bare.endsWith('\\') || !CALLED.test(whole)) return redactionMarker('credential', match);
+  // In `f(token=abc,x=wipe())` the part before the comma is no call.
+  const comma = match.lastIndexOf(',');
+  return comma < 0 ? match : redactionMarker('credential', match.slice(0, comma)) + match.slice(comma);
 }
 
 function record(value: unknown): Record<string, unknown> | null {
@@ -84,8 +97,7 @@ function text(value: unknown): string | null {
 export function maskSecrets(value: string): string {
   return scanSensitiveData(value.replace(PRIVATE_KEY, (key) => redactionMarker('private_key', key, !KEY_TEXT.test(key))))
     .redacted.replace(BEARER, maskBearer).replace(STORED_BEARER, (match, header?: string) =>
-      header ? match : '[REDACTED:bearer_token_may_hide_a_command]').replace(INLINE_CREDENTIAL, (match, variable?: string, bare?: string) =>
-      REDACTION_MARKER.test(match) || (variable && bare) ? match : redactionMarker('credential', match))
+      header ? match : '[REDACTED:bearer_token_may_hide_a_command]').replace(INLINE_CREDENTIAL, maskInlineCredential)
     .replace(/[\u202a-\u202e\u2066-\u2069]/g, '\ufffd');
 }
 

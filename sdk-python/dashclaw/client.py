@@ -150,14 +150,60 @@ def _scrub_quoted_values(text):
     return "".join(out) + text[last:]
 
 
-def _scrub_act_text(text):
-    """Mask secret-looking substrings in a URL, body or content excerpt."""
+# `token = wipe(disk)`, "token = sh`rm`" and PowerShell's `$token = Restart-Computer`
+# run something, so they stay visible. This is what follows a name that is called:
+# also `wipe (disk)`, `wipe<Disk>(disk)` and `(token = wipe)()`.
+_CALLED_PATTERN = re.compile(r"(?:<[^()`\r\n]{0,200}>|\)+)?[ \t]*[(`]")
+_SCRUB_PART_PATTERN = re.compile(
+    r"(password|token|secret)(?:=|[ \t]+=[ \t]*)(?!\$\(|`|>)(?:[^\s&\"';|(),`<$]|\$(?!\())+", re.IGNORECASE)
+# Text in which nothing is called by name: a URL, form data (no spaces or double
+# quotes) and an .env file. `password=ab(cd` is a password there, but a shell that
+# reads the .env file still runs `$(reboot)` and anything between backticks.
+_SCRUB_DATA_PATTERN = re.compile(
+    r"(password|token|secret)(?:=|[ \t]+=[ \t]*)(?!\$\(|`|>)(?:[^\s&\"';|`$]|\$(?!\())+", re.IGNORECASE)
+_ENV_FILE_PATTERN = re.compile(r"(?:^|[\\/])\.env(?:\.[^\\/]*)?\Z|\.env\Z", re.IGNORECASE)
+_VARIABLE_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_:{.[]")
+
+
+def _is_called(text, end):
+    """Whether the name that ends here is called. `abc\\(` is an escaped bracket."""
+    return text[end - 1] != "\\" and bool(_CALLED_PATTERN.match(text, end))
+
+
+def _is_variable(text, index):
+    """Whether a key is the end of a `$variable`. In a URL `?$skiptoken=` is a parameter."""
+    while index and text[index - 1] in _VARIABLE_CHARS:
+        index -= 1
+    before = text[max(index - 3, 0):index]
+    return before.endswith("$") and not before.endswith("?$") and (
+        not before.endswith("&$") or before == "&&$")
+
+
+def _mask_text_value(match):
+    """Mask one `token=value` match in a written file, unless it runs something. In
+    `f(token=abc,x=wipe())` only the value before the comma is masked.
+    SDK parity: sdk/dashclaw.js maskTextValue."""
+    text, found, index = match.string, match.group(0), match.start()
+    if _is_variable(text, index):
+        return found
+    name_end = index + (found + "<").index("<")
+    if not re.search("[(`]", found) and not _is_called(text, name_end):
+        return match.group(1) + "=[REDACTED]"
+    return _SCRUB_PART_PATTERN.sub(
+        lambda m: m.group(0) if _is_called(text, index + m.end()) else m.group(1) + "=[REDACTED]", found)
+
+
+def _scrub_act_text(text, is_data=False):
+    """Mask secret-looking substrings in a URL, body or content excerpt.
+    `is_data`: see _SCRUB_DATA_PATTERN."""
     if not isinstance(text, str) or not text:
         return text
     out = _scrub_quoted_values(text)
     for pattern, replacement in _SCRUB_TEXT_PATTERNS:
         out = pattern.sub(replacement, out)
-    return _SCRUB_KV_PATTERN.sub(lambda m: f"{m.group(1)}=[REDACTED]", out)
+    if is_data:
+        return _SCRUB_DATA_PATTERN.sub(r"\1=[REDACTED]", out)
+    return _SCRUB_KV_PATTERN.sub(_mask_text_value, out)
 
 
 # A person approves the masked copy of a command, so its mask must never swallow
@@ -186,8 +232,9 @@ def _mask_bearer(match):
     return match.group(0)
 
 
-def _scrub_command_text(text):
-    """Mask secret-looking substrings in text that runs: a command, script or statement."""
+def _scrub_command_text(text, is_result=False):
+    """Mask secret-looking substrings in text that runs: a command, script or statement.
+    `is_result` is for what came out of it: nothing runs there, so nothing is a call."""
     if not isinstance(text, str) or not text:
         return text
     text = _scrub_quoted_values(text)
@@ -195,7 +242,8 @@ def _scrub_command_text(text):
         text = pattern.sub(replacement, text)
     text = _SCRUB_BEARER_PATTERN.sub(_mask_bearer, text)
     return _SCRUB_COMMAND_KV_PATTERN.sub(
-        lambda m: m.group(0) if m.group(1) else f"{m.group(2)}=[REDACTED]", text)
+        lambda m: m.group(0) if m.group(1) or (not is_result and _is_called(m.string, m.end()))
+        else f"{m.group(2)}=[REDACTED]", text)
 
 
 def _scrub_act_headers(headers):
@@ -224,14 +272,16 @@ def scrub_act(act):
     request = clone.get("request")
     if isinstance(request, dict):
         if isinstance(request.get("url"), str):
-            request["url"] = _scrub_act_text(request["url"])
+            request["url"] = _scrub_act_text(request["url"], True)
         if isinstance(request.get("body_excerpt"), str):
-            request["body_excerpt"] = _scrub_act_text(request["body_excerpt"])
+            body = request["body_excerpt"]
+            request["body_excerpt"] = _scrub_act_text(body, not re.search(r'[\s"]', body))
         if isinstance(request.get("headers"), dict):
             request["headers"] = _scrub_act_headers(request["headers"])
     file_payload = clone.get("file")
     if isinstance(file_payload, dict) and isinstance(file_payload.get("content_excerpt"), str):
-        file_payload["content_excerpt"] = _scrub_act_text(file_payload["content_excerpt"])
+        file_payload["content_excerpt"] = _scrub_act_text(
+            file_payload["content_excerpt"], bool(_ENV_FILE_PATTERN.search(str(file_payload.get("path")))))
     return clone
 
 
@@ -269,7 +319,7 @@ def _scrub_durable_act(act, api_key):
 
 def _scrub_outcome(outcome):
     """Mask secrets in the text of an outcome. A failure often quotes the command."""
-    return {k: _scrub_command_text(v) if k in ("error_message", "output_summary", "summary") else v
+    return {k: _scrub_command_text(v, True) if k in ("error_message", "output_summary", "summary") else v
             for k, v in outcome.items()}
 
 

@@ -54,6 +54,7 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
   - `psql` is also recognized behind `sudo -u postgres`, `env -u NAME`, `exec`, `xargs` and `bash -c`, and inside loops and `$( )`. Those forms are scored but not offered a database copy. Behind `docker exec` or `ssh` it is still only recognized when the command contains a `postgres://` address.
   - Harmless queries the guard could not read before, such as `psql -Atc "select 1"`, score 10 instead of 60.
   - A command named `constructor` no longer makes the guard fail with an error.
+- **The secret mask no longer hides a function call.** In a written file, `const token = wipe(disk)` was shown to the approver as `const token=[REDACTED]`, and `node -e "token=wipe(disk)"` lost the name of the function. A call after `password`, `token` or `secret` now stays visible in both SDKs and in the hooks, as does PowerShell's `$token = Restart-Computer` in a file. The other side of it: an unquoted password with an opening bracket, such as `password=ab(cd`, looks like a call and stays visible as well, except in a URL, in form data and in an `.env` file. A password in quotes is masked whole. The OpenClaw plugin does not have this yet.
 
 ## [5.43.0] - 2026-12-30
 

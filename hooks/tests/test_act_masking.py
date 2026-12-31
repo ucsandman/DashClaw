@@ -57,6 +57,24 @@ class ActMaskingTests(unittest.TestCase):
                 with self.subTest(name, text=text):
                     self.assertEqual(mask(text), text)
 
+    def test_a_call_stays_visible(self):
+        def file(text, path="/w/a.py"):
+            return self.hook._build_act("Write", {"file_path": path, "content": text})["file"]["content_excerpt"]
+        for row in VECTORS["calls"]["files"]:
+            with self.subTest(text=row["text"]):
+                self.assertEqual(file(row["text"]), row["masked"])
+                self.assertEqual(self.posttool._scrub_act_text(row["text"], may_run=True), row["masked"])
+        for row in VECTORS["calls"]["commands"]:
+            with self.subTest("command", text=row["text"]):
+                self.assertEqual(self.act(row["text"])["command"], row["masked"])
+        for row in VECTORS["calls"]["data"]:
+            for path in ("/w/.env", "/w/.env.local", "C:\\w\\.env", "/w/prod.env"):
+                with self.subTest(path, text=row["text"]):
+                    self.assertEqual(file(row["text"], path), row["masked"])
+        for row in VECTORS["calls"]["results"]:
+            with self.subTest("result", text=row["text"]):
+                self.assertEqual(self.posttool._extract_outcome({"output": row["text"]})[1], row["masked"])
+
     def test_a_command_with_a_secret_is_never_staged_on_a_database_branch(self):
         """Promote replays the recorded command, and its secret is masked there."""
         containment = mock.Mock(**{

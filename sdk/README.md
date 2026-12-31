@@ -328,6 +328,12 @@ is masked whole: `--token="a;b"` becomes `--token="[REDACTED]"`. It stays visibl
 when it may hold something that runs, such as `"$(reboot)"` or a string given to
 `eval` or `sh -c`.
 
+**Function calls stay visible.** `const token = wipe(disk)` and PowerShell's
+`$token = Restart-Computer` run something, so a reviewer sees them as written. An
+unquoted password with an opening bracket, such as `password=ab(cd`, looks the same
+and stays visible too, except in a URL, in form data and in an `.env` file. A
+password in quotes is masked whole.
+
 **One approval, one command.** When a value was masked, the client adds
 `act.fingerprint`: a digest of the original act, keyed with your API key. It is
 part of the approved act, so two commands that differ only inside a masked value

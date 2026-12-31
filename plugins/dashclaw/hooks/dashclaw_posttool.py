@@ -28,7 +28,7 @@ from datetime import datetime, timezone
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from dashclaw_agent_intel.http_client import request_with_retry, encode_json_body
 from dashclaw_agent_intel.stop_state import contained_turn_path as _contained_turn_path
-from dashclaw_agent_intel.command_mask import scrub_command_text, scrub_quoted_values
+from dashclaw_agent_intel.command_mask import mask_text_value, scrub_command_text, scrub_quoted_values
 from dashclaw_agent_intel.command_parser import parse_command as _parse_command
 from dashclaw_agent_intel.written_paths_ledger import record_written_paths as _ledger_record
 
@@ -200,8 +200,8 @@ def _extract_outcome(tool_response):
     if not error_val and tool_response.get("isError"):
         error_val = output_val or "MCP tool returned isError"
     # Mask before the cut below: a failure often quotes the command.
-    output_val = scrub_command_text(output_val)
-    error_val = scrub_command_text(str(error_val)) if error_val else None
+    output_val = scrub_command_text(output_val, True)
+    error_val = scrub_command_text(str(error_val), True) if error_val else None
 
     metadata = {}
 
@@ -519,7 +519,7 @@ _ACT_SCRUB_PATTERNS = [
 _ACT_SCRUB_KV = re.compile(r"(password|token|secret)\s*=\s*[^\s&\"']+", re.IGNORECASE)
 
 
-def _scrub_act_text(text):
+def _scrub_act_text(text, may_run=False):
     """Mask secret-looking substrings before the text leaves the machine.
 
     One INTENTIONAL divergence from pretool's mirror (the comment above
@@ -527,13 +527,16 @@ def _scrub_act_text(text):
     and NOT in pretool. Promotion replays the action's original recorded act
     byte-for-byte (RFC 2026-09-04), so a password redacted at record time
     would be replayed as "[REDACTED]" against production. Redaction belongs
-    only on the copy a human reads."""
+    only on the copy a human reads.
+
+    `may_run` is for changed files: a call such as `token = wipe(disk)` stays
+    visible there, while what a command printed runs nothing."""
     if not text:
         return text
     text = scrub_quoted_values(text)
     for pattern, replacement in _ACT_SCRUB_PATTERNS:
         text = pattern.sub(replacement, text)
-    text = _ACT_SCRUB_KV.sub(lambda m: m.group(1) + "=[REDACTED]", text)
+    text = _ACT_SCRUB_KV.sub(mask_text_value if may_run else r"\1=[REDACTED]", text)
     if dashclaw_db_containment is not None:
         text = dashclaw_db_containment.scrub_db_credentials(text)
     return text
@@ -599,7 +602,7 @@ def _maybe_post_containment_diff(action_id, ref, worktree, base_sha=None):
             return False
         diff_text, truncated, stat_text, untracked = payload
         content_json = {
-            "diff": _scrub_act_text(diff_text),
+            "diff": _scrub_act_text(diff_text, may_run=True),
             "stat": _scrub_act_text(stat_text),
             "ref": ref,
             "truncated": truncated,
