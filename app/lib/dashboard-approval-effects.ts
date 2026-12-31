@@ -10,14 +10,16 @@ import type { SqlTag } from './types/db';
 
 /** Dispatch the dashboard approval effects only after its database transition succeeds. */
 export async function dispatchDashboardApprovalEffects(sql: SqlTag, {
-  orgId, actionId, userId, decision, reasoning, request, action, permissionId,
+  orgId, actionId, userId, decision, reasoning, request, action, permissionId, channel,
 }: {
   orgId: string; actionId: string; userId: string; decision: 'allow' | 'deny';
   reasoning: string; request: Request; action: Record<string, unknown>; permissionId?: string;
+  /** Set when the answer came from a channel that uses the dashboard route: the phone notification. */
+  channel?: 'push';
 }) {
   after(() => logActivity({
     orgId, actorId: userId, action: `action.${decision}ed`, resourceType: 'action', resourceId: actionId,
-    details: { decision, reasoning, ...(permissionId && { source: 'permission_grant', permission_id: permissionId }) }, request,
+    details: { decision, reasoning, ...(channel && { channel, channel_actor: userId }), ...(permissionId && { source: 'permission_grant', permission_id: permissionId }) }, request,
   }, sql));
   after(() => publishOrgEvent(EVENTS.ACTION_UPDATED, { orgId, action }));
   after(() => clearApprovalNotifications(sql, {

@@ -42,7 +42,7 @@ import { marketingPageMetadata } from '../lib/marketingSeo';
  * Structure:
  *   1. Get your API key            (env exports)
  *   2. Pick an integration surface (5 cards: SDK, MCP, Claude Code Hooks, OpenClaw, Custom connector)
- *   3. Pick an approval surface    (5 cards: Dashboard default, CLI, Mobile PWA, Discord, Telegram)
+ *   3. Pick an approval surface    (cards: Dashboard default, CLI, Mobile PWA, Discord, Telegram, more channels)
  *   4. Verify                       (1 consolidated Verify section)
  *   Framework guides                (one card per guide under /guides — see the array below)
  */
@@ -385,7 +385,7 @@ pip install dashclaw`}</CodeBlock>
             <StepHeader n={3}>Pick an approval surface</StepHeader>
             <p className="text-sm text-text-secondary max-w-2xl leading-relaxed">
               When guard returns{' '}
-              <code className="font-mono text-text-primary">require_approval</code>, the action pauses until a human resolves it, or the approval expires. An expired approval is a distinct third outcome (<code className="font-mono text-text-primary">err.status === &apos;expired&apos;</code> from <code className="font-mono text-text-primary">waitForApproval</code>) and can never release held work. Pick where humans should see and resolve those approvals. Dashboard is on by default. The other {instanceUrl ? 'two' : 'four'} are optional and additive.
+              <code className="font-mono text-text-primary">require_approval</code>, the action pauses until a human resolves it, or the approval expires. An expired approval is a distinct third outcome (<code className="font-mono text-text-primary">err.status === &apos;expired&apos;</code> from <code className="font-mono text-text-primary">waitForApproval</code>) and can never release held work. Pick where humans should see and resolve those approvals. Dashboard is on by default. Everything else is optional and additive.
             </p>
 
             <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -432,7 +432,7 @@ dashclaw approvals`}</CodeBlock>
                   <h3 className="text-base font-semibold text-text-primary">Mobile PWA</h3>
                 </div>
                 <p className="text-sm text-text-secondary leading-relaxed mb-4">
-                  Add <code className="font-mono text-text-primary">/approve</code> to your home screen on iOS or Android. One tap Allow or Deny from the phone. SSE driven, updates within about one second.{instanceUrl ? ' On a trial, claim the workspace first and sign in on the phone with the same Google account.' : ''}
+                  Add <code className="font-mono text-text-primary">/approve</code> to your home screen on iOS or Android. One tap Allow or Deny from the phone. SSE driven, updates within about one second.{instanceUrl ? ' On a trial, claim the workspace first and sign in on the phone with the same Google account.' : ' Turn on notifications to be told when one is waiting.'}
                 </p>
                 <div className="mt-auto">
                   <CodeBlock>{`${instanceUrl || 'https://<your-instance>'}/approve`}</CodeBlock>
@@ -485,9 +485,29 @@ DISCORD_APPROVER_DASHCLAW_USER_ID=<dashclaw-admin-user-id>`}</CodeBlock>
                   </Link>
                 </div>
               </div>
+
+              {/* Slack, Teams, email, SMS, PagerDuty */}
+              <div className="rounded-xl border border-border bg-surface-tertiary p-5 flex flex-col">
+                <div className="flex items-center gap-2 mb-3">
+                  <MessageSquare size={16} className="text-brand" aria-hidden="true" />
+                  <h3 className="text-base font-semibold text-text-primary">Slack, Teams, email, SMS, PagerDuty</h3>
+                </div>
+                <p className="text-sm text-text-secondary leading-relaxed mb-4">
+                  Approval summaries and review links where your team already is. Linked DashClaw admins can answer eligible low-risk requests with a button in Slack or Teams, a link from email, a reply code by text, or a note on a PagerDuty incident. Save the settings on the Integrations page and send a test approval.
+                </p>
+                <div className="mt-auto">
+                  <CodeBlock>{`https://<your-instance>/integrations`}</CodeBlock>
+                </div>
+              </div>
               </>
               )}
             </div>
+            {!instanceUrl && (
+              <p className="mt-4 text-xs text-text-tertiary leading-relaxed">
+                Every chat, email, text, and incident channel answers safe requests only by default. An admin can let one channel answer any request on the{' '}
+                <Link href="/integrations" className="text-brand hover:text-brand-hover transition-colors">Integrations page</Link>.
+              </p>
+            )}
           </section>
 
           {/* Step 4: Verify */}

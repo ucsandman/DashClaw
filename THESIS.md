@@ -367,7 +367,7 @@ source of truth for the gate, live in `contracts/surface-budget.json`:
 
 | Surface | Ceiling | Counted from |
 |---|---|---|
-| Active API routes | 138 | `app/api/**/route.{js,ts,tsx}` (must export ≥1 HTTP method) |
+| Active API routes | 141 | `app/api/**/route.{js,ts,tsx}` (must export ≥1 HTTP method) |
 | App pages | 58 | `app/**/page.{js,jsx,ts,tsx}` |
 | MCP tools | 17 | `mcp-server/src/tools.ts` |
 | MCP resources | 3 | `mcp-server/src/resources.ts` |
@@ -385,7 +385,7 @@ Raising any ceiling requires amending this section **and**
 recorded, deliberate act that falsifier #3 (Regrowth) watches for.
 
 **Amendment log:**
-- **2026-12-30: API routes 137 to 138 (`POST /api/marketing/guard-playground`).**
+- **2026-12-30: API routes 140 to 141 (`POST /api/marketing/guard-playground`).**
   The box on the public home page where a visitor types a command and sees what
   the guard decides. A stranger could read that DashClaw holds a force push, but
   could not see it happen without installing anything, and the hosted funnel
@@ -398,6 +398,35 @@ recorded, deliberate act that falsifier #3 (Regrowth) watches for.
   which this deliberately is not. A marketing surface, not an agent surface.
   Zero new policy types, tables, migrations, pages, MCP tools, SDK methods or
   CLI commands.
+- **2026-12-29: API routes 137 to 140 (approval channels).** An approval
+  request now reaches the owner where they already are (Slack, Microsoft
+  Teams, email, SMS, PagerDuty, web push on the phone app) and can be answered
+  there. Three routes carry it. `POST /api/approval-channels/[channel]` is one
+  dynamic inbound endpoint for every provider callback and for signed links,
+  in place of one route per provider; a callback must pass the provider's
+  signature check, the approver allowlist, a replay claim and a single use
+  target claim before it reaches the same resolver the dashboard uses.
+  Every channel follows the 5.41 rule by default: the message is a bounded
+  summary, and only a request that can be judged safely there is answered
+  there, by a linked DashClaw admin who did not create it. A signed in admin
+  can switch one channel to answer any request. An API key can only switch it
+  back.
+  `GET` and `POST /api/approval-channels` give an admin per channel readiness,
+  the approvers and the admins they can be linked to, the phones that get
+  notifications, and a "send test approval" action, which is what
+  `/integrations` renders so that setup is a click. `GET`, `POST` and
+  `DELETE /api/push/subscriptions` let a signed in admin register their own
+  browser for web push, and remove any phone in the workspace, for one that was
+  lost or whose owner has left.
+  This is delivery of a governance decision to a human and the human's answer
+  coming back. It gives agents no tool and no messaging capability, so it
+  stays inside the boundary this document draws. Without it the hero surface
+  only works for an owner who happens to be looking at the dashboard, Telegram
+  or Discord. Zero new pages (`/approve?link=` is a mode of the existing
+  page), zero new policy types, zero new SDK methods, zero new MCP tools, zero
+  new CLI commands. Two new tables (`approval_channel_tokens`,
+  `push_subscriptions`). Written by the implementing agent and approved by
+  the owner on 2026-12-30.
 - **2026-12-29: App pages 56 to 58 (`/stops`, `/stops/[slug]`).** A public
   index of dangerous command classes and one page per class, for developers who
   run coding agents unattended and search for the command that just hurt them.

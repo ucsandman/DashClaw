@@ -17,6 +17,10 @@ import { statusForDecision } from '../../../lib/action-lifecycle';
 
 const MAX_BULK = 500;
 
+// Most expired approvals whose channel messages one sweep rewrites. Each clear
+// can call several providers, so the fan-out has to stay bounded.
+const MAX_EXPIRY_CLEARS = 25;
+
 /**
  * POST /api/approvals/bulk — admin-only bulk resolution for approval floods.
  * Body: { decision: 'allow'|'deny', filter: { policy_id }, limit? }
@@ -73,9 +77,19 @@ export async function POST(request: Request) {
     // Lazy expiry sweep (roadmap v2.3): bulk resolution must not resolve
     // approvals whose clients already stopped waiting. The lister also
     // excludes overdue rows; the sweep keeps the queue itself truthful.
-    await sweepExpiredApprovals(sql as never, orgId).catch((err: unknown) => {
+    const swept = await sweepExpiredApprovals(sql as never, orgId).catch((err: unknown) => {
       console.warn('[APPROVALS_BULK] approval expiry sweep failed:', (err as Error)?.message);
+      return [] as Awaited<ReturnType<typeof sweepExpiredApprovals>>;
     });
+    if (swept.length > 0) {
+      after(async () => {
+        for (const row of swept.slice(0, MAX_EXPIRY_CLEARS)) {
+          await clearApprovalNotifications(sql, {
+            orgId, actionId: String(row.action_id), decision: 'expire', resolvedBy: 'system:expiry', resolvedVia: 'expiry',
+          });
+        }
+      });
+    }
 
     const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
     const ids = await listPendingApprovalIdsByPolicy(

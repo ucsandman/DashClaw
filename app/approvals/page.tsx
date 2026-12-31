@@ -633,6 +633,14 @@ export default function ApprovalsPage() {
               icon={Check}
               title="All clear"
               description="No actions currently require human approval."
+              action={isAdmin ? (
+                <Link
+                  href="/integrations#approval-channels"
+                  className="inline-flex min-h-[44px] items-center text-xs font-medium text-brand hover:underline"
+                >
+                  Get approvals in Slack, Teams, email or on your phone
+                </Link>
+              ) : undefined}
             />
             <DemoHoldCard className="mx-auto mt-6 max-w-2xl" onCreated={() => fetchPending()} />
           </div>

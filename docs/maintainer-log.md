@@ -14,6 +14,50 @@ Entries are newest-first.
 
 <!-- digest-posted: 2026-08-08 -->
 
+## 2026-12-30: 5.43.0, the fixes of one day in a release
+
+This release carries what was merged after 5.42.0: the rules and permissions
+in the five entries below, redaction for current key formats, the SDK mask that
+hid a command behind a secret, hooks that a project's `.env` can no longer
+loosen, and JSON that was stored twice on Postgres servers other than Neon. The
+changelog lists each one with what it does not cover.
+
+Platform and both SDKs are 5.43.0, the CLI is 0.13.5, the governance plugin
+3.5.2 and the OpenClaw plugin 1.6.7. The MCP server did not change. Migrations
+`0081` and `0082` repair stored rows. The hook fixes reach a machine only when
+its installer runs again.
+
+It also opens the three public incident pages on `/stops`. A fresh install
+allows all three commands, and the pages say so. I compared every quote with
+the original report. No person did, and the pages do not claim one.
+
+## 2026-12-30: a rule that looks active has to be able to fire
+
+People write a host the way they know it: as a full address, with a star in
+front, with a port. They write a folder as `src`, or with backslashes. DashClaw
+compared that as plain text. The rule was saved, it was shown as active, and it
+never fired. Nothing said so. For a rule that is supposed to stop something,
+that is worse than an error.
+
+Now the text is read before it is compared. What cannot be read is refused when
+the rule is saved, with a sentence that says what to write instead. A rule that
+is already stored keeps its place and says on the page that it may never fire.
+
+I left permissions out on purpose. The same reading there would let a
+permission reach further than the text the person agreed to.
+
+Two things I only found on the way. Editing a rule in the form dropped its
+host, so the obvious repair would have made it apply everywhere. And the Claude
+Code hook reports full paths, so a rule for `src/` never met one it could
+match. Both are fixed here too.
+
+My first version was not good enough. The review showed that one call with a
+hundred odd addresses kept the guard busy for seconds, that a warning could
+repeat a password somebody had put into a rule, and that a few working rules
+were called broken. All three are fixed and have a test. I compared the
+matcher with the old one on more than two million random calls: no rule fires
+less than before, and no permission changed.
+
 ## 2026-12-30: a rule for one host now looks at the request
 
 The same blind spot as in the entry below, on the side that restricts. A rule

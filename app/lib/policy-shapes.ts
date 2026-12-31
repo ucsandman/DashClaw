@@ -4,6 +4,7 @@
 // URLs normalize to their host; file paths group by their first two segments.
 
 import { RISK_HIGH_MIN } from './riskThresholds';
+import { pathInFolder, readScope, scopeFolder, scopeText } from './rule-scope';
 
 export interface ActionShape {
   action_type: string;
@@ -220,6 +221,10 @@ export function prefixMatches(prefix: string, candidate: string): boolean {
 }
 
 const WEB_ADDRESS_RE = /^\s*https?:\/\//i;
+// Any scheme, e.g. postgres. Two letters or more, so `C://Users` stays a path.
+const FULL_ADDRESS_RE = /^\s*[a-z][a-z0-9+.-]+:\/\//i;
+// An address without its scheme: localhost or a name with a dot, then a port or a folder.
+const BARE_ADDRESS_RE = /^\s*(?:localhost|[a-z0-9-]+(?:\.[a-z0-9-]+)+)\.?(?::\d+)?(?:[/?#]|\s*$)/i;
 
 /**
  * Read a web address, or null when it cannot be read or when programs disagree
@@ -247,33 +252,66 @@ function lowerHost(prefix: string): string {
   return prefix.replace(/^[^/]+/, (host) => host.toLowerCase());
 }
 
+// With more parts than this, nobody can say which one is the host.
+const MAX_HOST_PARTS = 32;
+
+interface AddressReading {
+  /** The host alone, and with each port it may stand for. */
+  hosts: string[];
+  path: string;
+}
+
+function withoutLastDots(host: string): string {
+  let end = host.length;
+  while (host[end - 1] === '.') end -= 1;
+  return host.slice(0, end);
+}
+
 /**
- * Could this request reach the host, or the folder of a host, that a prefix
- * names?
- *
- * For rules that RESTRICT, so doubt counts as yes. When parseWebAddress cannot
- * settle the host, every part of the address that could be the host is tried.
+ * Every host this address could reach, or null when there are too many to tell.
+ * When parseWebAddress cannot settle the host, every part of the address that
+ * could be the host is read.
  */
-function requestMatches(prefix: string, address: unknown): boolean {
-  if (typeof address !== 'string') return false;
-  const restricted = lowerHost(prefix);
+function readAddress(address: string): AddressReading[] | null {
   const text = address.replace(/[\t\r\n]/g, '').trim();
   // One slash at the start means a path on a host the address does not name.
-  if (/^\/(?![\\/])/.test(text)) return false;
+  if (/^\/(?![\\/])/.test(text)) return [];
   const [start = '', authority = ''] = /^(?:https?:|[a-z][a-z0-9+.-]*:(?=[\\/]))?[\\/]*([^/?#]*)/i.exec(text) ?? [];
-  const parts = parseWebAddress(text) ? [] : authority.split(/[\\@\s]+/).filter(Boolean);
-  return [text, ...parts.map((part) => `http://${part}${text.slice(start.length)}`)].some((reading, i) => {
-    let url: URL;
-    try {
-      url = new URL(reading);
-    } catch {
-      return i > 0 && prefixMatches(restricted, parts[i - 1]!.replace(/:.*$/, '').toLowerCase());
+  const parts = parseWebAddress(text) ? [] : [...new Set(authority.split(/[\\@\s]+/).filter(Boolean))];
+  if (parts.length > MAX_HOST_PARTS) return null;
+  // A rule may name the port that the address leaves out. An address without a
+  // scheme could use either.
+  const usualPorts = /^(?:https|wss):/i.test(text) ? [443] : /^(?:http|ws):/i.test(text) ? [80] : [80, 443];
+  const rest = text.slice(start.length);
+  const readings: AddressReading[] = [];
+  for (const part of ['', ...parts]) {
+    const reading = part ? `http://${part}${rest}` : text;
+    if (!URL.canParse(reading)) {
+      if (part) readings.push({ hosts: [part.split(':')[0]!.toLowerCase()], path: '' });
+      continue;
     }
-    const hosts = [url.hostname, url.host].map((host) => host.replace(/\.+(?=:|$)/, ''));
-    // Only a prefix with a folder is about the path. Without this, a host rule
+    const url = new URL(reading);
+    const host = withoutLastDots(url.hostname);
+    // The parts are read as http, where URL drops a port 80 that was written.
+    const ports = url.port || /:0*80$/.test(part) ? [url.port || 80] : usualPorts;
+    readings.push({ hosts: [host, ...ports.map((port) => `${host}:${port}`)], path: url.pathname });
+  }
+  return readings;
+}
+
+/**
+ * Could this request reach the host, or the folder of a host, that one of these
+ * scopes names?
+ *
+ * For rules that RESTRICT, so doubt counts as yes.
+ */
+function requestMatches(scopes: string[], address: unknown): boolean {
+  if (typeof address !== 'string') return false;
+  const readings = readAddress(address);
+  return readings === null || scopes.map(lowerHost).some((scope) => readings.some(({ hosts, path }) =>
+    // Only a scope with a folder is about the path. Without this, a host rule
     // would fire on a path that ends like the host.
-    return hosts.some((host) => prefixMatches(restricted, prefix.includes('/') ? `${host}${url.pathname}` : host));
-  });
+    hosts.some((host) => prefixMatches(scope, scope.includes('/') ? `${host}${path}` : host))));
 }
 
 /**
@@ -284,16 +322,24 @@ function requestMatches(prefix: string, address: unknown): boolean {
  * use it to permit something: see targetPrefixCovers.
  */
 export function targetPrefixMatches(prefix: string, context: GrantContext): boolean {
-  const candidates: string[] = [];
-  const t = normalizeTarget(typeof context.target === 'string' ? context.target : null);
-  if (t) candidates.push(t);
-  if (Array.isArray(context.write_paths)) {
-    for (const p of context.write_paths) {
-      const n = normalizeTarget(typeof p === 'string' ? p : null);
-      if (n) candidates.push(n);
-    }
-  }
-  return candidates.some((c) => prefixMatches(prefix, c)) || requestMatches(prefix, requestOf(context));
+  // The scope as it is written, then what it says when it is read as a host.
+  const scope = readScope(prefix);
+  const asText = [...new Set([prefix, scopeText(prefix), ...(scope?.isHost ? [scope.address] : [])])];
+  const asAddress = [...new Set([...asText, ...(scope ? [scope.address] : [])])];
+  const folder = scopeFolder(prefix);
+
+  return requestMatches(asAddress, requestOf(context)) || namesIn(context).some((name) => {
+    const text = normalizeTarget(name) ?? '';
+    if (asText.some((reading) => prefixMatches(reading, text))) return true;
+    if (FULL_ADDRESS_RE.test(name)) return requestMatches(asAddress, name);
+    return (folder !== null && pathInFolder(folder, name)) || (BARE_ADDRESS_RE.test(name) && requestMatches(asText, name));
+  });
+}
+
+/** Everything a call says it touches: its target and its write paths. */
+function namesIn(context: GrantContext): string[] {
+  const paths = Array.isArray(context.write_paths) ? context.write_paths : [];
+  return [context.target, ...paths].filter((name): name is string => typeof name === 'string');
 }
 
 /**
@@ -405,7 +451,7 @@ export function grantCoversOnlyPart(rules: GrantRules, context: GrantContext): b
   return typeof rules.target_prefix === 'string'
     // The request alone does not count, or a call with nothing else in it
     // would be described as partly covered.
-    && targetPrefixMatches(rules.target_prefix, { ...context, act: undefined })
+    && namesIn(context).some((name) => prefixMatches(rules.target_prefix as string, normalizeTarget(name) ?? ''))
     && !grantMatches(rules, context)
     && grantMatches({ ...rules, target_prefix: undefined }, context);
 }

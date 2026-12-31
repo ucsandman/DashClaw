@@ -1,0 +1,14 @@
+name: smoke
+description: The phone approval page without deciding anything. Read only.
+kind: mvp
+mutates_dashclaw: false
+requires_phone: true
+allowed_targets: [local, preview, staging, test-org, production]
+fixture_ttl_minutes: 0
+checkpoints:
+  - approve_foreground
+  - authentication_recognized
+  - realtime_healthy
+  - queue_state_known
+  - no_horizontal_overflow
+  - controls_usable

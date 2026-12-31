@@ -1439,7 +1439,10 @@ def _db_containment_available(tool_name, tool_input):
     action could be staged and then never replayed. Those stay on the
     approval rail, which is today's behavior for them. A command with any
     other masked secret is excluded for the same reason: the replay would run
-    it with "[REDACTED]" in place of the value."""
+    it with "[REDACTED]" in place of the value.
+
+    So is a command that may reach another server than the copy, such as
+    `psql -h prod …`: a contained command runs without a person."""
     if tool_name != "Bash":
         return False
     # Cheapest gate first, and before the module is imported at all: without a
@@ -1459,7 +1462,8 @@ def _db_containment_available(tool_name, tool_input):
         return False
     if dbc.has_pg_url_literal(command) or scrub_command_text(command) != command:
         return False
-    return dbc.detect_db_target(command, WORKSPACE) is not None
+    prod_url = dbc.detect_db_target(command, WORKSPACE)
+    return prod_url is not None and dbc.stays_on_copy(command, prod_url, _HOOK_CWD, WORKSPACE)
 
 
 def _ensure_containment_branch(session_id, ref, prod_url):
@@ -2085,6 +2089,13 @@ def _handle_contained_db(guard_resp, tool_name, tool_input, tool_use_id, action_
     if not prod_url:
         _fail_db_containment(tool_use_id, action_id,
                              "no Neon DATABASE_URL could be resolved for this command")
+    if not dbc.stays_on_copy(command, prod_url, _HOOK_CWD, WORKSPACE):
+        # Never advertised either (_db_containment_available). A server that
+        # sends the verdict anyway, or a file that changed since, must not turn
+        # "runs on a copy" into "runs on production".
+        _fail_db_containment(tool_use_id, action_id,
+                             "the command may reach another server than the copy, so it "
+                             "belongs on the approval rail")
 
     state, error = _ensure_containment_branch(_SESSION_ID, ref, prod_url)
     if not state:

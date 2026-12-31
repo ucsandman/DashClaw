@@ -131,7 +131,7 @@ describe('login-guard: concurrent failure recording is atomic', () => {
 // ---------------------------------------------------------------------------
 
 describe('actions.repository: bulk delete is issued as one atomic unit when supported', () => {
-  it('deleteActionsByFilter batches all three deletes into a single sql.transaction() call', async () => {
+  it('deleteActionsByFilter batches all five deletes into a single sql.transaction() call', async () => {
     const txnQueryCalls: { text: string; params?: unknown[] }[] = [];
     const sql = Object.assign(
       vi.fn(async () => []),
@@ -154,10 +154,12 @@ describe('actions.repository: bulk delete is issued as one atomic unit when supp
 
     expect(sql.transaction).toHaveBeenCalledTimes(1);
     expect(sql.query).not.toHaveBeenCalled();
-    expect(txnQueryCalls).toHaveLength(3);
+    expect(txnQueryCalls).toHaveLength(5);
     expect(txnQueryCalls[0]?.text).toContain('DELETE FROM open_loops');
     expect(txnQueryCalls[1]?.text).toContain('DELETE FROM assumptions');
-    expect(txnQueryCalls[2]?.text).toContain('DELETE FROM action_records');
+    expect(txnQueryCalls[2]?.text).toContain('DELETE FROM approval_channel_tokens');
+    expect(txnQueryCalls[3]?.text).toContain('DELETE FROM approval_notifications');
+    expect(txnQueryCalls[4]?.text).toContain('DELETE FROM action_records');
     expect(result).toEqual([{ action_id: 'act_1' }]);
   });
 
@@ -172,13 +174,15 @@ describe('actions.repository: bulk delete is issued as one atomic unit when supp
 
     await deleteActionsByFilter(sql as never, 'org_1', { agentId: 'agent_1' });
 
-    expect(calls).toHaveLength(3);
+    expect(calls).toHaveLength(5);
     expect(calls[0]?.text).toContain('DELETE FROM open_loops');
     expect(calls[1]?.text).toContain('DELETE FROM assumptions');
-    expect(calls[2]?.text).toContain('DELETE FROM action_records');
+    expect(calls[2]?.text).toContain('DELETE FROM approval_channel_tokens');
+    expect(calls[3]?.text).toContain('DELETE FROM approval_notifications');
+    expect(calls[4]?.text).toContain('DELETE FROM action_records');
   });
 
-  it('deleteActionsByIds batches its three tagged-template deletes into a single sql.transaction() call', async () => {
+  it('deleteActionsByIds batches its five tagged-template deletes into a single sql.transaction() call', async () => {
     let queryCount = 0;
     const sql = Object.assign(
       vi.fn(async () => []),
@@ -187,7 +191,7 @@ describe('actions.repository: bulk delete is issued as one atomic unit when supp
         transaction: vi.fn(async (fn: (txn: unknown) => Array<Promise<unknown[]>>) => {
           const txn = (_strings: TemplateStringsArray, ..._values: unknown[]) => {
             queryCount += 1;
-            return queryCount === 3 ? Promise.resolve([{ action_id: 'act_9' }]) : Promise.resolve([]);
+            return queryCount === 5 ? Promise.resolve([{ action_id: 'act_9' }]) : Promise.resolve([]);
           };
           const queries = fn(txn as never);
           return Promise.all(queries);
@@ -199,7 +203,7 @@ describe('actions.repository: bulk delete is issued as one atomic unit when supp
 
     expect(sql.transaction).toHaveBeenCalledTimes(1);
     expect(sql).not.toHaveBeenCalled();
-    expect(queryCount).toBe(3);
+    expect(queryCount).toBe(5);
     expect(result).toEqual([{ action_id: 'act_9' }]);
   });
 
@@ -215,7 +219,7 @@ describe('actions.repository: bulk delete is issued as one atomic unit when supp
 
     const result = await deleteActionsByIds(sql as never, 'org_1', ['act_9']);
 
-    expect(calls).toHaveLength(3);
+    expect(calls).toHaveLength(5);
     expect(result).toEqual([{ action_id: 'act_9' }]);
   });
 });

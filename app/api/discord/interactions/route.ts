@@ -4,11 +4,16 @@ export const revalidate = 0;
 import { NextResponse, after } from 'next/server';
 import { createPublicKey, verify as verifyEd25519 } from 'node:crypto';
 import { getSql } from '../../../lib/db';
-import { approvalReviewUrl, getRemoteApprovalDestination, REMOTE_APPROVAL_CALLBACK } from '../../../lib/remoteApprovals';
+import { MAX_CALLBACK_BYTES, readBodyText } from '../../../lib/request-body';
+import { DISCORD_USER_AGENT, providerApiBase } from '../../../lib/approval-channels/endpoints';
+import { isAnswerableActionId } from '../../../lib/approval-channels/message';
+import { claimCallbackNonce } from '../../../lib/approval-channels/replay';
+import { approvalReviewUrl, getRemoteApprovalDestination } from '../../../lib/remoteApprovals';
 import { REMOTE_APPROVAL_OUTCOMES, resolveRemoteApproval } from '../../../lib/remoteApprovalCallback';
 
-const DISCORD_API = 'https://discord.com/api/v10';
 const FETCH_TIMEOUT_MS = 1500;
+const REPLAY_TTL_SECONDS = 86_400;
+const CALLBACK_DATA_RE = /^(ap|dn):(act_.+)$/;
 
 // Anti-replay: reject any signed request whose timestamp is more than 5
 // minutes off from now. Discord includes the timestamp in the signed data,
@@ -65,16 +70,20 @@ function unauthorized() {
   return NextResponse.json({ error: 'invalid request signature' }, { status: 401 });
 }
 
-async function editOriginal(appId: string, interactionToken: string, content: string) {
+async function editOriginal(
+  appId: string, interactionToken: string, content: string, options: { keepButtons?: boolean } = {},
+) {
   try {
     await fetch(
       // Path segments encodeURIComponent'd so a malformed appId/token can never
-      // break out of the path and change the request host (pinned to DISCORD_API).
-      `${DISCORD_API}/webhooks/${encodeURIComponent(appId)}/${encodeURIComponent(interactionToken)}/messages/@original`,
+      // break out of the path and change the request host (pinned to the provider base).
+      `${providerApiBase('discord')}/webhooks/${encodeURIComponent(appId)}/${encodeURIComponent(interactionToken)}/messages/@original`,
       {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ content, components: [], embeds: [], allowed_mentions: { parse: [] } }),
+        headers: { 'Content-Type': 'application/json', 'User-Agent': DISCORD_USER_AGENT },
+        body: JSON.stringify({
+          content, allowed_mentions: { parse: [] }, ...(options.keepButtons ? {} : { components: [], embeds: [] }),
+        }),
         signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       },
     );
@@ -87,7 +96,8 @@ export async function POST(request: Request) {
   // CRITICAL: verify signature on raw body BEFORE JSON.parse. request.json()
   // would consume the stream and re-serialize, which breaks the signature
   // (Pitfall 1). T-02-02-01 mitigation.
-  const rawBody = await request.text();
+  const rawBody = await readBodyText(request, MAX_CALLBACK_BYTES);
+  if (rawBody === null) return NextResponse.json({ error: 'Payload too large' }, { status: 413 });
   const sig = request.headers.get('x-signature-ed25519');
   const ts = request.headers.get('x-signature-timestamp');
 
@@ -123,18 +133,37 @@ export async function POST(request: Request) {
   }
 
   const customId = body.data?.custom_id;
-  const match = typeof customId === 'string' ? customId.match(REMOTE_APPROVAL_CALLBACK) : null;
-  if (!match) return NextResponse.json({ type: DEFERRED_UPDATE_MESSAGE });
+  const match = typeof customId === 'string' ? customId.match(CALLBACK_DATA_RE) : null;
+  if (!match || !isAnswerableActionId(match[2])) return NextResponse.json({ type: DEFERRED_UPDATE_MESSAGE });
 
+  // The id is the replay nonce. A signed interaction without one is never acted on.
+  if (typeof body.id !== 'string' || !body.id) {
+    return NextResponse.json({ error: 'Temporarily unavailable' }, { status: 503 });
+  }
+
+  // Ack inside the 3 second window. Everything that touches the database, the
+  // replay claim included, happens in after(): a waking database would
+  // otherwise make Discord report a failure for an answer that was recorded.
   after(async () => {
     try {
+      const claim = await claimCallbackNonce(getSql(), {
+        orgId, channel: 'discord', nonce: body.id, ttlSeconds: REPLAY_TTL_SECONDS,
+      });
+      if (claim === 'replayed') return;
+      if (claim !== 'unique') {
+        await editOriginal(body.application_id, body.token,
+          'Not recorded, please press again or answer in DashClaw.', { keepButtons: true });
+        return;
+      }
       const outcome = await resolveRemoteApproval(getSql(), {
         orgId, actionId: match[2]!, channel: 'discord', messageId, channelRef,
         providerUserId: discordUserId, decision: match[1] === 'ap' ? 'allow' : 'deny',
       });
-      if (outcome === 'review' || outcome === 'closed' || outcome === 'expired') {
+      if (outcome === 'review' || outcome === 'closed' || outcome === 'expired' || outcome === 'failed') {
         const url = approvalReviewUrl(match[2]!);
-        await editOriginal(body.application_id, body.token, [REMOTE_APPROVAL_OUTCOMES[outcome], url].filter(Boolean).join('\n'));
+        await editOriginal(body.application_id, body.token, [REMOTE_APPROVAL_OUTCOMES[outcome], url].filter(Boolean).join('\n'),
+          // Nothing was recorded, so a new press may still work.
+          { keepButtons: outcome === 'failed' });
       }
     } catch {
       console.warn('[DiscordInteractions] Approval callback failed');

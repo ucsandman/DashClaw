@@ -1,0 +1,10 @@
+{
+  "about": "Sanitized. The same request drawn twice, so no control is unique.",
+  "elements": [
+    { "text": "Approvals", "role": "heading", "x": 44, "y": 60, "width": 90, "height": 24 },
+    { "text": "[TEST MA-abcdef12-001] Harmless check", "role": "heading", "x": 32, "y": 150, "width": 280, "height": 40 },
+    { "text": "Allow action act_1", "role": "button", "x": 32, "y": 300, "width": 156, "height": 48 },
+    { "text": "[TEST MA-abcdef12-001] Harmless check", "role": "heading", "x": 32, "y": 400, "width": 280, "height": 40 },
+    { "text": "Allow action act_1", "role": "button", "x": 32, "y": 550, "width": 156, "height": 48 }
+  ]
+}

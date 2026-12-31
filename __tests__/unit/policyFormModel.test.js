@@ -471,3 +471,17 @@ describe('assumption_hold', () => {
     expect(summary).toContain('assumptions being invalidated');
   });
 });
+
+describe('policyFormModel — the host or folder of a rule', () => {
+  it.each(['require_approval', 'block_action_type', 'warn_action_type'])('keeps it when a %s rule is edited', (policy_type) => {
+    const rules = { action_types: ['api'], target_prefix: 'pay.example.com' };
+    const form = decompilePolicyForm({ name: 'x', policy_type, rules: JSON.stringify(rules), agent_ids: null });
+    expect(JSON.parse(compilePolicyPayload(form).rules)).toMatchObject(rules);
+    expect(buildPolicySummary(form)).toContain('on pay.example.com');
+  });
+
+  it('leaves it out when the field is empty', () => {
+    const rules = JSON.parse(compilePolicyPayload({ name: 'x', type: 'block_action_type', actionTypes: ['api'], targetPrefix: ' ' }).rules);
+    expect(rules).toEqual({ action_types: ['api'], action: 'block' });
+  });
+});

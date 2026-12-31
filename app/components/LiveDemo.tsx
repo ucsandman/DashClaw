@@ -431,7 +431,7 @@ function DecisionPanel({ decision, onResolve, onReset }: DecisionPanelProps) {
         {requiresApproval ? (
           <div className="mt-2 rounded-lg border border-border-active bg-brand-subtle/60 p-4">
             <p className="text-sm text-text-secondary mb-3 leading-relaxed">
-              A human approver decides what happens next. In production this routes to your dashboard, CLI, mobile PWA, or Telegram bot.
+              A human approver decides what happens next. In production this routes to your dashboard, CLI, phone, or a configured channel such as Slack or email.
             </p>
             <div className="flex flex-col sm:flex-row gap-2">
               <button

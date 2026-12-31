@@ -14,7 +14,7 @@
 
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { existsSync, readFileSync, readdirSync, readlinkSync, realpathSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, readFileSync, readdirSync, readlinkSync, realpathSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -307,6 +307,18 @@ export function runSetupScriptReal({
       }
     });
   });
+}
+
+/**
+ * Every version lives in its own folder. Without the previous .env.local, setup
+ * mints a new ENCRYPTION_KEY, and settings saved with the old one can no longer
+ * be read. A file already in the new folder is never replaced.
+ */
+export function carryEnvFile(previousAppDir, appDir) {
+  if (!previousAppDir) return;
+  const from = join(previousAppDir, '.env.local');
+  const to = join(appDir, '.env.local');
+  if (existsSync(from) && !existsSync(to)) copyFileSync(from, to);
 }
 
 /**
@@ -729,6 +741,8 @@ export async function runUp({ args, baseDir = join(homedir(), '.dashclaw'), deps
     // machine, opted out) means the source tarball, as before.
     const pre = args.sourceDir ? null : await deps.fetchPrebuiltApp?.({ version, baseDir, logger });
     appDir = args.sourceDir ?? pre?.appDir ?? await deps.downloadAndExtract({ version, baseDir, logger });
+    // inst.update covers an update that was interrupted and resumed by a plain `up`.
+    carryEnvFile(updatePrevious?.previousAppDir ?? inst.update?.previousAppDir, appDir);
     inst = saveInstance(baseDir, { version, appDir, port });
     inst = checkpoint(baseDir, 'app_fetched');
   };

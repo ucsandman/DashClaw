@@ -367,7 +367,7 @@ async function parseExternalVerdictConfig(
     if (!r.encrypted) return { value: r.value, unreadable: false };
     try {
       const { decrypt } = await import('../encryption');
-      const decrypted = decrypt(r.value, `${orgId}:${key}`);
+      const decrypted = decrypt(r.value, `${orgId}:${key}`, `setting ${key}`);
       if (decrypted === null) {
         console.warn('[Guard] external-verdict setting decrypt failed:', key);
         return { value: null, unreadable: true };
