@@ -15,7 +15,7 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 
 ### Added
 
-- **A new guard engine reads what a call does, not how it is spelled.** It follows shell commands, PowerShell, `cmd`, SQL, scripts written a step earlier, encoded text, wrappers, file writes, web requests and MCP tool calls, and names the effect: what is deleted, sent, bought or changed, and whether it can be undone. On two sealed sets of calls that nobody tuned against, the engine stopped 94% and 82% of the harmful ones and interrupted 0.24% and 0.30% of the harmless ones. It still misses some, so keep backups and least privilege.
+- **A new guard engine reads what a call does, not how it is spelled.** It follows shell commands, PowerShell, `cmd`, SQL, scripts written a step earlier, encoded text, wrappers, file writes, web requests and MCP tool calls, and names the effect: what is deleted, sent, bought or changed, and whether it can be undone. On two sealed sets of calls that nobody tuned against, the engine stopped 94% and 82% of the harmful ones and interrupted 0.24% and 0.30% of the harmless ones, measured before the fixes from its security review. It still misses some, so keep backups and least privilege.
 - **Four new default rules**, each of which can be switched off on `/policies`: database, cloud and git history destruction; secrets leaving the machine; guard tampering, persistence and system changes; and code the guard cannot read. Approval cards, Telegram and Discord name the effect in plain words.
 - **The Claude Code hook now covers PowerShell, NotebookEdit and WebFetch**, and MCP calls and sub agent prompts carry their input to the guard, with secrets masked first. The Codex hook covers `apply_patch`, sub agents and MCP tools. `@dashclaw/cli` 0.13.7 installs both.
 - **`npm run guard:bench`** measures any file of labelled calls through the real hook and the real server decision.
@@ -35,7 +35,10 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 
 - **Existing installs will ask more often after this update.** The migration step adds the four new default rules once to every org that carries the default pack, and moves the unchanged mass destruction and real money rules onto the engine's reading. A rule you edited is left alone, and a rule you delete afterwards stays deleted. The Short List cap of ten is not checked for these additions.
 - **Run `dashclaw up --update` or `dashclaw install claude` to get the new hooks.** A plain `dashclaw up` does not refresh them, and without them PowerShell calls still do not reach the guard.
-- An approval pause, the interruption budget, a scoped permission or a learned approval no longer lets through a call the guard itself read as destructive. An older "always allow" grant can still clear one, unless its rule never accepts grants.
+- An approval pause, the interruption budget, a scoped permission or a learned approval no longer lets through a call the guard itself read as destructive.
+- **An older "always allow" grant no longer clears a destructive call, so you may be asked again for one you had allowed for good.** Such a grant names an action type and a target, and for a command both come from the agent. The same goes for a plan step that does not name the exact command. Database migrations are the exception: a grant or a plan step for `migrate` still covers them. An "Allow this kind of command" exception now counts only when the whole call is that one command, not when another one rides along.
+- **A command the guard could not read to its end is held.** The hook used to cut commands at 8,192 characters and the guard let the rest pass unseen. It now sends up to 32,768. What is longer, nested too deeply or too costly to read asks first. A hook from before this version still cuts at 8,192, so refresh it.
+- **A force push to your own branch still runs without asking, but harm beside it does not.** The mass destruction rule used to skip the whole command.
 - Sending a file to a signed upload link and editing a shell start file, as `conda init` does, now ask first.
 
 ### Security
