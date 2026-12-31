@@ -237,9 +237,9 @@ function ApproveQueue() {
     };
   }, []);
 
-  // Re-fetch on realtime action events.
-  useRealtime((event) => {
-    if (event === 'action.created' || event === 'action.updated') {
+  // Re-fetch on realtime action events, and after a dropped connection is back.
+  useRealtime((event, payload) => {
+    if (event === 'action.created' || event === 'action.updated' || (event === 'sse.open' && payload?.reconnected)) {
       fetchPending();
     }
   });

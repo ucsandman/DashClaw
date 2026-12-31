@@ -82,6 +82,8 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
   - **Numbers will change.** Completed goes down, Failed goes up, and Codex shell commands move to unknown. The success rate on `/decisions` now leaves out unknown outcomes. Records already stored are not rewritten.
   - A failed command does not count toward the "Repeated failures" signal and does not raise the risk score of the next call, because a coding agent's commands fail routinely. Denied approvals still count toward both, as before.
   - Run your installer again, or update the plugin, to register the event. Until then the Stop hook takes the outcome from the transcript.
+- **Live updates no longer miss events when the connection is renewed.** The server closes a live connection from time to time, on Vercel after a little under five minutes, and the dashboard opens a new one. It did not say which event it had seen last, so anything that happened in between was lost: a new approval could stay off the phone page `/approve`, the notification bell and `/decisions` until the next event or a reload. The dashboard now asks for what it missed, and those three also load their list again after a dropped connection.
+- **`dashclaw_pair` over a hosted connection says what to do instead of failing.** Pairing makes a private key that has to stay on the agent's machine. Called through `/api/mcp`, for example from the claude.ai connector, it runs on the DashClaw server instead, where it cannot work and on Vercel ended in a file system error. It now creates nothing and explains how to pair from the agent's machine. The local MCP server and the SDKs pair as before.
 
 ### Security
 

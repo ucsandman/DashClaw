@@ -33,8 +33,11 @@ self-hosters who don't run an OIDC issuer:
 1. The agent generates a keypair and submits its public key: `POST /api/pairings`
    (Node SDK: `claw.createPairing(publicKeyPem, { algorithm, agentName })`;
    Python SDK: `claw.create_pairing(public_key_pem)`; MCP agents: the
-   `dashclaw_pair` tool generates + stores the keypair locally and submits in
-   one call). The call returns a `pairing_url`. Both SDKs can then poll with
+   `dashclaw_pair` tool of the local MCP server generates + stores the keypair
+   locally and submits in one call). Over a hosted connection (`/api/mcp`, such
+   as the claude.ai connector) `dashclaw_pair` creates nothing and says how to
+   pair instead: that endpoint runs on the DashClaw server, and the private key
+   has to be made on the agent's machine. The call returns a `pairing_url`. Both SDKs can then poll with
    `waitForPairing(pairingId)` / `wait_for_pairing(pairing_id)`.
 2. Open the `pairing_url` (or **Settings → Agent Identity** / **/identities**)
    and approve the request as an admin — this also sets the agent's permission

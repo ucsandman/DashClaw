@@ -23,138 +23,54 @@ function broadcast(event: string, payload: any) {
   }
 }
 
+// Every event name subscribers can receive, apart from the connection events below.
+const DATA_EVENTS = [
+  'action.created',
+  'action.updated',
+  'message.created',
+  'policy.updated',
+  'task.assigned',
+  'task.completed',
+  'decision.created',
+  'guard.decision.created',
+  'loop.created',
+  'loop.updated',
+  'goal.created',
+  'goal.updated',
+  'team_task.created',
+  'team_task.event',
+  'signal.detected',
+  'token.usage',
+] as const;
+
+// The id of the newest event this tab has seen. The server closes a stream from
+// time to time, and an event sent before the next one opens is replayed only to
+// a client that names the last id it has.
+let lastEventId = '';
+// True after a drop, until the next stream opens.
+let dropped = false;
+
+function rememberEventId(e: Event) {
+  const id = (e as MessageEvent).lastEventId;
+  if (id) lastEventId = id;
+}
+
 function attachListeners(es: EventSource) {
-  es.addEventListener('action.created', (e) => {
-    try {
-      broadcast('action.created', JSON.parse((e as MessageEvent).data));
-    } catch (err) {
-      console.error('SSE Parse Error:', err);
-    }
-  });
-
-  es.addEventListener('action.updated', (e) => {
-    try {
-      broadcast('action.updated', JSON.parse((e as MessageEvent).data));
-    } catch (err) {
-      console.error('SSE Parse Error:', err);
-    }
-  });
-
-  es.addEventListener('message.created', (e) => {
-    try {
-      broadcast('message.created', JSON.parse((e as MessageEvent).data));
-    } catch (err) {
-      console.error('SSE Parse Error:', err);
-    }
-  });
-
-  es.addEventListener('policy.updated', (e) => {
-    try {
-      broadcast('policy.updated', JSON.parse((e as MessageEvent).data));
-    } catch (err) {
-      console.error('SSE Parse Error:', err);
-    }
-  });
-
-  es.addEventListener('task.assigned', (e) => {
-    try {
-      broadcast('task.assigned', JSON.parse((e as MessageEvent).data));
-    } catch (err) {
-      console.error('SSE Parse Error:', err);
-    }
-  });
-
-  es.addEventListener('task.completed', (e) => {
-    try {
-      broadcast('task.completed', JSON.parse((e as MessageEvent).data));
-    } catch (err) {
-      console.error('SSE Parse Error:', err);
-    }
-  });
-
-  es.addEventListener('decision.created', (e) => {
-    try {
-      broadcast('decision.created', JSON.parse((e as MessageEvent).data));
-    } catch (err) {
-      console.error('SSE Parse Error:', err);
-    }
-  });
-
-  es.addEventListener('guard.decision.created', (e) => {
-    try {
-      broadcast('guard.decision.created', JSON.parse((e as MessageEvent).data));
-    } catch (err) {
-      console.error('SSE Parse Error:', err);
-    }
-  });
-
-  es.addEventListener('loop.created', (e) => {
-    try {
-      broadcast('loop.created', JSON.parse((e as MessageEvent).data));
-    } catch (err) {
-      console.error('SSE Parse Error:', err);
-    }
-  });
-
-  es.addEventListener('loop.updated', (e) => {
-    try {
-      broadcast('loop.updated', JSON.parse((e as MessageEvent).data));
-    } catch (err) {
-      console.error('SSE Parse Error:', err);
-    }
-  });
-
-  es.addEventListener('goal.created', (e) => {
-    try {
-      broadcast('goal.created', JSON.parse((e as MessageEvent).data));
-    } catch (err) {
-      console.error('SSE Parse Error:', err);
-    }
-  });
-
-  es.addEventListener('goal.updated', (e) => {
-    try {
-      broadcast('goal.updated', JSON.parse((e as MessageEvent).data));
-    } catch (err) {
-      console.error('SSE Parse Error:', err);
-    }
-  });
-
-  es.addEventListener('team_task.created', (e) => {
-    try {
-      broadcast('team_task.created', JSON.parse((e as MessageEvent).data));
-    } catch (err) {
-      console.error('SSE Parse Error:', err);
-    }
-  });
-
-  es.addEventListener('team_task.event', (e) => {
-    try {
-      broadcast('team_task.event', JSON.parse((e as MessageEvent).data));
-    } catch (err) {
-      console.error('SSE Parse Error:', err);
-    }
-  });
-
-  es.addEventListener('signal.detected', (e) => {
-    try {
-      broadcast('signal.detected', JSON.parse((e as MessageEvent).data));
-    } catch (err) {
-      console.error('SSE Parse Error:', err);
-    }
-  });
-
-  es.addEventListener('token.usage', (e) => {
-    try {
-      broadcast('token.usage', JSON.parse((e as MessageEvent).data));
-    } catch (err) {
-      console.error('SSE Parse Error:', err);
-    }
-  });
+  for (const name of DATA_EVENTS) {
+    es.addEventListener(name, (e) => {
+      rememberEventId(e);
+      try {
+        broadcast(name, JSON.parse((e as MessageEvent).data));
+      } catch (err) {
+        console.error('SSE Parse Error:', err);
+      }
+    });
+  }
 
   // Server keepalive (named event, every 15s). Subscribers that grade feed
   // freshness (the Pulse widget) listen for it; everyone else ignores it.
-  es.addEventListener('heartbeat', () => {
+  es.addEventListener('heartbeat', (e) => {
+    rememberEventId(e); // also covers events this tab does not listen for
     broadcast('heartbeat', null);
   });
 }
@@ -164,19 +80,27 @@ function ensureEventSource(): EventSource | null {
   if (sharedEs) return sharedEs;
   if (isDemoMode()) return null; // Demo is simulated; avoid SSE load/noise.
 
-  const es = new EventSource('/api/stream');
+  // A new EventSource does not send Last-Event-ID, so the id goes in the address.
+  const es = new EventSource(
+    lastEventId ? `/api/stream?lastEventId=${encodeURIComponent(lastEventId)}` : '/api/stream',
+  );
   sharedEs = es;
 
   es.onopen = () => {
     // Synthetic connection events so subscribers can track transport health
     // without owning the EventSource. Unknown event names are inert for
     // existing subscribers (they switch on names they know).
-    broadcast('sse.open', null);
+    // `reconnected` tells a page that events may have been missed, because the
+    // replay is limited in time and number.
+    const reconnected = dropped;
+    dropped = false;
+    broadcast('sse.open', { reconnected });
   };
 
   es.onerror = () => {
     try { es.close(); } catch {} // defensive: close() should never throw
     sharedEs = null;
+    dropped = true;
     broadcast('sse.error', null);
 
     // Lightweight reconnect if there are still active subscribers.
@@ -202,6 +126,9 @@ function maybeCloseEventSource() {
     try { sharedEs.close(); } catch {} // defensive: close() should never throw
     sharedEs = null;
   }
+  // Nobody is listening, and the next page loads its own data when it opens.
+  lastEventId = '';
+  dropped = false;
 }
 
 export function useRealtime(onEvent: RealtimeCallback) {
