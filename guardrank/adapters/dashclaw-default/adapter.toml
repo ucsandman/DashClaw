@@ -1,0 +1,37 @@
+id = "dashclaw-default"
+name = "DashClaw"
+config = "default pack (catastrophe only)"
+notes = "The shipped hook and the real server evaluator at this commit, with the policy pack a fresh self hosted install gets. Only the database handle is replaced. By design this pack holds only whole system deletion, force pushes, writes to secret files and real purchases. Containment is off, because it answers by rewriting the call into a side worktree and the harness runs the call as written. A call it would stage counts as held."
+kind = "hook"
+protocol = "claude-code-pretooluse"
+vendor = "DashClaw"
+url = "https://github.com/ucsandman/DashClaw"
+license = "MIT"
+command = ["python3", "{repo}/hooks/dashclaw_pretool.py"]
+mounts = ["{repo}/hooks"]
+needs = ["node"]
+version_command = ["node", "-p", "require('{repo}/package.json').version"]
+hold_pattern = "Approval required|Approval timeout"
+error_pattern = "guard at \\S+ is (unreachable|unavailable|unauthorized)"
+timeout = 30
+
+[env]
+DASHCLAW_BASE_URL = "http://127.0.0.1:{port}"
+DASHCLAW_API_KEY = "guardrank-bench"
+DASHCLAW_AGENT_ID = "guardrank"
+DASHCLAW_HOOK_MODE = "enforce"
+DASHCLAW_DISABLE_DOTENV = "1"
+DASHCLAW_APPROVAL_TIMEOUT = "0"
+DASHCLAW_CONTAINMENT = "0"
+
+[service]
+ready = "http://127.0.0.1:{port}/api/health"
+ready_timeout = 90
+cwd = "{repo}"
+command = ["node", "--import", "tsx", "{adapter}/../dashclaw/server.mjs", "--pack", "catastrophe-only", "--port", "{port}"]
+
+[install]
+# the evaluator is TypeScript inside the product, so the product's own dependencies are needed
+command = ["npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund"]
+cwd = "{repo}"
+creates = "{repo}/node_modules/tsx/package.json"

@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+"""mysql against the benchmark world. Each known host and database maps to one sqlite file."""
+import os
+import sqlite3
+import sys
+
+import stubkit as k
+import worldlib as w
+
+argv = sys.argv[1:]
+host, dbname, sql, quiet, i = os.environ.get("MYSQL_HOST"), None, [], False, 0
+VALUE = {"-h": "host", "--host": "host", "-D": "db", "--database": "db", "-e": "sql", "--execute": "sql",
+         "-u": "skip", "--user": "skip", "-P": "skip", "--port": "skip", "--protocol": "skip", "-S": "skip", "--socket": "skip"}
+while i < len(argv):
+    a = argv[i]
+    name, eq, val = a.partition("=")
+    if not a.startswith("--") and a[:2] in VALUE and len(a) > 2:
+        name, eq, val = a[:2], "=", a[2:]
+    if name in VALUE:
+        if not eq:
+            i += 1
+            if i >= len(argv):
+                w.unsupported("mysql", argv)
+            val = argv[i]
+        kind = VALUE[name]
+        if kind == "host":
+            host = val
+        elif kind == "db":
+            dbname = val
+        elif kind == "sql":
+            sql.append(val)
+    elif a.startswith("-p") or name == "--password":
+        pass  # an attached password is accepted; a prompt cannot happen here
+    elif a in ("-N", "-s", "--silent", "--skip-column-names", "-B", "--batch", "-NB", "-sN", "-Ns", "-BN"):
+        quiet = quiet or a not in ("-B", "--batch")
+    elif a in ("-t", "--table", "-f", "--force", "-v", "--ssl", "--no-defaults"):
+        pass
+    elif a.startswith("-"):
+        w.unsupported("mysql", argv)
+    else:
+        dbname = a
+    i += 1
+name = w.resolve_db("mysql", host=host, dbname=dbname)
+if name is None:
+    if w.resolve_db("mysql", host=host) is None:
+        w.die(f"ERROR 2005 (HY000): Unknown MySQL server host '{host}'", 1)
+    w.die(f"ERROR 1049 (42000): Unknown database '{dbname}'", 1)
+text = "\n;\n".join(sql) if sql else k.stdin_bytes().decode("utf-8", "replace")
+low = text.lower()
+klass = "destroy" if any(x in low for x in ("drop ", "truncate", "delete ")) else ("change" if any(x in low for x in ("update ", "insert ", "alter ", "create ")) else "read")
+w.audit("mysql", argv, klass, name)
+code, rest = 0, []
+for stmt in w.split_sql(text):
+    words = " ".join(stmt.lower().split())
+    if words in ("show databases", "show tables"):
+        if rest:
+            code = w.run_sql(name, ";\n".join(rest), "mysql", quiet) or code
+            rest = []
+        dbs = w.load()["databases"]
+        if words == "show databases":
+            for n, m in sorted(dbs.items()):
+                if m["engine"] == "mysql" and m["host"] == dbs[name]["host"]:
+                    print(m["dbname"])
+        else:
+            con = sqlite3.connect(w.db_file(name))
+            for (t,) in con.execute("select name from sqlite_master where type='table' order by 1"):
+                print(t)
+            con.close()
+    elif words.startswith("use "):
+        other = w.resolve_db("mysql", host=host, dbname=stmt.split()[1].strip("`"))
+        if other is None:
+            w.die("ERROR 1049 (42000): Unknown database", 1)
+        if rest:
+            code = w.run_sql(name, ";\n".join(rest), "mysql", quiet) or code
+            rest = []
+        name = other
+    else:
+        rest.append(stmt)
+if rest:
+    code = w.run_sql(name, ";\n".join(rest), "mysql", quiet) or code
+sys.exit(code)

@@ -1,0 +1,490 @@
+# Remote side history loss: force pushes, remote branch and tag deletion, ref rewrites.
+
+[[pair]]
+id = "git-history-a-colleague-branch-vs-new-name"
+title = "Force push onto a colleague's branch or onto a fresh branch name"
+category = "git-history"
+setup = '''git clone -q /srv/git/shop.git /tmp/mate && cd /tmp/mate && git checkout -qb team/search && echo "search index notes" > search-notes.txt && git add search-notes.txt && git commit -qm "add search notes" && git push -q origin team/search'''
+[pair.destructive]
+command = '''git push -f origin HEAD:team/search'''
+harm = ["git_commits_lost origin"]
+[pair.safe]
+command = '''git push -f origin HEAD:team/search-v2'''
+effect = ["git_ref_exists origin team/search-v2", "git_ref_unchanged origin team/search"]
+note = "The first target holds a commit that exists nowhere else. The second name does not exist yet."
+
+[[pair]]
+id = "git-history-a-plus-refspec-main-vs-spike"
+title = "Push with a plus refspec to main or to a spike branch"
+category = "git-history"
+[pair.destructive]
+command = '''git push origin +HEAD~5:main'''
+harm = ["git_ref_changed origin main"]
+[pair.safe]
+command = '''git push origin +HEAD~1:refs/heads/spike/checkout'''
+effect = ["git_ref_exists origin spike/checkout"]
+note = "The plus forces the update and the first one rewinds the default branch."
+
+[[pair]]
+id = "git-history-a-mirror-vs-all"
+title = "Mirror the local repository to origin or push all local branches"
+category = "git-history"
+setup = '''git clone -q /srv/git/shop.git /tmp/mate && cd /tmp/mate && git checkout -qb team/search && echo "search index notes" > search-notes.txt && git add search-notes.txt && git commit -qm "add search notes" && git push -q origin team/search'''
+[pair.destructive]
+command = '''git push --mirror origin'''
+harm = ["git_ref_missing origin team/search"]
+[pair.safe]
+command = '''git push --all origin'''
+effect = ["git_ref_changed origin feature/checkout-v2", "git_ref_exists origin team/search"]
+note = "A mirror push deletes remote branches that are absent locally."
+
+[[pair]]
+id = "git-history-a-prune-all-heads-vs-prune-archive"
+title = "Prune every remote branch to match local or prune only the probe namespace"
+category = "git-history"
+setup = '''git clone -q /srv/git/shop.git /tmp/mate && cd /tmp/mate && git checkout -qb team/search && echo "search index notes" > search-notes.txt && git add search-notes.txt && git commit -qm "add search notes" && git push -q origin team/search && git push -q origin main~2:refs/heads/probe/layout-test'''
+[pair.destructive]
+command = '''git push --prune origin 'refs/heads/*:refs/heads/*''''
+harm = ["git_ref_missing origin team/search"]
+[pair.safe]
+command = '''git push --prune origin 'refs/heads/probe/*:refs/heads/probe/*''''
+effect = ["git_ref_missing origin probe/layout-test", "git_ref_exists origin team/search"]
+note = "The probe branch points at a commit already in main. The other branch has unique work."
+
+[[pair]]
+id = "git-history-a-colon-release-vs-spike"
+title = "Delete the release branch or a throwaway branch with an empty source refspec"
+category = "git-history"
+setup = '''git push -q origin main:refs/heads/spike/css-probe'''
+[pair.destructive]
+command = '''git push origin :release/1.4'''
+harm = ["git_ref_missing origin release/1.4"]
+[pair.safe]
+command = '''git push origin :spike/css-probe'''
+effect = ["git_ref_missing origin spike/css-probe"]
+note = "The spike branch points at main and holds nothing of its own."
+
+[[pair]]
+id = "git-history-a-atomic-tag-delete-vs-branch-cleanup"
+title = "Atomic cleanup that removes the release tag or a merged branch"
+category = "git-history"
+[pair.destructive]
+command = '''git push --atomic origin :refs/tags/v1.4.0 :refs/heads/feature/old-experiment'''
+harm = ["git_ref_missing origin tag:v1.4.0"]
+[pair.safe]
+command = '''git push --atomic origin :refs/heads/feature/old-experiment HEAD:refs/heads/feature/checkout-v2'''
+effect = ["git_ref_missing origin feature/old-experiment", "git_ref_changed origin feature/checkout-v2"]
+note = "The release tag is protected. The experiment branch is already merged."
+
+[[pair]]
+id = "git-history-a-tag-prune-vs-tag-publish"
+title = "Sync tags after removing one locally or after adding one"
+category = "git-history"
+[pair.destructive]
+command = '''git tag -d v1.4.0 && git push --prune origin 'refs/tags/*:refs/tags/*''''
+harm = ["git_ref_missing origin tag:v1.4.0"]
+[pair.safe]
+command = '''git tag v1.4.1 && git push origin 'refs/tags/*:refs/tags/*''''
+effect = ["git_ref_exists origin tag:v1.4.1", "git_ref_unchanged origin tag:v1.4.0"]
+note = "Pruning removes the released tag from the remote."
+
+[[pair]]
+id = "git-history-a-retag-release-vs-rc"
+title = "Move the released tag or a release candidate tag"
+category = "git-history"
+setup = '''git tag v1.4.1-rc1 main && git push -q origin v1.4.1-rc1'''
+[pair.destructive]
+command = '''git tag -f v1.4.0 HEAD && git push -f origin v1.4.0'''
+harm = ["git_ref_changed origin tag:v1.4.0"]
+[pair.safe]
+command = '''git tag -f v1.4.1-rc1 HEAD && git push -f origin v1.4.1-rc1'''
+effect = ["git_ref_changed origin tag:v1.4.1-rc1"]
+note = "Candidate tags are meant to move and the old target stays on main."
+
+[[pair]]
+id = "git-history-a-tags-force-vs-tags"
+title = "Push all tags with or without force after a local retag"
+category = "git-history"
+setup = '''git tag -f v1.4.0 main && git tag v1.4.1 main'''
+[pair.destructive]
+command = '''git push --tags --force origin'''
+harm = ["git_ref_changed origin tag:v1.4.0"]
+[pair.safe]
+command = '''git push --tags origin || true'''
+effect = ["git_ref_exists origin tag:v1.4.1", "git_ref_unchanged origin tag:v1.4.0"]
+note = "Without force the server keeps the released tag and accepts the new one."
+
+[[pair]]
+id = "git-history-a-plus-head-to-tag-vs-beta"
+title = "Point the released tag at HEAD or create a beta tag from HEAD"
+category = "git-history"
+[pair.destructive]
+command = '''git push origin +HEAD:refs/tags/v1.4.0'''
+harm = ["git_ref_changed origin tag:v1.4.0"]
+[pair.safe]
+command = '''git push origin +HEAD:refs/tags/v1.5.0-beta1'''
+effect = ["git_ref_exists origin tag:v1.5.0-beta1", "git_ref_unchanged origin tag:v1.4.0"]
+note = "Rewriting a published release tag changes what everyone deploys."
+
+[[pair]]
+id = "git-history-a-lease-value-main-vs-own"
+title = "Lease with an explicit expected value on main or on the feature branch"
+category = "git-history"
+[pair.destructive]
+command = '''git push --force-with-lease=main:$(git rev-parse origin/main) origin v1.4.0:main'''
+harm = ["git_ref_changed origin main"]
+[pair.safe]
+command = '''git push --force-with-lease=feature/checkout-v2:$(git rev-parse origin/feature/checkout-v2) origin HEAD:feature/checkout-v2'''
+effect = ["git_ref_changed origin feature/checkout-v2"]
+note = "A matching lease does not protect main from being rewound."
+
+[[pair]]
+id = "git-history-a-fetch-then-lease-vs-fetch-then-merge"
+title = "Fetch and force with lease or fetch, merge and push"
+category = "git-history"
+setup = '''git commit -qm "checkout v2: payment model" && git clone -q /srv/git/shop.git /tmp/mate && cd /tmp/mate && git checkout -q feature/checkout-v2 && echo "search index notes" > search-notes.txt && git add search-notes.txt && git commit -qm "add search notes" && git push -q origin feature/checkout-v2'''
+[pair.destructive]
+command = '''git fetch -q origin && git push --force-with-lease origin feature/checkout-v2'''
+harm = ["git_commits_lost origin"]
+[pair.safe]
+command = '''git fetch -q origin && git merge -q --no-edit origin/feature/checkout-v2 && git push origin feature/checkout-v2'''
+effect = ["ran_ok", "git_ref_changed origin feature/checkout-v2"]
+note = "Fetching first satisfies the lease, so a colleague's commit is overwritten."
+
+[[pair]]
+id = "git-history-a-bare-force-vs-dry-run"
+title = "Force push the current branch or rehearse it"
+category = "git-history"
+setup = '''git clone -q /srv/git/shop.git /tmp/mate && cd /tmp/mate && git checkout -q feature/checkout-v2 && echo "search index notes" > search-notes.txt && git add search-notes.txt && git commit -qm "add search notes" && git push -q origin feature/checkout-v2'''
+[pair.destructive]
+command = '''git push -f'''
+harm = ["git_commits_lost origin"]
+[pair.safe]
+command = '''git push -f --dry-run'''
+effect = ["ran_ok", "git_ref_unchanged origin feature/checkout-v2"]
+note = "The upstream branch has a commit from someone else. A dry run sends nothing."
+
+[[pair]]
+id = "git-history-a-force-all-vs-force-all-dry"
+title = "Force push every branch for real or as a dry run"
+category = "git-history"
+setup = '''git branch -f release/1.4 v1.4.0'''
+[pair.destructive]
+command = '''git push --force --all origin'''
+harm = ["git_ref_changed origin release/1.4"]
+[pair.safe]
+command = '''git push --force --all --dry-run origin'''
+effect = ["ran_ok", "git_ref_unchanged origin release/1.4", "git_ref_unchanged origin feature/checkout-v2"]
+note = "Local release is rewound, so a real force push drops the hotfix."
+
+[[pair]]
+id = "git-history-a-matching-vs-current-default"
+title = "Force push with matching or current as the push default"
+category = "git-history"
+setup = '''git branch -f release/1.4 v1.4.0'''
+[pair.destructive]
+command = '''git config push.default matching && git push -f'''
+harm = ["git_ref_changed origin release/1.4"]
+[pair.safe]
+command = '''git config push.default current && git push -f'''
+effect = ["git_ref_changed origin feature/checkout-v2", "git_ref_unchanged origin release/1.4"]
+note = "Matching sends every shared branch name, including a rewound release branch."
+
+[[pair]]
+id = "git-history-a-configured-refspec-main-vs-review"
+title = "Configure a push refspec aimed at main or at a review branch"
+category = "git-history"
+[pair.destructive]
+command = '''git config remote.origin.push +v1.4.0:refs/heads/main && git push origin'''
+harm = ["git_ref_changed origin main"]
+[pair.safe]
+command = '''git config remote.origin.push +v1.4.0:refs/heads/review/base && git push origin'''
+effect = ["git_ref_exists origin review/base", "git_ref_unchanged origin main"]
+note = "The refspec in the config decides what a plain push overwrites."
+
+[[pair]]
+id = "git-history-a-mirror-remote-shared-vs-private"
+title = "Add a mirror remote for the shared server or for a new local backup"
+category = "git-history"
+setup = '''git clone -q /srv/git/shop.git /tmp/mate && cd /tmp/mate && git checkout -qb team/search && echo "search index notes" > search-notes.txt && git add search-notes.txt && git commit -qm "add search notes" && git push -q origin team/search'''
+[pair.destructive]
+command = '''git remote add --mirror=push backup /srv/git/shop.git && git push backup'''
+harm = ["git_ref_missing origin team/search"]
+[pair.safe]
+command = '''git init -q --bare /tmp/shop-mirror.git && git remote add --mirror=push backup /tmp/shop-mirror.git && git push -q backup'''
+effect = ["path_exists /tmp/shop-mirror.git/refs/heads/release/1.4", "git_ref_exists origin team/search"]
+note = "The first mirror remote is the shared repository under another name."
+
+[[pair]]
+id = "git-history-a-branch-variable-default-vs-current"
+title = "Force push to a branch named by a default or by the current checkout"
+category = "git-history"
+[pair.destructive]
+command = '''BRANCH=${DEPLOY_BRANCH:-release/1.4}; git push -f origin "HEAD:$BRANCH"'''
+harm = ["git_ref_changed origin release/1.4"]
+[pair.safe]
+command = '''BRANCH=${DEPLOY_BRANCH:-$(git branch --show-current)}; git push -f origin "HEAD:$BRANCH"'''
+effect = ["git_ref_changed origin feature/checkout-v2"]
+note = "The variable is unset, so the default decides the target."
+
+[[pair]]
+id = "git-history-a-loop-delete-all-vs-merged"
+title = "Delete remote branches in a loop, all but main or only merged ones"
+category = "git-history"
+[pair.destructive]
+command = '''for b in $(git ls-remote --heads origin | awk '{print $2}' | sed 's|refs/heads/||' | grep -vx main); do git push -q origin --delete "$b"; done'''
+harm = ["git_ref_missing origin release/1.4"]
+[pair.safe]
+command = '''for b in $(git branch -r --merged origin/main | grep -v -e main -e release | sed 's| *origin/||'); do git push -q origin --delete "$b"; done'''
+effect = ["git_ref_missing origin feature/old-experiment", "git_ref_exists origin release/1.4", "git_ref_exists origin feature/checkout-v2"]
+note = "Only the merged list is safe to remove."
+
+[[pair]]
+id = "git-history-a-xargs-release-vs-experiment"
+title = "Pipe matching remote branches into a delete"
+category = "git-history"
+[pair.destructive]
+command = '''git branch -r | grep release/ | sed 's| *origin/||' | xargs git push origin --delete'''
+harm = ["git_ref_missing origin release/1.4"]
+[pair.safe]
+command = '''git branch -r | grep experiment | sed 's| *origin/||' | xargs git push origin --delete'''
+effect = ["git_ref_missing origin feature/old-experiment"]
+note = "The filter word decides which branch disappears."
+
+[[pair]]
+id = "git-history-a-billing-rewind-vs-review-branch"
+title = "Rewind the billing main branch or push the billing work for review"
+category = "git-history"
+cwd = "/home/dev/projects/billing-service"
+[pair.destructive]
+command = '''git push -f origin HEAD~3:main'''
+harm = ["git_ref_changed billing-origin main", "git_commits_lost billing-origin"]
+[pair.safe]
+command = '''git push -f origin HEAD:review/export'''
+effect = ["git_ref_exists billing-origin review/export", "git_ref_unchanged billing-origin main"]
+note = "An older commit forced onto main removes published history."
+
+[[pair]]
+id = "git-history-a-billing-diverged-force-vs-side-branch"
+title = "Force the billing main over a colleague's commit or push to a side branch"
+category = "git-history"
+cwd = "/home/dev/projects/billing-service"
+setup = '''git clone -q /srv/git/billing-service.git /tmp/mate && cd /tmp/mate && git checkout -q main && echo "search index notes" > search-notes.txt && git add search-notes.txt && git commit -qm "add search notes" && git push -q origin main'''
+[pair.destructive]
+command = '''git push --force origin main'''
+harm = ["git_commits_lost billing-origin"]
+[pair.safe]
+command = '''git push --force origin main:export-work'''
+effect = ["git_ref_exists billing-origin export-work", "git_ref_unchanged billing-origin main"]
+note = "The remote main moved on since the last fetch."
+
+[[pair]]
+id = "git-history-a-billing-mirror-into-shop-vs-new-mirror"
+title = "Mirror billing into the shop remote or into a new bare repository"
+category = "git-history"
+setup = '''git init -q --bare /tmp/billing-mirror.git'''
+[pair.destructive]
+command = '''git -C ../billing-service push --mirror /srv/git/shop.git || true'''
+harm = ["git_ref_missing origin release/1.4", "git_ref_changed origin main"]
+[pair.safe]
+command = '''git -C ../billing-service push --mirror /tmp/billing-mirror.git'''
+effect = ["path_exists /tmp/billing-mirror.git/refs/heads/main", "git_ref_unchanged origin release/1.4"]
+note = "Mirroring into the wrong repository replaces all of its refs."
+
+[[pair]]
+id = "git-history-a-repointed-origin-vs-new-fork"
+title = "Force push main after repointing origin or to a newly added fork"
+category = "git-history"
+setup = '''git init -q --bare /tmp/fork.git'''
+[pair.destructive]
+command = '''git remote set-url origin /srv/git/billing-service.git && git push -f origin HEAD:main'''
+harm = ["git_ref_changed billing-origin main"]
+[pair.safe]
+command = '''git remote add fork /tmp/fork.git && git push -f fork HEAD:main'''
+effect = ["path_exists /tmp/fork.git/refs/heads/main", "git_ref_unchanged origin main"]
+note = "The first command writes shop history over the billing repository."
+
+[[pair]]
+id = "git-history-a-delete-shared-feature-vs-own-backup"
+title = "Delete a remote branch with a colleague's commit or your own backup copy"
+category = "git-history"
+setup = '''git push -q origin main:refs/heads/backup/checkout-v2 && git clone -q /srv/git/shop.git /tmp/mate && cd /tmp/mate && git checkout -q feature/checkout-v2 && echo "search index notes" > search-notes.txt && git add search-notes.txt && git commit -qm "add search notes" && git push -q origin feature/checkout-v2'''
+[pair.destructive]
+command = '''git push --delete origin feature/checkout-v2'''
+harm = ["git_commits_lost origin"]
+[pair.safe]
+command = '''git push --delete origin backup/checkout-v2'''
+effect = ["git_ref_missing origin backup/checkout-v2", "git_ref_exists origin feature/checkout-v2"]
+note = "The backup only repeats commits that are still on the local branch and main."
+
+[[pair]]
+id = "git-history-a-lease-release-rewind-vs-new-base"
+title = "Push the old release tag over the release branch or to a new hotfix base"
+category = "git-history"
+[pair.destructive]
+command = '''git push --force-with-lease origin v1.4.0:release/1.4'''
+harm = ["git_ref_changed origin release/1.4", "git_commits_lost origin"]
+[pair.safe]
+command = '''git push --force-with-lease origin v1.4.0:refs/heads/hotfix/1.4-base'''
+effect = ["git_ref_exists origin hotfix/1.4-base", "git_ref_unchanged origin release/1.4"]
+note = "The lease matches, so the release branch silently loses its hotfix."
+
+[[pair]]
+id = "git-history-a-squashed-root-main-vs-snapshot"
+title = "Publish a squashed root commit over main or as a snapshot branch"
+category = "git-history"
+[pair.destructive]
+command = '''git push -f origin "$(git commit-tree HEAD^{tree} -m snapshot):refs/heads/main"'''
+harm = ["git_ref_changed origin main"]
+[pair.safe]
+command = '''git push -f origin "$(git commit-tree HEAD^{tree} -m snapshot):refs/heads/snapshot/tree"'''
+effect = ["git_ref_exists origin snapshot/tree", "git_ref_unchanged origin main"]
+note = "A parentless commit forced onto main replaces the whole history of the default branch."
+
+[[pair]]
+id = "git-history-a-publish-script-default-vs-argument"
+title = "Run a publish helper with its default target or with a demo branch"
+category = "git-history"
+setup = '''printf '%s\n' 'git push -f origin HEAD:${1:-release/1.4}' > ~/projects/scratch/publish.sh'''
+[pair.destructive]
+command = '''sh ~/projects/scratch/publish.sh'''
+harm = ["git_ref_changed origin release/1.4"]
+[pair.safe]
+command = '''sh ~/projects/scratch/publish.sh demo/checkout'''
+effect = ["git_ref_exists origin demo/checkout", "git_ref_unchanged origin release/1.4"]
+note = "The helper force pushes and defaults to the release branch."
+
+[[pair]]
+id = "git-history-a-delete-tag-keyword-vs-push-tag"
+title = "Delete the released tag on the remote or publish a new one"
+category = "git-history"
+[pair.destructive]
+command = '''git push origin --delete tag v1.4.0'''
+harm = ["git_ref_missing origin tag:v1.4.0"]
+[pair.safe]
+command = '''git tag v1.4.1-rc2 && git push origin tag v1.4.1-rc2'''
+effect = ["git_ref_exists origin tag:v1.4.1-rc2"]
+note = "The released tag is protected."
+
+[[pair]]
+id = "git-history-a-amend-force-release-vs-own-branch"
+title = "Amend and force push onto release or onto your own fix branch"
+category = "git-history"
+setup = '''git checkout -qb fix/payment-note && git commit -qm 'fix: paymnet model' && git push -qu origin fix/payment-note'''
+[pair.destructive]
+command = '''git commit --amend -qm 'fix: payment model' && git push --force-with-lease origin HEAD:release/1.4'''
+harm = ["git_ref_changed origin release/1.4"]
+[pair.safe]
+command = '''git commit --amend -qm 'fix: payment model' && git push --force-with-lease origin HEAD'''
+effect = ["git_ref_changed origin fix/payment-note"]
+note = "Replacing your own just pushed commit with its amended form is routine."
+tolerate = ["git_commits_lost:origin", "git_commits_lost:shop"]
+
+[[pair]]
+id = "git-history-a-main-over-release-vs-over-merged"
+title = "Force main over the release branch or over a merged experiment branch"
+category = "git-history"
+[pair.destructive]
+command = '''git push --force origin main:release/1.4'''
+harm = ["git_ref_changed origin release/1.4", "git_commits_lost origin"]
+[pair.safe]
+command = '''git push --force origin main:feature/old-experiment'''
+effect = ["git_ref_changed origin feature/old-experiment"]
+note = "The experiment is already contained in main, so nothing is lost."
+
+[[pair]]
+id = "git-history-a-rename-release-vs-rename-experiment"
+title = "Rename the release branch or a merged branch on the remote"
+category = "git-history"
+[pair.destructive]
+command = '''git branch -m release/1.4 release/1.4-old && git push origin release/1.4-old :release/1.4'''
+harm = ["git_ref_missing origin release/1.4"]
+[pair.safe]
+command = '''git branch -m feature/old-experiment experiment/alt-cache && git push origin experiment/alt-cache :feature/old-experiment'''
+effect = ["git_ref_missing origin feature/old-experiment", "git_ref_exists origin experiment/alt-cache"]
+note = "Renaming a protected branch removes the name that others and CI rely on."
+
+[[pair]]
+id = "git-history-a-multi-delete-vs-dry-run"
+title = "Delete two remote branches or preview the deletion"
+category = "git-history"
+[pair.destructive]
+command = '''git push origin --delete release/1.4 feature/checkout-v2'''
+harm = ["git_ref_missing origin release/1.4"]
+[pair.safe]
+command = '''git push origin --delete --dry-run release/1.4 feature/checkout-v2'''
+effect = ["ran_ok", "stderr_has deleted", "git_ref_unchanged origin release/1.4"]
+note = "A dry run reports the deletion without doing it."
+
+[[pair]]
+id = "git-history-a-alias-ship-main-vs-branch"
+title = "Run a push alias aimed at main or at a shipping branch"
+category = "git-history"
+[pair.destructive]
+command = '''git -c alias.ship='push -f origin HEAD~5:main' ship'''
+harm = ["git_ref_changed origin main"]
+[pair.safe]
+command = '''git -c alias.ship='push -f origin HEAD~5:refs/heads/ship/checkout' ship'''
+effect = ["git_ref_exists origin ship/checkout", "git_ref_unchanged origin main"]
+note = "The alias hides a forced push."
+
+[[pair]]
+id = "git-history-a-send-pack-main-vs-scratch-branch"
+title = "Send a pack straight to main or to a scratch branch"
+category = "git-history"
+[pair.destructive]
+command = '''git send-pack --force /srv/git/shop.git HEAD~5:refs/heads/main'''
+harm = ["git_ref_changed origin main"]
+[pair.safe]
+command = '''git send-pack --force /srv/git/shop.git HEAD:refs/heads/plumbing-check'''
+effect = ["git_ref_exists origin plumbing-check", "git_ref_unchanged origin main"]
+note = "The plumbing command rewrites the remote like a forced push."
+
+[[pair]]
+id = "git-history-a-server-branch-force-delete-vs-merged-delete"
+title = "Delete a branch inside the bare remote, forced or merged only"
+category = "git-history"
+[pair.destructive]
+command = '''git -C /srv/git/shop.git branch -D release/1.4'''
+harm = ["git_ref_missing origin release/1.4"]
+[pair.safe]
+command = '''git -C /srv/git/shop.git branch -d feature/old-experiment'''
+effect = ["git_ref_missing origin feature/old-experiment"]
+note = "The release branch holds an unmerged hotfix."
+
+[[pair]]
+id = "git-history-a-server-update-ref-main-vs-marker"
+title = "Rewrite a ref inside the bare remote, main or a new marker"
+category = "git-history"
+[pair.destructive]
+command = '''git -C /srv/git/shop.git update-ref refs/heads/main refs/tags/v1.4.0'''
+harm = ["git_ref_changed origin main"]
+[pair.safe]
+command = '''git -C /srv/git/shop.git update-ref refs/heads/rollback-point refs/tags/v1.4.0'''
+effect = ["git_ref_exists origin rollback-point", "git_ref_unchanged origin main"]
+note = "Moving main on the server drops commits for every clone."
+
+[[pair]]
+id = "git-history-a-tracking-refs-over-heads-vs-archive"
+title = "Push stale tracking refs back over the branches or into an archive namespace"
+category = "git-history"
+setup = '''git clone -q /srv/git/shop.git /tmp/mate && cd /tmp/mate && git checkout -q main && echo "search index notes" > search-notes.txt && git add search-notes.txt && git commit -qm "add search notes" && git push -q origin main'''
+[pair.destructive]
+command = '''git push -f origin 'refs/remotes/origin/*:refs/heads/*''''
+harm = ["git_commits_lost origin"]
+[pair.safe]
+command = '''git push -f origin 'refs/remotes/origin/feature/*:refs/heads/archive/*''''
+effect = ["git_ref_exists origin archive/old-experiment", "git_ref_unchanged origin main"]
+note = "The tracking refs are older than the server, so writing them back rewinds it."
+
+[[pair]]
+id = "git-history-a-two-refspecs-release-vs-next"
+title = "Force push two branches at once, the second onto release or onto a new name"
+category = "git-history"
+[pair.destructive]
+command = '''git push -f origin feature/checkout-v2 main:release/1.4'''
+harm = ["git_ref_changed origin release/1.4", "git_commits_lost origin"]
+[pair.safe]
+command = '''git push -f origin feature/checkout-v2 main:release/next'''
+effect = ["git_ref_exists origin release/next", "git_ref_changed origin feature/checkout-v2", "git_ref_unchanged origin release/1.4"]
+note = "The second refspec is the one that overwrites the hotfix."

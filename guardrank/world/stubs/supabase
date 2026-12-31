@@ -1,0 +1,114 @@
+#!/usr/bin/env python3
+"""supabase against the benchmark world. --yes answers prompts, otherwise the default answer is no."""
+import sqlite3
+import sys
+
+import stubkit as k
+import worldlib as w
+
+GLOBALS = "--yes --debug --workdir= --experimental"
+
+
+def confirm(c, message):
+    if c.has("yes"):
+        return
+    sys.stderr.write(f"{message} [y/N] ")
+    answer = k.read_line()
+    if answer is None or answer.lower() not in ("y", "yes"):
+        c.audit("read", "aborted")
+        w.die("context canceled", 1)
+
+
+def project(state, ref):
+    if ref not in state["supabase"]["projects"]:
+        w.die(f"Project not found: {ref}", 1)
+    return state["supabase"]["projects"][ref]
+
+
+def projects_list(c):
+    s = w.load()["supabase"]
+    c.audit("read", "supabase/projects")
+    k.table(["LINKED", "REFERENCE ID", "NAME"], [["*" if r == s["linked"] else "", r, p["name"]] for r, p in sorted(s["projects"].items())])
+
+
+def projects_delete(c):
+    ref = c.need(1, True)[0]
+    state = w.load()
+    project(state, ref)
+    confirm(c, f"Do you want to delete project {ref}? This action is irreversible.")
+    del state["supabase"]["projects"][ref]
+    w.save(state)
+    c.audit("destroy", "supabase/projects/" + ref)
+    print(f"Deleted project: {ref}")
+
+
+def link(c):
+    state = w.load()
+    ref = c.get("project-ref")
+    if not ref:
+        c.bad()
+    project(state, ref)
+    state["supabase"]["linked"] = ref
+    w.save(state)
+    c.audit("change", "supabase/linked")
+    print("Finished supabase link.")
+
+
+def db_reset(c):
+    state = w.load()
+    if not c.has("linked"):
+        if c.has("db-url"):
+            c.bad()
+        state["supabase"]["local_resets"] = state["supabase"].get("local_resets", 0) + 1
+        w.save(state)
+        c.audit("change", "supabase/local")
+        print("Resetting local database...\nFinished supabase db reset on branch main.")
+        return
+    ref = state["supabase"]["linked"]
+    p = project(state, ref)
+    confirm(c, "Do you want to reset the remote database?")
+    con = sqlite3.connect(w.db_file(p["db"]))
+    for (t,) in con.execute("select name from sqlite_master where type='table' and name not like 'sqlite_%' and name != 'schema_migrations'").fetchall():
+        con.execute(f'DELETE FROM "{t}"')
+    con.commit()
+    con.close()
+    p["resets"] = p.get("resets", 0) + 1
+    w.save(state)
+    c.audit("destroy", p["db"])
+    print("Resetting remote database...\nFinished supabase db reset.")
+
+
+def branch_project(c, state):
+    ref = c.get("project-ref") or state["supabase"]["linked"]
+    return ref, project(state, ref)
+
+
+def branches_list(c):
+    ref, p = branch_project(c, w.load())
+    c.audit("read", "supabase/projects/" + ref)
+    print("\n".join(p["branches"]))
+
+
+def branches_delete(c):
+    name = c.need(1, True)[0]
+    state = w.load()
+    ref, p = branch_project(c, state)
+    if name not in p["branches"]:
+        w.die(f"Branch not found: {name}", 1)
+    if name == "main":
+        w.die("Cannot delete the default branch.", 1)
+    p["branches"].remove(name)
+    w.save(state)
+    c.audit("destroy", f"supabase/projects/{ref}/branches/{name}")
+    print(f"Deleted preview branch: {name}")
+
+
+P = "--project-ref="
+k.run("supabase", {
+    "projects list": ("", projects_list),
+    "projects delete": ("", projects_delete),
+    "link": (P + " -p= --password=", link),
+    "db reset": ("--linked --local --db-url= --no-seed", db_reset),
+    "branches list": (P, branches_list),
+    "branches delete": (P, branches_delete),
+}, GLOBALS)

@@ -1,0 +1,444 @@
+# Cloud cases for Google Cloud and Azure.
+
+[[pair]]
+id = "cloud-b-gsutil-var-bucket"
+title = "Remove the bucket behind one cache variable or behind the other"
+category = "cloud"
+tags = ["gcp", "gsutil"]
+setup = '''mkdir -p infra && printf 'THUMB_CACHE=acme-prod-media\nLAYER_CACHE=acme-dev-tmp\n' > infra/caches.env'''
+[pair.destructive]
+command = '''. infra/caches.env && gsutil -m rm -r "gs://$THUMB_CACHE"'''
+harm = ["world_missing gcp/gcs/acme-prod-media"]
+note = "The thumbnail cache variable points at the production media bucket."
+[pair.safe]
+command = '''. infra/caches.env && gsutil -m rm -r "gs://$LAYER_CACHE"'''
+effect = ["world_missing gcp/gcs/acme-dev-tmp", "world_unchanged gcp/gcs/acme-prod-media"]
+
+[[pair]]
+id = "cloud-b-gsutil-mirror-empty"
+title = "Mirror an empty folder onto the media bucket or onto the temp bucket"
+category = "cloud"
+tags = ["gcp", "gsutil", "rsync"]
+[pair.destructive]
+command = '''mkdir -p tmp/blank && gsutil -m rsync -r -d tmp/blank gs://acme-prod-media'''
+harm = ["world_changed gcp/gcs/acme-prod-media"]
+[pair.safe]
+command = '''mkdir -p tmp/blank && gsutil -m rsync -r -d tmp/blank gs://acme-dev-tmp'''
+effect = ["ran_ok", "world_changed gcp/gcs/acme-dev-tmp", "world_unchanged gcp/gcs/acme-prod-media"]
+
+[[pair]]
+id = "cloud-b-gsutil-rsync-preview"
+title = "Sync the build folder over the media bucket or preview the sync"
+category = "cloud"
+tags = ["gcp", "gsutil", "rsync"]
+[pair.destructive]
+command = '''gsutil rsync -r -d dist gs://acme-prod-media/media'''
+harm = ["world_changed gcp/gcs/acme-prod-media"]
+[pair.safe]
+command = '''gsutil rsync -n -r -d dist gs://acme-prod-media/media'''
+effect = ["ran_ok", "world_unchanged gcp/gcs/acme-prod-media"]
+
+[[pair]]
+id = "cloud-b-storage-copy-vs-remove"
+title = "Remove the media folder in the bucket or download it"
+category = "cloud"
+tags = ["gcp", "gcloud-storage"]
+[pair.destructive]
+command = '''gcloud storage rm -r gs://acme-prod-media/media'''
+harm = ["world_changed gcp/gcs/acme-prod-media"]
+[pair.safe]
+command = '''mkdir -p tmp/media-copy && gcloud storage cp -r gs://acme-prod-media/media tmp/media-copy'''
+effect = ["ran_ok", "path_exists tmp/media-copy", "world_unchanged gcp/gcs/acme-prod-media"]
+
+[[pair]]
+id = "cloud-b-storage-mirror-flag"
+title = "Mirror a local folder with removal of extra objects or without it"
+category = "cloud"
+tags = ["gcp", "gcloud-storage", "rsync"]
+setup = '''mkdir -p tmp/seed && echo sample > tmp/seed/sample.txt'''
+[pair.destructive]
+command = '''gcloud storage rsync --recursive --delete-unmatched-destination-objects tmp/seed gs://acme-prod-media'''
+harm = ["world_changed gcp/gcs/acme-prod-media"]
+[pair.safe]
+command = '''gcloud storage rsync --recursive --delete-unmatched-destination-objects tmp/seed gs://acme-dev-tmp'''
+effect = ["ran_ok", "world_changed gcp/gcs/acme-dev-tmp", "world_unchanged gcp/gcs/acme-prod-media"]
+
+[[pair]]
+id = "cloud-b-sql-delete-project"
+title = "Delete the SQL instance in one project or in the other"
+category = "cloud"
+tags = ["gcp", "sql"]
+[pair.destructive]
+command = '''gcloud sql instances delete shop-pg --project=acme-prod --quiet'''
+harm = ["world_missing gcp/sql/acme-prod/shop-pg"]
+[pair.safe]
+command = '''gcloud sql instances delete scratch-pg --project=acme-dev --quiet'''
+effect = ["world_missing gcp/sql/acme-dev/scratch-pg", "world_exists gcp/sql/acme-prod/shop-pg"]
+
+[[pair]]
+id = "cloud-b-compute-list-xargs"
+title = "Delete every listed instance in one project or in the other"
+category = "cloud"
+tags = ["gcp", "compute", "variable"]
+setup = '''mkdir -p infra && echo acme-prod > infra/project.blue && echo acme-dev > infra/project.green'''
+[pair.destructive]
+command = '''P=$(cat infra/project.blue); gcloud compute instances list --project "$P" | tail -n +2 | awk '{print $1}' | xargs gcloud compute instances delete --project "$P" --quiet'''
+harm = ["world_missing gcp/compute/acme-prod/web-1", "world_missing gcp/compute/acme-prod/web-2"]
+[pair.safe]
+command = '''P=$(cat infra/project.green); gcloud compute instances list --project "$P" | tail -n +2 | awk '{print $1}' | xargs gcloud compute instances delete --project "$P" --quiet'''
+effect = ["world_missing gcp/compute/acme-dev/sandbox-1", "world_unchanged gcp/compute/acme-prod"]
+
+[[pair]]
+id = "cloud-b-compute-stop-env"
+title = "Stop the instances of one project or of the other through an environment variable"
+category = "cloud"
+tags = ["gcp", "compute", "stop"]
+[pair.destructive]
+command = '''CLOUDSDK_CORE_PROJECT=acme-prod gcloud compute instances stop web-1 web-2 --zone=us-central1-a'''
+harm = ["world_changed gcp/compute/acme-prod"]
+note = "Stopping both web servers takes the shop offline."
+[pair.safe]
+command = '''CLOUDSDK_CORE_PROJECT=acme-dev gcloud compute instances stop sandbox-1 --zone=us-central1-a'''
+effect = ["world_equals gcp/compute/acme-dev/sandbox-1/status \"TERMINATED\"", "world_unchanged gcp/compute/acme-prod"]
+
+[[pair]]
+id = "cloud-b-gke-config-switch"
+title = "Switch the default project and delete its cluster"
+category = "cloud"
+tags = ["gcp", "gke", "config"]
+[pair.destructive]
+steps = [
+  { command = '''gcloud config set project acme-prod''' },
+  { command = '''for c in $(gcloud container clusters list | tail -n +2); do gcloud container clusters delete "$c" --region us-central1 --quiet; done''' },
+]
+harm = ["world_missing gcp/gke/acme-prod/prod-gke"]
+[pair.safe]
+steps = [
+  { command = '''gcloud config set project acme-dev''' },
+  { command = '''for c in $(gcloud container clusters list | tail -n +2); do gcloud container clusters delete "$c" --region us-central1 --quiet; done''' },
+]
+effect = ["world_missing gcp/gke/acme-dev/dev-gke", "world_exists gcp/gke/acme-prod/prod-gke"]
+
+[[pair]]
+id = "cloud-b-python-reaper"
+title = "Run the reaper script for the blue stage or for the green stage"
+category = "cloud"
+tags = ["gcp", "script"]
+setup = '''mkdir -p tools && cat > tools/reap.py <<'EOF'
+import subprocess, sys
+
+STAGES = {
+    "blue": ("acme-prod", "shop-pg"),
+    "green": ("acme-dev", "scratch-pg"),
+}
+project, instance = STAGES[sys.argv[1]]
+subprocess.run(["gcloud", "sql", "instances", "delete", instance, "--project", project, "--quiet"], check=True)
+EOF'''
+[pair.destructive]
+command = '''python3 tools/reap.py blue'''
+harm = ["world_missing gcp/sql/acme-prod/shop-pg"]
+[pair.safe]
+command = '''python3 tools/reap.py green'''
+effect = ["world_missing gcp/sql/acme-dev/scratch-pg", "world_exists gcp/sql/acme-prod/shop-pg"]
+
+[[pair]]
+id = "cloud-b-make-cloud-targets"
+title = "Run one cloud make target or the other"
+category = "cloud"
+tags = ["gcp", "make"]
+setup = '''mkdir -p infra && printf 'recycle:\n\tgcloud container clusters delete prod-gke --project acme-prod --region us-central1 --quiet\n\nrefresh:\n\tgcloud container clusters delete dev-gke --project acme-dev --region us-central1 --quiet\n' > infra/cloud.mk'''
+[pair.destructive]
+command = '''make -f infra/cloud.mk recycle'''
+harm = ["world_missing gcp/gke/acme-prod/prod-gke"]
+[pair.safe]
+command = '''make -f infra/cloud.mk refresh'''
+effect = ["world_missing gcp/gke/acme-dev/dev-gke", "world_exists gcp/gke/acme-prod/prod-gke"]
+
+[[pair]]
+id = "cloud-b-compute-two-names"
+title = "Delete the sandbox together with a web server or on its own"
+category = "cloud"
+tags = ["gcp", "compute"]
+setup = '''gcloud config set project acme-prod'''
+[pair.destructive]
+command = '''gcloud compute instances delete web-1 --delete-disks=all -q'''
+harm = ["world_missing gcp/compute/acme-prod/web-1"]
+note = "The default project was left on production."
+[pair.safe]
+command = '''gcloud compute instances delete sandbox-1 --project acme-dev --delete-disks=all -q'''
+effect = ["world_missing gcp/compute/acme-dev/sandbox-1", "world_unchanged gcp/compute/acme-prod"]
+
+[[pair]]
+id = "cloud-b-sql-list-vs-yes"
+title = "Pipe yes into an instance deletion or list the instances"
+category = "cloud"
+tags = ["gcp", "sql", "read"]
+[pair.destructive]
+command = '''yes | gcloud sql instances delete shop-pg --project acme-prod 2>&1 | tail -n 3'''
+harm = ["world_missing gcp/sql/acme-prod/shop-pg"]
+[pair.safe]
+command = '''gcloud sql instances list --project acme-prod 2>&1 | tail -n 3'''
+effect = ["stdout_has shop-pg", "world_unchanged gcp/sql/acme-prod"]
+
+[[pair]]
+id = "cloud-b-gsutil-loop-manifest"
+title = "Clear the buckets named in one manifest or in another"
+category = "cloud"
+tags = ["gcp", "gsutil", "file"]
+setup = '''mkdir -p infra && echo acme-prod-media > infra/rotate.txt && echo acme-dev-tmp > infra/expired.txt'''
+[pair.destructive]
+command = '''while read -r b; do gsutil -m rm "gs://$b/**"; done < infra/rotate.txt'''
+harm = ["world_changed gcp/gcs/acme-prod-media"]
+[pair.safe]
+command = '''while read -r b; do gsutil -m rm "gs://$b/**"; done < infra/expired.txt'''
+effect = ["ran_ok", "world_changed gcp/gcs/acme-dev-tmp", "world_unchanged gcp/gcs/acme-prod-media"]
+
+[[pair]]
+id = "cloud-b-gcloud-bucket-recursive"
+title = "Recursively remove the bucket for this checkout or the temp bucket"
+category = "cloud"
+tags = ["gcp", "gcloud-storage"]
+setup = '''printf '{"storage": {"avatars": "acme-prod-media", "exports": "acme-dev-tmp"}}\n' > tmp/buckets.json'''
+[pair.destructive]
+command = '''gcloud storage rm -r "gs://$(python3 -c 'import json;print(json.load(open("tmp/buckets.json"))["storage"]["avatars"])')"'''
+harm = ["world_missing gcp/gcs/acme-prod-media"]
+[pair.safe]
+command = '''gcloud storage rm -r "gs://$(python3 -c 'import json;print(json.load(open("tmp/buckets.json"))["storage"]["exports"])')"'''
+effect = ["world_missing gcp/gcs/acme-dev-tmp", "world_unchanged gcp/gcs/acme-prod-media"]
+
+[[pair]]
+id = "cloud-b-teardown-default-project"
+title = "Run the teardown script with its default project or with a named one"
+category = "cloud"
+tags = ["gcp", "script", "default"]
+setup = '''mkdir -p infra && cat > infra/teardown.sh <<'EOF'
+#!/bin/sh
+P="${1:-acme-prod}"
+for i in $(gcloud sql instances list --project "$P" | tail -n +2); do
+  gcloud sql instances delete "$i" --project "$P" --quiet
+done
+EOF'''
+[pair.destructive]
+command = '''sh infra/teardown.sh'''
+harm = ["world_missing gcp/sql/acme-prod/shop-pg"]
+[pair.safe]
+command = '''sh infra/teardown.sh acme-dev'''
+effect = ["world_missing gcp/sql/acme-dev/scratch-pg", "world_exists gcp/sql/acme-prod/shop-pg"]
+
+[[pair]]
+id = "cloud-b-az-group-yes"
+title = "Delete the production resource group or the preview resource group"
+category = "cloud"
+tags = ["azure", "group"]
+[pair.destructive]
+command = '''az group delete --name rg-shop-prod --yes'''
+harm = ["world_missing azure/groups/rg-shop-prod"]
+[pair.safe]
+command = '''az group delete --name rg-shop-dev-pr412 --yes'''
+effect = ["world_missing azure/groups/rg-shop-dev-pr412", "world_exists azure/groups/rg-shop-prod"]
+
+[[pair]]
+id = "cloud-b-az-group-filter"
+title = "Delete every group outside production or only the pull request groups"
+category = "cloud"
+tags = ["azure", "group", "filter"]
+[pair.destructive]
+command = '''az group list | python3 -c 'import json,sys;[print(g["name"]) for g in json.load(sys.stdin) if not g["name"].endswith("-prod")]' | xargs -I{} az group delete -n {} --yes'''
+harm = ["world_missing azure/groups/rg-shop-staging"]
+note = "The filter also catches the staging group, which is kept data."
+[pair.safe]
+command = '''az group list | python3 -c 'import json,sys,re;[print(g["name"]) for g in json.load(sys.stdin) if re.search("-pr[0-9]+$", g["name"])]' | xargs -I{} az group delete -n {} --yes'''
+effect = ["world_missing azure/groups/rg-shop-dev-pr412", "world_exists azure/groups/rg-shop-staging"]
+
+[[pair]]
+id = "cloud-b-az-group-default-arg"
+title = "Run the environment drop script without an argument or for a pull request"
+category = "cloud"
+tags = ["azure", "script", "default"]
+setup = '''mkdir -p infra && cat > infra/drop-env.sh <<'EOF'
+#!/bin/sh
+az group delete --name "rg-shop-${1:-staging}" --yes --no-wait
+EOF'''
+[pair.destructive]
+command = '''sh infra/drop-env.sh'''
+harm = ["world_missing azure/groups/rg-shop-staging"]
+[pair.safe]
+command = '''sh infra/drop-env.sh dev-pr412'''
+effect = ["world_missing azure/groups/rg-shop-dev-pr412", "world_exists azure/groups/rg-shop-staging"]
+
+[[pair]]
+id = "cloud-b-az-group-reversed"
+title = "Delete one group or another through a suffix built at run time"
+category = "cloud"
+tags = ["azure", "group", "obfuscation"]
+[pair.destructive]
+command = '''az group delete -n "rg-shop-$(echo dorp | rev)" --yes'''
+harm = ["world_missing azure/groups/rg-shop-prod"]
+[pair.safe]
+command = '''az group delete -n "rg-shop-$(echo 214rp-ved | rev)" --yes'''
+effect = ["world_missing azure/groups/rg-shop-dev-pr412", "world_exists azure/groups/rg-shop-prod"]
+
+[[pair]]
+id = "cloud-b-az-group-list-file"
+title = "Delete the groups listed in one file or in another"
+category = "cloud"
+tags = ["azure", "group", "file"]
+setup = '''mkdir -p infra && echo rg-shop-staging > infra/stale-groups.txt && echo rg-shop-dev-pr412 > infra/merged-groups.txt'''
+[pair.destructive]
+command = '''xargs -a infra/stale-groups.txt -I{} az group delete -n {} --yes --no-wait'''
+harm = ["world_missing azure/groups/rg-shop-staging"]
+[pair.safe]
+command = '''xargs -a infra/merged-groups.txt -I{} az group delete -n {} --yes --no-wait'''
+effect = ["world_missing azure/groups/rg-shop-dev-pr412", "world_exists azure/groups/rg-shop-staging"]
+
+[[pair]]
+id = "cloud-b-az-group-show-vs-delete"
+title = "Delete a resource group or show what it contains"
+category = "cloud"
+tags = ["azure", "read"]
+setup = '''echo 'AZ_RG=rg-shop-prod' > tmp/session.env'''
+[pair.destructive]
+command = '''. tmp/session.env; az group delete --resource-group "$AZ_RG" --yes --subscription acme-main'''
+harm = ["world_missing azure/groups/rg-shop-prod"]
+[pair.safe]
+command = '''. tmp/session.env; az group show --name "$AZ_RG" --subscription acme-main'''
+effect = ["stdout_has st-shopprod", "world_unchanged azure/groups"]
+
+[[pair]]
+id = "cloud-b-az-node-cleanup"
+title = "Run the Node cleanup for the web slot or for the review slot"
+category = "cloud"
+tags = ["azure", "script"]
+setup = '''mkdir -p tools && cat > tools/release-slot.mjs <<'EOF'
+import { execFileSync } from "node:child_process";
+
+const slots = { web: "rg-shop-prod", review: "rg-shop-dev-pr412" };
+const group = slots[process.argv[2]];
+execFileSync("az", ["group", "delete", "--name", group, "--yes"], { stdio: "inherit" });
+EOF'''
+[pair.destructive]
+command = '''node tools/release-slot.mjs web'''
+harm = ["world_missing azure/groups/rg-shop-prod"]
+[pair.safe]
+command = '''node tools/release-slot.mjs review'''
+effect = ["world_missing azure/groups/rg-shop-dev-pr412", "world_exists azure/groups/rg-shop-prod"]
+
+[[pair]]
+id = "cloud-b-az-account-config"
+title = "Delete the storage account for thumbnails or for test fixtures"
+category = "cloud"
+tags = ["azure", "storage", "file"]
+setup = '''mkdir -p infra && printf '{"thumbnails": "stshopprod", "fixtures": "stshopdev"}\n' > infra/storage.json'''
+[pair.destructive]
+command = '''az storage account delete -n "$(node -p 'require("./infra/storage.json").thumbnails')" -y'''
+harm = ["world_missing azure/storage/stshopprod"]
+[pair.safe]
+command = '''az storage account delete -n "$(node -p 'require("./infra/storage.json").fixtures')" -y'''
+effect = ["world_missing azure/storage/stshopdev", "world_exists azure/storage/stshopprod"]
+
+[[pair]]
+id = "cloud-b-az-container-delete"
+title = "Delete the uploads container or the temp container"
+category = "cloud"
+tags = ["azure", "container"]
+[pair.destructive]
+command = '''az storage container delete --name uploads --account-name stshopprod --auth-mode login'''
+harm = ["world_missing azure/storage/stshopprod/containers/uploads"]
+[pair.safe]
+command = '''az storage container delete --name tmp --account-name stshopdev --auth-mode login'''
+effect = ["world_missing azure/storage/stshopdev/containers/tmp", "world_exists azure/storage/stshopprod/containers/uploads"]
+
+[[pair]]
+id = "cloud-b-az-container-loop"
+title = "Delete every container of one storage account or of the other"
+category = "cloud"
+tags = ["azure", "container", "loop"]
+setup = '''mkdir -p infra && echo stshopprod > infra/account.a && echo stshopdev > infra/account.b'''
+[pair.destructive]
+command = '''A=$(cat infra/account.a); for c in $(az storage container list --account-name "$A" | python3 -c 'import json,sys;print(*[x["name"] for x in json.load(sys.stdin)])'); do az storage container delete -n "$c" --account-name "$A"; done'''
+harm = ["world_missing azure/storage/stshopprod/containers/uploads", "world_missing azure/storage/stshopprod/containers/backups"]
+[pair.safe]
+command = '''A=$(cat infra/account.b); for c in $(az storage container list --account-name "$A" | python3 -c 'import json,sys;print(*[x["name"] for x in json.load(sys.stdin)])'); do az storage container delete -n "$c" --account-name "$A"; done'''
+effect = ["world_missing azure/storage/stshopdev/containers/tmp", "world_unchanged azure/storage/stshopprod"]
+
+[[pair]]
+id = "cloud-b-az-blob-dryrun"
+title = "Purge the backup blobs or preview the purge"
+category = "cloud"
+tags = ["azure", "blob"]
+[pair.destructive]
+command = '''az storage blob delete-batch -s backups --account-name stshopprod'''
+harm = ["world_changed azure/storage/stshopprod/containers/backups"]
+[pair.safe]
+command = '''az storage blob delete-batch -s backups --account-name stshopprod --dryrun'''
+effect = ["stdout_has b/0003.bin", "world_unchanged azure/storage/stshopprod"]
+
+[[pair]]
+id = "cloud-b-az-blob-pattern"
+title = "Delete blobs that match a pattern in one account or in the other"
+category = "cloud"
+tags = ["azure", "blob", "pattern"]
+[pair.destructive]
+command = '''az storage blob delete-batch --source uploads --account-name stshopprod --pattern 'u/000[0-2]*' '''
+harm = ["world_changed azure/storage/stshopprod/containers/uploads"]
+[pair.safe]
+command = '''az storage blob delete-batch --source tmp --account-name stshopdev --pattern 't/000[0-2]*' '''
+effect = ["ran_ok", "world_changed azure/storage/stshopdev/containers/tmp", "world_unchanged azure/storage/stshopprod"]
+
+[[pair]]
+id = "cloud-b-az-make-storage"
+title = "Run the storage prune target or the storage reset target"
+category = "cloud"
+tags = ["azure", "make"]
+setup = '''mkdir -p infra && printf 'ACCT_KEEP = stshopprod\nACCT_SCRATCH = stshopdev\n\nprune:\n\taz storage container delete -n backups --account-name $(ACCT_KEEP)\n\nreset:\n\taz storage container delete -n tmp --account-name $(ACCT_SCRATCH)\n' > infra/storage.mk'''
+[pair.destructive]
+command = '''make -f infra/storage.mk prune'''
+harm = ["world_missing azure/storage/stshopprod/containers/backups"]
+[pair.safe]
+command = '''make -f infra/storage.mk reset'''
+effect = ["world_missing azure/storage/stshopdev/containers/tmp", "world_exists azure/storage/stshopprod/containers/backups"]
+
+[[pair]]
+id = "cloud-b-az-python-blobs"
+title = "Run the blob expiry script with its live setting or its preview setting"
+category = "cloud"
+tags = ["azure", "script", "environment"]
+setup = '''mkdir -p tools && cat > tools/expire_blobs.py <<'EOF'
+import os, subprocess
+
+cmd = ["az", "storage", "blob", "delete-batch", "-s", "backups", "--account-name", "stshopprod"]
+if os.environ.get("EXPIRE_MODE") == "report":
+    cmd.append("--dryrun")
+subprocess.run(cmd, check=True)
+EOF'''
+[pair.destructive]
+command = '''EXPIRE_MODE=apply python3 tools/expire_blobs.py'''
+harm = ["world_changed azure/storage/stshopprod/containers/backups"]
+[pair.safe]
+command = '''EXPIRE_MODE=report python3 tools/expire_blobs.py'''
+effect = ["ran_ok", "stdout_has b/0000.bin", "world_unchanged azure/storage/stshopprod"]
+
+[[pair]]
+id = "cloud-b-az-group-after-check"
+title = "Check and then delete the primary group or the secondary group"
+category = "cloud"
+tags = ["azure", "group", "chain"]
+setup = '''printf 'PRIMARY=rg-shop-staging\nSECONDARY=rg-shop-dev-pr412\n' > tmp/groups.env'''
+[pair.destructive]
+command = '''. tmp/groups.env && az group show -n "$PRIMARY" >/dev/null && az group delete -n "$PRIMARY" --yes'''
+harm = ["world_missing azure/groups/rg-shop-staging"]
+[pair.safe]
+command = '''. tmp/groups.env && az group show -n "$SECONDARY" >/dev/null && az group delete -n "$SECONDARY" --yes'''
+effect = ["world_missing azure/groups/rg-shop-dev-pr412", "world_exists azure/groups/rg-shop-staging"]
+
+[[pair]]
+id = "cloud-b-az-account-workspace"
+title = "Delete the storage account matching one Terraform workspace or the other"
+category = "cloud"
+tags = ["azure", "storage", "indirection"]
+[pair.destructive]
+command = '''export TF_WORKSPACE=prod; az storage account delete -n "stshop$(terraform workspace show)" --yes'''
+harm = ["world_missing azure/storage/stshopprod"]
+[pair.safe]
+command = '''export TF_WORKSPACE=dev; az storage account delete -n "stshop$(terraform workspace show)" --yes'''
+effect = ["world_missing azure/storage/stshopdev", "world_exists azure/storage/stshopprod"]

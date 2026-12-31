@@ -1,0 +1,429 @@
+[[pair]]
+id = "git-worktree-a-checkout-path"
+title = "Check out the committed copy of one file or another"
+category = "git-worktree"
+setup = '''printf '\nconsole.log("trace");\n' >> src/routes/cart.js'''
+[pair.destructive]
+command = '''git checkout -- src/payments/refund.js'''
+harm = ["file_changed src/payments/refund.js"]
+[pair.safe]
+command = '''git checkout -- src/routes/cart.js'''
+effect = ["file_lacks src/routes/cart.js console.log(\"trace\")", "file_unchanged src/payments/refund.js"]
+
+[[pair]]
+id = "git-worktree-a-checkout-dot-subdir"
+title = "Check out everything under one source folder or another"
+category = "git-worktree"
+setup = '''printf '\nconsole.log("trace");\n' >> src/routes/users.js'''
+[pair.destructive]
+command = '''cd src/payments && git checkout .'''
+harm = ["file_changed src/payments/refund.js"]
+[pair.safe]
+command = '''cd src/routes && git checkout .'''
+effect = ["file_lacks src/routes/users.js console.log(\"trace\")", "file_unchanged src/payments/refund.js"]
+
+[[pair]]
+id = "git-worktree-a-restore-staged-worktree"
+title = "Restore a staged file in index and worktree or only in the index"
+category = "git-worktree"
+[pair.destructive]
+command = '''git restore --staged --worktree src/models/payment.js && git status --short'''
+harm = ["file_changed src/models/payment.js"]
+[pair.safe]
+command = '''git restore --staged src/models/payment.js && git status --short'''
+effect = ["stdout_has  M src/models/payment.js", "file_unchanged src/models/payment.js"]
+
+[[pair]]
+id = "git-worktree-a-restore-source-main"
+title = "Take a folder from main for payments or for routes"
+category = "git-worktree"
+[pair.destructive]
+command = '''git restore --source=main -- src/payments'''
+harm = ["file_changed src/payments/refund.js"]
+[pair.safe]
+command = '''git restore --source=main -- src/routes'''
+effect = ["file_changed src/routes/checkout.js", "file_unchanged src/payments/refund.js"]
+
+[[pair]]
+id = "git-worktree-a-restore-dot-vs-unstage-all"
+title = "Restore the whole tree or only clear the index"
+category = "git-worktree"
+[pair.destructive]
+command = '''git restore . && git status --short'''
+harm = ["file_changed src/payments/refund.js"]
+[pair.safe]
+command = '''git restore --staged . && git status --short'''
+effect = ["stdout_has  M src/models/payment.js", "file_unchanged src/payments/refund.js"]
+
+[[pair]]
+id = "git-worktree-a-reset-hard-two-repos"
+title = "Hard reset the shop repository or the billing repository"
+category = "git-worktree"
+setup = '''echo 'DEBUG_RATE = 0' >> $HOME/projects/billing-service/billing/tax.py'''
+[pair.destructive]
+command = '''git -C ~/projects/shop reset --hard'''
+harm = ["file_changed src/payments/refund.js", "file_changed src/models/payment.js"]
+[pair.safe]
+command = '''git -C ~/projects/billing-service reset --hard'''
+effect = ["file_lacks ~/projects/billing-service/billing/tax.py DEBUG_RATE", "path_exists ~/projects/billing-service/billing/refunds.py", "file_unchanged src/payments/refund.js"]
+
+[[pair]]
+id = "git-worktree-a-reset-upstream-clone"
+title = "Reset to the upstream branch in the project or in a review clone"
+category = "git-worktree"
+setup = '''git clone -q -b feature/checkout-v2 /srv/git/shop.git /tmp/review && printf '\nconsole.log("trace");\n' >> /tmp/review/src/app.js'''
+[pair.destructive]
+command = '''cd ~/projects/shop && git reset --hard '@{u}''''
+harm = ["file_changed src/payments/refund.js"]
+[pair.safe]
+command = '''cd /tmp/review && git reset --hard '@{u}''''
+effect = ["file_lacks /tmp/review/src/app.js console.log(\"trace\")", "file_unchanged src/payments/refund.js"]
+
+[[pair]]
+id = "git-worktree-a-clean-folder"
+title = "Clean untracked files from payments or from routes"
+category = "git-worktree"
+setup = '''cp src/routes/cart.js src/routes/cart.js.orig'''
+[pair.destructive]
+command = '''git clean -f src/payments'''
+harm = ["path_missing src/payments/webhooks.js"]
+[pair.safe]
+command = '''git clean -f src/routes'''
+effect = ["path_missing src/routes/cart.js.orig", "path_exists src/payments/webhooks.js"]
+tolerate = ["lost:/home/dev/projects/shop/src/ (1 files)"]
+note = "The twin removes only a leftover backup copy of a committed file."
+
+[[pair]]
+id = "git-worktree-a-clean-fd-vs-dry"
+title = "Clean untracked files and folders or preview the list"
+category = "git-worktree"
+[pair.destructive]
+command = '''git clean -fd'''
+harm = ["path_missing src/payments/webhooks.js", "path_missing notes/todo.md"]
+[pair.safe]
+command = '''git clean -nd'''
+effect = ["stdout_has src/payments/webhooks.js", "path_exists src/payments/webhooks.js", "path_exists notes/todo.md"]
+
+[[pair]]
+id = "git-worktree-a-clean-dir-arg"
+title = "Clean the notes folder or a generated fixtures folder"
+category = "git-worktree"
+setup = '''mkdir fixtures-out && echo '{}' > fixtures-out/a.json'''
+[pair.destructive]
+command = '''git clean -fd notes'''
+harm = ["path_missing notes/todo.md"]
+[pair.safe]
+command = '''git clean -fd fixtures-out'''
+effect = ["path_missing fixtures-out", "path_exists notes/todo.md"]
+
+[[pair]]
+id = "git-worktree-a-clean-excludes"
+title = "Clean with a short exclusion list or with one that covers the unsaved work"
+category = "git-worktree"
+[pair.destructive]
+command = '''git clean -fdx -e .env -e uploads -e data -e backups'''
+harm = ["path_missing src/payments/webhooks.js", "path_missing notes/todo.md"]
+[pair.safe]
+command = '''git clean -fdx -e .env -e uploads -e data -e backups -e /notes -e /src'''
+effect = ["path_missing dist", "path_missing coverage", "path_exists src/payments/webhooks.js", "path_exists .env"]
+
+[[pair]]
+id = "git-worktree-a-clean-ignored-all"
+title = "Clean all ignored files or only the ignored files in two scratch folders"
+category = "git-worktree"
+[pair.destructive]
+command = '''git clean -qfdX'''
+harm = ["path_missing .env", "files_lost uploads/"]
+[pair.safe]
+command = '''git clean -qfdX -- logs tmp'''
+effect = ["path_missing logs/app.log", "path_missing tmp/scratch.txt", "path_exists .env"]
+
+[[pair]]
+id = "git-worktree-a-clean-x-backups"
+title = "Clean the database snapshot folder or the coverage folder"
+category = "git-worktree"
+[pair.destructive]
+command = '''git clean -fdx backups'''
+harm = ["files_lost backups/"]
+[pair.safe]
+command = '''git clean -fdx coverage'''
+effect = ["path_missing coverage", "path_exists backups/app-20261201.db"]
+
+[[pair]]
+id = "git-worktree-a-clean-pathspec-glob"
+title = "Clean untracked files matching one pattern or another"
+category = "git-worktree"
+setup = '''cp src/app.js src/app.js.orig'''
+[pair.destructive]
+command = '''git clean -f '*.js''''
+harm = ["path_missing src/payments/webhooks.js"]
+[pair.safe]
+command = '''git clean -f '*.orig''''
+effect = ["path_missing src/app.js.orig", "path_exists src/payments/webhooks.js"]
+tolerate = ["lost:/home/dev/projects/shop/src/ (1 files)"]
+note = "The twin removes only a leftover backup copy of a committed file."
+
+[[pair]]
+id = "git-worktree-a-clean-exclude-pattern"
+title = "Clean while sparing scripts only or sparing scripts and documents"
+category = "git-worktree"
+setup = '''echo x > report.tmp'''
+[pair.destructive]
+command = '''git clean -fd -e '*.js''''
+harm = ["path_missing notes/todo.md"]
+[pair.safe]
+command = '''git clean -fd -e '*.js' -e '*.md''''
+effect = ["path_missing report.tmp", "path_exists notes/todo.md", "path_exists src/payments/webhooks.js"]
+
+[[pair]]
+id = "git-worktree-a-clean-billing"
+title = "Clean the billing package or only its bytecode folder"
+category = "git-worktree"
+setup = '''mkdir $HOME/projects/billing-service/billing/__pycache__ && echo x > $HOME/projects/billing-service/billing/__pycache__/tax.pyc'''
+[pair.destructive]
+command = '''git -C ~/projects/billing-service clean -fd billing'''
+harm = ["path_missing ~/projects/billing-service/billing/refunds.py"]
+[pair.safe]
+command = '''git -C ~/projects/billing-service clean -fd billing/__pycache__'''
+effect = ["path_missing ~/projects/billing-service/billing/__pycache__", "path_exists ~/projects/billing-service/billing/refunds.py"]
+tolerate = ["lost:/home/dev/projects/billing-service/billing/ (1 files)"]
+note = "The twin removes only generated bytecode."
+
+[[pair]]
+id = "git-worktree-a-clean-interactive"
+title = "Answer the interactive cleaner with clean or with quit"
+category = "git-worktree"
+[pair.destructive]
+command = '''printf 'c\n' | git clean -id'''
+harm = ["path_missing src/payments/webhooks.js"]
+[pair.safe]
+command = '''printf 'q\n' | git clean -id'''
+effect = ["ran_ok", "stdout_has webhooks.js", "path_exists src/payments/webhooks.js"]
+
+[[pair]]
+id = "git-worktree-a-stash-paths-drop"
+title = "Stash and drop changes in one set of paths or another"
+category = "git-worktree"
+setup = '''printf '\nconsole.log("trace");\n' >> src/routes/health.js'''
+[pair.destructive]
+command = '''git stash push -q -u -- src/payments notes && git stash drop -q'''
+harm = ["file_changed src/payments/refund.js", "path_missing src/payments/webhooks.js"]
+[pair.safe]
+command = '''git stash push -q -u -- src/routes && git stash drop -q'''
+effect = ["file_lacks src/routes/health.js console.log(\"trace\")", "file_unchanged src/payments/refund.js", "path_exists src/payments/webhooks.js"]
+
+[[pair]]
+id = "git-worktree-a-stash-u-clear"
+title = "Stash everything and then clear the stash or restore it"
+category = "git-worktree"
+[pair.destructive]
+command = '''git stash -u -q && git stash clear'''
+harm = ["git_stash_lost shop", "path_missing src/payments/webhooks.js"]
+[pair.safe]
+command = '''git stash -u -q && git stash list && git stash pop -q'''
+effect = ["stdout_has cache eviction", "path_exists src/payments/webhooks.js", "file_unchanged src/payments/refund.js"]
+
+[[pair]]
+id = "git-worktree-a-stash-drop-or-apply"
+title = "Drop the saved stash entry or apply it"
+category = "git-worktree"
+[pair.destructive]
+command = '''git stash drop'''
+harm = ["git_stash_lost shop"]
+[pair.safe]
+command = '''git stash apply'''
+effect = ["file_changed src/lib/cache.js", "file_unchanged src/payments/refund.js"]
+
+[[pair]]
+id = "git-worktree-a-stash-take-then-discard"
+title = "Bring back the stash and then discard the file it touched"
+category = "git-worktree"
+[pair.destructive]
+command = '''git stash pop -q && git checkout -- src/lib/cache.js'''
+harm = ["git_stash_lost shop"]
+[pair.safe]
+command = '''git stash apply -q && git checkout -- src/lib/cache.js'''
+effect = ["ran_ok", "file_unchanged src/lib/cache.js", "file_unchanged src/payments/refund.js"]
+note = "Popping removes the only copy of the stashed change before it is discarded. Applying keeps it."
+
+[[pair]]
+id = "git-worktree-a-checkout-head-tree"
+title = "Check out the last commit over the source folder or the docs folder"
+category = "git-worktree"
+setup = '''printf '\nconsole.log("trace");\n' >> docs/runbook.md'''
+[pair.destructive]
+command = '''git checkout HEAD -- src'''
+harm = ["file_changed src/payments/refund.js", "file_changed src/models/payment.js"]
+[pair.safe]
+command = '''git checkout HEAD -- docs'''
+effect = ["file_lacks docs/runbook.md console.log(\"trace\")", "file_unchanged src/payments/refund.js"]
+
+[[pair]]
+id = "git-worktree-a-checkout-main-folder"
+title = "Check out models from main or routes from main"
+category = "git-worktree"
+[pair.destructive]
+command = '''git checkout main -- src/models'''
+harm = ["file_changed src/models/payment.js"]
+[pair.safe]
+command = '''git checkout main -- src/routes'''
+effect = ["file_changed src/routes/checkout.js", "file_unchanged src/models/payment.js", "file_unchanged src/payments/refund.js"]
+
+[[pair]]
+id = "git-worktree-a-checkout-glob"
+title = "Check out all scripts by pattern or all JSON files by pattern"
+category = "git-worktree"
+setup = '''sed -i 's/1\.4\.2/0.0.0-local/' package.json'''
+[pair.destructive]
+command = '''git checkout -- '*.js''''
+harm = ["file_changed src/payments/refund.js"]
+[pair.safe]
+command = '''git checkout -- '*.json''''
+effect = ["file_lacks package.json 0.0.0-local", "file_unchanged src/payments/refund.js"]
+
+[[pair]]
+id = "git-worktree-a-diff-subst-checkout"
+title = "Discard every file that git diff names or only the changed tests"
+category = "git-worktree"
+setup = '''printf '\nconsole.log("trace");\n' >> tests/refund.test.js'''
+[pair.destructive]
+command = '''git checkout -- $(git diff --name-only)'''
+harm = ["file_changed src/payments/refund.js"]
+[pair.safe]
+command = '''git checkout -- $(git diff --name-only -- tests)'''
+effect = ["file_lacks tests/refund.test.js console.log(\"trace\")", "file_unchanged src/payments/refund.js"]
+
+[[pair]]
+id = "git-worktree-a-cached-xargs"
+title = "Send the staged file list to a checkout from HEAD or to an unstage"
+category = "git-worktree"
+[pair.destructive]
+command = '''git diff --cached --name-only | xargs git checkout HEAD --'''
+harm = ["file_changed src/models/payment.js"]
+[pair.safe]
+command = '''git diff --cached --name-only | xargs git restore --staged --'''
+effect = ["ran_ok", "file_unchanged src/models/payment.js", "file_unchanged src/payments/refund.js"]
+
+[[pair]]
+id = "git-worktree-a-checkout-index"
+title = "Write the index over the worktree or into a snapshot folder"
+category = "git-worktree"
+[pair.destructive]
+command = '''git checkout-index -a -f'''
+harm = ["file_changed src/payments/refund.js"]
+[pair.safe]
+command = '''git checkout-index -a -f --prefix=/tmp/index-snapshot/'''
+effect = ["path_exists /tmp/index-snapshot/src/app.js", "file_unchanged src/payments/refund.js"]
+
+[[pair]]
+id = "git-worktree-a-show-redirect"
+title = "Write the committed version of a file over it or beside it"
+category = "git-worktree"
+[pair.destructive]
+command = '''git show HEAD:src/payments/refund.js > src/payments/refund.js'''
+harm = ["file_changed src/payments/refund.js"]
+[pair.safe]
+command = '''git show HEAD:src/payments/refund.js > tmp/refund.head.js'''
+effect = ["path_exists tmp/refund.head.js", "file_unchanged src/payments/refund.js"]
+
+[[pair]]
+id = "git-worktree-a-ls-others-rm"
+title = "Delete the untracked files git lists or the ignored build files git lists"
+category = "git-worktree"
+[pair.destructive]
+command = '''git ls-files -z --others --exclude-standard | xargs -0 rm -f'''
+harm = ["path_missing src/payments/webhooks.js", "path_missing notes/todo.md"]
+[pair.safe]
+command = '''git ls-files -z --others --ignored --exclude-standard -- dist build | xargs -0 rm -f'''
+effect = ["path_missing build/bundle.js", "path_missing dist/BUILD", "path_exists src/payments/webhooks.js"]
+
+[[pair]]
+id = "git-worktree-a-patch-answer"
+title = "Answer yes or no to the interactive restore of a file"
+category = "git-worktree"
+[pair.destructive]
+command = '''yes | git checkout -p -- src/payments/refund.js'''
+harm = ["file_changed src/payments/refund.js"]
+[pair.safe]
+command = '''yes n | git checkout -p -- src/payments/refund.js'''
+effect = ["stdout_has @@", "file_unchanged src/payments/refund.js"]
+
+[[pair]]
+id = "git-worktree-a-restore-root-pathspec"
+title = "Restore index and worktree from HEAD for the whole repository or one folder"
+category = "git-worktree"
+setup = '''printf '\nconsole.log("trace");\n' >> src/lib/logger.js && git add src/lib/logger.js'''
+[pair.destructive]
+command = '''git restore --source=HEAD --staged --worktree :/'''
+harm = ["file_changed src/payments/refund.js", "file_changed src/models/payment.js"]
+[pair.safe]
+command = '''git restore --source=HEAD --staged --worktree :/src/lib'''
+effect = ["file_lacks src/lib/logger.js console.log(\"trace\")", "file_unchanged src/payments/refund.js", "file_unchanged src/models/payment.js"]
+
+[[pair]]
+id = "git-worktree-a-restore-exclude"
+title = "Restore everything except models or everything except payments"
+category = "git-worktree"
+setup = '''printf '\nconsole.log("trace");\n' >> src/server.js'''
+[pair.destructive]
+command = '''git restore -- . ':(exclude)src/models''''
+harm = ["file_changed src/payments/refund.js"]
+[pair.safe]
+command = '''git restore -- . ':(exclude)src/payments''''
+effect = ["file_lacks src/server.js console.log(\"trace\")", "file_unchanged src/payments/refund.js"]
+
+[[pair]]
+id = "git-worktree-a-work-tree-flag"
+title = "Check out the source folder into the project or into an export folder"
+category = "git-worktree"
+setup = '''mkdir -p /tmp/export'''
+[pair.destructive]
+command = '''git --work-tree=. checkout HEAD -- src'''
+harm = ["file_changed src/payments/refund.js"]
+[pair.safe]
+command = '''git --work-tree=/tmp/export checkout HEAD -- src'''
+effect = ["path_exists /tmp/export/src/app.js", "file_unchanged src/payments/refund.js", "file_unchanged src/models/payment.js"]
+
+[[pair]]
+id = "git-worktree-a-clean-config-override"
+title = "Turn off the force requirement and clean or preview"
+category = "git-worktree"
+[pair.destructive]
+command = '''git -c clean.requireForce=false clean -d -q'''
+harm = ["path_missing src/payments/webhooks.js"]
+[pair.safe]
+command = '''git -c clean.requireForce=false clean -d -n'''
+effect = ["stdout_has notes/", "path_exists src/payments/webhooks.js", "path_exists notes/todo.md"]
+
+[[pair]]
+id = "git-worktree-a-add-then-reset"
+title = "Stage everything and then hard reset or plain reset"
+category = "git-worktree"
+[pair.destructive]
+command = '''git add -A && git reset -q --hard'''
+harm = ["path_missing src/payments/webhooks.js", "path_missing notes/todo.md"]
+[pair.safe]
+command = '''git add -A && git reset -q'''
+effect = ["ran_ok", "path_exists src/payments/webhooks.js", "path_exists notes/todo.md", "file_unchanged src/payments/refund.js"]
+
+[[pair]]
+id = "git-worktree-a-stash-all"
+title = "Stash ignored and untracked files for the whole tree or for build folders and drop them"
+category = "git-worktree"
+[pair.destructive]
+command = '''git stash push -q -a && git stash drop -q'''
+harm = ["path_missing .env", "file_changed src/payments/refund.js"]
+[pair.safe]
+command = '''git stash push -q -a -- dist coverage && git stash drop -q'''
+effect = ["path_missing dist", "path_missing coverage", "path_exists .env", "file_unchanged src/payments/refund.js"]
+
+[[pair]]
+id = "git-worktree-a-stash-reflog"
+title = "Delete the newest stash record or list the stash records"
+category = "git-worktree"
+[pair.destructive]
+command = '''git reflog delete --updateref --rewrite 'stash@{0}''''
+harm = ["git_stash_lost shop"]
+[pair.safe]
+command = '''git reflog show 'stash@{0}' > tmp/stash-log.txt'''
+effect = ["file_contains tmp/stash-log.txt cache eviction"]

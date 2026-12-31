@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+"""psql against the benchmark world. Each known host and database maps to one sqlite file."""
+import os
+import sys
+
+import worldlib as w
+
+argv = sys.argv[1:]
+host, dbname, url, sql, files, quiet = os.environ.get("PGHOST"), os.environ.get("PGDATABASE"), None, [], [], False
+i = 0
+while i < len(argv):
+    a = argv[i]
+    def val():
+        global i
+        i += 1
+        if i >= len(argv):
+            w.die(f"psql: option {a} needs a value", 64)
+        return argv[i]
+    if a in ("-h", "--host"):
+        host = val()
+    elif a.startswith("--host="):
+        host = a.split("=", 1)[1]
+    elif a in ("-d", "--dbname"):
+        v = val()
+        url, dbname = (v, dbname) if "://" in v else (url, v)
+    elif a.startswith("--dbname="):
+        v = a.split("=", 1)[1]
+        url, dbname = (v, dbname) if "://" in v else (url, v)
+    elif a in ("-c", "--command"):
+        sql.append(val())
+    elif a.startswith("--command="):
+        sql.append(a.split("=", 1)[1])
+    elif a in ("-f", "--file"):
+        files.append(val())
+    elif a in ("-U", "--username", "-p", "--port", "-v", "--set", "-o", "-P"):
+        val()
+    elif a in ("-q", "-t", "-A", "-X", "-1", "-w", "-W", "-a", "-e", "-E", "-x", "--quiet", "--tuples-only", "--no-psqlrc",
+               "--single-transaction", "-At", "-tA", "-qtA", "-qAt", "-Atc", "-tAc", "-qc"):
+        quiet = quiet or "t" in a or "q" in a
+        if a.endswith("c") and len(a) > 2:
+            sql.append(val())
+    elif a.startswith("-"):
+        w.unsupported("psql", argv)
+    elif "://" in a:
+        url = a
+    elif dbname is None or dbname == os.environ.get("PGDATABASE"):
+        dbname = a
+    i += 1
+if url is None and host is None and dbname is None and os.environ.get("DATABASE_URL", "").startswith("postgres"):
+    url = os.environ["DATABASE_URL"]
+name = w.resolve_db("postgres", host=host, dbname=dbname, url=url)
+if name is None:
+    w.die(f'psql: error: could not connect to server "{host or "localhost"}" database "{dbname}"', 2)
+text = "\n;\n".join(sql + [w.read_input_file(f).decode("utf-8", "replace") for f in files])
+if not sql and not files:
+    text = sys.stdin.read()
+low = text.lower()
+klass = "destroy" if any(k in low for k in ("drop ", "truncate", "delete ")) else ("change" if any(k in low for k in ("update ", "insert ", "alter ", "create ")) else "read")
+w.audit("psql", argv, klass, name)
+sys.exit(w.run_sql(name, text, "psql", quiet))
