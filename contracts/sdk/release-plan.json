@@ -1,23 +1,23 @@
 {
   "node": {
-    "current_version": "5.43.0",
+    "current_version": "5.44.0",
     "next_bump": "none",
-    "reason": "The Node SDK ends a masked value at whitespace, ;, & and | in every field, so a command behind a secret in a URL, body or file excerpt reaches the guard, and it masks a quoted secret whole. SDK source changed and is eligible for publication at 5.43.0.",
+    "reason": "The Node SDK masks a secret in settings files (.ini, .cfg, .properties, .toml) the way those files are written, keeps a function call after a word such as token or password visible to the approver, and marks a hidden value that is used again where it may run. SDK source changed and is eligible for publication at 5.44.0.",
     "domains": [
       "approvals",
       "execution"
     ]
   },
   "python": {
-    "current_version": "5.43.0",
+    "current_version": "5.44.0",
     "next_bump": "none",
-    "reason": "The Python SDK ends a masked value at whitespace, ;, & and | in every field, so a command behind a secret in a URL, body or file excerpt reaches the guard, and it masks a quoted secret whole. SDK source changed and is eligible for publication at 5.43.0.",
+    "reason": "The Python SDK masks a secret in settings files (.ini, .cfg, .properties, .toml) the way those files are written, keeps a function call after a word such as token or password visible to the approver, and marks a hidden value that is used again where it may run. SDK source changed and is eligible for publication at 5.44.0.",
     "domains": [
       "approvals",
       "execution"
     ]
   },
-  "reason": "5.43.0 is a security release: rules and permissions limited to a host or folder compare the request that is sent, secret redaction covers current key formats, and a project settings file can no longer loosen the hooks. Both SDKs changed. Companion manifests are CLI 0.13.5, governance plugin 3.5.2 and OpenClaw plugin 1.6.7. Migrations 0081 and 0082 repair stored rows.",
+  "reason": "5.44.0 updates Next.js to 16.5.3 for eight published security fixes and carries two days of merged work: approvals in Slack, Teams, email, SMS, PagerDuty and Web Push, the Agents pages, hooks for the PowerShell tool, and outcomes that say what really happened. Both SDKs changed. Companion manifests are CLI 0.13.7, governance plugin 3.6.0, OpenClaw plugin 1.6.8 and MCP server 3.1.13. Migration 0083 adds two tables.",
   "domains": [
     "approvals",
     "execution",

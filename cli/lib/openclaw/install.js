@@ -588,7 +588,7 @@ function backupConfigOnce(configPath, knownKey = null) {
 
 export const OPENCLAW_PLUGIN_SPEC = '@dashclaw/openclaw-plugin';
 // Must be on npm before a CLI that names it is published (release.yml checks).
-export const OPENCLAW_PLUGIN_VERSION = '1.6.7';
+export const OPENCLAW_PLUGIN_VERSION = '1.6.9';
 
 /**
  * `dashclaw install openclaw` orchestrator.
