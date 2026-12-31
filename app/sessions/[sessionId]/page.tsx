@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import PageLayout from '../../components/PageLayout';
 import SessionRetroCard, { SessionRetroChip } from '../../components/SessionRetroCard';
+import { visibleOutcome } from '../../lib/action-lifecycle';
 import { Card, CardContent } from '../../components/ui/Card';
 import { Skeleton } from '../../components/ui/Skeleton';
 
@@ -356,7 +357,7 @@ export default function SessionDetailPage() {
                           {fmtActionCost(a.cost_estimate)}
                         </span>
                         <span className={`rounded-md px-2 py-0.5 text-[10px] font-medium capitalize ${statusBadge[a.status] || 'bg-zinc-500/20 text-secondary'}`}>
-                          {a.outcome_status || a.status || 'unknown'}
+                          {visibleOutcome(a.status, a.outcome_status) || a.status || 'unknown'}
                         </span>
                       </span>
                     </Link>

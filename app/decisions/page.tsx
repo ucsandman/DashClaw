@@ -28,7 +28,8 @@ import { ListControlsBar } from '../components/ListControlsBar';
 import { useEffectiveRole } from '../hooks/useEffectiveRole';
 import { useRealtime } from '../hooks/useRealtime';
 import { OutcomeBadge } from '../components/OutcomeBadge';
-import { ACTION_STATES, ACTION_STATE_LABELS } from '../lib/action-lifecycle';
+import { ACTION_STATES, ACTION_STATE_LABELS, visibleOutcome } from '../lib/action-lifecycle';
+import { CONFIDENCE_NOT_STATED, confidenceLabel } from '../lib/confidence-calibration';
 import { parseJsonArray } from '../lib/parseJson';
 import {
   Zap, Hammer, Rocket, FileText, Briefcase, Shield, MessageSquare,
@@ -742,6 +743,8 @@ function DecisionsLedgerInner() {
                 const systems = parseJsonArray(action.systems_touched);
                 const sideEffects = parseJsonArray(action.side_effects);
                 const artifacts = parseJsonArray(action.artifacts_created);
+                const outcome = visibleOutcome(action.status, action.outcome_status);
+                const confidence = confidenceLabel(action.confidence);
 
                 return (
                   <div key={action.action_id} data-entity-type="decision" data-entity-id={action.action_id} data-entity-status={action.status} data-entity-action-type={action.action_type} className="overflow-hidden rounded-lg border border-border bg-surface-tertiary transition-colors hover:border-border-hover">
@@ -830,8 +833,8 @@ function DecisionsLedgerInner() {
                                 {action.status}
                               </span>
                             </div>
-                            {action.outcome_status && action.outcome_status !== 'pending' && (
-                              <OutcomeBadge status={action.outcome_status} />
+                            {outcome && outcome !== 'pending' && (
+                              <OutcomeBadge status={outcome} />
                             )}
                             {action.containment_status && CONTAINMENT_CHIP[action.containment_status] && (() => {
                               const chip = CONTAINMENT_CHIP[action.containment_status];
@@ -915,7 +918,7 @@ function DecisionsLedgerInner() {
                         <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm md:grid-cols-4">
                           <div className="flex items-baseline justify-between gap-2">
                             <span className="text-[11px] uppercase tracking-[0.14em] text-tertiary">Confidence</span>
-                            <span className="tabular-nums text-white">{action.confidence ?? 50}%</span>
+                            <span className={confidence === CONFIDENCE_NOT_STATED ? 'text-tertiary' : 'tabular-nums text-white'}>{confidence}</span>
                           </div>
                           <div className="flex items-baseline justify-between gap-2">
                             <span className="text-[11px] uppercase tracking-[0.14em] text-tertiary">Reversible</span>

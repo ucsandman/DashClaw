@@ -134,6 +134,17 @@ describe('/api/guard?record=true on a block verdict', () => {
     expect(mockFireActionAlert).toHaveBeenCalledWith('blocked', expect.objectContaining({ status: 'blocked' }), mockSql, 'org_1');
   });
 
+  it('records the enforcement test like any block, but alerts nobody about it', async () => {
+    mockEvaluateGuard.mockResolvedValue({ ...BLOCK_DECISION, matched_policies: ['builtin:liveness_probe'] });
+    const res = await post({ action_type: 'security', declared_goal: 'Write: test file', agent_id: 'smoke-liveness-probe' });
+    expect((await res.json()).recorded).toBe(true);
+    expect(mockCreateBlockedActionRecord).toHaveBeenCalledTimes(1);
+
+    for (const cb of afterCalls) await cb();
+    expect(mockPublishOrgEvent).toHaveBeenCalledWith('action.created', expect.anything());
+    expect(mockFireActionAlert).not.toHaveBeenCalled();
+  });
+
   it('carries the stated confidence onto the blocked record', async () => {
     // A block is still an outcome the prediction should be scored against —
     // the blocked path builds its own payload, so it needs its own pin.

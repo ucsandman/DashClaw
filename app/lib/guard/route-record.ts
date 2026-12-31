@@ -13,6 +13,7 @@ import { buildContainmentRef, isContainableAct } from './containment';
 import { getAssumptionAlerts } from '../assumption-notify';
 import { DURABLE_APPROVAL_PROTOCOL } from './durable-approval';
 import { isUnboundMaskedAct } from '../act-fingerprint';
+import { isLivenessProbeBlock } from './liveness-probe';
 
 export type GuardSql = ReturnType<typeof getSql>;
 export type GuardData = Record<string, unknown> & { agent_id?: string; agent_name?: string; declared_goal?: string; verification_status?: string; confidence?: number };
@@ -207,7 +208,8 @@ export async function recordRunningAction(
     // exact failure after() is here to prevent (see the record path below).
     after(() => Promise.allSettled([
       publishOrgEvent(EVENTS.ACTION_CREATED, { orgId, action: blockedAction }),
-      fireActionAlert('blocked', blockedAction as Record<string, unknown>, sql, orgId),
+      // The enforcement test blocks its own write on every run: not news.
+      ...(isLivenessProbeBlock(result) ? [] : [fireActionAlert('blocked', blockedAction as Record<string, unknown>, sql, orgId)]),
     ]));
     return { recorded: true, action_id: blocked_action_id, security };
   }
