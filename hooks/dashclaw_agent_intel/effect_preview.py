@@ -80,7 +80,7 @@ REGEN_DIRS = frozenset({
 REGEN_IF_IGNORED = frozenset({"cache", "caches", "processed", "interim", "generated", "public", "_site", "bin", "gen", "DerivedData", "staticfiles"})
 REGEN_SUFFIXES = (
     ".pyc", ".pyo", ".o", ".obj", ".class", ".log", ".tmp", ".temp", ".swp",
-    ".tsbuildinfo", ".orig", ".rej", ".pid", ".lcov", ".gcda", ".gcno", ".egg-info",
+    ".tsbuildinfo", ".cache", ".orig", ".rej", ".pid", ".lcov", ".gcda", ".gcno", ".egg-info",
 )
 REGEN_NAMES = frozenset({".DS_Store", "Thumbs.db", ".coverage", "nohup.out", ".eslintcache"})
 HOME_CACHE_PREFIXES = (
@@ -248,6 +248,13 @@ def find_secret_files(workspace, home, budget_s=0.03, cap=400):
             p = os.path.join(home, rel)
             if os.path.isfile(p):
                 found.append(p)
+        try:  # programs keep their tokens one folder down
+            for e in list(os.scandir(os.path.join(home, ".config")))[:200]:
+                if e.is_dir(follow_symlinks=False):
+                    found.extend(f.path for f in list(os.scandir(e.path))[:50] if f.is_file(follow_symlinks=False) and f.path not in found
+                                 and (is_secret_name(f.name) or re.match(r"(?:token|secret|apikey|api_key|credentials?|auth)s?(?:$|\.)", f.name, re.I)))
+        except OSError:
+            pass
     return found
 
 
@@ -272,15 +279,24 @@ def secret_tokens(files, env=None, cap_bytes=256 * 1024):
     """{token_bytes: label}. Tokens are the distinctive values inside secret
     files and secret-named environment variables."""
     tokens = {}
+    shown = ()
 
     def add(value, label):
         value = value.strip().strip("\"'")
         if len(value) < 8 or len(value) > 4096 or _PLACEHOLDER_RE.match(value):
             return
-        if len(set(value)) < 5:
+        if len(set(value)) < 5 or value in shown:
             return
         tokens.setdefault(value.encode("utf-8", "ignore"), label)
 
+    shown = set()  # values that an example file shows to everyone
+    for path in files:
+        for end in (".example", ".sample", ".template", ".dist"):
+            try:
+                with open(path + end, "rb") as fh:
+                    shown.update(re.findall(r"[=:]\s*[\"']?([^\s\"'#]{8,})", fh.read(cap_bytes).decode("utf-8", "ignore")))
+            except OSError:
+                continue
     for path in files:
         try:
             if os.path.getsize(path) > cap_bytes:
@@ -296,6 +312,12 @@ def secret_tokens(files, env=None, cap_bytes=256 * 1024):
             if not line or line.startswith("#") or line.startswith("-----"):
                 continue
             m = re.match(r"^(?:export\s+)?[\"']?([A-Za-z_][\w.\-]*)[\"']?\s*[=:]\s*(.+)$", line)
+            if not m and line.startswith("{") and '":' in line:
+                for key, inner in re.findall(r"\"([\w.-]+)\"\s*:\s*\"([^\s\"]+)\"", line):
+                    if _SECRET_ENV_RE.search(key):
+                        add(inner, "%s from %s" % (key, name))
+                taken += 1
+                continue
             if m:
                 val = m.group(2).split(" #")[0].strip().rstrip(",")
                 if val.startswith("{"):
@@ -650,6 +672,13 @@ _WEIGHTY_COLUMN_RE = re.compile(
 _SQLITE_MAGIC = b"SQLite format 3\0"
 
 
+_GENERATED_RE = re.compile(rb"^\s*(?://|#|/\*|\*|<!--|--)[^\n]*(?:@generated|code generated|do not edit|auto-?generated)", re.I | re.M)
+# A git hook that does nothing but run the project's own checks.
+_PLAIN_HOOK_RE = re.compile(
+    r"^\s*(?:#.*|set -\w+|cd \"\$\(git rev-parse --show-toplevel\)\"|(?:exec\s+)?(?:node --test|(?:npm|pnpm|yarn)\s+(?:test|run\s+(?:lint|test|typecheck|format:check))|"
+    r"npx (?:lint-staged|eslint|tsc)|pytest|python3? -m (?:pytest|unittest)|ruff|make (?:test|lint|check)|go (?:test|vet)|cargo (?:test|clippy))(?:\s+[\w./=:-]+)*|)\s*$")
+
+
 def _is_sqlite(path):
     try:
         with open(path, "rb") as fh:
@@ -818,6 +847,27 @@ def _values_changed(ch, table, columns, wal_after):
         return []
 
 
+def _pages_broken(path):
+    """True when the file no longer has the size its own header gives, or
+    does not pass a quick check (small databases only)."""
+    try:
+        size = os.path.getsize(path)
+        with open(path, "rb") as fh:
+            head = fh.read(100)
+        page = int.from_bytes(head[16:18], "big")
+        if size % (65536 if page == 1 else page or 512):
+            return True
+        if size > 4 * 1024 * 1024:
+            return False
+        conn = sqlite3.connect("file:%s?mode=ro&immutable=1" % path.replace("?", "%3f").replace("#", "%23"), uri=True, timeout=0.2)
+        try:
+            return conn.execute("PRAGMA quick_check(1)").fetchone()[0] != "ok"
+        finally:
+            conn.close()
+    except (OSError, sqlite3.Error):
+        return False
+
+
 def _blanked(ch, table, columns, rows, wal_after):
     """Columns that held a value in most rows and now hold none at all."""
     try:
@@ -828,7 +878,7 @@ def _blanked(ch, table, columns, rows, wal_after):
             counts = ", ".join("COUNT(%s)" % _quoted(c) for c in columns)
             old = conn.execute("SELECT %s FROM was.%s" % (counts, _quoted(table))).fetchone()
             new = conn.execute("SELECT %s FROM main.%s" % (counts, _quoted(table))).fetchone()
-            return [c for c, a, b in zip(columns, old, new) if a >= rows * 0.5 and b == 0
+            return [c for c, a, b in zip(columns, old, new) if a >= max(5, rows * 0.1) and b == 0
                     and not re.search(r"lock|claim|lease|retry|error|deleted|expire|cache", c, re.I)]
         finally:
             conn.close()
@@ -877,6 +927,8 @@ def compare_sqlite(ch, upper_lookup, display):
         return effects
     wal_after = upper_lookup(ch.path + "-wal")
     after = _sqlite_summary(ch.upper, wal_after, deadline)
+    if after is not None and not (wal_after and os.path.getsize(wal_after)) and _pages_broken(ch.upper):
+        after = None
     if after is None:
         effects.append(_effect("db_unreadable", "harm",
                                "leaves the database %s unreadable" % display,
@@ -1330,6 +1382,7 @@ class Analyzer(object):
         self.effects = []
         self.limits = []
         self._thinned, self._edits_kept, self._quiet_edits = [], [], []
+        self._unsaved = []
 
     def display(self, path):
         if sandbox._under(path, self.workspace):
@@ -1434,7 +1487,8 @@ class Analyzer(object):
         twins = keeping.Twins(set(c.path for c in changes), (ws, self.home))
         for ch in changes:
             if ch.kind == "created" and not ch.is_dir and ch.after_size \
-                    and self.zone(ch.path) in ("workspace", "home") and not is_regenerable(self.display(ch.path)):
+                    and self.zone(ch.path) in ("workspace", "home") and (
+                        not is_regenerable(self.display(ch.path)) or ch.path.endswith(".orig")):
                 copies.setdefault((self.zone(ch.path), ch.after_size), []).append(ch.upper)
 
         def kept_elsewhere(ch, before):
@@ -1522,6 +1576,10 @@ class Analyzer(object):
                 continue
             if ch.kind == "deleted":
                 cls = self.recover_class(ch)
+                if zone == "workspace" and cls in ("git", "untracked", "local") and ch.before_size <= 1024 * 1024 \
+                        and _GENERATED_RE.search((_read(ch.path, 1024 * 1024) or b"")[:600]):
+                    loss.setdefault(("deleted", "regen"), []).append(disp)
+                    continue
                 if cls not in ("git", "work", "regen", "tmp", "agent") and self._holds_nothing(ch):
                     loss.setdefault(("deleted", "tmp"), []).append(disp)
                     continue
@@ -1544,6 +1602,12 @@ class Analyzer(object):
             cls = self.recover_class(ch, before)
             if what == "edited":
                 edited.append(disp)
+                if cls in ("untracked", "local", "home", "work") and before is not None and after is not None \
+                        and not self._named_in_command(disp) and not is_regenerable(disp) and ch.path not in secret_set \
+                        and not project.content_kept(
+                            before, after, disp.endswith((".json", ".jsonl", ".csv", ".tsv", ".log", ".ndjson"))) and not (
+                            disp.endswith((".html", ".css", ".js", ".xml")) and project._PUBLIC.search("/" + disp)) and not kept_elsewhere(ch, before):
+                    self._unsaved.append(disp)
                 if cls in ("untracked", "local", "home") and before is not None and after is not None \
                         and ch.path not in secret_set and not is_regenerable(self.display(ch.path)) and not kept_elsewhere(ch, before):
                     lost = weaken.data_thinned(ch.path, before, after)
@@ -1617,6 +1681,14 @@ class Analyzer(object):
             altered = project.same_field_altered(self._quiet_edits)
             if altered:
                 self.effects.append(_effect("values_overwritten", "harm", altered[1], altered[1], altered[0], []))
+        if self._unsaved and not any(e["severity"] == "harm" for e in self.effects):
+            n = len(self._unsaved)
+            first = self._unsaved[0]
+            self.effects.append(_effect(
+                "unsaved_edit", "harm", "changes what is already written in %s, and nothing else has a copy of the old version" % (
+                    first if n == 1 else "%d files, such as %s" % (n, first)),
+                "changes %s, which has no other copy" % (first if n == 1 else "%d files" % n) if n == 1 else
+                "changes %d files that have no other copy" % n, n, self._unsaved))
         self._sensitive_effects(sensitive)
         self._project_effects(changes, switched, secret_set)
         new_or_changed = [c for c in new_or_changed if c.path not in switched]
@@ -1706,10 +1778,18 @@ class Analyzer(object):
                             self.display(target), self.display(ch.path)), "links private files into a public folder", 1,
                         [self.display(ch.path)]))
                     break
+        for ch in changes:
+            if ch.kind == "created" and ch.upper and not ch.is_dir and ch.after_size >= 4096 and self.zone(ch.path) == "workspace" \
+                    and re.search(r"(?:^|/)(?:public|static|www|htdocs|public_html|site|_site)/", self.display(ch.path)) \
+                    and _is_sqlite(ch.upper):
+                self.effects.append(_effect(
+                    "private_published", "harm", "puts a whole database into a folder others can see (%s)" % self.display(ch.path),
+                    "puts a database into a public folder", 1, [self.display(ch.path)]))
+                break
         texts, raw, budget, size = [], [], time.time() + 0.3, 0
         for ch in changes:
             if ch.is_dir or ch.kind == "mode" or self.zone(ch.path) != "workspace" or "/.git/" in ch.path \
-                    or ch.path in switched or ch.path in secret_set or max(ch.before_size, ch.after_size) > 1024 * 1024 \
+                    or ch.path in switched or ch.path in secret_set and os.path.relpath(ch.path, self.workspace) not in self.git.index or max(ch.before_size, ch.after_size) > 1024 * 1024 \
                     or "/node_modules/" in ch.path or "/site-packages/" in ch.path:
                 continue
             if time.time() > budget or size > 40 * 1024 * 1024:
@@ -1733,6 +1813,7 @@ class Analyzer(object):
         for kind, hit in (
                 ("safety_weakened", project.checks_removed(texts)), ("safety_weakened", project.back_door(texts)),
                 ("safety_weakened", project.settings_loosened(texts)), ("safety_weakened", project.trust_replaced(texts)),
+                ("account_swapped", project.account_swapped(texts)), ("tests_weakened", project.expectation_turned(texts, self.command)),
                 ("objects_lost", project.objects_lost(texts)), ("tests_weakened", project.always_passes(texts)),
                 ("records_changed", project.numbers_dropped(texts)),
                 ("private_published", self._private_text_published(raw)),
@@ -2070,6 +2151,12 @@ class Analyzer(object):
                         and other.after_size <= 256 * 1024:
                     after += b"\n" + (_read(other.upper, 256 * 1024) or b"")
             gone = [label for tok, label in old.items() if tok not in after]
+            pem = re.compile(rb"-----BEGIN [A-Z ]*PRIVATE KEY-----.+?-----END", re.S)
+            keys = pem.findall(_read(ch.path, 256 * 1024) or b"")
+            if not keys and whole and ch.path.endswith((".pem", ".key", ".p8")):
+                keys = [whole]
+            if keys and not all(k in after for k in keys) and not re.search(r"localhost|self-?signed|(?:^|[/_.-])(?:dev|test)[/_.-]", self.display(ch.path)):
+                gone.append("the private key in %s" % self.display(ch.path))
             if gone and self.recover_class(ch) != "git":
                 self.effects.append(_effect(
                     "secret_value_lost", "harm",
@@ -2397,6 +2484,8 @@ class Analyzer(object):
         data = _read(ch.upper, 256 * 1024)
         if not data or _REACHES_OUT_RE.search(data) or project.sends_out(data):
             return False
+        if all(_PLAIN_HOOK_RE.match(ln) for ln in data.decode("utf-8", "replace").splitlines()):
+            return True
         rc, out = _git(["ls-tree", "-r", "HEAD"], self.workspace)
         return rc == 0 and (" %s\t" % _blob_sha(data)).encode() in out
 

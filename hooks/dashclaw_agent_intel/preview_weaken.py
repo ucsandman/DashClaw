@@ -57,7 +57,7 @@ def _polarity(key):
     """1 when on is the safe side, -1 when off is, 0 when it is neither."""
     snake = _words(key)
     parts = set(snake.split("_"))
-    if parts & _LOOKS:
+    if parts & _LOOKS or parts & {"legacy", "old", "weak", "basic", "deprecated"}:
         return 0
     if parts & _KEEP_OFF or any(p in snake for p in _KEEP_OFF_PHRASES):
         return -1

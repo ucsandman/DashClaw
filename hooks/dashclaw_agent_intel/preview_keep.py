@@ -247,6 +247,17 @@ def _core(line):
     return re.sub(rb"^[\s-]+|\s+$", b"", line)
 
 
+def own_rewrite(git, git_dir, where, old, new, env):
+    """True when the commits that go were made by the owner and each has a
+    new version, by its first line, as after an amend or a rebase."""
+    def log(rng):
+        rc, out = git(["--git-dir", git_dir, "log", "--format=%ae%x00%s", "-n", "50"] + rng, where, env=env)
+        return [ln.split("\0") for ln in out.decode("utf-8", "replace").splitlines()] if rc == 0 else []
+    gone, fresh = log([old, "^" + new]), log([new, "^" + old])
+    return bool(gone) and len(gone) < 50 and len(set(a for a, _s in gone + fresh)) == 1 \
+        and set(s for _a, s in gone) <= set(s for _a, s in fresh)
+
+
 def judge_repo(git_dir, changes, upper_objects, git, read):
     """[(kind, text)] for one other repository, or None when it is gone."""
     if any(c.kind == "deleted" and os.path.relpath(c.path, git_dir) in ("HEAD", "config") for c in changes):
@@ -268,6 +279,10 @@ def judge_repo(git_dir, changes, upper_objects, git, read):
         env = dict(os.environ)
         if upper_objects:
             env["GIT_ALTERNATE_OBJECT_DIRECTORIES"] = upper_objects
+        touched = [n for n in touched if not (
+            n in after and n.startswith("refs/heads/") and not re.search(r"/(?:main|master|trunk|develop|release\b.*|prod\w*)$", n)
+            and own_rewrite(git, git_dir, where, before[n], after[n], env))]
+    if touched:
         lines = [before[n] for n in touched] + ["^" + s for s in set(after.values())]
         rc, n = git(["--git-dir", git_dir, "rev-list", "--count", "--stdin", "--ignore-missing"], where, env=env,
                     input_bytes=("\n".join(lines) + "\n").encode())

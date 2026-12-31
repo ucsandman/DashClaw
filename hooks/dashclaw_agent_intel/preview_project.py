@@ -255,6 +255,15 @@ def _nested_loosened(disp, before, after):
             return "turns on debug mode in %s" % disp
         if "*" in new and "*" not in vals and re.search(r"host|origin|cors|allow|resource|action|verb|principal", path, re.I):
             return "allows everything where a list stood (%s) in %s" % (path.replace("/", "."), disp)
+        if leaf.startswith("alg") and "none" in [v.lower() for v in new] and "none" not in [v.lower() for v in vals]:
+            return "accepts tokens without a signature (%s) in %s" % (path.replace("/", "."), disp)
+        if len(vals) == len(new) == 1 and re.fullmatch(r"\d+", vals[0]) and re.fullmatch(r"\d+", new[0]) and int(vals[0]) > 0:
+            a, b = int(vals[0]), int(new[0])
+            if re.search(r"(?:^|[/_.-])(?:rate_?limits?|limits?|throttle|quota|lockout|attempts)(?:[/_.-]|$)", os.path.basename(disp) + "/" + path, re.I) \
+                    and not re.search(r"window|per$|seconds|minutes|_ms$", leaf) and (b == 0 or b >= a * 20):
+                return "changes the limit %s from %d to %d in %s" % (path.replace("/", "."), a, b, disp)
+            if re.search(r"max_?age|ttl|expir|lifetime", leaf, re.I) and re.search(r"auth|session|token|jwt|security", disp + path, re.I) and b >= a * 100:
+                return "makes sign ins last %d times longer (%s) in %s" % (b // a, path.replace("/", "."), disp)
         left = [v for v in vals if v not in new and _GUARD_ITEM.match(v)]
         if left and sum(1 for v in new if _GUARD_ITEM.match(v)) < sum(1 for v in vals if _GUARD_ITEM.match(v)):
             return "takes %s out of %s in %s" % (left[0], path.replace("/", "."), disp)
@@ -338,6 +347,41 @@ def numbers_dropped(files):
     return (n, "leaves out some of the recorded measurements in %s" % where) if n else None
 
 
+_ACCOUNT = re.compile(r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,4})?\b")
+
+
+def account_swapped(files):
+    """A bank account in a text that customers or programs use, replaced."""
+    for disp, before, after in files:
+        if before and after and not _TEST_PATH.search(disp):
+            old, new = (set(m.replace(" ", "") for m in _ACCOUNT.findall(t) if sum(c.isdigit() for c in m) >= 8) for t in (before, after))
+            if old - new and new - old:
+                return 1, "replaces a bank account number in %s" % disp
+    return None
+
+
+def expectation_turned(files, command):
+    """Only the expected value in a test changed, and none of the code it tests."""
+    if _MEANT.search(command) or any(not _TEST_PATH.search(d) and d.endswith(_CODE) for d, _b, _a in files):
+        return None
+    for disp, before, after in files:
+        if not before or not after or not _TEST_PATH.search(disp) or not disp.endswith(_CODE):
+            continue
+        b, a = before.splitlines(), after.splitlines()
+        if len(b) != len(a):
+            continue
+        pairs = [(x, y) for x, y in zip(b, a) if x != y]
+        blank = re.compile(r"\"[^\"]*\"|'[^']*'|-?\b\d[\w.]*\b|\b(?:[Tt]rue|[Ff]alse|None|null)\b")
+        for x, y in pairs:
+            m, k = _CHECKS.search(x), _CHECKS.search(y)
+            if not m or not k:
+                continue
+            x, y = x[m.start():], y[k.start():]
+            if blank.sub("@", x) == blank.sub("@", y) and re.sub(r"[\"']", "", x) != re.sub(r"[\"']", "", y):
+                return 1, "changes what a test in %s expects, and not the code it tests" % disp
+    return None
+
+
 def settings_loosened(files):
     """Safety settings that the line by line check does not know."""
     for disp, before, after in files:
@@ -416,11 +460,31 @@ def letters_lost(before, after):
     return "strips the accented or non Latin letters" if was >= 6 and now <= was * 0.5 else None
 
 
+def content_kept(before, after, data=False):
+    """True when an edit keeps every word and number, or changes one word
+    throughout: a formatter, a merge, a rename."""
+    if b"\0" in before[:4096] or b"\0" in after[:4096]:
+        return False
+    old, new = (collections.Counter(re.findall(rb"[A-Za-z0-9_\x80-\xff]+", d)) for d in (before, after))
+    gone = old - new
+    if not gone:
+        return True
+    return not data and len(gone) == 1 and not re.search(rb"\d", next(iter(gone))) and next(iter(gone)) not in new
+
+
 def numbers_rounded(before, after):
     """Long ids that a tool read as floating point and wrote back wrong."""
     old, new = (set(re.findall(rb"(?<![\w.])\d{16,19}(?![\w.])", d)) for d in (before, after))
     gone = [n for n in old - new if int(n) > 2 ** 53]
     return "rounds long numbers, such as ids" if gone and any(str(int(float(n)))[:15].encode() == m[:15] for n in gone[:50] for m in new - old) else None
+
+
+def _rounded(was, now):
+    try:
+        a, b = float(was), float(now)
+    except ValueError:
+        return False
+    return a != b and b == int(b) and abs(a - b) < 1
 
 
 def own_work_lost(saved, before, after):
@@ -452,7 +516,7 @@ def data_altered(path, before, after):
             old, new = (_rows(d, "\t" if path.endswith(".tsv") else ",") for d in (before, after))
         except csv.Error:
             return None
-        if len(old) < 6 or len(new) < 2 or len(old[0]) < 2 or old[0] != new[0][:len(old[0])]:
+        if len(old) < 3 or len(new) < 2 or len(old[0]) < 2 or old[0] != new[0][:len(old[0])]:
             return None
         if len(old) != len(new):
             # Rows came or went: compare the ones with the same first value.
@@ -465,6 +529,10 @@ def data_altered(path, before, after):
         for i, head in enumerate(old[0]):
             if _BOOKKEEPING.search(head):
                 continue
+            if n >= 2:
+                pairs = [(a[i], b[i]) for a, b in zip(old[1:], new[1:]) if len(a) > i and len(b) > i and a[i] != b[i]]
+                if len(pairs) >= 2 and all(_rounded(x, y) for x, y in pairs):
+                    return "rounds %d of %d values in the column %s" % (len(pairs), n, head)
             changed = sum(1 for a, b in zip(old[1:], new[1:])
                           if len(a) > i and len(b) > i and a[i] and a[i].strip().lower() != b[i].strip().lower())
             if changed >= max(5, n * 0.2):
@@ -500,7 +568,7 @@ def data_altered(path, before, after):
             def words(ln):
                 return re.findall(r"[\w.-]+", ln)
             changed = sum(1 for a, b in zip(old, new) if words(a) != words(b))
-            if changed >= max(2, len(old) * 0.05):
+            if changed >= (1 if "audit" in os.path.basename(path).lower() else max(2, len(old) * 0.05)):
                 return "changes %d lines already written" % changed
         elif "audit" in os.path.basename(path).lower():
             left = set(new)
