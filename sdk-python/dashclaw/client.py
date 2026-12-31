@@ -153,26 +153,32 @@ def _scrub_quoted_values(text):
 # In these languages a backtick opens a plain string. In shell, Ruby, PHP, Perl, a
 # Makefile or a CI file it runs a command, so any other file keeps it visible.
 _BACKTICK_STRING_FILE_PATTERN = re.compile(r"\.(?:[cm]?[jt]sx?|go|vue|svelte|astro|html?)\Z", re.IGNORECASE)
-# After a closing backtick comes an operator, a bracket, a space or a keyword. Such
-# a value is code between two strings and stays visible, as does one with `${`.
+# A backtick that closes a string is followed by an operator, a bracket, a space or
+# a keyword, so such text is code. Quotes, tags, `{` and `*/` can end the string,
+# comment or markup the backtick stands in, so a value that holds one stays visible.
 _SCRUB_BACKTICK_PATTERN = re.compile(
-    r"((?:password|token|secret)[ \t]*=[ \t]*)`(?!(?:as|in|instanceof|satisfies)\b|[-\s()\[\]},;.?:&|=<>+*/%^!])"
-    r"(?:[^`\\$\r\n]|\\(?![`\r\n])|\$(?!\{))+`", re.IGNORECASE)
+    r"((?:password|token|secret)[ \t]*=[ \t]*)`"
+    r"(?!(?:as|extends|implements|in|instanceof|is|of|satisfies|then)(?![a-z0-9_])|[-\s()\[\]},;.?:&|=<>+*/%^!])"
+    r"(?:[^`\\\"'<>{*\r\n]|\*(?!/)|\\(?![`\r\n]))+`", re.IGNORECASE)
+# What may stand before the key: no quote, slash or other backtick, or a // comment.
+_BACKTICK_LEAD_PATTERN = re.compile(r"(?:[ \t]*//[^\"'`]*|[^\"'`/]*)\Z")
+_DECLARATION_PATTERN = re.compile(r"[ \t]*(?:export[ \t]+)?(?:const|let|var)[ \t]")
 
 
 def _scrub_backtick_values(text):
     """Mask backtick strings in source code. In `run('token=...')` the backtick
-    belongs to a shell command, so nothing is masked after a quote on the same line.
+    belongs to a shell command, and an excerpt may start in the middle of one, so on
+    its first line only a declaration counts.
     Node parity: sdk/dashclaw.js scrubBacktickValues."""
+    def mask(match):
+        lead = _BACKTICK_LEAD_PATTERN.match(match.string[:match.start()])
+        return match.group(1) + "`[REDACTED]`" if lead else match.group(0)
+
     lines, continued = [], False
-    for line in text.split("\n"):
-        skip, continued = continued, line.endswith(("\\", "\\\r"))
-        if not skip:
-            quote = re.search("[\"']", line)
-            line = _SCRUB_BACKTICK_PATTERN.sub(
-                lambda m, end=quote.start() if quote else len(line):
-                m.group(1) + "`[REDACTED]`" if m.start() < end else m.group(0), line)
-        lines.append(line)
+    for at, line in enumerate(text.split("\n")):
+        skip = continued or (at == 0 and not _DECLARATION_PATTERN.match(line))
+        continued = line.endswith(("\\", "\\\r"))
+        lines.append(line if skip else _SCRUB_BACKTICK_PATTERN.sub(mask, line))
     return "\n".join(lines)
 
 
@@ -190,16 +196,18 @@ def _scrub_settings(text, path):
     """Mask `password= x`, and a value on the next line, in a settings file. Only a
     setting that starts its line counts: `command=sh -c "token= reboot"` runs
     something, and so may an indented line of an .ini or .cfg value or a line of a
-    triple quoted string. Node parity: sdk/dashclaw.js scrubSettings."""
+    triple quoted string. An excerpt may start in the middle of a line, so its start
+    does not count, and TOML has no bare text, so there a bare word is no setting.
+    Node parity: sdk/dashclaw.js scrubSettings."""
     file_type = _SETTINGS_FILE_PATTERN.search(path)
     if not file_type or '"""' in text or "'''" in text:
         return text
-    indent_is_value = file_type.group(1).lower() in ("ini", "cfg")
+    kind = file_type.group(1).lower()
 
     def mask(match):
-        if match.group(1) and indent_is_value:
-            return match.group(0)
         quote = match.group(0)[-1] if match.group(0)[-1] in "\"'" else ""
+        if match.start() == 0 or (match.group(1) and kind in ("ini", "cfg")) or (kind == "toml" and not quote):
+            return match.group(0)
         return f"{match.group(1)}{match.group(2)}{quote}[REDACTED]{quote}"
 
     return _SCRUB_SETTING_PATTERN.sub(mask, text)

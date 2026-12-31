@@ -352,9 +352,10 @@ describe('client masks', () => {
   it.each([['sdk/dashclaw.js', scrubAct], ['sdk/index.cjs', cjs.scrubAct]])(
     '%s masks a value apart from its key in a settings file and no command', (_name, scrub) => {
       const mask = (path, text) => scrub({ kind: 'file', file: { path, content_excerpt: text } }).file.content_excerpt;
-      const { files, others, masked, visible, indented, indented_files: indentedFiles } = vectors.settings;
+      const { files, others, masked, bare, visible, indented, indented_files: indentedFiles } = vectors.settings;
       for (const path of files) {
         for (const row of masked) expect(mask(path, row.text)).toBe(row.masked);
+        for (const { text, masked: hidden, other = text } of bare) expect(mask(path, text)).toBe(path.endsWith('.toml') ? other : hidden);
         for (const text of visible) expect(mask(path, text)).toBe(text);
         expect(mask(path, indented.text)).toBe(indentedFiles.includes(path) ? indented.masked : indented.text);
         const started = performance.now();
@@ -362,7 +363,7 @@ describe('client masks', () => {
         expect(performance.now() - started).toBeLessThan(5000);
       }
       for (const path of [...others, undefined, 7]) {
-        for (const { text, other = text } of masked) expect(mask(path, text)).toBe(other);
+        for (const { text, other = text } of [...masked, ...bare]) expect(mask(path, text)).toBe(other);
       }
     });
 

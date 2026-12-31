@@ -199,23 +199,27 @@ function scrubQuotedValues(text) {
 // In these languages a backtick opens a plain string. In shell, Ruby, PHP, Perl, a
 // Makefile or a CI file it runs a command, so any other file keeps it visible.
 const BACKTICK_STRING_FILE_RE = /\.(?:[cm]?[jt]sx?|go|vue|svelte|astro|html?)$/i;
-// After a closing backtick comes an operator, a bracket, a space or a keyword. Such
-// a value is code between two strings and stays visible, as does one with `${`.
-const BACKTICK_VALUE_RE = /((?:password|token|secret)[ \t]*=[ \t]*)`(?!(?:as|in|instanceof|satisfies)\b|[-\s()[\]},;.?:&|=<>+*/%^!])(?:[^`\\$\r\n]|\\(?![`\r\n])|\$(?!\{))+`/gi;
+// A backtick that closes a string is followed by an operator, a bracket, a space or
+// a keyword, so such text is code. Quotes, tags, `{` and `*/` can end the string,
+// comment or markup the backtick stands in, so a value that holds one stays visible.
+const BACKTICK_VALUE_RE = /((?:password|token|secret)[ \t]*=[ \t]*)`(?!(?:as|extends|implements|in|instanceof|is|of|satisfies|then)(?![a-z0-9_])|[-\s()[\]},;.?:&|=<>+*/%^!])(?:[^`\\"'<>{*\r\n]|\*(?!\/)|\\(?![`\r\n]))+`/gi;
+// What may stand before the key: no quote, slash or other backtick, or a // comment.
+const BACKTICK_LEAD_RE = /^(?:[ \t]*\/\/[^"'`]*|[^"'`/]*)$/;
+const DECLARATION_RE = /^[ \t]*(?:export[ \t]+)?(?:const|let|var)[ \t]/;
 
 /**
  * Mask backtick strings in source code. In `run('token=...')` the backtick belongs
- * to a shell command, so nothing is masked after a quote on the same line.
+ * to a shell command, and an excerpt may start in the middle of one, so on its first
+ * line only a declaration counts.
  */
 function scrubBacktickValues(text) {
   let continued = false;
-  return text.split('\n').map((line) => {
-    const skip = continued;
+  return text.split('\n').map((line, at) => {
+    const skip = continued || (at === 0 && !DECLARATION_RE.test(line));
     continued = /\\\r?$/.test(line);
     if (skip) return line;
-    const quoteAt = line.search(/["']/);
     return line.replace(BACKTICK_VALUE_RE, (match, key, index) =>
-      (quoteAt === -1 || index < quoteAt ? `${key}\`[REDACTED]\`` : match));
+      (BACKTICK_LEAD_RE.test(line.slice(0, index)) ? `${key}\`[REDACTED]\`` : match));
   }).join('\n');
 }
 
@@ -228,14 +232,15 @@ const SETTING_RE = /(?<![^\n])(?<!\\\n)(?<!\\\r\n)([ \t]*)([a-z0-9_.:/-]*(?:pass
  * Mask `password= x`, and a value on the next line, in a settings file. Only a
  * setting that starts its line counts: `command=sh -c "token= reboot"` runs
  * something, and so may an indented line of an .ini or .cfg value or a line of a
- * triple quoted string.
+ * triple quoted string. An excerpt may start in the middle of a line, so its start
+ * does not count, and TOML has no bare text, so there a bare word is no setting.
  */
 function scrubSettings(text, path) {
   const type = SETTINGS_FILE_RE.exec(path)?.[1].toLowerCase();
   if (!type || /"""|'''/.test(text)) return text;
-  return text.replace(SETTING_RE, (match, indent, key) => {
-    if (indent && (type === 'ini' || type === 'cfg')) return match;
+  return text.replace(SETTING_RE, (match, indent, key, index) => {
     const quote = /["']$/.exec(match)?.[0] ?? '';
+    if (index === 0 || (indent && (type === 'ini' || type === 'cfg')) || (type === 'toml' && !quote)) return match;
     return `${indent}${key}${quote}[REDACTED]${quote}`;
   });
 }

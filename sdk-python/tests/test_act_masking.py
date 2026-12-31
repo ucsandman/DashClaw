@@ -129,12 +129,13 @@ class ActMaskingTests(unittest.TestCase):
 
         for path in rows["files"]:
             cases = [(row["text"], row["masked"]) for row in rows["masked"]] + [(text, text) for text in rows["visible"]]
+            cases += [(row["text"], row.get("other", row["text"]) if path.endswith(".toml") else row["masked"]) for row in rows["bare"]]
             cases.append((indented["text"], indented["masked" if path in rows["indented_files"] else "text"]))
             for text, masked in cases:
                 with self.subTest(path, text=text):
                     self.assertEqual(mask(path, text), masked)
         for path in rows["others"] + [None, 7]:
-            for row in rows["masked"]:
+            for row in rows["masked"] + rows["bare"]:
                 with self.subTest(path, text=row["text"]):
                     self.assertEqual(mask(path, row["text"]), row.get("other", row["text"]))
 
