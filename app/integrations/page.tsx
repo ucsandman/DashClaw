@@ -28,6 +28,7 @@ import { Card, CardHeader, CardContent } from '../components/ui/Card';
 import { isDemoMode } from '../lib/isDemoMode';
 import { demoIntegrationsConnections, demoIntegrationsSettings } from '../lib/demoIntegrationsData';
 import { useEffectiveRole } from '../hooks/useEffectiveRole';
+import ApprovalChannelsSection from './ApprovalChannelsSection';
 import { REMOTE_APPROVAL_ROUTING_KEY } from '../lib/remoteApprovalRouting';
 import ApprovalRoutingPanel from './ApprovalRoutingPanel';
 
@@ -69,7 +70,7 @@ interface IntegrationField {
 }
 
 export default function IntegrationsPage() {
-  const { isAdmin } = useEffectiveRole();
+  const { isAdmin, settled: roleSettled } = useEffectiveRole();
 
   const [settings, setSettings] = useState<Record<string, SettingEntry>>({});
   const [agentConnections, setAgentConnections] = useState<AgentConnection[]>([]);
@@ -88,6 +89,8 @@ export default function IntegrationsPage() {
   const [showValues, setShowValues] = useState<Record<string, boolean>>({});
   const [activeCategory, setActiveCategory] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
+  // Bumped after credentials are saved so the approval channels section reads readiness again.
+  const [channelsRefresh, setChannelsRefresh] = useState(0);
 
   const fetchConnections = useCallback(async () => {
     try {
@@ -249,6 +252,7 @@ export default function IntegrationsPage() {
       }
 
       await fetchSettings();
+      setChannelsRefresh((n) => n + 1);
       closeEditor();
       // The last check still says "error" for the old value. Check the new one.
       if (hadUnreadable) void handleRefreshHealth();
@@ -338,7 +342,7 @@ export default function IntegrationsPage() {
   });
 
   const connectedCount = allIntegrations.filter(([k]) => getIntegrationStatus(k) === 'connected').length;
-  // The page cannot tell whether a server managed integration is set up.
+  // The settings on this page do not show whether a server managed integration is set up.
   const notConfiguredCount = allIntegrations.filter(([k, config]) => !config.serverSetup && getIntegrationStatus(k) !== 'connected').length;
   const unreadableIntegrations = allIntegrations.filter(([k]) => getIntegrationStatus(k) === 'unreadable');
 
@@ -484,6 +488,15 @@ export default function IntegrationsPage() {
           </button>
         </div>
       )}
+
+      {/* Approval channels: where a pending approval is delivered and answered */}
+      <ApprovalChannelsSection
+        isAdmin={isAdmin}
+        roleSettled={roleSettled}
+        demo={isDemoMode()}
+        onConfigure={openEditor}
+        refreshKey={channelsRefresh}
+      />
 
       {/* Search Bar */}
       <div className="relative mb-4">
@@ -654,9 +667,14 @@ export default function IntegrationsPage() {
                     ))}
                   </dl>
                   <p>Restart or redeploy the server after a change.</p>
-                  <Link href={serverSetup.guideHref} className="inline-flex items-center gap-1.5 font-medium text-brand transition-colors hover:text-brand-hover">
-                    {editingConfig.name} setup guide <ArrowRight size={14} aria-hidden="true" />
-                  </Link>
+                  <div className="flex flex-wrap gap-x-6 gap-y-2">
+                    <a href="#approval-channels" onClick={closeEditor} className="inline-flex items-center gap-1.5 font-medium text-brand transition-colors hover:text-brand-hover">
+                      Go to Approval channels <ArrowRight size={14} aria-hidden="true" />
+                    </a>
+                    <Link href={serverSetup.guideHref} className="inline-flex items-center gap-1.5 font-medium text-brand transition-colors hover:text-brand-hover">
+                      {editingConfig.name} setup guide <ArrowRight size={14} aria-hidden="true" />
+                    </Link>
+                  </div>
                   {unusedKeys.length > 0 && (
                     <div className="border-t border-border pt-4">
                       <p>These values were saved on this page earlier. {editingConfig.name} approvals do not use them.</p>

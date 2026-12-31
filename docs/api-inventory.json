@@ -45,10 +45,10 @@
     ]
   },
   "summary": {
-    "total_routes": 137,
+    "total_routes": 140,
     "stable_routes": 43,
     "beta_routes": 18,
-    "experimental_routes": 76
+    "experimental_routes": 79
   },
   "routes": [
     {
@@ -171,6 +171,25 @@
       "maturity": "experimental",
       "matched_prefix": "/api/agents",
       "file": "app/api/agents/fanouts/route.ts"
+    },
+    {
+      "path": "/api/approval-channels",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "maturity": "experimental",
+      "matched_prefix": "(default)",
+      "file": "app/api/approval-channels/route.ts"
+    },
+    {
+      "path": "/api/approval-channels/{channel}",
+      "methods": [
+        "POST"
+      ],
+      "maturity": "experimental",
+      "matched_prefix": "(default)",
+      "file": "app/api/approval-channels/[channel]/route.ts"
     },
     {
       "path": "/api/approval-pause",
@@ -1048,6 +1067,17 @@
       "maturity": "experimental",
       "matched_prefix": "(default)",
       "file": "app/api/prompts/server-setup/raw/route.ts"
+    },
+    {
+      "path": "/api/push/subscriptions",
+      "methods": [
+        "DELETE",
+        "GET",
+        "POST"
+      ],
+      "maturity": "experimental",
+      "matched_prefix": "(default)",
+      "file": "app/api/push/subscriptions/route.ts"
     },
     {
       "path": "/api/security/prompt-injection",

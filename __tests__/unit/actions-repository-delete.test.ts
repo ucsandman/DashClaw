@@ -15,13 +15,16 @@ beforeEach(() => {
 });
 
 describe('deleteActionsByFilter', () => {
-  it('deletes open_loops and assumptions before action_records, all under the same WHERE', async () => {
+  it('deletes everything that hangs on an action before the action rows, all under the same WHERE', async () => {
     await deleteActionsByFilter(sql, 'org_1', { before: '2026-01-01', agentId: 'agent_1', status: 'completed' });
 
-    expect(query).toHaveBeenCalledTimes(3);
-    const [loops, assumptions, actions] = query.mock.calls;
+    expect(query).toHaveBeenCalledTimes(5);
+    const [loops, assumptions, tokens, messages, actions] = query.mock.calls;
     expect(loops?.[0]).toContain('DELETE FROM open_loops');
     expect(assumptions?.[0]).toContain('DELETE FROM assumptions');
+    // Without these two an old message could answer a new request that reuses the id.
+    expect(tokens?.[0]).toContain('DELETE FROM approval_channel_tokens');
+    expect(messages?.[0]).toContain('DELETE FROM approval_notifications');
     expect(actions?.[0]).toContain('DELETE FROM action_records');
     expect(actions?.[0]).toContain('RETURNING action_id');
 
@@ -39,19 +42,19 @@ describe('deleteActionsByFilter', () => {
     await deleteActionsByFilter(sql, 'org_1', filter);
 
     const listSql = String(query.mock.calls[0]?.[0]);
-    const deleteSql = String(query.mock.calls[3]?.[0]);
+    const deleteSql = String(query.mock.calls[5]?.[0]);
     const whereOf = (s: string) => s.slice(s.indexOf('WHERE org_id')).replace(' RETURNING action_id', '');
     expect(whereOf(deleteSql)).toBe(whereOf(listSql));
-    expect(query.mock.calls[0]?.[1]).toEqual(query.mock.calls[3]?.[1]);
+    expect(query.mock.calls[0]?.[1]).toEqual(query.mock.calls[5]?.[1]);
   });
 
   it('omits unset filters from the WHERE clause', async () => {
     await deleteActionsByFilter(sql, 'org_1', { before: '2026-01-01' });
 
-    const actionsSql = String(query.mock.calls[2]?.[0]);
+    const actionsSql = String(query.mock.calls[4]?.[0]);
     expect(actionsSql).toContain('WHERE org_id = $1 AND timestamp_start::timestamptz < $2::timestamptz');
     expect(actionsSql).not.toContain('agent_id');
     expect(actionsSql).not.toContain('status =');
-    expect(query.mock.calls[2]?.[1]).toEqual(['org_1', '2026-01-01']);
+    expect(query.mock.calls[4]?.[1]).toEqual(['org_1', '2026-01-01']);
   });
 });

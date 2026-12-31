@@ -1,8 +1,9 @@
 import { after } from 'next/server';
 import { fireTelegramApproval } from './telegramApprovals';
 import { fireDiscordApproval } from './discordApprovals';
+import { fireChannelApprovals } from './approval-channels/dispatch';
 import { fireWebhooksForApproval } from './webhooks';
-import { getRemoteApprovalDestination, loadRemoteApprovalGuard } from './remoteApprovals';
+import { loadRemoteApprovalGuard } from './remoteApprovals';
 import type { SqlTag } from './types/db';
 
 /** The minimal shape this module reads off a created action record. */
@@ -20,8 +21,7 @@ interface GuardDecisionLike {
 
 /** Send one reminder after the lifecycle has claimed it for delivery. */
 export async function sendApprovalReminder(action: CreatedAction, sql: SqlTag, orgId: string): Promise<void> {
-  if ((!getRemoteApprovalDestination('telegram', orgId) && !getRemoteApprovalDestination('discord', orgId)) ||
-      action.status !== 'pending_approval') return;
+  if (action.status !== 'pending_approval') return;
   const { evaluateApprovalFlood, matchedPolicyIds } = await import('./approval-flood');
   const [flood, guard] = await Promise.all([
     evaluateApprovalFlood(sql, orgId),
@@ -31,11 +31,13 @@ export async function sendApprovalReminder(action: CreatedAction, sql: SqlTag, o
   await Promise.allSettled([
     fireTelegramApproval(action, sql, orgId, true),
     fireDiscordApproval(action, sql, orgId, true),
+    fireChannelApprovals(action, sql, orgId, true),
   ]);
 }
 
 /**
- * Fire the operator approval surfaces (Telegram, Discord, outbound webhook) for a
+ * Fire the operator approval surfaces (Telegram, Discord, the adapter channels in
+ * app/lib/approval-channels, outbound webhook) for a
  * newly-created `pending_approval` action. Mirrors the inline firing in
  * POST /api/actions so every path that creates a pending_approval record notifies
  * operators the same way.
@@ -80,6 +82,9 @@ export function fireApprovalSurfaces(
       await Promise.allSettled([
         fireTelegramApproval(createdAction, sql, orgId),
         fireDiscordApproval(createdAction, sql, orgId),
+        // Slack, Teams, email, SMS, PagerDuty and phone web push. Each adapter
+        // no-ops when unconfigured; one slow provider never delays another.
+        fireChannelApprovals(createdAction, sql, orgId),
       ]);
     }
   });

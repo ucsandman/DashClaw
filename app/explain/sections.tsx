@@ -127,7 +127,7 @@ const LOOP_STEPS = [
     method: 'POST',
     path: '/api/approvals/:actionId',
     explain:
-      'require_approval freezes the action and pages a human, who resolves it with one click from the Approvals inbox, the CLI, a phone, Telegram, or Discord. The SDK’s waitForApproval() unblocks near-instantly over SSE, falling back to polling. Grants are single-use and bound to the exact action; a block has no approval path at all.',
+      'require_approval freezes the action and pages a human, who resolves it with one click from the Approvals inbox, the CLI, or a phone. Slack, Microsoft Teams, email, SMS, PagerDuty, Telegram, and Discord carry a summary and a review link, and answer eligible low-risk requests in place. The SDK’s waitForApproval() unblocks near-instantly over SSE, falling back to polling. Grants are single-use and bound to the exact action; a block has no approval path at all.',
     payload: `// The agent, frozen mid-run:
 if (g.decision === 'require_approval') {
   await claw.waitForApproval(action.action_id);

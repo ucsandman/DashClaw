@@ -48,6 +48,14 @@ describe('Telegram card on the Integrations page', () => {
     expect(dialog.queryByText(/Remove/)).toBeNull();
   });
 
+  it('leads to the section that shows whether Telegram is ready', async () => {
+    const dialog = await openTelegram();
+    const link = dialog.getByRole('link', { name: 'Go to Approval channels' });
+    expect(document.querySelector(link.getAttribute('href'))).toBeTruthy();
+    fireEvent.click(link);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it.each([
     ['nothing saved', []],
     ['a token saved earlier', [{ key: 'TELEGRAM_BOT_TOKEN', value: '••••', hasValue: true }]],

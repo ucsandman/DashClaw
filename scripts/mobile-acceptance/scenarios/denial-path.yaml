@@ -1,0 +1,19 @@
+name: denial-path
+description: One request, denied on the phone at /approve with a note. The held worker never runs.
+kind: mvp
+mutates_dashclaw: true
+requires_phone: true
+allowed_targets: [local]
+fixture_ttl_minutes: 10
+checkpoints:
+  - fixture_pending
+  - approve_foreground
+  - phone_card_visible
+  - phone_control_unique
+  - no_horizontal_overflow
+  - phone_decision_submitted
+  - backend_denied
+  - phone_card_gone
+  - continuation_never_ran
+  - no_unrelated_change
+  - cleanup_complete

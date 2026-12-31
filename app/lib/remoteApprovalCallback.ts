@@ -1,17 +1,9 @@
-import { statusForDecision } from './action-lifecycle';
-import { clearApprovalNotifications } from './approvalNotifications';
-import { logActivityStrict } from './audit';
-import { EVENTS, publishOrgEvent } from './events';
-import { getRemoteApprovalDestination, prepareRemoteApproval, type ApprovalChannel } from './remoteApprovals';
+import { resolveApprovalFromChannel, type ResolveInput } from './approval-channels/resolve';
+import { getRemoteApprovalDestination, type ApprovalChannel } from './remoteApprovals';
 import { listOpenApprovalNotifications } from './repositories/approval-notifications.repository';
-import {
-  expireOverdueApproval, getActionStatus, isApprovalOverdue, recordApproval,
-} from './repositories/actions.repository';
 import type { SqlTag } from './types/db';
-import { fireWebhooksForApproval } from './webhooks';
-import { ingestApprovalAdjudication } from './guard/calibration-feedback';
 
-export type RemoteApprovalOutcome = 'approved' | 'denied' | 'closed' | 'expired' | 'review' | 'untracked';
+export type RemoteApprovalOutcome = 'approved' | 'denied' | 'closed' | 'expired' | 'review' | 'untracked' | 'failed';
 
 export const REMOTE_APPROVAL_OUTCOMES: Record<RemoteApprovalOutcome, string> = {
   approved: 'Approved in DashClaw.',
@@ -20,8 +12,14 @@ export const REMOTE_APPROVAL_OUTCOMES: Record<RemoteApprovalOutcome, string> = {
   expired: 'This approval expired. View the outcome in DashClaw.',
   review: 'Full review required. Open the Approvals inbox in DashClaw.',
   untracked: 'This approval message is unavailable.',
+  failed: 'Nothing was recorded. Open the Approvals inbox in DashClaw to answer.',
 };
 
+/**
+ * A press on a Telegram or Discord message. The press must come from the one
+ * configured approver and from a message DashClaw is tracking for that action.
+ * The decision itself goes through the resolver every channel shares.
+ */
 export async function resolveRemoteApproval(
   sql: SqlTag,
   input: {
@@ -32,6 +30,7 @@ export async function resolveRemoteApproval(
     channelRef: string;
     providerUserId: string;
     decision: 'allow' | 'deny';
+    defer?: ResolveInput['defer'];
   },
 ): Promise<RemoteApprovalOutcome> {
   const { orgId, actionId, channel, messageId, channelRef, providerUserId, decision } = input;
@@ -40,53 +39,14 @@ export async function resolveRemoteApproval(
   if (!messages.some((message) => message.channel === channel &&
     message.message_id === messageId && message.channel_ref === channelRef)) return 'untracked';
 
-  const action = await getActionStatus(sql, orgId, actionId);
-  if (!action) return 'closed';
-  if (action.status === 'expired') return 'expired';
-  if (action.status !== 'pending_approval') return 'closed';
-  if (isApprovalOverdue(action)) {
-    const expired = await expireOverdueApproval(sql, orgId, actionId);
-    if (!expired) return 'closed';
-    await Promise.allSettled([
-      publishOrgEvent(EVENTS.ACTION_UPDATED, { orgId, action: expired }),
-      clearApprovalNotifications(sql, {
-        orgId, actionId, decision: 'expire', resolvedBy: 'system', resolvedVia: 'expiry',
-      }),
-    ]);
-    return 'expired';
-  }
-
-  const prepared = await prepareRemoteApproval(sql, orgId, actionId, channel);
-  if (!prepared?.operatorId || !prepared.preview.choices.includes(decision)) return 'review';
-
-  const { operatorId } = prepared;
-  const source = channel === 'telegram' ? 'Telegram' : 'Discord';
-  const updated = await recordApproval(sql, orgId, actionId, {
-    newStatus: statusForDecision(decision),
-    errorMessage: decision === 'deny' ? 'Denied via ' + source : null,
-    decision,
-    userId: operatorId,
-    safeReasoning: 'Operator decision via ' + source,
+  const outcome = await resolveApprovalFromChannel(sql, {
+    orgId, actionId, decision, channel, actorId: `${channel}:${providerUserId}`, defer: input.defer,
   });
-  if (!updated) {
-    const current = await getActionStatus(sql, orgId, actionId);
-    return current?.status === 'pending_approval' ? 'review'
-      : current?.status === 'expired' ? 'expired' : 'closed';
+  switch (outcome.status) {
+    case 'resolved': return outcome.decision === 'allow' ? 'approved' : 'denied';
+    case 'expired': return 'expired';
+    case 'review_required': return 'review';
+    case 'error': return 'failed';
+    default: return 'closed';
   }
-
-  await Promise.allSettled([
-    logActivityStrict({
-      orgId, actorId: operatorId, action: `action.${decision}ed`,
-      resourceType: 'action', resourceId: actionId,
-      details: { decision, source: channel, providerUserId },
-    }, sql),
-    publishOrgEvent(EVENTS.ACTION_UPDATED, { orgId, action: updated }),
-    clearApprovalNotifications(sql, { orgId, actionId, decision, resolvedBy: operatorId, resolvedVia: channel }),
-    fireWebhooksForApproval(orgId, decision === 'allow' ? 'approval_granted' : 'approval_denied', updated, sql),
-    ingestApprovalAdjudication(sql, orgId, {
-      actionId, agentId: typeof updated.agent_id === 'string' ? updated.agent_id : null,
-      riskScore: Number(updated.risk_score) || 0, approved: decision === 'allow', source: 'approval',
-    }),
-  ]);
-  return decision === 'allow' ? 'approved' : 'denied';
 }

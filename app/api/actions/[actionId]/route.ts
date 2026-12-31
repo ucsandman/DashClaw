@@ -12,8 +12,8 @@ import { resolveAgentIdentity as resolveGuardIdentity } from '../../../lib/guard
 import { authorizeActionExecutionDetailed } from '../../../lib/guard/execution';
 import { DURABLE_APPROVAL_PROTOCOL } from '../../../lib/guard/durable-approval';
 import { scanForPromptInjection } from '../../../lib/promptInjection';
-import { clearApprovalNotifications } from '../../../lib/approvalNotifications';
 import { EVENTS, publishOrgEvent } from '../../../lib/events';
+import { clearApprovalNotifications } from '../../../lib/approvalNotifications';
 import { redactAny } from '../../../lib/security';
 import { estimateCost } from '../../../lib/billing';
 import { getModelPricing } from '../../../lib/repositories/settings.repository';

@@ -15,6 +15,7 @@ import {
 } from '../../../lib/repositories/actions.repository';
 import { clearApprovalNotifications } from '../../../lib/approvalNotifications';
 import { dispatchDashboardApprovalEffects } from '../../../lib/dashboard-approval-effects';
+import { loadApprovalGate } from '../../../lib/approval-channels/policy';
 import { nextStates, statusForDecision } from '../../../lib/action-lifecycle';
 import { DURABLE_APPROVAL_PROTOCOL } from '../../../lib/guard/durable-approval';
 
@@ -145,6 +146,19 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
       );
     }
 
+    // A button on a phone notification is a channel like any other: it answers
+    // only what the phone channel may answer right now (approval-channels/policy.ts).
+    // The service worker opens the full request on a refusal.
+    if (body.via === 'push') {
+      const gate = await loadApprovalGate(sql, orgId, actionId);
+      if (!gate?.routedTo('push') || !gate.approver('push', `push:${userId}`)) {
+        return NextResponse.json({
+          error: 'Open this request in DashClaw to review and answer it.',
+          code: 'REVIEW_REQUIRED',
+        }, { status: 403 });
+      }
+    }
+
     // SECURITY: redact likely secrets before storing human reasoning.
     const dlpFindings: Array<{ severity?: string; category?: string }> = [];
     const safeReasoning = reasoning ? redactAny(reasoning, dlpFindings) : reasoning;
@@ -177,6 +191,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
 
     await dispatchDashboardApprovalEffects(sql, {
       orgId, actionId, userId, decision, reasoning: safeReasoning, request, action: updatedAction,
+      ...(body.via === 'push' ? { channel: 'push' as const } : {}),
     });
 
     return NextResponse.json({

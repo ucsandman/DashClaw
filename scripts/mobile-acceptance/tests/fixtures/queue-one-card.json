@@ -1,0 +1,11 @@
+{
+  "about": "Sanitized. One waiting request on /approve, as a flat accessibility tree in points.",
+  "elements": [
+    { "text": "Approvals", "role": "heading", "x": 44, "y": 60, "width": 90, "height": 24 },
+    { "text": "1 action awaiting your decision", "role": "text", "x": 16, "y": 110, "width": 240, "height": 20 },
+    { "text": "[TEST MA-abcdef12-001] Harmless check", "role": "heading", "x": 32, "y": 150, "width": 280, "height": 40 },
+    { "text": "test-mobile-acceptance-abcdef12", "role": "text", "x": 32, "y": 200, "width": 260, "height": 18 },
+    { "text": "Allow action act_1", "role": "button", "x": 32, "y": 300, "width": 156, "height": 48 },
+    { "text": "Deny action act_1", "role": "button", "x": 200, "y": 300, "width": 156, "height": 48 }
+  ]
+}
