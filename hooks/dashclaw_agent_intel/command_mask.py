@@ -89,6 +89,39 @@ def scrub_quoted_values(text):
     return "".join(out) + text[last:]
 
 
+# Files in which a backtick only makes a string. In a shell, Ruby, PHP or Perl
+# file it runs a command, so an unknown file counts as one that runs it.
+_BACKTICK_IS_STRING = re.compile(r"\.(?:[cm]?[jt]sx?|go|vue|svelte|astro|html?)$", re.IGNORECASE)
+_BACKTICK_VALUE = re.compile(
+    r"((?:password|token|secret)\s*=[ \t]*(?:\r?\n[+\- ]?[ \t]*)?`)(?:[^\s&\"';|`$\\]|\$(?!\{)|\\.)+",
+    re.IGNORECASE)
+_SOURCE_MARK = re.compile(r"\\.|[\"'`\n]")
+
+
+def backtick_is_string(path):
+    return bool(_BACKTICK_IS_STRING.search(path))
+
+
+def scrub_backtick_values(text):
+    """Mask secret values in backticks, for text where a backtick only makes a string.
+    `exec("token=`reboot`")` holds a shell command, so what stands inside a string
+    is left to the rule for other text. Quotes are read line by line, because a
+    comment may hold a lone apostrophe."""
+    state = {"at": 0, "quote": ""}
+
+    def mask(match):
+        for mark in _SOURCE_MARK.finditer(text, state["at"], match.start()):
+            char = mark.group()
+            if char == "\n" or char == state["quote"]:
+                state["quote"] = ""
+            elif len(char) == 1 and not state["quote"]:
+                state["quote"] = char
+        state["at"] = match.start()
+        return match.group(0) if state["quote"] else match.group(1) + "[REDACTED]"
+
+    return _BACKTICK_VALUE.sub(mask, text)
+
+
 def _mask_bearer(match):
     header, value = match.groups()
     if header or (len(value) >= 16 and any(c in "0123456789" for c in value)):

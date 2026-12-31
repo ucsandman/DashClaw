@@ -75,7 +75,8 @@ _IGNORED_SETTINGS, _UNREAD_FILES = settings_files.load(__file__)
 
 from dashclaw_agent_intel import classify_bash, scan_file_operation, classify_tool, McpHealthMonitor
 from dashclaw_agent_intel.bash_classifier import is_bounded_rm, is_regenerable_artifact_rm
-from dashclaw_agent_intel.command_mask import scrub_command_text, scrub_quoted_values, scrub_values
+from dashclaw_agent_intel.command_mask import (
+    backtick_is_string, scrub_backtick_values, scrub_command_text, scrub_quoted_values, scrub_values)
 from dashclaw_agent_intel.command_parser import parse_command
 from dashclaw_agent_intel.written_paths_ledger import (
     extract_exec_candidates,
@@ -2439,7 +2440,8 @@ def _build_act(tool_name, tool_input):
                 "bytes": len(content.encode("utf-8", errors="ignore")),
             },
         }
-        excerpt = _clip_units(_scrub_act_text(content), _ACT_FILE_EXCERPT_CAP)
+        source = scrub_backtick_values(content) if backtick_is_string(path) else content
+        excerpt = _clip_units(_scrub_act_text(source), _ACT_FILE_EXCERPT_CAP)
         return _bind_act({"kind": "file", "file": {**original["file"], "content_excerpt": excerpt}}, original)
     return None
 

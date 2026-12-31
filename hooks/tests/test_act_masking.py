@@ -7,6 +7,7 @@ __tests__/unit/masked-approval-binding.test.js.
 
 import json
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -65,13 +66,64 @@ class ActMaskingTests(unittest.TestCase):
         masks = {
             "written file": written("Write", "content"),
             "edited file": written("Edit", "new_string"),
-            "contained diff": self.posttool._scrub_act_text,
-            "contained output": lambda text: self.posttool._tool_output_tail({"stdout": text}),
+            "contained diff": self.posttool._scrub_diff,
         }
         for name, mask in masks.items():
             for row in VECTORS["text"]:
                 with self.subTest(name, text=row["text"]):
                     self.assertEqual(mask(row["text"]), row["masked"])
+
+    # In these languages a backtick only makes a string.
+    IN_SOURCE = [
+        ("const token = `Zx9;Zx9`;", "const token = `[REDACTED];Zx9`;"),
+        ("const password=`hunter2`", "const password=`[REDACTED]`"),
+        ("const token =\n  `hunter2`;\nreboot()", "const token =\n  `[REDACTED]`;\nreboot()"),
+        ("// don't\nconst token = `hunter2`", "// don't\nconst token = `[REDACTED]`"),
+        ("const a = `it's`, token = `hunter2`", "const a = `it's`, token = `[REDACTED]`"),
+        ("token = `ab\\`cd`; reboot()", "token = `[REDACTED]`; reboot()"),
+        # What runs stays visible: code in a template, and a shell command in a string.
+        ("token = `ab${reboot()}`", "token = `[REDACTED]${reboot()}`"),
+        ("token = `${reboot()}`", "token = `${reboot()}`"),
+        ("exec(\"token=`reboot`\")", "exec(\"token=`reboot`\")"),
+        ("const token =\n  reboot()", "const token =\n  reboot()"),
+        ("exec('token= reboot')", "exec('token= reboot')"),
+        ("get(`/?token=`+reboot())", "get(`/?token=`+reboot())"),
+        ("items.map(token => reboot())", "items.map(token => reboot())"),
+    ]
+
+    def test_a_backtick_value_is_masked_where_it_is_only_a_string(self):
+        def written(path):
+            return lambda text: self.hook._build_act(
+                "Write", {"file_path": path, "content": text})["file"]["content_excerpt"]
+        for name in ("a.js", "a.jsx", "a.mjs", "a.cjs", "a.ts", "a.tsx", "a.mts", "a.go", "A.VUE", "a.svelte"):
+            for text, masked in self.IN_SOURCE:
+                with self.subTest(name, text=text):
+                    self.assertEqual(written("/w/" + name)(text), masked)
+        for name in ("a.sh", "a.rb", "a.php", "a.pl", "a.yml", "Dockerfile", "Makefile", "run", "a.js.sh", "js"):
+            with self.subTest(name):
+                self.assertEqual(written("/w/" + name)("token=`reboot`"), "token=`reboot`")
+
+    def test_a_diff_is_masked_file_by_file(self):
+        def part(name, *lines):
+            return "diff --git a/{0} b/{0}\n--- a/{0}\n+++ b/{0}\n@@ -1 +1 @@\n".format(name) + "".join(
+                "+" + line + "\n" for line in lines)
+        def diff(value):
+            return (part("run.sh", "token=`reboot`") + part("src/a.ts", "const token = `" + value + "`;", "const secret =", "  `" + value + "`;")
+                    + part("b.sh", "token=`reboot`", "TOKEN=abc;reboot"))
+        self.assertEqual(self.posttool._scrub_diff(diff("hunter2")),
+                         diff("[REDACTED]").replace("TOKEN=abc", "TOKEN=[REDACTED]"))
+        quoted = 'diff --git "a/\\303\\251.js" "b/\\303\\251.js"\n+token = `{}`\n'
+        self.assertEqual(self.posttool._scrub_diff(quoted.format("hunter2")), quoted.format("[REDACTED]"))
+
+    def test_output_and_a_schema_diff_run_nothing(self):
+        for mask in (lambda text: self.posttool._tool_output_tail({"stdout": text}), self.posttool._capped_schema_diff):
+            self.assertEqual(mask("token=`hunter2`\ntoken=abc;next"), "token=`[REDACTED]`\ntoken=[REDACTED];next")
+
+    def test_masking_a_long_line_is_quick(self):
+        text = "x='a';token=`hunter2`;" * 60000
+        started = time.monotonic()
+        self.assertNotIn("hunter2", self.posttool._scrub_diff("diff --git a/a.js b/a.js\n+" + text))
+        self.assertLess(time.monotonic() - started, 10)
 
     def test_a_command_with_a_secret_is_never_staged_on_a_database_branch(self):
         """Promote replays the recorded command, and its secret is masked there."""
