@@ -50,6 +50,7 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 
 ### Fixed
 
+- **Two OpenClaw tool calls no longer share one record.** The plugin built its retry key from the content of a call and the current hour, so a second identical call within the hour got the action of the first one, and its single execution claim was already used. The key now comes from the run and the tool call ID that OpenClaw gives, so each call has its own record and a retry of the same call still finds it, also after the hour changes. Without an ID, a second call that overlaps the first is stopped instead of guessed.
 - **`dashclaw install claude` from a checkout copies every hook file.** It left out `dashclaw_db_containment.py`, so an older copy stayed beside the new hooks. The download from an instance always had it.
 - **An action logged as already finished no longer shows "Pending" beside "Completed".** `POST /api/actions` with status `completed` or `failed`, which is what `dashclaw_record` sends for finished work, stored the status but left the outcome open, with no time. Both are now stored when the record is created. If the agent gave no start time, the end is the time it was logged. The duration stays empty unless the agent states it.
   - Existing records need no migration. A completed one now reads as completed on `/decisions`, on the session page, in the outcome filter and in the API. An action that was blocked, cancelled or denied shows its status without "Pending".
