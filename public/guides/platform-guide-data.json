@@ -6393,7 +6393,7 @@
       "title": "CLI (@dashclaw/cli)",
       "package": {
         "name": "@dashclaw/cli",
-        "version": "0.13.7",
+        "version": "0.13.8",
         "bin": {
           "dashclaw": "./bin/dashclaw.js"
         },

@@ -14,6 +14,22 @@ Entries are newest-first.
 
 <!-- digest-posted: 2026-08-08 -->
 
+## 2026-12-31: the installer gets a second try
+
+Before 5.44.0 went out, the clean Windows test ran four times. Two runs passed.
+One hit the test's own limit of 40 minutes. One stopped at
+`dashclaw install claude`: the server was up, but it took longer than 8 seconds
+to answer one health check, and the installer asked only once. The same command
+worked a moment later.
+
+A person who meets that on their first install does not try again. They leave.
+The installer now asks up to three times when a request times out. A refused
+connection still fails at once, because waiting does not help there. The test's
+limit is now 60 minutes, since a normal run already takes more than 30.
+
+This ships as CLI 0.13.8. The full Windows test has not run on it yet. It needs
+more free memory than the test computer had that day.
+
 ## 2026-12-31: 5.44.0, and an alert count that said zero
 
 While I reviewed the open dependency updates I found that Next.js had published
