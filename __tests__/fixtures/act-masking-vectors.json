@@ -1,5 +1,5 @@
 {
-  "about": "What every client mask must produce for a command: hooks/dashclaw_pretool.py, sdk/dashclaw.js, sdk/index.cjs, sdk-python/dashclaw/client.py and packages/openclaw-plugin. A person approves the masked copy, so a mask must never swallow a command. {V} is a value the tests make up at run time. quoted: a quoted value is masked whole. visible: these run something, or may, so nothing in them is masked. text: what the SDKs produce for a URL, body or file excerpt as well.",
+  "about": "What every client mask must produce for a command: hooks/dashclaw_pretool.py, sdk/dashclaw.js, sdk/index.cjs, sdk-python/dashclaw/client.py and packages/openclaw-plugin. A person approves the masked copy, so a mask must never swallow a command. {V} is a value the tests make up at run time. quoted: a quoted value is masked whole. visible: these run something, or may, so nothing in them is masked. text: what the SDKs and the hooks produce for text that is not a command, such as a URL, a body, a file or a diff.",
   "commands": [
     { "command": "deploy --token=abc;reboot", "masked": "deploy --token=[REDACTED];reboot" },
     { "command": "token=1 reboot", "masked": "token=[REDACTED] reboot" },

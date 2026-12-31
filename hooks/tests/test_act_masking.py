@@ -57,6 +57,22 @@ class ActMaskingTests(unittest.TestCase):
                 with self.subTest(name, text=text):
                     self.assertEqual(mask(text), text)
 
+    def test_the_mask_of_other_text_hides_no_command_either(self):
+        """A script being written, and what a person reads before a promote."""
+        def written(tool, field):
+            return lambda text: self.hook._build_act(
+                tool, {"file_path": "/w/a.sh", field: text})["file"]["content_excerpt"]
+        masks = {
+            "written file": written("Write", "content"),
+            "edited file": written("Edit", "new_string"),
+            "contained diff": self.posttool._scrub_act_text,
+            "contained output": lambda text: self.posttool._tool_output_tail({"stdout": text}),
+        }
+        for name, mask in masks.items():
+            for row in VECTORS["text"]:
+                with self.subTest(name, text=row["text"]):
+                    self.assertEqual(mask(row["text"]), row["masked"])
+
     def test_a_command_with_a_secret_is_never_staged_on_a_database_branch(self):
         """Promote replays the recorded command, and its secret is masked there."""
         containment = mock.Mock(**{
