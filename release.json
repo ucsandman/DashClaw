@@ -8,7 +8,7 @@
       "start": "5.45.0",
       "tagPrefix": "v",
       "handTagPrefixes": ["platform-v"],
-      "about": "The server. `dashclaw up` installs the tarball of the newest v tag. The three docs patterns under `exclude` leave out every folder but docs/prompts/, which the app serves, so a change there counts.",
+      "about": "The server. `dashclaw up` installs the newest v tag: its ready to run server, or else its tarball. The three docs patterns under `exclude` leave out every folder but docs/prompts/, which the app serves, so a change there counts.",
       "paths": ["**"],
       "exclude": [
         "docs/*",

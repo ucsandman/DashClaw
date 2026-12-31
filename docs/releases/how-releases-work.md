@@ -83,7 +83,7 @@ A merge to main starts the site's own Vercel deployment as it always has. That i
 3. If the switch is off, it stops there. If the switch is on, or if the owner clicked **Run workflow**, it goes on.
 4. A job that can only read the repository installs the packages, builds the derived files and makes one release commit. It rebuilds that commit from scratch and compares the two.
 5. A second job that installs nothing checks that it received exactly the commit the first job verified, and what that commit contains, then pushes a tag for each unit that has a new version: `v*` for the platform, and `sdk-v*`, `cli-v*`, `mcp-v*`, `plugin-v*`, `openclaw-v*` and `demo-v*` for the rest. It moves the `stable` branch to the release commit.
-6. It creates the GitHub Release. The notes are generated from the commit subjects since the previous release. The download zips and their checksums are attached.
+6. It creates the GitHub Release. The notes are generated from the commit subjects since the previous release. The download zips and their checksums are attached. Then it starts [`prebuilt-server.yml`](../../.github/workflows/prebuilt-server.yml), which builds the ready to run server, starts it on Linux, macOS and Windows, and attaches it about ten minutes later.
 7. It starts [`release.yml`](../../.github/workflows/release.yml) (npm and PyPI) and [`release-mcp-server.yml`](../../.github/workflows/release-mcp-server.yml) (npm and the MCP Registry) on each package's own new tag. Each one runs the checks again, then publishes that package if its registry does not have the version yet.
 8. A last job waits for the registries to serve the new versions and records the minutes from merge to registry.
 
@@ -96,7 +96,7 @@ The release commit has one parent: the commit on main it was made from. It adds 
 This keeps main free of built files, so two pull requests cannot conflict over a zip or a version line. Users still get complete files, because they read from the release commit:
 
 - npm and PyPI packages are built from it.
-- `dashclaw up` installs the tarball of the `v` tag named by the latest GitHub Release.
+- `dashclaw up` installs the ready to run server that is attached to the latest GitHub Release. If there is none, it installs the tarball of the `v` tag and builds it on the user's machine, which takes minutes instead of seconds.
 - The Claude Code marketplace entry reads the plugin from the `stable` branch, which points at the newest release commit. The name is set once, as `stableBranch` in `release.json`.
 
 ## The two checks
@@ -172,6 +172,8 @@ node scripts/release/touch-rate.mjs --until 652154e --last 1000
 **A run stopped half way.** Run `release-on-merge` again on main. It does not cut a version that is already tagged or publish a version that is already on a registry, so it finishes what is left. If main has moved on, it releases the newer commit instead.
 
 **A registry is missing a version that is tagged.** In Actions, choose `release-mcp-server` for the MCP server, or `release` for every other package. Choose **Run workflow** and pick the release tag instead of `main`. Pick the tag of the unit that is missing, for example a `cli-v*` tag for the CLI. Do not do this for an older version when a newer one is already published. Running `release-on-merge` again skips a version that a newer one has overtaken.
+
+**A release has no `dashclaw-server` file.** `dashclaw up` still works, slower. Run `release-on-merge` again, or in Actions choose `prebuilt-server`, then **Run workflow**, and pick the `v` tag instead of `main`.
 
 **The reproducibility check failed.** Nothing was published. The log lists the files that differ. Fix the build step on main and release the new commit.
 

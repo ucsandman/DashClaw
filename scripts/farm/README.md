@@ -138,9 +138,8 @@ three things in this order:
 
 It passes only when the handler returns a block and a new pending approval is on
 the server, the same rule as for the other agents. `t_first_catch` includes the
-install, the approval commands and the start of the gateway. The plugin comes
-from npm at the version the installer pins, so a change to
-`packages/openclaw-plugin` is not tested before it is published.
+install, the approval commands and the start of the gateway. A candidate run
+installs the plugin of this tree, a published run the newest one on npm.
 
 Each run ends with one line, `FARM_RESULT <json>`: cell id, os, node, user,
 entry, agent, source, app form, pass, blocked, failed_stage, t_health,
@@ -258,11 +257,13 @@ A fresh machine must run the literal README command, so the command cannot
 carry a path to a local tarball. Instead the machine's npm is pointed at a
 local registry:
 
-* `pack.mjs` packs `cli/`, `sdk/` and the app tree into three tarballs. With
-  `--app prebuilt` it also builds the server bundle, from a clean export of the
-  tree, so nothing is written to the checkout.
-* `registry.mjs` serves `dashclaw` and `@dashclaw/cli` as the upstream packument
-  merged with the candidate, with `latest` on the candidate. Every other
+* `pack.mjs` turns the tree into what a release would tag, with every derived
+  file and real version numbers, in a throwaway worktree. From that it packs
+  `cli/`, `sdk/`, the OpenClaw plugin and the app. With `--app prebuilt` it also
+  builds the server bundle. Nothing is written to the checkout.
+* `registry.mjs` serves `dashclaw`, `@dashclaw/cli` and
+  `@dashclaw/openclaw-plugin` as the upstream packument merged with the
+  candidate, with `latest` on the candidate. Every other
   request passes through to the real registry. It also serves the app source and
   the bundle.
 * The driver sets `npm_config_registry`, `DASHCLAW_APP_TARBALL` and

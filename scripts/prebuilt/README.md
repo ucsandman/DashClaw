@@ -18,7 +18,7 @@ Nothing in this folder changes that path.
 | `smoke.mjs` | Extracts a bundle and proves it works, using bare `node` only. |
 | `../../cli/lib/up/prebuilt.js` | The CLI side: finds, checks, extracts and runs a bundle. |
 | `../../cli/test/up/prebuilt.test.js` | Unit tests for the CLI side. |
-| `../../.github/workflows/release.yml` | Builds, tests and attaches the bundle on a release tag. |
+| `../../.github/workflows/prebuilt-server.yml` | Builds, tests and attaches the bundle on a release tag. |
 
 ## What is in a bundle
 
@@ -112,8 +112,13 @@ picked up the same way.
 
 ```
 npm ci
+npm run derive
 node scripts/prebuilt/build.mjs --out /some/dir
 ```
+
+The archive takes its version from `package.json`. That is a real number on a
+release tag and a placeholder in a checkout, so to try a checkout the way a user
+gets it, let `scripts/farm/pack.mjs --app prebuilt` prepare the tree.
 
 `build.mjs` runs `next build` itself, then assembles the bundle from an
 allowlist. It does not copy `.next/standalone` whole: file tracing in this app
@@ -169,17 +174,21 @@ Switches:
 
 ## How it is released
 
-`.github/workflows/release.yml` runs on both kinds of release tag:
+`release-on-merge.yml` starts `.github/workflows/prebuilt-server.yml` on the new
+`v` tag, right after it created the GitHub release:
 
-- `prebuilt-build` builds the bundle on Linux and runs the full smoke test
-  against a fresh Postgres.
-- `prebuilt-smoke` starts the same archive on macOS and Windows.
-- `prebuilt-publish` waits for the GitHub release of the tag to exist, then
-  uploads the `.tgz.sha256` file and the `.tgz`. It is the only job with write
-  access to the repository and it runs no code from it.
+- `verify` proves the tag is a release commit made from main.
+- `build` builds the bundle on Linux and runs the full smoke test against a
+  fresh Postgres.
+- `smoke` starts the same archive on macOS and Windows.
+- `attach` uploads the `.tgz.sha256` file and the `.tgz` to the release. It is
+  the only job with write access to the repository and it runs no code from it.
 
-To attach a bundle to a release that has none, run the workflow by hand and
-put the release tag in `prebuilt_tag`.
+This takes about ten minutes. Until the bundle is there, `up` builds the release
+from source. A bundle that a release already has is never replaced.
+
+To attach a bundle to a release that has none: Actions, `prebuilt-server`, Run
+workflow, and choose the `v` tag instead of `main`.
 
 ## How to test it locally
 
@@ -228,7 +237,7 @@ DASHCLAW_APP_VERSION=<version> npx dashclaw up
 ## Known limits
 
 - The bundle is built on Linux only. macOS and Windows are covered by the
-  `prebuilt-smoke` jobs, not by a build on those systems.
+  `smoke` jobs, not by a build on those systems.
 - Image resizing runs as WebAssembly, which is slower than the native binary.
   DashClaw resizes avatars only.
 - Next generates two per-build values that every install of one bundle shares:
