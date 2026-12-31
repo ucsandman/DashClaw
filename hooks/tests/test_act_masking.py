@@ -6,7 +6,9 @@ __tests__/unit/masked-approval-binding.test.js.
 """
 
 import json
+import os
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -47,7 +49,7 @@ class ActMaskingTests(unittest.TestCase):
             "written file": lambda text: self.hook._build_act(
                 "Write", {"file_path": "/w/a.sh", "content": text})["file"]["content_excerpt"],
             "outcome": lambda text: self.posttool._extract_outcome({"output": text})[1],
-            "contained diff": self.posttool._scrub_act_text,
+            "contained diff": self.posttool._scrub_diff,
         }
         for name, mask in masks.items():
             for row in VECTORS["quoted"]:
@@ -56,6 +58,150 @@ class ActMaskingTests(unittest.TestCase):
             for text in VECTORS["visible"]:
                 with self.subTest(name, text=text):
                     self.assertEqual(mask(text), text)
+
+    def test_the_mask_of_other_text_hides_no_command_either(self):
+        """A script being written, and what a person reads before a promote."""
+        def written(tool, field):
+            return lambda text: self.hook._build_act(
+                tool, {"file_path": "/w/a.sh", field: text})["file"]["content_excerpt"]
+        masks = {
+            "written file": written("Write", "content"),
+            "edited file": written("Edit", "new_string"),
+            "contained diff": self.posttool._scrub_diff,
+        }
+        for name, mask in masks.items():
+            for row in VECTORS["text"]:
+                with self.subTest(name, text=row["text"]):
+                    self.assertEqual(mask(row["text"]), row["masked"])
+
+    def written(self, path, text):
+        return self.hook._build_act("Write", {"file_path": path, "content": text})["file"]["content_excerpt"]
+
+    def in_a_diff(self, path, text, line=1):
+        head = "diff --git a/{0} b/{0}\n--- a/{0}\n+++ b/{0}\n@@ -{1} +{1} @@\n".format(path, line)
+        masked = self.posttool._scrub_diff(head + "".join("+" + row for row in text.splitlines(True)))
+        self.assertTrue(masked.startswith(head))
+        return "".join(row[1:] for row in masked[len(head):].splitlines(True))
+
+    def in_a_later_hunk(self, path, text):
+        return self.in_a_diff(path, text, 10)
+
+    def test_a_value_in_backticks_stays_visible_in_every_file(self):
+        """It may run, also in a language where a backtick makes a string."""
+        for path in filter(None, VECTORS["backticks"]["files"]):
+            for mask in (self.written, self.in_a_diff, self.in_a_later_hunk):
+                for text in VECTORS["backticks"]["visible"]:
+                    with self.subTest(mask.__name__, path=path, text=text):
+                        self.assertEqual(mask(path, text), text)
+                self.assertNotIn("abcdef", mask(path, "const token = `ghp_" + "abcdef" * 4 + "`;"))
+
+    def test_a_value_apart_from_its_key_is_masked_in_settings_files_only(self):
+        cases = VECTORS["settings"]
+        others = [path for path in cases["others"] if path] + [".env.local", "Makefile"]
+        for mask in (self.written, self.in_a_diff, self.in_a_later_hunk):
+            # In a diff the triple quotes around a script may be out of view.
+            files = [path for path in cases["files"] if mask == self.written or not path.endswith(".toml")]
+            expected = []
+            for kind in ("masked", "bare", "only"):
+                for row in cases[kind]:
+                    where = [path for path in row.get("files", files) if path in files]
+                    if kind == "bare":
+                        where = [path for path in where if not path.endswith(".toml")]
+                    expected += [(path, row["text"], row["masked"]) for path in where]
+                    expected += [(path, row["text"], row.get("other", row["text"]))
+                                 for path in files + others if path not in where]
+            # The cases are excerpts. Only a later hunk starts at an unknown place too.
+            expected += [(path, text, text) for path in files for text in cases["visible"]
+                         if mask == self.in_a_later_hunk or not text.startswith("token=")]
+            for path, text, masked in expected:
+                with self.subTest(mask.__name__, path=path, text=text):
+                    self.assertEqual(mask(path, text), masked)
+        for mask, expected in ((self.written, "token= [REDACTED]"), (self.in_a_diff, "token= [REDACTED]"),
+                               (self.in_a_later_hunk, "token= abc")):
+            self.assertEqual(mask("a.ini", "token= abc"), expected)
+        for text, masked in (("token= \"reboot\"", "token= \"reboot\""), ("token = \"abc\"", "token = \"[REDACTED]\"")):
+            self.assertEqual(self.in_a_diff("a.toml", text), masked)
+
+    def test_a_removed_line_does_not_hide_that_a_command_continues(self):
+        head = "diff --git a/a.properties b/a.properties\n@@ -4,3 +4,3 @@\n x=1\n"
+        runs = head + " run=a; \\\n-npm start\n+token= reboot\n"
+        self.assertEqual(self.posttool._scrub_diff(runs), runs)
+        setting = head + "-token= {0}\n+token= {0}\n y=1\n\\ No newline at end of file\n"
+        self.assertEqual(self.posttool._scrub_diff(setting.format("abc")), setting.format("[REDACTED]"))
+
+    def edited(self, name, body, old, new, tool="Edit"):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, name)
+            if body is not None:
+                with open(path, "w", encoding="utf-8", newline="") as f:
+                    f.write(body)
+            edit = {"old_string": old, "new_string": new}
+            tool_input = {"file_path": path, **(edit if tool == "Edit" else {"edits": [edit]})}
+            return self.hook._build_act(tool, tool_input)["file"]["content_excerpt"]
+
+    def test_an_edit_is_masked_by_where_it_stands_in_the_file(self):
+        runs, setting = "token= reboot", "password= abc"
+        cases = [
+            ("a.ini", 'command=sh -c "npm start"\n', "npm start", runs, runs),
+            ("a.ini", "commands =\n    npm start\n", "npm start", runs, runs),
+            ("a.toml", "run = \'\'\'\nnpm start\n\'\'\'\n", "npm start", runs, runs),
+            ("a.properties", "run=a; \\\nnpm start\n", "npm start", runs, runs),
+            ("a.properties", "run=a; \\\r\nnpm start\r\n", "npm start", runs, runs),
+            ("a.js", "exec('npm start')\n", "npm start", "token=`reboot`", "token=`reboot`"),
+            # Not certain: not in the file, or in two places that differ.
+            ("a.ini", "key=1\n", "npm start", runs, runs),
+            ("a.ini", 'npm start\nrun=sh "npm start"\n', "npm start", runs, runs),
+            ("a.ini", None, "npm start", runs, runs),
+            ("a.ini", "[db]\npassword= old\n", "password= old", setting, "password= [REDACTED]"),
+            ("a.ini", "[db]\r\npassword= old\r\n", "password= old\n", setting + "\n", "password= [REDACTED]\n"),
+            ("a.toml", "[db]\npassword= 'old'\n", "password= 'old'", "password= 'abc'", "password= '[REDACTED]'"),
+            # What follows on the line decides too.
+            ("a.ini", "[db]\npassword=\n  old value\n", "password=\n  old", "password=\n  run", "password=\n  run"),
+            ("a.ini", None, "", setting, "password= [REDACTED]"),
+        ]
+        for name, body, old, new, expected in cases:
+            for tool in ("Edit", "MultiEdit"):
+                with self.subTest(tool, name=name, body=body):
+                    self.assertEqual(self.edited(name, body, old, new, tool), expected)
+        with tempfile.TemporaryDirectory(suffix=".ini") as folder:
+            act = self.hook._build_act("Edit", {"file_path": folder, "old_string": "x", "new_string": runs})
+            self.assertEqual(act["file"]["content_excerpt"], runs)
+
+    def test_each_edit_sees_the_file_as_the_edits_before_it_left_it(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "a.ini")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("key=1\n")
+            edits = [{"old_string": "key=1", "new_string": 'run=sh -c "npm start"'},
+                     {"old_string": "npm start", "new_string": "token= reboot"}]
+            act = self.hook._build_act("MultiEdit", {"file_path": path, "edits": edits})
+            self.assertEqual(act["file"]["content_excerpt"], 'run=sh -c "npm start"\ntoken= reboot')
+
+    def test_a_diff_is_masked_file_by_file(self):
+        def diff(script, value):
+            return "".join("diff --git {0} {1}\n@@ -0,0 +1 @@\n+{2}\n".format(*part) for part in [
+                ("a/run.sh", "b/run.sh", "token=`reboot`"),
+                ("a/old.sh", "b/new.ini", "token= " + value),
+                ('"a/\\303\\251.cfg"', '"b/\\303\\251.cfg"', "token= " + value),
+                ("a/a.ts", "b/a.ts", "token=`reboot`"),
+                ("a/db.ini", "b/db.ini", "password= " + value),
+                ("a/b.sh", "b/b.sh", script)])
+        self.assertEqual(self.posttool._scrub_diff(diff("password= reboot;TOKEN=abc;reboot", "hunter2")),
+                         diff("password= reboot;TOKEN=[REDACTED];reboot", "[REDACTED]"))
+
+    def test_output_and_a_schema_diff_run_nothing(self):
+        for mask in (lambda text: self.posttool._tool_output_tail({"stdout": text}), self.posttool._capped_schema_diff):
+            for text in ("token=`hunter2`", "password= hunter2", "password =\n  hunter2", "token=>hunter2"):
+                with self.subTest(text):
+                    self.assertNotIn("hunter2", mask(text))
+            self.assertEqual(mask("token=abc;next|last"), "token=[REDACTED];next|last")
+
+    def test_masking_a_long_line_is_quick(self):
+        text = "token= " + "a.b" * 400000
+        started = time.monotonic()
+        for line in (text, text.replace(" ", ""), text[::-1], "\\\n+" * 40000 + text):
+            self.posttool._scrub_diff("diff --git a/a.ini b/a.ini\n@@ -1 +1 @@\n+" + line)
+        self.assertLess(time.monotonic() - started, 10)
 
     def test_a_command_with_a_secret_is_never_staged_on_a_database_branch(self):
         """Promote replays the recorded command, and its secret is masked there."""
