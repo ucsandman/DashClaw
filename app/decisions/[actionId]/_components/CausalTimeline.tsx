@@ -4,6 +4,7 @@ import { CheckCircle2, XCircle, HelpCircle, ShieldAlert, Activity } from 'lucide
 import { Card, CardHeader, CardContent } from '../../../components/ui/Card';
 import { Badge } from '../../../components/ui/Badge';
 import { OutcomeBadge } from '../../../components/OutcomeBadge';
+import { visibleOutcome } from '../../../lib/action-lifecycle';
 import { parseJsonArray } from '../../../lib/parseJson';
 import { getStatusVariant } from './helpers';
 
@@ -15,6 +16,7 @@ interface CausalTimelineProps {
 }
 
 export default function CausalTimeline({ action, guardDecision, assumptions, trace }: CausalTimelineProps) {
+  const outcome = visibleOutcome(action.status, action.outcome_status);
   return (
     <Card hover={false}>
       <CardHeader title="Causal Timeline" icon={Activity} />
@@ -125,8 +127,8 @@ export default function CausalTimeline({ action, guardDecision, assumptions, tra
                 <span className={`text-lg font-bold tracking-tight ${getStatusVariant(action.status) === 'success' ? 'text-success' : 'text-error'}`}>
                   {action.status.toUpperCase()}
                 </span>
-                {action.outcome_status && (
-                  <OutcomeBadge status={action.outcome_status} size="sm" />
+                {outcome && (
+                  <OutcomeBadge status={outcome} size="sm" />
                 )}
                 {action.duration_ms && <span className="text-xs text-tertiary">in {(action.duration_ms / 1000).toFixed(2)}s</span>}
               </div>

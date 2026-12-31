@@ -1,6 +1,6 @@
 import { OUTCOME_FIELDS } from '../validate.js';
 import { decodeStoredJson, toJsonbText } from '../jsonb';
-import { ACTION_TERMINAL_STATES, assertTransition } from '../action-lifecycle';
+import { ACTION_TERMINAL_STATES, assertTransition, effectiveOutcome } from '../action-lifecycle';
 import { boundedIdText, type Row, type SqlClient } from './actions.repository.shared';
 import { DURABLE_APPROVAL_PROTOCOL } from '../guard/durable-approval';
 
@@ -275,7 +275,9 @@ interface ActionOutcomeShape {
  *
  * Returns null when the action does not exist in this org. Returns the full
  * outcome shape (with derived elapsed_ms) when found, regardless of whether
- * the outcome is still pending.
+ * the outcome is still pending. A row logged as already completed before the
+ * create path stamped its outcome reads completed, with no time, because the
+ * time was never recorded.
  */
 export async function getActionOutcome(
   sql: SqlClient,
@@ -285,6 +287,7 @@ export async function getActionOutcome(
   const rows = await sql`
     SELECT
       action_id,
+      status,
       outcome_status,
       outcome_at,
       outcome_summary,
@@ -299,14 +302,18 @@ export async function getActionOutcome(
   if (rows.length === 0) return null;
   const row = rows[0];
   if (!row) return null;
+  const status = effectiveOutcome(row.status, row.outcome_status);
+  // elapsed_ms counts up to now while an outcome is open. A closed outcome with
+  // no recorded time has no known elapsed time.
+  const elapsedKnown = row.elapsed_ms != null && status === row.outcome_status;
   return {
     action_id: row.action_id,
-    status: row.outcome_status,
+    status,
     outcome_at: row.outcome_at,
     summary: row.outcome_summary,
     error_message: row.outcome_error,
     progress: decodeStoredProgress(row.outcome_progress),
-    elapsed_ms: row.elapsed_ms != null ? Math.round(Number(row.elapsed_ms)) : null,
+    elapsed_ms: elapsedKnown ? Math.round(Number(row.elapsed_ms)) : null,
   };
 }
 

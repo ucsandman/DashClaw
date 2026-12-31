@@ -22,6 +22,7 @@ import AssumptionsTab from './_components/AssumptionsTab';
 import SignalsTab from './_components/SignalsTab';
 import EvidenceTab from './_components/EvidenceTab';
 import ReplaySidebar from './_components/ReplaySidebar';
+import { CONFIDENCE_NOT_STATED, confidenceLabel } from '../../lib/confidence-calibration';
 
 // Containment Verdicts lifecycle chip — containment_status is a separate
 // column from action.status (an action can be 'completed' and still be
@@ -269,6 +270,7 @@ export default function DecisionReplayPage() {
     );
   }
 
+  const confidence = confidenceLabel(action.confidence);
   const tabs = [
     { id: 'timeline', label: 'Timeline', icon: Clock },
     { id: 'graph', label: 'Graph', icon: LayoutPanelLeft },
@@ -407,7 +409,7 @@ export default function DecisionReplayPage() {
         </Card>
         <Card hover={false}>
           <CardContent className="pt-4 pb-4 text-center">
-            <div className="text-2xl font-semibold tabular-nums text-white">{action.confidence ?? 50}%</div>
+            <div className={`text-2xl font-semibold tabular-nums ${confidence === CONFIDENCE_NOT_STATED ? 'text-tertiary' : 'text-white'}`}>{confidence}</div>
             <div className="text-[10px] text-tertiary uppercase tracking-wider mt-1">Confidence</div>
           </CardContent>
         </Card>
