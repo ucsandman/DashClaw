@@ -49,7 +49,7 @@ describe('ChronologicalTimeline', () => {
     );
     expect(container.textContent).toContain('ALLOW');
     expect(container.textContent).toContain('Do the thing');
-    expect(container.textContent).toContain('It worked');
+    expect(container.textContent).toContain('COMPLETED');
   });
 });
 

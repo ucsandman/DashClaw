@@ -1,7 +1,7 @@
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import CausalTimeline from '../../app/decisions/[actionId]/_components/CausalTimeline';
+import ChronologicalTimeline from '../../app/decisions/[actionId]/_components/ChronologicalTimeline';
 import DecisionReplayPage from '../../app/decisions/[actionId]/page';
 import DecisionsPage from '../../app/decisions/page';
 
@@ -19,21 +19,26 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 function finalOutcome(status: string, outcomeStatus: string) {
   const { container } = render(
-    <CausalTimeline
+    <ChronologicalTimeline
       action={{ status, outcome_status: outcomeStatus, declared_goal: 'read the docs' }}
-      guardDecision={null} assumptions={[]} trace={null}
+      timelineEvents={[]} trace={null}
     />,
   );
   return container.textContent!.split('Final Outcome')[1];
 }
 
 describe('the outcome badge on a decision', () => {
-  it('agrees with a completed status, also on rows stored as pending', () => {
-    expect(finalOutcome('completed', 'pending')).toBe('COMPLETEDCompleted');
+  it('does not repeat a completed status, also on rows stored as pending', () => {
+    expect(finalOutcome('completed', 'pending')).toBe('COMPLETED');
+    expect(finalOutcome('completed', 'completed')).toBe('COMPLETED');
   });
 
   it.each(['blocked', 'cancelled', 'failed', 'expired'])('shows no Pending beside %s', (status) => {
     expect(finalOutcome(status, 'pending')).toBe(status.toUpperCase());
+  });
+
+  it('shows an outcome that differs from the status', () => {
+    expect(finalOutcome('completed', 'partial')).toBe('COMPLETEDPartial');
   });
 
   it('still shows Pending while an action runs', () => {
