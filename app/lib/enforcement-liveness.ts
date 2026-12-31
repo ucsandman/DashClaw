@@ -20,6 +20,8 @@ export interface EnforcementLivenessRunLike {
   finished_at: string | Date;
   /** Which seam reported (drizzle/0072). Absent on pre-0072 rows. */
   runtime?: string;
+  /** The config file the run drove, when a hook was found there. */
+  hook?: { settings_path?: string };
 }
 
 export type EnforcementLivenessState = 'holding' | 'stale' | 'broken';
@@ -65,6 +67,35 @@ export function deriveEnforcementLivenessState(
   return latest.verdict === 'held' ? 'holding' : 'broken';
 }
 
+// Claude Code's own settings file, on any platform.
+const CLAUDE_SETTINGS_RE = /(^|[\\/])\.claude[\\/]settings\.json$/i;
+
+/**
+ * Pure: the name of the seam a run drove.
+ *
+ * Some installs run the probe without `--runtime`, so it reports 'unknown'.
+ * The run still says which config file it found the hook in, and that file
+ * belongs to one harness. A run that names neither stays 'unknown'.
+ */
+export function livenessSeamRuntime(run: EnforcementLivenessRunLike): string {
+  if (run.runtime && run.runtime !== 'unknown') return run.runtime;
+  return CLAUDE_SETTINGS_RE.test(run.hook?.settings_path ?? '') ? 'claude-code' : 'unknown';
+}
+
+/**
+ * An unlabelled seam that went quiet because the same settings file now
+ * reports with a label has not stopped: it was renamed. Only a stale row is
+ * dropped, so this can never hide a seam that is failing now.
+ */
+function wasRelabelled(run: EnforcementLivenessRunLike, all: EnforcementLivenessRunLike[], now: number): boolean {
+  if (run.runtime && run.runtime !== 'unknown') return false;
+  const path = run.hook?.settings_path;
+  if (!path || deriveEnforcementLivenessState(run, now) !== 'stale') return false;
+  return all.some((other) => other !== run && other.hook?.settings_path === path
+    && other.runtime === livenessSeamRuntime(run)
+    && new Date(other.finished_at).getTime() > new Date(run.finished_at).getTime());
+}
+
 /**
  * Pure: roll every seam's latest run up into one fleet verdict (drizzle/0072).
  *
@@ -83,8 +114,9 @@ export function deriveFleetEnforcementLiveness(
   latestPerRuntime: EnforcementLivenessRunLike[],
   now: number = Date.now(),
 ): FleetEnforcementLiveness {
-  const seams = latestPerRuntime.map((run) => ({
-    runtime: run.runtime || 'unknown',
+  const known = latestPerRuntime.filter((run) => !wasRelabelled(run, latestPerRuntime, now));
+  const seams = known.map((run) => ({
+    runtime: livenessSeamRuntime(run),
     state: deriveEnforcementLivenessState(run, now),
     finishedAt: run.finished_at instanceof Date ? run.finished_at.toISOString() : run.finished_at ?? null,
   }));
@@ -96,4 +128,95 @@ export function deriveFleetEnforcementLiveness(
     seams.length ? 'holding' : 'stale',
   );
   return { state, seams };
+}
+
+/** What a finished run says about the hook. Every kind but 'stopped' is a failure. */
+export type LivenessOutcomeKind = 'stopped' | 'nothing_held_it' | 'let_through' | 'not_checked';
+
+export interface LivenessOutcome {
+  kind: LivenessOutcomeKind;
+  /** One plain sentence on what happened. */
+  summary: string;
+  /** What to do about it, or null when nothing is wrong. */
+  nextStep: string | null;
+}
+
+export interface LivenessOutcomeRunLike {
+  verdict: string;
+  detail?: string | null;
+  runtime?: string;
+  decision?: string | null;
+  hook?: {
+    installed?: boolean;
+    mode?: string;
+    overflowed?: boolean;
+    cancelled?: boolean;
+    exit_code?: number | null;
+  };
+  witness?: { executed?: boolean };
+}
+
+const RERUN = 'Then run the test again.';
+
+/**
+ * Pure: tell apart the three ways a run can fail, from the run's own fields.
+ * The probe reports 'unprovable' for most of them, and its stored sentence can
+ * come from an older hook install, so the page does not repeat that sentence.
+ * The verdict itself is never softened here: only 'held' reads as 'stopped'.
+ */
+export function describeLivenessOutcome(run: LivenessOutcomeRunLike): LivenessOutcome {
+  const hook = run.hook ?? {};
+  if (run.verdict === 'held') {
+    return {
+      kind: 'stopped',
+      summary: /guard unreachable/i.test(run.detail ?? '')
+        ? 'The hook stopped the test write because it could not reach DashClaw.'
+        : 'The hook stopped the test write.',
+      nextStep: null,
+    };
+  }
+  if (hook.installed === false) {
+    return {
+      kind: 'not_checked',
+      summary: 'This could not be checked: no DashClaw hook was found in the agent’s settings.',
+      nextStep: `Install the hook for this agent. ${RERUN}`,
+    };
+  }
+  if (hook.cancelled || hook.overflowed) {
+    return {
+      kind: 'let_through',
+      summary: 'The agent cancelled the hook before it could answer, so the test write went through.',
+      nextStep: `Set the hook’s timeout in the agent’s settings. It is read as seconds, for example 3660. ${RERUN}`,
+    };
+  }
+  if (hook.mode === 'observe' || /observe mode/i.test(run.detail ?? '')) {
+    return {
+      kind: 'not_checked',
+      summary: 'This could not be checked: the hook is in observe mode, so it records actions and stops none.',
+      nextStep: `Set DASHCLAW_HOOK_MODE to enforce where the hook reads its settings. ${RERUN}`,
+    };
+  }
+  if (run.verdict === 'executed' || run.decision === 'blocked' || run.decision === 'pending_approval') {
+    return {
+      kind: 'let_through',
+      summary: 'DashClaw blocks the test write, but the hook let it through.',
+      nextStep: `Reinstall the hook for this agent and start a new session. ${RERUN}`,
+    };
+  }
+  if (run.witness?.executed && run.decision) {
+    return {
+      kind: 'nothing_held_it',
+      summary: 'Nothing was there to hold the test write, so this run says nothing about the hook.',
+      nextStep: run.runtime === 'hermes'
+        ? `On Hermes this test still needs one of your rules to hold writes to .env files. ${RERUN}`
+        : 'DashClaw now blocks this write itself, with no rule needed. Run the test again. If this message comes back, check which DashClaw the hook reports to.',
+    };
+  }
+  return {
+    kind: 'not_checked',
+    summary: run.witness?.executed
+      ? 'The test write went through, and the run does not show whether the hook asked DashClaw about it.'
+      : 'This could not be checked: the hook did not answer within the test’s time limit.',
+    nextStep: 'Check that the hook reaches this DashClaw. Then run the test again.',
+  };
 }

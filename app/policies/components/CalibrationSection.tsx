@@ -314,7 +314,7 @@ export default function CalibrationSection({ onChanged }: { onChanged?: () => vo
         </div>
         <div className="mt-3">
           {!reliefReady ? (
-            <a href="#needs-your-call" className={`${styles.btn} ${styles.btnSm}`}>Review the warn groups above</a>
+            <a href="#needs-your-call" className={`${styles.btn} ${styles.btnSm}`}>Review the repeated warnings above</a>
           ) : reliefLive ? (
             <Link href="/decisions?decision=warn" className="inline-flex items-center gap-1 text-[13px] text-info hover:underline">
               See what it skipped <ArrowUpRight size={13} />

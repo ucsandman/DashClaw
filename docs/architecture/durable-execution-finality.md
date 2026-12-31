@@ -83,7 +83,7 @@ terminal states:
 | `partial` | The caller reports partial progress and supplies a progress object. |
 | `failed` | The caller reports failure and supplies an error message. |
 
-`lost_confirmation` is reserved for the server sweep. Outcome writes are
+`lost_confirmation` is reserved for the server (see [Unconfirmed closes](#unconfirmed-closes)). Outcome writes are
 one-shot: the repository updates only a row whose `outcome_status` is still
 `pending`. Competing or repeated terminal writes receive a conflict instead of
 rewriting history. The route also refuses a reported outcome for actions whose
@@ -107,6 +107,18 @@ Older integrations close actions through `PATCH /api/actions/:actionId` by
 setting the lifecycle `status`. That path implicitly sets a still-pending
 outcome to `completed` or `failed`. This keeps legacy records internally
 consistent, but it does not retroactively add an atomic execution claim.
+
+A record can also be created already finished, for example with
+`dashclaw_record` and status `completed`. `POST /api/actions` with status
+`completed` or `failed` stores that outcome and its time at once, so a later
+outcome report gets the usual conflict. `outcome_at` is the time the record was
+logged. If the client gave no start, `timestamp_end` is that time too.
+`duration_ms` is never derived. Blocked and cancelled actions never ran, so
+their outcome stays `pending`, and the dashboard shows only their status.
+
+Rows created already completed before this rule still store `pending`. The
+action list, the action read, and `GET /api/actions/:actionId/outcome` report
+them as `completed`, with no `outcome_at` or `elapsed_ms`.
 
 Protocol rollout is explicit:
 
@@ -157,6 +169,27 @@ wins and the other observes a terminal row.
 
 The sweep improves ledger visibility. It cannot determine whether an external
 effect happened, and it does not grant replacement execution authority.
+
+## Unconfirmed closes
+
+A harness hook can know that a call is over without knowing how it ended. The
+user interrupted it, it went on in the background, the transcript shows no result, or the harness reports a
+command's output without its exit code (Codex does this for shell commands). The
+hook then sends `unconfirmed: true` with its close:
+
+- The server stores lifecycle `unknown` and outcome `lost_confirmation` at once.
+  Confidence scoring leaves these rows out, and so does the success rate on the
+  decisions page.
+- `status` in that request is `completed`, because a server from before this flag
+  ignores the flag and accepts no other word there. Such a server records the
+  call as completed, as it did before.
+- An agent still cannot send `unknown` or `lost_confirmation` itself.
+
+A call that ran and failed is reported as `failed`. Claude Code sends those to
+the `PostToolUseFailure` event, not to `PostToolUse`. Commands of a coding agent
+fail often, for example a test run with a failing test, so failures that a hook
+reports do not count toward the `repeated_failures` signal and do not raise the
+history part of the risk score. Denied approvals still count.
 
 ## Implementation references
 

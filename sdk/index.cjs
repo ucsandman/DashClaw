@@ -44,6 +44,46 @@ function makeLazyErrorClass(name) {
 // `|`, so `token=1;reboot` in a script being written still shows the reboot.
 const TEXT_SECRET_RE = /(password|token|secret)(?:=|[ \t]+=[ \t]*)(?!\$\(|`|>)[^\s&"';|]+/gi;
 
+// `token = wipe(disk)` and PowerShell's `$token = Restart-Computer` run something, so
+// they stay visible. This is what follows a name that is called: also
+// `wipe<Disk>(disk)`, `(token = wipe)()` and, with blanks around the `=` as in code,
+// `token = wipe (disk)`. `password=abc (staging)` is a note next to a password.
+const CALLED_RE = /(?:<[^()`\r\n]{0,200}>|\)+)?([ \t]*)\(/y;
+const TEXT_PART_RE = /(password|token|secret)(?:=|[ \t]+=[ \t]*)(?!\$\(|`|>)(?:[^\s&"';|(),`<$]|\$(?!\())+/gi;
+const VARIABLE_CHAR_RE = /[A-Za-z0-9_:.[\]]/;
+// Text in which nothing is called by name: a URL, form data (no blanks or double
+// quotes) and an .env file. `password=ab(cd` is a password there, but a shell that
+// reads the .env file still runs `$(reboot)` and anything between backticks.
+const DATA_SECRET_RE = /(password|token|secret)(?:=|[ \t]+=[ \t]*)(?!\$\(|`|>)(?:[^\s&"';|`$]|\$(?!\())+/gi;
+const FORM_DATA_RE = /^[^\s"]*[\r\n]*$/;
+const ENV_FILE_RE = /\.env(?:[.-](?!(?:[^\\/]*\.)?(?:[cm]?[jt]sx?|py|rb|sh|ps1|php|pl|lua)$)[^\\/]*)?$/i;
+
+/** Whether the value that ends here is a name that is called. `abc\(` is an escaped bracket. */
+function isCalled(text, start, end) {
+  CALLED_RE.lastIndex = end;
+  const call = text[end - 1] === '\\' ? null : CALLED_RE.exec(text);
+  return call !== null && (call[1] === '' || /[ \t]/.test(text[text.indexOf('=', start) - 1]));
+}
+
+/** Whether a key is the end of a `$variable`. In a URL `?$skiptoken=` is a parameter. */
+function isVariable(text, index) {
+  let at = index;
+  while (at > 0 && VARIABLE_CHAR_RE.test(text[at - 1])) at -= 1;
+  return text[at - 1] === '$' && text[at - 2] !== '?' && (text[at - 2] !== '&' || text[at - 3] === '&');
+}
+
+/**
+ * Mask one TEXT_SECRET_RE match, unless it runs something. In `f(token=abc,x=wipe())`
+ * only the value before the comma is masked.
+ */
+function maskTextValue(match, key, index, text) {
+  if (isVariable(text, index)) return match;
+  const called = /[(`]/.test(match) || isCalled(text, index, index + match.search(/<|$/));
+  if (!called) return `${key}=[REDACTED]`;
+  return match.replace(TEXT_PART_RE, (part, name, at) =>
+    (isCalled(text, index + at, index + at + part.length) ? part : `${name}=[REDACTED]`));
+}
+
 // A quoted value is masked whole, separators included. `$(`, `${` and a backtick
 // run inside double quotes, so a value that holds one stays visible.
 const QUOTED_SECRET_RE = /((?:password|token|secret)(?:=|[ \t]+=[ \t]*))(?:"(?!\$)(?:[^"\\`$\r\n]|\\(?!["`$\r\n])|\$(?![({]))+"|'[^'\r\n]+')/gi;
@@ -126,14 +166,15 @@ function scrubSettings(text, path) {
   });
 }
 
-function scrubActText(text) {
+/** Mask secret-looking substrings in a URL, body or content excerpt. `isData`: see DATA_SECRET_RE. */
+function scrubActText(text, isData = false) {
   if (typeof text !== 'string' || !text) return text;
   return scrubQuotedValues(text)
     .replace(/oc_live_[A-Za-z0-9_-]+/g, '[REDACTED]')
     .replace(/sk-[A-Za-z0-9_-]{10,}/g, '[REDACTED]')
     .replace(/ghp_[A-Za-z0-9]{20,}/g, '[REDACTED]')
     .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer [REDACTED]')
-    .replace(TEXT_SECRET_RE, (_match, key) => `${key}=[REDACTED]`);
+    .replace(isData ? DATA_SECRET_RE : TEXT_SECRET_RE, isData ? '$1=[REDACTED]' : maskTextValue);
 }
 
 // A person approves the masked copy of a command, so its mask must never swallow
@@ -147,8 +188,11 @@ function scrubActText(text) {
 const BEARER_RE = /(Authorization["']?[ \t]*:[ \t]*["']?)?Bearer[ \t]+([A-Za-z0-9._-]+)/gi;
 const COMMAND_SECRET_RE = /(\$[A-Za-z0-9_:{.[\]]*)?(password|token|secret)(?:=|[ \t]+=[ \t]*)(?:[^\s&"';|<>()`$\\]|\\(?![nrtcxu0-7]))+/gi;
 
-/** Mask secret-looking substrings in text that runs: a command, script or statement. */
-function scrubCommandText(text) {
+/**
+ * Mask secret-looking substrings in text that runs: a command, script or statement.
+ * `isResult` is for what came out of it: nothing runs there, so nothing is a call.
+ */
+function scrubCommandText(text, isResult = false) {
   if (typeof text !== 'string' || !text) return text;
   return scrubQuotedValues(text)
     .replace(/oc_live_[A-Za-z0-9_-]+/g, '[REDACTED]')
@@ -156,7 +200,8 @@ function scrubCommandText(text) {
     .replace(/ghp_[A-Za-z0-9]{20,}/g, '[REDACTED]')
     .replace(BEARER_RE, (match, header, value) =>
       (header || (value.length >= 16 && /\d/.test(value)) ? `${header ?? ''}Bearer [REDACTED]` : match))
-    .replace(COMMAND_SECRET_RE, (match, variable, key) => (variable ? match : `${key}=[REDACTED]`));
+    .replace(COMMAND_SECRET_RE, (match, variable, key, index, text) =>
+      (variable || (!isResult && isCalled(text, index, index + match.length)) ? match : `${key}=[REDACTED]`));
 }
 
 function scrubAct(act) {
@@ -168,9 +213,9 @@ function scrubAct(act) {
     clone.script.content_excerpt = scrubCommandText(clone.script.content_excerpt);
   }
   if (clone.request && typeof clone.request === 'object') {
-    if (typeof clone.request.url === 'string') clone.request.url = scrubActText(clone.request.url);
+    if (typeof clone.request.url === 'string') clone.request.url = scrubActText(clone.request.url, true);
     if (typeof clone.request.body_excerpt === 'string') {
-      clone.request.body_excerpt = scrubActText(clone.request.body_excerpt);
+      clone.request.body_excerpt = scrubActText(clone.request.body_excerpt, FORM_DATA_RE.test(clone.request.body_excerpt));
     }
     if (clone.request.headers && typeof clone.request.headers === 'object') {
       clone.request.headers = Object.fromEntries(
@@ -180,7 +225,8 @@ function scrubAct(act) {
     }
   }
   if (clone.file && typeof clone.file === 'object' && typeof clone.file.content_excerpt === 'string') {
-    clone.file.content_excerpt = scrubActText(scrubSettings(clone.file.content_excerpt, clone.file.path));
+    const { path } = clone.file;
+    clone.file.content_excerpt = scrubActText(scrubSettings(clone.file.content_excerpt, path), ENV_FILE_RE.test(path));
   }
   return clone;
 }

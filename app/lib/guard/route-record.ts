@@ -13,6 +13,7 @@ import { buildContainmentRef, isContainableAct } from './containment';
 import { getAssumptionAlerts } from '../assumption-notify';
 import { DURABLE_APPROVAL_PROTOCOL } from './durable-approval';
 import { isUnboundMaskedAct } from '../act-fingerprint';
+import { isLivenessProbeBlock } from './liveness-probe';
 
 export type GuardSql = ReturnType<typeof getSql>;
 export type GuardData = Record<string, unknown> & { agent_id?: string; agent_name?: string; declared_goal?: string; verification_status?: string; confidence?: number };
@@ -52,6 +53,17 @@ export function statedConfidence(value: unknown): number | undefined {
     ? value
     : (typeof value === 'string' && value.trim() !== '' ? Number(value) : NaN);
   return Number.isInteger(n) && n >= 0 && n <= 100 ? n : undefined;
+}
+
+/**
+ * The folder a shell command ran in, as the hook reports it, for the decision
+ * page. Like statedConfidence it stays out of GUARD_INPUT_SCHEMA: a bad value is
+ * dropped and never refuses a governed call, and no grade or approval digest
+ * reads it. A path with a control character is dropped whole.
+ */
+export function workingFolder(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() !== '' && value.length <= 1024 && !/\p{Cc}/u.test(value)
+    ? value : undefined;
 }
 
 
@@ -207,7 +219,8 @@ export async function recordRunningAction(
     // exact failure after() is here to prevent (see the record path below).
     after(() => Promise.allSettled([
       publishOrgEvent(EVENTS.ACTION_CREATED, { orgId, action: blockedAction }),
-      fireActionAlert('blocked', blockedAction as Record<string, unknown>, sql, orgId),
+      // The enforcement test blocks its own write on every run: not news.
+      ...(isLivenessProbeBlock(result) ? [] : [fireActionAlert('blocked', blockedAction as Record<string, unknown>, sql, orgId)]),
     ]));
     return { recorded: true, action_id: blocked_action_id, security };
   }

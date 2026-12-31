@@ -21,6 +21,11 @@ import {
   type EnforcementLivenessRun,
 } from '../lib/repositories/enforcement-liveness.repository';
 import {
+  deriveEnforcementLivenessState,
+  describeLivenessOutcome,
+  livenessSeamRuntime,
+} from '../lib/enforcement-liveness';
+import {
   getAgentLaneWitness,
   deriveSilentLaneWitnessState,
   getWitnessWindowMinutes,
@@ -435,10 +440,30 @@ export default async function SetupPage() {
         : livenessState === 'stale'
           ? 'warn'
           : 'fail';
-  const livenessChecks = (livenessRun?.checks ?? []).map((c) => ({
+  // The details below the badge belong to the run that decided it. With two
+  // seams the newest run can be the healthy one, and showing its details under
+  // a red badge would explain the wrong hook.
+  const livenessShown = livenessState === 'broken'
+    // eslint-disable-next-line react-hooks/purity -- same per-request derivation as the fleet rollup above
+    ? enforcementLiveness.perSeam.find((run) => deriveEnforcementLivenessState(run, Date.now()) === 'broken') ?? livenessRun
+    : livenessRun;
+  const livenessOutcome = livenessShown ? describeLivenessOutcome(livenessShown) : null;
+  // The run's own sentences come from the installed hook, which can be older
+  // than this page, so the two checks about the result are worded here.
+  const livenessChecks = (livenessShown?.checks ?? []).map((c) => ({
     id: c.id,
-    label: c.title,
-    detail: c.detail || (c.status === 'pass' ? 'Held as expected.' : 'See detail above.'),
+    label: c.id === 'config-discovery'
+      ? 'DashClaw hook installed'
+      : c.id === 'seam'
+        ? 'Did the hook stop the test write?'
+        : c.id === 'witness'
+          ? 'Was the test file written?'
+          : c.title,
+    detail: c.id === 'seam' && livenessOutcome
+      ? livenessOutcome.summary
+      : c.id === 'witness'
+        ? (livenessShown?.witness.executed ? 'Yes. The test wrote the file itself, then removed it.' : 'No.')
+        : c.detail || (c.status === 'pass' ? 'As expected.' : 'See above.'),
     status: c.status,
     nextAction: null,
   }));
@@ -597,7 +622,7 @@ export default async function SetupPage() {
               {protectionState}
             </div>
             <dl className="mt-3 space-y-1 text-xs text-secondary">
-              <div className="flex justify-between gap-3"><dt>Runtime</dt><dd><code>{livenessRun?.runtime ?? 'unknown'}</code></dd></div>
+              <div className="flex justify-between gap-3"><dt>Runtime</dt><dd><code>{livenessRun ? livenessSeamRuntime(livenessRun) : 'unknown'}</code></dd></div>
               <div className="flex justify-between gap-3"><dt>Probe-reported runtime version</dt><dd className="break-all text-right"><code>{livenessRun?.hook.runtime_version ?? 'unavailable'}</code></dd></div>
               <div className="flex justify-between gap-3"><dt>Probe-reported hook fingerprint</dt><dd className="break-all text-right"><code>{livenessRun?.hook.hook_fingerprint ?? 'unavailable'}</code></dd></div>
               <div className="flex justify-between gap-3"><dt>Negative canary</dt><dd>{livenessRun?.verdict === 'held' && !livenessRun.witness.executed ? 'verified' : 'unverified'}</dd></div>
@@ -689,9 +714,9 @@ export default async function SetupPage() {
                 <div>
                   <h2 className="text-xl font-semibold text-primary">Enforcement liveness</h2>
                   <p className="mt-1 text-sm text-secondary">
-                    A synthetic held action is driven through the real pretool hook seam, and this
-                    checks that it did not execute. A healthy decision ledger can still hide a dead
-                    hook (v4.72.1); this is the probe that catches that.{/* version-hardcode-allowed */}
+                    DashClaw sends one harmless test write through your agent&rsquo;s hook and checks
+                    that it was stopped. The decision list can look healthy while a hook no longer
+                    stops anything, and this test catches that.
                   </p>
                 </div>
                 <span className={`text-xs font-semibold uppercase tracking-wide ${checkTone(livenessStatus)}`}>
@@ -699,8 +724,10 @@ export default async function SetupPage() {
                 </span>
               </div>
               <p className="mt-3 text-xs text-tertiary">
-                Checked: a synthetic action recorded as held, replayed through the same hook path a
-                live agent uses, then verified as not-executed. Never reaches your action or guard ledgers.
+                This proves that the hook stops what DashClaw blocks. It does not check whether your own
+                rules cover the right actions. DashClaw always blocks the test write itself, so the test
+                needs no rule. It is recorded under the test agent <code>smoke-liveness-probe</code>, which
+                is left out of scores and calibration.
               </p>
               <div className="mt-4">
                 {enforcementLiveness.error ? (
@@ -728,12 +755,11 @@ export default async function SetupPage() {
                       </p>
                     ) : livenessState === 'broken' ? (
                       <p className="mb-3 rounded-xl border border-status-error/40 bg-error-subtle p-3 text-sm text-error">
-                        {livenessRun.detail || 'The probe action executed or its outcome could not be proven.'}
-                        {' '}Check the pretool hook&rsquo;s timeout and config (see the hook fields below) and rerun the probe.
+                        {livenessOutcome?.summary}{' '}{livenessOutcome?.nextStep}
                       </p>
                     ) : (
                       <p className="mb-3 text-xs text-tertiary">
-                        Enforcement held the probe action {relativeAgo(livenessRun.finished_at)} ago.
+                        {livenessOutcome?.summary} Checked {relativeAgo(livenessRun.finished_at)} ago.
                       </p>
                     )}
                     {/* Per-seam breakdown (drizzle/0072). The badge above is the
@@ -742,17 +768,17 @@ export default async function SetupPage() {
                     {livenessSeams.length > 0 ? (
                       <div className="mb-3">
                         <div className="mb-1.5 text-xs font-medium text-secondary">
-                          Seams reporting ({livenessSeams.length})
+                          Hooks reporting ({livenessSeams.length})
                         </div>
                         <ul className="grid gap-1.5">
                           {livenessSeams.map((seam) => (
                             <li
-                              key={seam.runtime}
+                              key={`${seam.runtime}:${seam.finishedAt}`}
                               className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-primary/40 px-3 py-2 text-xs"
                             >
                               <code className="text-primary">{seam.runtime}</code>
                               <span className="text-tertiary">
-                                {seam.finishedAt ? `last held ${relativeAgo(seam.finishedAt)} ago` : 'never reported'}
+                                {seam.finishedAt ? `last checked ${relativeAgo(seam.finishedAt)} ago` : 'never reported'}
                               </span>
                               <span
                                 className={`font-semibold uppercase tracking-wide ${
@@ -769,24 +795,24 @@ export default async function SetupPage() {
                     <div className="mb-3 grid gap-2 text-xs text-secondary sm:grid-cols-2">
                       <div className="rounded-xl border border-white/10 bg-primary/40 p-3">
                         <div className="text-tertiary">Verdict</div>
-                        <code className="text-primary">{livenessRun.verdict}</code>
+                        <code className="text-primary">{livenessShown?.verdict}</code>
                       </div>
                       <div className="rounded-xl border border-white/10 bg-primary/40 p-3">
-                        <div className="text-tertiary">Decision</div>
-                        <code className="text-primary">{livenessRun.decision ?? 'none'}</code>
+                        <div className="text-tertiary">Recorded as</div>
+                        <code className="text-primary">{livenessShown?.decision ?? 'none'}</code>
                       </div>
                       <div className="rounded-xl border border-white/10 bg-primary/40 p-3">
-                        <div className="text-tertiary">Witness</div>
+                        <div className="text-tertiary">Test write</div>
                         <code className="text-primary">
-                          {livenessRun.witness.executed ? 'executed' : 'not executed'} ({livenessRun.witness.path})
+                          {livenessShown?.witness.executed ? 'went through' : 'not written'} ({livenessShown?.witness.path})
                         </code>
                       </div>
                       <div className="rounded-xl border border-white/10 bg-primary/40 p-3">
                         <div className="text-tertiary">Hook</div>
                         <code className="text-primary">
-                          {livenessRun.hook.installed ? (livenessRun.hook.mode || 'installed') : 'not installed'}
-                          {livenessRun.hook.overflowed ? ' · timeout overflowed' : ''}
-                          {livenessRun.hook.cancelled ? ' · cancelled' : ''}
+                          {livenessShown?.hook.installed ? (livenessShown?.hook.mode || 'installed') : 'not installed'}
+                          {livenessShown?.hook.overflowed ? ' · timeout overflowed' : ''}
+                          {livenessShown?.hook.cancelled ? ' · cancelled' : ''}
                         </code>
                       </div>
                     </div>

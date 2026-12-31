@@ -135,10 +135,10 @@ def collect_turn_usage(entries, last_uuid):
 # ---------------------------------------------------------------------------
 
 # The governed matcher mirrors the PreToolUse harness matcher in
-# hooks/settings.json ("Agent|Task|Workflow|Bash|Edit|Write|MultiEdit|Skill|
-# mcp__.*") exactly, including how MCP tool names appear in the transcript
-# (mcp__<server>__<method>).
-GOVERNED_TOOL_RE = re.compile(r"^(?:Agent|Task|Workflow|Bash|Edit|Write|MultiEdit|Skill|mcp__.*)$")
+# hooks/settings.json ("Agent|Task|Workflow|Bash|PowerShell|Edit|Write|
+# MultiEdit|Skill|mcp__.*") exactly, including how MCP tool names appear in the
+# transcript (mcp__<server>__<method>).
+GOVERNED_TOOL_RE = re.compile(r"^(?:Agent|Task|Workflow|Bash|PowerShell|Edit|Write|MultiEdit|Skill|mcp__.*)$")
 
 
 def is_governed_tool_name(name):
@@ -275,14 +275,74 @@ def distribute(total, n):
     return [base + (1 if i < remainder else 0) for i in range(n)]
 
 
-def patch_body_for(in_part, out_part, model, has_tokens, ts_end):
-    """Build the conditional-close PATCH body for one action_id."""
+_EXIT_CODE_RE = re.compile(r"\s*Exit code (\d+)[ \t]*(?:\r?\n|$)")
+
+
+def reported_exit_code(text):
+    """The exit code in Claude Code's own first line for a failed shell command
+    ("Exit code 3"), or None. A command that was started but never ran to an
+    exit, or that did not start, has no such line."""
+    m = _EXIT_CODE_RE.match(text or "")
+    return int(m.group(1)) if m else None
+
+
+def _block_text(content):
+    """Text of a tool_result's content, which is a string or a list of blocks."""
+    if isinstance(content, list):
+        return "\n".join(
+            b["text"] for b in content if isinstance(b, dict) and isinstance(b.get("text"), str)
+        )
+    return content if isinstance(content, str) else ""
+
+
+def _result_outcome(block):
+    """(status, summary) that one tool_result block proves. status is None when
+    it proves neither: Claude Code answers a call that the user interrupted or
+    declined with an error text that says nothing about how the command ended."""
+    if not block.get("is_error"):
+        return "completed", None
+    text = _block_text(block.get("content"))
+    if "[Request interrupted by user" in text:
+        return None, None
+    if reported_exit_code(text) is not None or text.lstrip().startswith("<tool_use_error>"):
+        return "failed", text
+    return None, None
+
+
+def collect_tool_outcomes(entries, tool_use_ids):
+    """Map tool_use_id -> (status, summary) for the calls in *tool_use_ids*
+    whose tool_result is in the transcript. Reads every entry, not only this
+    turn's: an interrupted turn has no Stop event, so its calls are closed by
+    the Stop of a later turn."""
+    wanted = set(tool_use_ids)
+    found = {}
+    for entry in entries if wanted else ():
+        content = (entry.get("message") or {}).get("content") if entry.get("type") == "user" else None
+        for block in content if isinstance(content, list) else ():
+            if isinstance(block, dict) and block.get("type") == "tool_result" and block.get("tool_use_id") in wanted:
+                detail = entry.get("toolUseResult")
+                background = isinstance(detail, dict) and detail.get("backgroundTaskId")
+                found[block["tool_use_id"]] = (None, None) if background else _result_outcome(block)
+    return found
+
+
+def patch_body_for(in_part, out_part, model, has_tokens, ts_end, outcome=None):
+    """Build the conditional-close PATCH body for one action_id.
+
+    *outcome* is the (status, summary) pair from collect_tool_outcomes. Without
+    one the close is marked `unconfirmed`, which the server stores as an unknown
+    outcome. `status` stays "completed" on the wire because a server from before
+    that flag ignores it and accepts no other word for this."""
+    status, summary = outcome or (None, None)
     body = {
         "close_if_running": True,
-        "status": "completed",
-        "output_summary": "Auto-closed by Stop hook",
+        "status": status or "completed",
+        "output_summary": summary or "Auto-closed by Stop hook",
         "timestamp_end": ts_end,
     }
+    if not status:
+        body["unconfirmed"] = True
+        body["output_summary"] = "Auto-closed by Stop hook. How this call ended was not reported."
     if has_tokens:
         body["tokens_in"] = in_part
         body["tokens_out"] = out_part

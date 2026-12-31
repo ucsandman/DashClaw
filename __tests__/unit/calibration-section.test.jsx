@@ -93,7 +93,7 @@ describe('CalibrationSection', () => {
     expect(sentence.textContent).toContain('You have given 3 (1 from real approvals, 2 from the warn rows above).');
     expect(sentence.textContent).toContain('Automatic tuning needs 10 verdicts, 3 of them real approve/deny calls, before it can act.');
     expect(sentence.textContent).toContain('Preview mode is on');
-    const link = screen.getByText('Review the warn groups above');
+    const link = screen.getByText('Review the repeated warnings above');
     expect(link.getAttribute('href')).toBe('#needs-your-call');
   });
 

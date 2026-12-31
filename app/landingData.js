@@ -98,7 +98,7 @@ npm i -g @dashclaw/cli
 dashclaw install claude            # prompts for endpoint + API key
 dashclaw install claude --trial    # hosted signup, paste the key
 
-# Governs Bash, Edit, Write, MultiEdit, Agent/Task, mcp__* tools.
+# Governs Bash, PowerShell, Edit, Write, MultiEdit, Agent/Task, mcp__* tools.
 # Flip to enforce: set DASHCLAW_HOOK_MODE=enforce in
 # ~/.dashclaw/claude-hooks/.env`
   },

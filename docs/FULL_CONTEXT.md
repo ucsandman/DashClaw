@@ -172,7 +172,7 @@ Every step is preserved in the **Decision Replay** view, providing a cryptograph
 
 - **Sidebar**: Tier-based navigation (Command, Governance, Evidence, Labs, System).
 - **Activity Stream**: Unified real-time feed of all agent intents, guard decisions, and system events.
-- **Causal Timeline**: The heart of Decision Replay; visualizes the path from intent to outcome.
+- **What happened and Timeline**: The heart of Decision Replay; the command, its folder and what came back in plain words, then when each step happened and what decided it.
 - **Posture Indicator**: Standardized triple-state (Nominal, Elevated, Critical) fleet risk summary.
 - **QuickStart**: Smart onboarding card with real-time progression and simulator bot.
 - **Agent Dossier**: Detailed view of a single agent's identity and governance history.

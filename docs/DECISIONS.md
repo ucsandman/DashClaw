@@ -1,5 +1,34 @@
 # Decision log
 
+## 2026-12-30: The guard blocks the enforcement test's own write
+
+**Decision.** The guard has a built in block (`builtin:liveness_probe`) for the write that the
+enforcement liveness probe sends. It needs both the reserved agent id `smoke-liveness-probe` and
+the probe's own path, it can only add a block, and it uses no rule and no Short List slot.
+
+**Context.** The probe judges the hook by whether a blocked write was stopped, so it needs the
+server to say "block". That answer came from whatever rules the org had. With no rule for `.env`
+writes the verdict was `unprovable`, shown as a failure, on a hook that worked. A full Short List
+could not take the rule that the page asked for.
+
+**What still fails.** Hook missing, timeout cancelled, observe mode, and a hook that ignores the
+answer. `__tests__/unit/enforcement-liveness-end-to-end.test.js` runs the real probe and the real
+hook for each of them.
+
+**Limits.** A pass shows that the hook stops what the server blocks. It says nothing about the
+org's rules, and the page says so. The Hermes adapter reports under its own agent name, so its
+probe still needs a rule.
+
+**Unlabelled runs.** The 2026-08-12 entry rejected a backfill of `unknown` runs, and stored rows
+are still not changed. The page now names an unlabelled run after the harness whose settings file
+it drove, which the run itself records.
+
+**Alternatives rejected.**
+- *Seed a rule for it.* It takes a slot, and an operator can switch it off.
+- *Treat "nothing held it" as a pass.* The test would be green without testing anything.
+
+Files: `app/lib/guard/liveness-probe.ts`, `app/lib/guard/evaluate.ts`, `app/lib/enforcement-liveness.ts`, `app/setup/page.tsx`
+
 ## 2026-12-30: An ask a person denied does not count toward the interruption limit
 
 **Decision.** Both grains of the interruption budget (per rule and per command shape) leave

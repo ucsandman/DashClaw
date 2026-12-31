@@ -915,6 +915,7 @@
             "body.tokens_in / tokens_out": "integer >=0, optional, clamped to 10,000,000",
             "body.model": "string, optional max 128; settable once: ignored when the row already has a model. Cost is derived from the row's stored model, and from this value only when the row has none",
             "body.close_if_running": "boolean, optional — Stop-hook contract; when true, close fields only apply if the row is still status='running'",
+            "body.unconfirmed": "boolean, optional. Sent by a hook that saw no evidence of how the call ended; with status='completed' the row is stored as status='unknown' and outcome_status='lost_confirmation'",
             "body.outcome_metadata.spawned_agent_uuid": "string, optional, <=200 chars — persisted into outcome_progress regardless of the close gate"
           },
           "response": "{ action: updated row, allowed_next: string[], security: {clean, findings_count, critical_count, categories}, cost_alert?: {threshold, severity} }; a status equal to the stored one is a no-op 200 with the current row",
@@ -7379,7 +7380,7 @@
           "kind": "plugin",
           "status": "stable",
           "statusEvidence": "Docstring labeled 'PreToolUse Hook v2 for Claude Code'; evaluates 40+ tool calls via the dashclaw_agent_intel classifier; wired in hooks.json with a 3660s timeout (the field is seconds; a ms-scale value overflows the harness timer and cancels the hook, failing open - fixed v4.72.1) so the hook's own 3600s approval wait always resolves first.",
-          "interface": "hooks.json PreToolUse, matcher `Agent|Task|Bash|Edit|Write|MultiEdit|Skill|mcp__.*`, invoked via `node run_hook.cjs dashclaw_pretool.py`",
+          "interface": "hooks.json PreToolUse, matcher `Agent|Task|Bash|PowerShell|Edit|Write|MultiEdit|Skill|mcp__.*`, invoked via `node run_hook.cjs dashclaw_pretool.py`",
           "purpose": "Guards every governed tool call against DashClaw policy: calls guard(), blocks (exit 2) on `block`, waits on `require_approval`, and records the opened action_id for the Stop hook to close out.",
           "envVars": [
             "DASHCLAW_DISABLE_DOTENV",
@@ -7405,7 +7406,7 @@
           "kind": "plugin",
           "status": "stable",
           "statusEvidence": "Docstring labeled 'PostToolUse Hook v2 for Claude Code'; v2 explicitly adds richer outcome reporting (500-char summaries, structured outcome_metadata, error classification) over a documented v1.",
-          "interface": "hooks.json PostToolUse, matcher `Agent|Task|Bash|Edit|Write|MultiEdit|mcp__.*`, invoked via `node run_hook.cjs dashclaw_posttool.py`",
+          "interface": "hooks.json PostToolUse, matcher `Agent|Task|Bash|PowerShell|Edit|Write|MultiEdit|mcp__.*`, invoked via `node run_hook.cjs dashclaw_posttool.py`",
           "purpose": "Records the outcome of the action opened by dashclaw_pretool.py — exit_code, error_type classification (timeout/permission/not_found/runtime), and output summary.",
           "envVars": [
             "DASHCLAW_DISABLE_DOTENV",

@@ -89,6 +89,57 @@ def scrub_quoted_values(text):
     return "".join(out) + text[last:]
 
 
+# `token = wipe(disk)` and PowerShell's `$token = Restart-Computer` run something, so
+# they stay visible. This is what follows a name that is called: also
+# `wipe<Disk>(disk)`, `(token = wipe)()` and, with blanks around the `=` as in code,
+# `token = wipe (disk)`. `password=abc (staging)` is a note next to a password.
+_CALLED = re.compile(r"(?:<[^()`\r\n]{0,200}>|\)+)?([ \t]*)\(")
+_TEXT_PART = re.compile(
+    r"(password|token|secret)(?:=|[ \t]+=[ \t]*)(?!\$\(|`|>)(?:[^\s&\"';|(),`<$]|\$(?!\())+", re.IGNORECASE)
+# Text in which nothing is called by name: an .env file. `password=ab(cd` is a
+# password there, but a shell that reads the file still runs `$(reboot)` and anything
+# between backticks.
+_DATA_VALUE = re.compile(
+    r"(password|token|secret)(?:=|[ \t]+=[ \t]*)(?!\$\(|`|>)(?:[^\s&\"';|`$]|\$(?!\())+", re.IGNORECASE)
+ENV_FILE = re.compile(
+    r"\.env(?:[.-](?!(?:[^\\/]*\.)?(?:[cm]?[jt]sx?|py|rb|sh|ps1|php|pl|lua)\Z)[^\\/]*)?\Z", re.IGNORECASE)
+_VARIABLE_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_:.[]")
+
+
+def _is_called(text, start, end):
+    """Whether the value that ends here is a name that is called. `abc\\(` is an escaped bracket."""
+    call = text[end - 1] != "\\" and _CALLED.match(text, end)
+    return bool(call) and (not call.group(1) or text[text.index("=", start) - 1] in " \t")
+
+
+def _is_variable(text, index):
+    """Whether a key is the end of a `$variable`. In a URL `?$skiptoken=` is a parameter."""
+    while index and text[index - 1] in _VARIABLE_CHARS:
+        index -= 1
+    before = text[max(index - 3, 0):index]
+    return before.endswith("$") and not before.endswith("?$") and (
+        not before.endswith("&$") or before == "&&$")
+
+
+def mask_text_value(match):
+    """Mask one `token=value` match in a written file, unless it runs something. In
+    `f(token=abc,x=wipe())` only the value before the comma is masked.
+    SDK parity: sdk/dashclaw.js maskTextValue."""
+    text, found, index = match.string, match.group(0), match.start()
+    if _is_variable(text, index):
+        return found
+    name_end = index + (found + "<").index("<")
+    if not re.search("[(`]", found) and not _is_called(text, index, name_end):
+        return match.group(1) + "=[REDACTED]"
+    return _TEXT_PART.sub(
+        lambda m: m.group(0) if _is_called(text, index + m.start(), index + m.end()) else m.group(1) + "=[REDACTED]", found)
+
+
+def mask_env_value(match):
+    """Mask one `token=value` match in an .env file."""
+    return _DATA_VALUE.sub(r"\1=[REDACTED]", match.group(0))
+
+
 # In a settings file `password= x` is a setting, while a shell runs x. A shell can
 # source .env and .conf files, so those keep the rule for other text.
 _SETTINGS_FILE_PATTERN = re.compile(r"\.(ini|cfg|properties|toml)\Z", re.IGNORECASE)
@@ -175,8 +226,9 @@ def _mask_bearer(match):
     return match.group(0)
 
 
-def scrub_command_text(text):
-    """Mask secret-looking substrings in text that runs: a command, script or statement."""
+def scrub_command_text(text, is_result=False):
+    """Mask secret-looking substrings in text that runs: a command, script or statement.
+    `is_result` is for what came out of it: nothing runs there, so nothing is a call."""
     if not text:
         return text
     text = scrub_quoted_values(text)
@@ -184,7 +236,8 @@ def scrub_command_text(text):
         text = pattern.sub(replacement, text)
     text = _BEARER.sub(_mask_bearer, text)
     return _KEY_VALUE.sub(
-        lambda m: m.group(0) if m.group(1) else m.group(2) + "=[REDACTED]", text)
+        lambda m: m.group(0) if m.group(1) or (not is_result and _is_called(m.string, m.start(), m.end()))
+        else m.group(2) + "=[REDACTED]", text)
 
 
 _SECRET_KEY = re.compile(r"(?:password|passwd|token|secret|api[_-]?key|authorization)$", re.IGNORECASE)

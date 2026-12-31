@@ -13,7 +13,7 @@ const LABEL_BY_STATUS: Record<string, string> = {
   completed: 'Completed',
   partial: 'Partial',
   failed: 'Failed',
-  lost_confirmation: 'Lost',
+  lost_confirmation: 'Unconfirmed',
 };
 
 interface OutcomeBadgeProps {

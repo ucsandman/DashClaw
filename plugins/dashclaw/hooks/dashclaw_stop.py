@@ -37,6 +37,7 @@ import urllib.error
 # Import the shared HTTP retry helper from the sibling intel package.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from dashclaw_agent_intel.http_client import request_with_retry, encode_json_body
+from dashclaw_agent_intel.command_mask import scrub_command_text
 from dashclaw_agent_intel.stop_state import (
     log_hook_error as _log_hook_error,
     read_cursor as _read_cursor,
@@ -58,6 +59,7 @@ from dashclaw_agent_intel.stop_transcript import (
     resolve_turn_start as _resolve_turn_start,
     collect_turn_usage as _collect_turn_usage,
     collect_turn_tool_uses as _collect_turn_tool_uses,
+    collect_tool_outcomes as _collect_tool_outcomes,
     is_governed_tool_name as _is_governed_tool_name,
     turn_assistant_text as _turn_assistant_text,
     extract_assumptions as _extract_assumptions,
@@ -263,13 +265,40 @@ def _apply_text_only(tokens_in, tokens_out, model, session_id):
     _log_orphan_tokens(tokens_in, tokens_out, model, session_id)
 
 
-def _apply(action_ids, tokens_in, tokens_out, model, session_id=""):
+MAX_SUMMARY = 500
+
+
+def _transcript_outcomes(entries, action_ids, session_id):
+    """Map action_id -> (status, summary) as far as the transcript shows it.
+
+    PostToolUse and PostToolUseFailure report most outcomes before this hook
+    runs, and the server keeps those. What is left had no report: the user
+    interrupted it, or the installation has no failure event yet. The
+    transcript says how some of those ended. Fail-silent: {} on any error."""
+    try:
+        wanted = set(action_ids)
+        by_tool_use = {
+            tu: aid for tu, aid in _read_turn_session_tool_map(session_id).items() if aid in wanted
+        }
+        found = _collect_tool_outcomes(entries, by_tool_use)
+        return {
+            by_tool_use[tu]: (status, scrub_command_text(summary, True)[:MAX_SUMMARY] if summary else None)
+            for tu, (status, summary) in found.items()
+        }
+    except Exception as e:
+        _log_hook_error("transcript_outcomes -> " + type(e).__name__ + ": " + str(e))
+        return {}
+
+
+def _apply(action_ids, tokens_in, tokens_out, model, session_id="", entries=()):
     """Distribute token usage across the turn's action_ids and request a
     server-side conditional close on each.
 
     The server honors `close_if_running: true` atomically — close fields
     (status/output_summary/timestamp_end) only apply when the row is still
-    `running`, so a concurrent PostToolUse PATCH can never be clobbered. Token
+    `running`, so a concurrent PostToolUse PATCH can never be clobbered. The
+    status comes from the transcript; a call it says nothing about is closed as
+    unconfirmed, never as completed. Token
     fields apply unconditionally via COALESCE. Safe to send on every action —
     no per-action GET required."""
     has_tokens = tokens_in > 0 or tokens_out > 0
@@ -284,8 +313,9 @@ def _apply(action_ids, tokens_in, tokens_out, model, session_id=""):
     in_parts = _distribute(tokens_in, n) if has_tokens else [0] * n
     out_parts = _distribute(tokens_out, n) if has_tokens else [0] * n
     ts_end = datetime_now_iso()
+    outcomes = _transcript_outcomes(entries, action_ids, session_id)
     for idx, aid in enumerate(action_ids):
-        body = _patch_body_for(in_parts[idx], out_parts[idx], model, has_tokens, ts_end)
+        body = _patch_body_for(in_parts[idx], out_parts[idx], model, has_tokens, ts_end, outcomes.get(aid))
         _patch_action(aid, body)
 
 
@@ -600,7 +630,7 @@ def main():
     last_uuid = _read_cursor(session_id)
     tokens_in, tokens_out, model, new_cursor = _collect_turn_usage(entries, last_uuid)
 
-    _apply(action_ids, tokens_in, tokens_out, model, session_id)
+    _apply(action_ids, tokens_in, tokens_out, model, session_id, entries)
 
     # Coverage truth (v4.2): report this turn's expected-vs-recorded governed
     # tool_use counts. Fail-silent; skipped when the turn governed nothing.

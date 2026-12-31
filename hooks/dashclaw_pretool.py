@@ -76,7 +76,8 @@ _IGNORED_SETTINGS, _UNREAD_FILES = settings_files.load(__file__)
 from dashclaw_agent_intel import classify_bash, scan_file_operation, classify_tool, McpHealthMonitor
 from dashclaw_agent_intel.bash_classifier import is_bounded_rm, is_regenerable_artifact_rm
 from dashclaw_agent_intel.command_mask import (
-    scrub_command_text, scrub_edit_values, scrub_file_values, scrub_quoted_values, scrub_values)
+    ENV_FILE, mask_env_value, mask_text_value, scrub_command_text, scrub_edit_values, scrub_file_values,
+    scrub_quoted_values, scrub_values)
 from dashclaw_agent_intel.command_parser import parse_command
 from dashclaw_agent_intel.written_paths_ledger import (
     extract_exec_candidates,
@@ -2318,7 +2319,7 @@ _ACT_SCRUB_KV = re.compile(
     r"(password|token|secret)(?:=|[ \t]+=[ \t]*)(?!\$\(|`|>)[^\s&\"';|]+", re.IGNORECASE)
 
 
-def _scrub_act_text(text):
+def _scrub_act_text(text, path=""):
     """Mask secret-looking substrings before the act leaves the machine.
     Scrub BEFORE capping: a redaction can lengthen the text past the server cap."""
     if not text:
@@ -2326,7 +2327,7 @@ def _scrub_act_text(text):
     text = scrub_quoted_values(text)
     for pattern, replacement in _ACT_SCRUB_PATTERNS:
         text = pattern.sub(replacement, text)
-    return _ACT_SCRUB_KV.sub(lambda m: m.group(1) + "=[REDACTED]", text)
+    return _ACT_SCRUB_KV.sub(mask_env_value if ENV_FILE.search(path) else mask_text_value, text)
 
 
 def _resolve_local_script_path(cand):
@@ -2462,7 +2463,8 @@ def _build_act(tool_name, tool_input):
                 "bytes": len(content.encode("utf-8", errors="ignore")),
             },
         }
-        excerpt = _clip_units(_scrub_act_text(_scrub_written(tool_name, tool_input, content, path)), _ACT_FILE_EXCERPT_CAP)
+        content = _scrub_written(tool_name, tool_input, content, path)
+        excerpt = _clip_units(_scrub_act_text(content, path), _ACT_FILE_EXCERPT_CAP)
         return _bind_act({"kind": "file", "file": {**original["file"], "content_excerpt": excerpt}}, original)
     return None
 
@@ -2679,6 +2681,20 @@ def _attach_attestation(context, data):
         context["harness_version"] = version
 
 
+def _attach_working_folder(context, tool_name):
+    """Say which folder a shell command runs in, so the decision page can show it.
+    A command such as `npm test` means little without it, and nothing else in the
+    record names it. File tools send their own path, and other tools have no
+    folder, so only the shell tools send this. Display only: the server grades
+    nothing by it. Masked like the command, and left out when it is too long to
+    be stored, because half a path names another folder."""
+    if tool_name not in ("Bash", "PowerShell") or not isinstance(_HOOK_CWD, str):
+        return
+    folder = scrub_command_text(_HOOK_CWD)
+    if folder and _clip_units(folder, 1024) == folder:
+        context["cwd"] = folder
+
+
 def _attach_subagent_provenance(context, data, tool_name):
     """Sub-agent provenance. Claude Code puts agent_id / agent_type on hook stdin
     ONLY when the call fires inside a sub-agent. We keep the governed agent_id =
@@ -2806,6 +2822,7 @@ def main():
     context = _build_guard_context(tool_name, tool_info, enrichment, tool_input)
     _attach_harness_session(context)
     _attach_attestation(context, data)
+    _attach_working_folder(context, tool_name)
     _attach_autoscan_content(context, tool_name, tool_input)
     _attach_subagent_provenance(context, data, tool_name)
     _attach_client_capabilities(context, tool_name, tool_input)
