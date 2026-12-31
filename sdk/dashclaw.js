@@ -199,10 +199,10 @@ function scrubQuotedValues(text) {
 // In these languages a backtick opens a plain string. In shell, Ruby, PHP, Perl, a
 // Makefile or a CI file it runs a command, so any other file keeps it visible.
 const BACKTICK_STRING_FILE_RE = /\.(?:[cm]?[jt]sx?|go|vue|svelte|astro|html?)$/i;
-// A backtick that closes a string is followed by an operator, a bracket, a space or
-// a keyword, so such text is code. Quotes, tags, `{` and `*/` can end the string,
-// comment or markup the backtick stands in, so a value that holds one stays visible.
-const BACKTICK_VALUE_RE = /((?:password|token|secret)[ \t]*=[ \t]*)`(?!(?:as|extends|implements|in|instanceof|is|of|satisfies|then)(?![a-z0-9_])|[-\s()[\]},;.?:&|=<>+*/%^!])(?:[^`\\"'<>{*\r\n]|\*(?!\/)|\\(?![`\r\n]))+`/gi;
+// The backtick may also close a string, or stand in a comment, a regex or markup, and
+// then code follows it. So only a value made of the characters of a key or token
+// counts: code needs a space, a bracket, a quote or a semicolon to do anything.
+const BACKTICK_VALUE_RE = /((?:password|token|secret)[ \t]*=[ \t]*)`[a-z0-9_][a-z0-9_.+/=~-]*`/gi;
 // What may stand before the key: no quote, slash or other backtick, or a // comment.
 const BACKTICK_LEAD_RE = /^(?:[ \t]*\/\/[^"'`]*|[^"'`/]*)$/;
 
@@ -225,7 +225,7 @@ function scrubBacktickValues(text) {
 // In a settings file `password= x` is a setting, while a shell runs x. A shell can
 // source .env and .conf files, so those keep the rule for other text.
 const SETTINGS_FILE_RE = /\.(ini|cfg|properties|toml)$/i;
-const SETTING_RE = /(?<![^\n])(?<!\\\n)(?<!\\\r\n)([ \t]*)([a-z0-9_.:/-]*(?:password|token|secret)[ \t]*=(?:[ \t]*\\?\r?\n[ \t]+(?![\[#]|[a-z0-9_.:/-]+[ \t]*=[ \t]*[^\s=])|[ \t]+))(?:(?!\$\(|`|>)[^\s&"';|]+|"(?!\$)(?:[^"\\`$\r\n]|\\(?!["`$\r\n])|\$(?![({]))+"|'[^'\r\n]+')/gi;
+const SETTING_RE = /(?<![^\n])(?<!\\\n)(?<!\\\r\n)([ \t]*)([a-z0-9_./-]*(?:password|token|secret)[ \t]*=)(?:([ \t]+)((?!\$\(|`|>)(?:[^\s&"';|\\]|\\(?!\r?\n|$))+|"(?!\$)(?:[^"\\`$\r\n]|\\(?!["`$\r\n])|\$(?![({]))+"|'[^'\r\n]+')|([ \t]*(\\?)\r?\n[ \t]+)(?![a-z0-9_./-]+[ \t]*=[ \t]*[^\s=])[a-z0-9_.+/=~-]+(?=[ \t]*(?:\r?\n|$)))/gi;
 
 /**
  * Mask `password= x`, and a value on the next line, in a settings file. Only a
@@ -233,14 +233,17 @@ const SETTING_RE = /(?<![^\n])(?<!\\\n)(?<!\\\r\n)([ \t]*)([a-z0-9_.:/-]*(?:pass
  * something, and so may an indented line of an .ini or .cfg value or a line of a
  * triple quoted string. An excerpt may start in the middle of a line, so its start
  * does not count, and TOML has no bare text, so there a bare word is no setting.
+ * Only .ini and .cfg carry a value over to the next line without a backslash.
  */
 function scrubSettings(text, path) {
   const type = SETTINGS_FILE_RE.exec(path)?.[1].toLowerCase();
   if (!type || /"""|'''/.test(text)) return text;
-  return text.replace(SETTING_RE, (match, indent, key, index) => {
-    const quote = /["']$/.exec(match)?.[0] ?? '';
-    if (index === 0 || (indent && (type === 'ini' || type === 'cfg')) || (type === 'toml' && !quote)) return match;
-    return `${indent}${key}${quote}[REDACTED]${quote}`;
+  const isIni = type === 'ini' || type === 'cfg';
+  return text.replace(SETTING_RE, (match, indent, key, space, value, nextLine, backslash, index) => {
+    if (index === 0 || (isIni && indent)) return match;
+    if (nextLine) return type !== 'toml' && (isIni || backslash) ? `${indent}${key}${nextLine}[REDACTED]` : match;
+    const quote = /^["']/.exec(value)?.[0] ?? '';
+    return type === 'toml' && !quote ? match : `${indent}${key}${space}${quote}[REDACTED]${quote}`;
   });
 }
 

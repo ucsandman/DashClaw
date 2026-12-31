@@ -153,13 +153,11 @@ def _scrub_quoted_values(text):
 # In these languages a backtick opens a plain string. In shell, Ruby, PHP, Perl, a
 # Makefile or a CI file it runs a command, so any other file keeps it visible.
 _BACKTICK_STRING_FILE_PATTERN = re.compile(r"\.(?:[cm]?[jt]sx?|go|vue|svelte|astro|html?)\Z", re.IGNORECASE)
-# A backtick that closes a string is followed by an operator, a bracket, a space or
-# a keyword, so such text is code. Quotes, tags, `{` and `*/` can end the string,
-# comment or markup the backtick stands in, so a value that holds one stays visible.
+# The backtick may also close a string, or stand in a comment, a regex or markup, and
+# then code follows it. So only a value made of the characters of a key or token
+# counts: code needs a space, a bracket, a quote or a semicolon to do anything.
 _SCRUB_BACKTICK_PATTERN = re.compile(
-    r"((?:password|token|secret)[ \t]*=[ \t]*)`"
-    r"(?!(?:as|extends|implements|in|instanceof|is|of|satisfies|then)(?![a-z0-9_])|[-\s()\[\]},;.?:&|=<>+*/%^!])"
-    r"(?:[^`\\\"'<>{*\r\n]|\*(?!/)|\\(?![`\r\n]))+`", re.IGNORECASE)
+    r"((?:password|token|secret)[ \t]*=[ \t]*)`[a-z0-9_][a-z0-9_.+/=~-]*`", re.IGNORECASE | re.ASCII)
 # What may stand before the key: no quote, slash or other backtick, or a // comment.
 _BACKTICK_LEAD_PATTERN = re.compile(r"(?:[ \t]*//[^\"'`]*|[^\"'`/]*)\Z")
 
@@ -185,9 +183,10 @@ def _scrub_backtick_values(text):
 # source .env and .conf files, so those keep the rule for other text.
 _SETTINGS_FILE_PATTERN = re.compile(r"\.(ini|cfg|properties|toml)\Z", re.IGNORECASE)
 _SCRUB_SETTING_PATTERN = re.compile(
-    r"(?<![^\n])(?<!\\\n)(?<!\\\r\n)([ \t]*)([a-z0-9_.:/-]*(?:password|token|secret)[ \t]*="
-    r"(?:[ \t]*\\?\r?\n[ \t]+(?![\[#]|[a-z0-9_.:/-]+[ \t]*=[ \t]*[^\s=])|[ \t]+))"
-    r"(?:(?!\$\(|`|>)[^\s&\"';|]+|\"(?!\$)(?:[^\"\\`$\r\n]|\\(?![\"`$\r\n])|\$(?![({]))+\"|'[^'\r\n]+')",
+    r"(?<![^\n])(?<!\\\n)(?<!\\\r\n)([ \t]*)([a-z0-9_./-]*(?:password|token|secret)[ \t]*=)"
+    r"(?:([ \t]+)((?!\$\(|`|>)(?:[^\s&\"';|\\]|\\(?!\r?\n|\Z))+"
+    r"|\"(?!\$)(?:[^\"\\`$\r\n]|\\(?![\"`$\r\n])|\$(?![({]))+\"|'[^'\r\n]+')"
+    r"|([ \t]*(\\?)\r?\n[ \t]+)(?![a-z0-9_./-]+[ \t]*=[ \t]*[^\s=])[a-z0-9_.+/=~-]+(?=[ \t]*(?:\r?\n|\Z)))",
     re.IGNORECASE)
 
 
@@ -197,17 +196,25 @@ def _scrub_settings(text, path):
     something, and so may an indented line of an .ini or .cfg value or a line of a
     triple quoted string. An excerpt may start in the middle of a line, so its start
     does not count, and TOML has no bare text, so there a bare word is no setting.
+    Only .ini and .cfg carry a value over to the next line without a backslash.
     Node parity: sdk/dashclaw.js scrubSettings."""
     file_type = _SETTINGS_FILE_PATTERN.search(path)
     if not file_type or '"""' in text or "'''" in text:
         return text
     kind = file_type.group(1).lower()
+    is_ini = kind in ("ini", "cfg")
 
     def mask(match):
-        quote = match.group(0)[-1] if match.group(0)[-1] in "\"'" else ""
-        if match.start() == 0 or (match.group(1) and kind in ("ini", "cfg")) or (kind == "toml" and not quote):
+        indent, key, space, value, next_line, backslash = match.groups()
+        if match.start() == 0 or (is_ini and indent):
             return match.group(0)
-        return f"{match.group(1)}{match.group(2)}{quote}[REDACTED]{quote}"
+        if next_line:
+            carried = kind != "toml" and (is_ini or backslash)
+            return f"{indent}{key}{next_line}[REDACTED]" if carried else match.group(0)
+        quote = value[0] if value[0] in "\"'" else ""
+        if kind == "toml" and not quote:
+            return match.group(0)
+        return f"{indent}{key}{space}{quote}[REDACTED]{quote}"
 
     return _SCRUB_SETTING_PATTERN.sub(mask, text)
 
