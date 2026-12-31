@@ -13,6 +13,7 @@ Exit codes:
 import base64
 import hashlib
 import hmac
+import itertools
 import json
 import os
 import re
@@ -22,10 +23,35 @@ import subprocess
 import sys
 import tempfile
 import time
+import types
 import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+
+
+def _end_without_a_verdict(kind, error, _trace, this_file=os.path.abspath(__file__)):
+    """An error before main() runs, for example in a half copied installation.
+    Python would exit with 1, and Claude Code runs the tool call on that."""
+    code = 2
+    try:
+        sys.stderr.write("[DashClaw] The hook could not start: %s: %s\n" % (kind.__name__, error))
+        # The package itself may be what does not load, so take its place: the
+        # settings need only one other file of it.
+        package = types.ModuleType("dashclaw_agent_intel")
+        package.__path__ = [os.path.join(os.path.dirname(this_file), "dashclaw_agent_intel")]
+        sys.modules["dashclaw_agent_intel"] = package
+        from dashclaw_agent_intel.settings_files import outcome_without_a_verdict
+        code = outcome_without_a_verdict(this_file)
+    except Exception:
+        if not ((os.environ.get("DASHCLAW_BASE_URL") or os.environ.get("DASHCLAW_URL")) and os.environ.get("DASHCLAW_API_KEY")):
+            code = 0
+    finally:
+        os._exit(code)
+
+
+if __name__ == "__main__":
+    sys.excepthook = _end_without_a_verdict
 
 # ---------------------------------------------------------------------------
 # Load settings files before reading config. dashclaw_agent_intel.settings_files
@@ -76,14 +102,38 @@ _IGNORED_SETTINGS, _UNREAD_FILES = settings_files.load(__file__)
 
 from dashclaw_agent_intel import classify_bash, scan_file_operation, classify_tool, McpHealthMonitor
 from dashclaw_agent_intel.bash_classifier import is_bounded_rm, is_regenerable_artifact_rm
-from dashclaw_agent_intel.command_mask import DESTRUCTIVE_TEXT, RUNS_STRINGS, CodeInValues, scrub_command_text
-from dashclaw_agent_intel.command_parser import parse_command
+from dashclaw_agent_intel.command_mask import DESTRUCTIVE_TEXT, RUNS_STRINGS, CodeInValues, looks_generated, scrub_command_text
+from dashclaw_agent_intel.secret_scan import (
+    _CURL_RE,
+    _MYSQL_RE,
+    _NOT_SECRET_NAME_RE,
+    _P_JOINED_RE,
+    _QUOTED,
+    _REDACTED,
+    _SECRET_NAME_END_RE,
+    _SECRET_TOKENS_NAME_RE,
+    _USER_FLAG_RE,
+    _case_mix,
+    _is_placeholder,
+    _is_secret_name,
+    _is_secret_value,
+    _looks_random,
+    _mask_flag,
+    _mask_found_group,
+    _norm_name,
+    _not_a_secret,
+    _runs_at,
+    known_secret_values,
+    mask_live_secrets,
+    scrub_shell_command,
+)
 from dashclaw_agent_intel.written_paths_ledger import (
-    extract_exec_candidates,
+    exec_candidates_in,
     grade_script_content,
     lookup_written_path,
 )
 from dashclaw_agent_intel.file_scanner import is_placeholder_path
+from dashclaw_agent_intel.settings_files import read_file
 from dashclaw_agent_intel.tool_recognizer import ungoverned_default_categories, evidence_send_rule
 from dashclaw_agent_intel.http_client import request_with_retry, env_retries, encode_json_body
 
@@ -132,6 +182,15 @@ def _env_seconds(name, default):
     return default
 
 
+def _current_folder():
+    """A command may delete the folder the hook is started in. Then no path is
+    inside the workspace."""
+    try:
+        return os.getcwd()
+    except OSError:
+        return os.path.join(os.sep, "no-current-folder")
+
+
 BASE_URL = _resolve_base_url(_BASE_URL_EXPLICIT, _URL_EXPLICIT).rstrip("/")
 API_KEY = os.environ.get("DASHCLAW_API_KEY") or ""
 AGENT_ID = _argv_agent_id() or os.environ.get("DASHCLAW_AGENT_ID") or "claude-code"
@@ -145,9 +204,9 @@ AGENT_ID = _argv_agent_id() or os.environ.get("DASHCLAW_AGENT_ID") or "claude-co
 # resolved env, so they only agree when they ARE the same installation.
 # (2026-07-27 incident: a co-installed instance consumed/overwrote the real
 # session's PostToolUse state file before it ever posted an artifact.)
-_INSTANCE_STATE_SUFFIX = hashlib.sha256((BASE_URL + "|" + AGENT_ID).encode("utf-8")).hexdigest()[:12]
+_INSTANCE_STATE_SUFFIX = hashlib.sha256((BASE_URL + "|" + AGENT_ID).encode("utf-8", "replace")).hexdigest()[:12]
 HOOK_MODE = os.environ.get("DASHCLAW_HOOK_MODE") or "enforce"
-WORKSPACE = os.environ.get("DASHCLAW_WORKSPACE") or os.getcwd()
+WORKSPACE = os.environ.get("DASHCLAW_WORKSPACE") or _current_folder()
 PERMISSION_MODE = os.environ.get("DASHCLAW_PERMISSION_MODE") or "danger"
 GUARD_TIMEOUT = _env_seconds("DASHCLAW_GUARD_TIMEOUT", 5.0)
 # Guard call retry count (extra attempts AFTER the first). Default 0: one
@@ -240,9 +299,13 @@ _ACT_SHELL_LANGUAGE = {"PowerShell": "powershell"}
 
 
 def log(msg):
-    """Print to stderr (visible to Claude Code user)."""
-    sys.stderr.write(msg + "\n")
-    sys.stderr.flush()
+    """Print to stderr (visible to Claude Code user). A closed stderr must not
+    change what happens to the call."""
+    try:
+        sys.stderr.write(msg + "\n")
+        sys.stderr.flush()
+    except (OSError, ValueError):
+        pass
 
 
 def _how_to_fail_open():
@@ -297,7 +360,7 @@ def derive_idempotency_key(parts):
         "%s=%s" % (k, parts.get(k) if parts.get(k) is not None else "")
         for k in sorted(parts)
     )
-    return hashlib.sha256(ordered.encode("utf-8")).hexdigest()
+    return hashlib.sha256(ordered.encode("utf-8", "replace")).hexdigest()
 
 
 def api_request(method, path, body=None, timeout=None, retries=2, distinguish_auth=False,
@@ -601,7 +664,7 @@ def _bash_path_boosts(risk_score: int, all_paths: list, redirect_targets: list) 
     return risk_score
 
 
-def _apply_script_then_execute(parsed, risk_score):
+def _apply_script_then_execute(command, risk_score):
     """Script-then-execute composition detection (spec
     docs/plans/2026-08-06-script-then-execute-spec.md): when this command
     executes a script the SESSION itself recently wrote, grade the script's
@@ -614,8 +677,11 @@ def _apply_script_then_execute(parsed, risk_score):
     try:
         if not _SESSION_ID:
             return risk_score, [], None
-        for cand in extract_exec_candidates(parsed or {}):
-            norm = lookup_written_path(_SESSION_ID, _INSTANCE_STATE_SUFFIX, cand, _HOOK_CWD)
+        for cand, folder in exec_candidates_in(command, _HOOK_CWD):
+            # A hit only ever raises the risk, so an unknown folder is looked up
+            # as the one the command started in.
+            norm = lookup_written_path(
+                _SESSION_ID, _INSTANCE_STATE_SUFFIX, cand, _HOOK_CWD if folder is None else folder)
             if not norm:
                 continue
             graded = grade_script_content(norm)
@@ -669,6 +735,11 @@ def _clip_units(text, cap):
     return text
 
 
+def _units(text):
+    """Length of text in UTF-16 code units."""
+    return len(text) + sum(1 for ch in text if ord(ch) > 0xFFFF)
+
+
 def _enrich_bash(tool_input: dict, tool_info: dict, label: str = "Bash") -> dict:
     """Run the command classifier and build enriched intel for a Bash or
     PowerShell tool call. PowerShell rides the same path: the classifier
@@ -710,7 +781,7 @@ def _enrich_bash(tool_input: dict, tool_info: dict, label: str = "Bash") -> dict
 
     # Script-then-execute composition (spec §3.3): a hit routes the script's
     # CONTENT grade into this call; a miss changes nothing.
-    risk_score, stx_validations, stx_target = _apply_script_then_execute(parsed, risk_score)
+    risk_score, stx_validations, stx_target = _apply_script_then_execute(command, risk_score)
 
     risk_score = min(risk_score, 100)
 
@@ -722,7 +793,7 @@ def _enrich_bash(tool_input: dict, tool_info: dict, label: str = "Bash") -> dict
         # 2000). The old 120-char slice amputated the very thing the approval
         # surfaces exist to show the operator (field report 2026-08-07: a Telegram
         # approval card cut a command mid-word, making it unjudgeable).
-        "declared_goal": _clip_units(label + ": " + scrub_command_text(command), 2000),
+        "declared_goal": _clip_units(label + ": " + _scrub_shell_command(command), 2000),
         # A shell redirection target is a write path; forward it as `target` so a
         # protected_path policy can gate `echo secret > app/secrets/x` style writes.
         # A script-then-execute hit forwards the script path instead, so
@@ -735,7 +806,7 @@ def _enrich_bash(tool_input: dict, tool_info: dict, label: str = "Bash") -> dict
                 "risk_score": bash_intel["risk_score"],
                 "reversible": bash_intel["reversible"],
                 "validations": [
-                    {k: scrub_command_text(v) if isinstance(v, str) else v for k, v in found.items()}
+                    {k: _scrub_shell_command(v) if isinstance(v, str) else v for k, v in found.items()}
                     for found in bash_intel["validations"] + stx_validations
                 ],
             },
@@ -804,10 +875,14 @@ def _enrich_patch(tool_name: str, entries: list, tool_info: dict) -> dict:
     out = _enrich_file(
         tool_name, {"file_path": primary["path"], "content": primary["content"]}, tool_info)
     count = len(entries)
+    kept = _patch_files_kept(entries, _patch_file_act(entries)[2])
+    missing = count - len(kept)
+    note = "" if not missing else ". %d file%s of this patch %s not in the list the guard got." % (
+        missing, "" if missing == 1 else "s", "is" if missing == 1 else "are")
     out["declared_goal"] = _clip_units("%s (%d file%s): %s" % (
         tool_name, count, "" if count == 1 else "s",
-        ", ".join("%s %s" % (e["op"], e["path"]) for e in entries)), 2000)
-    out["write_paths"] = [_clip_units(e["path"], _ACT_PATH_CAP) for e in entries[:_ACT_PATHS_MAX]]
+        ", ".join("%s %s" % (e["op"], e["path"]) for e in kept)), 2000 - len(note)) + note
+    out["write_paths"] = [_clip_units(e["path"], _ACT_PATH_CAP) for e in kept]
     return out
 
 
@@ -1380,7 +1455,7 @@ def _db_containment_available(tool_name, tool_input):
     command = _bash_command(tool_input)
     if not command or not dashclaw_db_containment.is_db_command(command):
         return False
-    if dashclaw_db_containment.has_pg_url_literal(command) or scrub_command_text(command) != command:
+    if dashclaw_db_containment.has_pg_url_literal(command) or _scrub_shell_command(command) != command:
         return False
     prod_url = dashclaw_db_containment.detect_db_target(command, WORKSPACE)
     return prod_url is not None and dashclaw_db_containment.stays_on_copy(command, prod_url, _HOOK_CWD, WORKSPACE)
@@ -1985,7 +2060,7 @@ def _handle_contained_db(guard_resp, tool_name, tool_input, tool_use_id, action_
                              "the command carries an inline connection string, which the "
                              "ledger redacts — it could be staged but never replayed "
                              "byte-exact, so it belongs on the approval rail")
-    if scrub_command_text(command) != command:
+    if _scrub_shell_command(command) != command:
         _fail_db_containment(tool_use_id, action_id,
                              "the command carries a secret, which is masked in the ledger "
                              "-- it could be staged but never replayed as written, so it "
@@ -2367,13 +2442,20 @@ def _read_hook_input():
     cannot govern it, which the old blanket exit 0 made indistinguishable from
     "not governed" (client fail-open review, 2026-08-11)."""
     try:
-        raw = sys.stdin.buffer.read().decode("utf-8-sig").strip()
+        raw = sys.stdin.buffer.read()
     except Exception:
         sys.exit(0)
-    if not raw:
+    if not raw.strip():
         return {}
     try:
-        return json.loads(raw)
+        data = json.loads(raw.decode("utf-8-sig").strip() or "{}")
+        if not isinstance(data, dict):
+            raise ValueError("not an object")
+        # Python stops at about 1000 calls inside each other, and the reader above
+        # got close to that on an input this deep. Writing it again needs a few
+        # calls more than reading it did.
+        sys.setrecursionlimit(max(sys.getrecursionlimit(), 4000))
+        return data
     except Exception:
         _exit_ungovernable(
             "the hook received a tool payload it could not parse, so this call was NOT governed.",
@@ -2398,29 +2480,14 @@ def _enrich_tool(tool_name, tool_input, tool_info):
     return _enrich_default(tool_name, tool_input, tool_info)
 
 
+# Two sizes for a command: what every server reads, and what one reads that says
+# `long_command`. The server's copy of the numbers is app/lib/act-limits.ts. It
+# takes a command of either length, or one character less, as cut.
 _ACT_COMMAND_CAP = 8192
+_ACT_LONG_COMMAND_CAP = 32768
 _ACT_FILE_EXCERPT_CAP = 4096
 _ACT_SCRIPT_EXCERPT_CAP = 6144
 _ACT_SCRIPT_MAX_BYTES = 64 * 1024
-
-# What stands in .env.example and in instructions where the secret will go:
-# your-key-here, changeme, xxx, <token>, "...". Whole values only, plain words
-# only: a digit run or an odd character makes it somebody's password.
-_PLACEHOLDER_RE = re.compile(
-    r"<[A-Za-z][\w -]{0,60}>?|x{3,}|\*{3,}|\.{3,}|-{3,}|_{3,}|"
-    r"change[-_ ]?(?:me|this|it)|replace[-_ ]?(?:me|this)|placeholder|example|dummy|todo|tbd|fixme|redacted|"
-    r"(?:your|insert|replace|enter|paste|put|change)(?:[-_ ](?:[a-z]{1,20}|[0-9]{1,3})){1,8}|"
-    r"(?:my|the|some|a|an|test|fake|dummy|example|sample)(?:[-_ ][a-z]{1,20}){0,5}[-_ ](?:key|token|secret|password|value)|"
-    r"(?:[a-z]{1,20}[-_ ]){1,8}here", re.IGNORECASE)
-
-# sk-xxxxxxxx, ghp_your_token_here: the shape of a key with nothing in it.
-_KEY_PREFIX_RE = re.compile(r"(?:sk-(?:ant-|proj-)?|(?:sk|rk)_(?:live|test)_|whsec_|gh[pousr]_|github_pat_|glpat-|npm_|"
-                            r"xox[abprs]-|oc_live_|AKIA|ASIA|AIza)(x{3,}|(?:your|here)[A-Za-z_-]*|[A-Za-z_-]+[-_]here)\Z", re.IGNORECASE)
-
-
-def _is_placeholder(value):
-    v = value.strip()
-    return len(v) <= 200 and bool(_PLACEHOLDER_RE.fullmatch(v) or _KEY_PREFIX_RE.match(v))
 
 
 def _scrub_act_text(text):
@@ -2437,10 +2504,12 @@ _ACT_TOOL_INPUT_CAP = 8192
 _ACT_TOOL_NAME_CAP = 256
 _ACT_URL_CAP = 2048
 _ACT_PATH_CAP = 1024
-# The server rejects an act whose JSON is over 16 KB (ACT_TOO_LARGE). The
-# input excerpt is JSON inside JSON, so each quote and backslash in it costs
-# two characters on the wire: fit to a budget below the ceiling.
+# The server rejects an act whose JSON is too long (ACT_TOO_LARGE): 64 KB for one
+# that says `long_command`, 16 KB for an older one. The input excerpt is JSON
+# inside JSON, so each quote and backslash in it costs two characters on the
+# wire: fit to a budget below the ceiling, with room for the fingerprint.
 _ACT_SERIALIZED_BUDGET = 15 * 1024
+_ACT_LONG_SERIALIZED_BUDGET = 63 * 1024
 # Upper bound on the text one call's secret scan reads (keeps the hook's own
 # time flat on a multi-megabyte tool argument).
 _SECRET_SCAN_BUDGET = 256 * 1024
@@ -2520,9 +2589,18 @@ def _resolve_patch_path(path):
     return os.path.normpath(os.path.join(_HOOK_CWD, path))
 
 
+_KEY_FILE_RE = re.compile(r"\.(?:pem|key|p12|pfx|jks|keystore|ppk|kdbx)$|(?:^|/)id_(?:rsa|dsa|ecdsa|ed25519)|(?:^|/)secrets/", re.IGNORECASE)
+# What decides how code is built, deployed or run by itself.
+_INFRA_FILE_RE = re.compile(
+    r"(?:^|/)(?:\.github|\.gitlab|\.circleci|\.buildkite|\.husky|\.claude|\.codex|\.git|terraform|infra(?:structure)?|k8s|"
+    r"kubernetes|helm|ansible|cron|drizzle|migrations|auth|billing)/|"
+    r"(?:^|/)(?:\.gitlab-ci\.ya?ml|jenkinsfile|azure-pipelines\.ya?ml|dockerfile[^/]*|(?:docker-)?compose[^/]*\.ya?ml|vercel\.json|"
+    r"netlify\.toml|fly\.toml|makefile|package\.json|middleware\.[jt]s|openclaw\.json|\.mcp\.json)$|\.tf(?:vars)?$", re.IGNORECASE)
+
+
 def _patch_entry_rank(entry):
-    """Most consequential file first: it becomes act.file.path, and it is the
-    last to be dropped when a huge patch does not fit the server caps."""
+    """Most consequential file first: it becomes act.file.path, and it is among
+    the last to be dropped when a huge patch does not fit the server caps."""
     path = entry["path"]
     outside = path.startswith("~")
     if _HOOK_CWD and not outside:
@@ -2531,11 +2609,27 @@ def _patch_entry_rank(entry):
             path = path[len(root):]  # a folder above the project says nothing about the file
         else:
             outside = True
-    if _is_secret_read_path(path) or _is_sensitive_path(path):
+    path = path.replace("\\", "/")
+    if _is_secret_read_path(path) or _KEY_FILE_RE.search(path):
         return 0
-    if outside:
+    if _INFRA_FILE_RE.search(path):
         return 1
-    return 2 if entry["op"] == "delete" else 3
+    if _is_sensitive_path(path):
+        return 2  # src/secret-list.ts: only the name says so
+    if outside:
+        return 3
+    return 4 if entry["op"] == "delete" else 5
+
+
+def _patch_files_kept(entries, count):
+    """The `count` entries a list has room for. The kinds of protected file take
+    turns, so a hundred files of one kind do not push out the only one of
+    another."""
+    if count >= len(entries):
+        return entries
+    kinds = [[e for e in entries if _patch_entry_rank(e) == rank] for rank in range(6)]
+    order = [e for turn in itertools.zip_longest(*kinds[:5]) for e in turn if e is not None] + kinds[5]
+    return sorted(order[:count], key=_patch_entry_rank)
 
 
 def _patch_entries(tool_name, tool_input):
@@ -2549,12 +2643,8 @@ def _patch_entries(tool_name, tool_input):
     return sorted(entries, key=_patch_entry_rank)
 
 
-def _build_patch_act(entries, tool_name, tool_input):
-    """A file act for a patch: `path` and `op` describe the first entry and
-    `paths` lists every file when there is more than one. The content starts
-    with the first file's added lines; the other files' follow, each under a
-    `*** <path>` line, so an approval covers what the whole patch adds. Lines
-    the patch removes are not in the act, so the fingerprint covers them."""
+def _patch_file_act(entries):
+    """(act, original, how many files it names) for a patch, see _build_patch_act."""
     primary = entries[0]
     content = "\n".join([primary["content"]] + [
         "*** %s\n%s" % (e["path"], e["content"]) for e in entries[1:] if e["content"]])
@@ -2569,16 +2659,28 @@ def _build_patch_act(entries, tool_name, tool_input):
         "path": _clip_units(primary["path"], _ACT_PATH_CAP),
         "content_excerpt": _scrub_excerpt(content, _ACT_FILE_EXCERPT_CAP),
     }, content)
-    original = {"kind": "file", "file": whole}
+    kept = 1
     if len(entries) > 1:
         whole["paths"] = [e["path"] for e in entries]
-        paths = [_clip_units(p, _ACT_PATH_CAP) for p in whole["paths"][:_ACT_PATHS_MAX]]
-        act["file"]["paths"] = paths
-        while len(paths) > 1 and _wire_length(act) > _ACT_SERIALIZED_BUDGET:
-            paths.pop()
-        # Which file is deleted and which is written.
-        if len({e["op"] for e in entries}) > 1:
-            original["ops"] = [e["op"] for e in entries]
+        kept = min(len(entries), _ACT_PATHS_MAX)
+        while True:
+            act["file"]["paths"] = [_clip_units(e["path"], _ACT_PATH_CAP) for e in _patch_files_kept(entries, kept)]
+            if kept <= 1 or _wire_length(act) <= _act_budget():
+                break
+            kept -= 1
+    return act, {"kind": "file", "file": whole}, kept
+
+
+def _build_patch_act(entries, tool_name, tool_input):
+    """A file act for a patch: `path` and `op` describe the first entry and
+    `paths` lists every file when there is more than one. The content starts
+    with the first file's added lines; the other files' follow, each under a
+    `*** <path>` line, so an approval covers what the whole patch adds. Lines
+    the patch removes are not in the act, so the fingerprint covers them."""
+    act, original, _kept = _patch_file_act(entries)
+    # Which file is deleted and which is written.
+    if len({e["op"] for e in entries}) > 1:
+        original["ops"] = [e["op"] for e in entries]
     text = _patch_text(tool_name, tool_input)
     if any(line.startswith("-") for line in text.split("\n")):
         original["patch"] = text
@@ -2631,6 +2733,8 @@ def _is_secret_read_path(path):
 # assignments and headers, passwords in commands and addresses, everything
 # under a secret-named key, and the literal values of this machine's own
 # secrets (secret-named environment variables and the project's .env files).
+# The certain part of it, which commands and tool output get too, is in
+# dashclaw_agent_intel/secret_scan.py.
 #
 # Two rules shape every pattern below:
 #   - Text that DOES something must survive (rm -rf ~, DROP TABLE users): the
@@ -2638,68 +2742,16 @@ def _is_secret_read_path(path):
 #   - Repeats are bounded, or cannot start again inside their own match, so the
 #     time stays linear in the text whatever the text is.
 
-_REDACTED = "[REDACTED]"
 _SECRETS_FOUND_MAX = 100000  # the server refuses a larger count
 _URL_SCAN_CAP = 64 * 1024
 
-_SECRET_TOKEN_PATTERNS = [
-    re.compile(r"-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY-----.*?(?:-----END [A-Z0-9 ]{0,40}PRIVATE KEY-----|\Z)", re.DOTALL),
-    re.compile(r"oc_live_[A-Za-z0-9_-]+"),
-    re.compile(r"(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{10,}"),
-    re.compile(r"\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{4,}"),
-    re.compile(r"\bwhsec_[A-Za-z0-9]{8,}"),
-    re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}"),
-    re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}"),
-    re.compile(r"\bglpat-[A-Za-z0-9_-]{16,}"),
-    re.compile(r"\bnpm_[A-Za-z0-9]{20,}"),
-    re.compile(r"\bSG\.[A-Za-z0-9_-]{16,64}\.[A-Za-z0-9_-]{16,}"),
-    re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{8,}\b"),
-    re.compile(r"\bAIza[0-9A-Za-z_-]{20,}"),
-    re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}"),
-    re.compile(r"\beyJ[A-Za-z0-9_-]{10,512}\.[A-Za-z0-9_-]{10,8192}\.[A-Za-z0-9_-]{5,1024}"),
-    re.compile(r"\b[0-9]{8,10}:[A-Za-z0-9_-]{35}(?![A-Za-z0-9_-])"),  # Telegram bot
-]
 
-# --- names
-
-_SECRET_NAME_END_RE = re.compile(
-    r"(?:pass(?:word|wd|phrase|code)s?|(?:^|[^a-z]|db|user|root|admin|smtp|redis|mysql)pass|pwd|secrets?|"
-    r"api_?keys?|access_?keys?|private_?keys?|credentials?|creds|"
-    r"(?:encryption|signing|master|session|service|deploy|account|storage)_?key|"
-    r"authorization|bearer|token|jwt|cookies?|(?:^|_)(?:otp|totp|cvv|cvc))$",
-    re.IGNORECASE)
-_SECRET_NAME_INNER_RE = re.compile(
-    r"(?:secret|token|password|api_?key|private_?key|access_?key)_", re.IGNORECASE)
-_SECRET_TOKENS_NAME_RE = re.compile(
-    r"(?:api|access|refresh|auth|bot|bearer|session|secret|personal|deploy)_tokens$", re.IGNORECASE)
-# Names that contain a secret word and are not credentials: paging and usage
-# tokens, and names OF a secret (its id, path, url, header) rather than its value.
-_NOT_SECRET_NAME_RE = re.compile(
-    r"^(?:next|prev|previous|page|continuation|pagination|sync|resume|start|end|max|min|num|total|"
-    r"input|output|prompt|completion|cache|csrf)(?:_?page)?_?tokens?$|tokens$|"
-    r"_(?:count|limit|type|budget|usage|id|ids|name|names|arn|path|file|version|url|uri|endpoint|"
-    r"header|field|param|env|var|prefix|length|expiry|expires|expires_in|ttl|scopes?|stdin|"
-    r"policy|reset|rotation|manager|store|hint|strength|rules?|required|enabled|status|mode|format|"
-    r"algorithm|provider|engine|symbol|address|decimals|amount|index|in|out|at)$",
-    re.IGNORECASE)
-# STRIPE_KEY=...: an environment name ending in KEY, other than the open kinds.
-_ENV_KEY_NAME_RE = re.compile(
-    r"^(?!.*(?:PUBLIC|PUBLISHABLE|ANON|PRIMARY|FOREIGN|SORT|CACHE|PARTITION|ISSUE|OBJECT|HOT|ROW)_KEY$)"
-    r"[A-Z][A-Z0-9_]{0,80}_KEY$")
 _AUTH_NAME_RE = re.compile(r"(?:^|_)auth$", re.IGNORECASE)
 _PASSWORD_NAME_RE = re.compile(r"pass|pwd", re.IGNORECASE)
-_CAMEL_BOUNDARY_RE = re.compile(r"(?<=[a-z0-9])(?=[A-Z])")
-_SECRET_WORD_RE = re.compile(r"secret|token|pass|pwd|key|credential|authorization|bearer", re.IGNORECASE)
 _NAME_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-"
 
 # --- values
 
-# A reference to a secret is not the secret: $TOKEN, ${TOKEN}, <token>,
-# {{token}}, process.env.X, an already-masked value. In running text only the
-# start of the value is known, so the start decides.
-_NOT_A_SECRET_VALUE_RE = re.compile(
-    r"^(?:\[REDACTED|\$(?:[A-Z_][A-Z0-9_]*(?![\w])|[a-z_]+(?![\w])|env:|\{|\(|$)|`|<|\{\{|\{[A-Za-z_]\w*\}|%7B|%24|"
-    r"\*{3,}|(?i:process\.env|os\.environ|import\.meta\.env|env\.|(?:null|none|nil|true|false|undefined)$))")
 # As the whole value of an argument it must be a reference from start to end.
 _REFERENCE_RE = re.compile(
     r"\[REDACTED\]|\$(?:[A-Z_][A-Z0-9_]*|[a-z_]+|env:\w+)|\$\{(?:env:)?\w+\}|\$?\{\{[^{}\n]{1,200}\}\}|%[A-Z_][A-Z0-9_]*%|"
@@ -2736,16 +2788,11 @@ _HEADER_RE = re.compile(
     r"((?:[!#$%&*+.^\w|~-]{1,128}=[^\s;\"'\\<>`]*)(?:;[ \t]*[!#$%&*+.^\w|~-]{1,128}=[^\s;\"'\\<>`]*)*|"
     r"(?:(?:basic|token|apikey|api-key|key|digest|negotiate)[ \t]{1,3})?[^\s\"'\\;|<>`]+)", re.IGNORECASE)
 _AWS_SIGNATURE_RE = re.compile(r"(\bSignature=)([0-9A-Fa-f]{32,})")
-_QUOTED = r"\"([^\"\n]{1,500})\"|'([^'\n]{1,500})'"
 _LONG_FLAG_RE = re.compile(
     r"(?<![\w-])(--?(?:[a-z0-9]{1,20}[-_]){0,4}(?:password|passwd|pass|passphrase|passcode|token|secret|api[-_]?key|"
     r"access[-_]?key|secret[-_]?key|private[-_]?key)(?:[-_][a-z0-9]{1,20}){0,2})([ \t]{1,3}=[ \t]{1,3}|=|[ \t]{1,3})(?:" + _QUOTED + r"|([^\s\"';|&=][^\s\"';|&]*))",
     re.IGNORECASE)
-_USER_FLAG_RE = re.compile(
-    r"(?<![\w-])(?:-u|-U|--user|--proxy-user)(?:=|[ \t]{0,3})(?:\"[^\":\n]{0,128}:([^\"\n]{1,500})\"|"
-    r"'[^':\n]{0,128}:([^'\n]{1,500})'|[^\s:\"']{0,128}:([^\s\"';|]+))")
 _COOKIE_FLAG_RE = re.compile(r"(?<![\w-])(?:-b|--cookie)(?:=|[ \t]{0,3})(?:" + _QUOTED + r"|([^\s\"'=]{1,128}=[^\s\"']*))")
-_P_JOINED_RE = re.compile(r"(?<![\w-])-p(?:" + _QUOTED + r"|([^\s\"';|&]+))")
 _P_SPACED_RE = re.compile(r"(?<![\w-])-(?:p|a)[ \t]{1,3}(?:" + _QUOTED + r"|([^\s\"';|&-][^\s\"';|&]*))")
 _BODY_FLAG_RE = re.compile(r"(?<![\w-])(?:-b|--body)(?:=|[ \t]{0,3})(?:" + _QUOTED + r"|([^\s\"';|&]+))")
 _SQL_PASSWORD_RE = re.compile(
@@ -2773,31 +2820,6 @@ _URL_MAYBE_SECRET_PARAMS = frozenset(("key", "auth", "code", "k", "access", "tic
 _WEBHOOK_SEGMENTS = frozenset(("webhook", "webhooks", "hook", "hooks", "incomingwebhook", "webhookb2"))
 
 
-def _norm_name(name):
-    return _CAMEL_BOUNDARY_RE.sub("_", str(name or "")).replace("-", "_").strip("_ $@")
-
-
-def _not_a_secret(value):
-    return bool(_NOT_A_SECRET_VALUE_RE.match(value)) or _is_placeholder(value)
-
-
-def _is_secret_value(value):
-    v = str(value or "").strip().strip("\"'")
-    return len(v) >= 6 and not v.isdigit() and not _not_a_secret(v)
-
-
-def _is_secret_name(name):
-    n = _norm_name(name)
-    if not n:
-        return False
-    if _SECRET_TOKENS_NAME_RE.search(n):
-        return True
-    if _NOT_SECRET_NAME_RE.search(n):
-        return False
-    return bool(_SECRET_NAME_END_RE.search(n) or _SECRET_NAME_INNER_RE.search(n)
-                or _ENV_KEY_NAME_RE.match(str(name)))
-
-
 def _is_reference(value):
     """The whole value points at a secret kept elsewhere, or names one."""
     v = value.strip()
@@ -2819,125 +2841,21 @@ def _token_like(value):
     return len(v) >= 16 and v.isalnum() and _case_mix(v)
 
 
-def _case_mix(run):
-    upper = sum(1 for c in run if c.isupper())
-    return 0.25 <= upper / len(run) <= 0.75
-
-
-def _looks_random(text):
-    """A long generated string (a key, a hash, a UUID, a document id), as
-    opposed to a slug made of words."""
-    if len(text) < 20:
-        return False
-    text = text[:2048]
-    random_chars = 0
-    for run in re.split(r"[^A-Za-z0-9]+", text):
-        size = len(run)
-        if size < 4 or run.isdigit():
-            continue
-        if run.isalpha():
-            if size >= 20 and _case_mix(run):
-                random_chars += size
-            continue
-        kinds = ["d" if c.isdigit() else "u" if c.isupper() else "l" for c in run]
-        turns = sum(1 for a, b in zip(kinds, kinds[1:]) if a != b)
-        if turns >= 3 or (size >= 16 and turns >= 2):
-            random_chars += size
-    return random_chars >= 12
-
-
-def _plain_config_value(value):
-    """True for a value that is configuration, not a credential: a URL with no
-    password in it, a path, a number, a word."""
-    v = value.strip()
-    if len(v) < 8 or any(c.isspace() for c in v):
-        return True
-    if v.startswith(("/", "./", "~", "http://", "https://")) and "@" not in v:
-        return True
-    return v.isdigit() or v.isalpha()
-
-
-def _env_file_pairs(path):
-    """NAME=value pairs of one dotenv file, or [] when it cannot be read."""
-    pairs = []
-    try:
-        if not os.path.isfile(path) or os.path.getsize(path) > 64 * 1024:
-            return pairs
-        with open(path, encoding="utf-8", errors="replace") as f:
-            for line in f:
-                line = line.strip()
-                if not line or line.startswith("#") or "=" not in line:
-                    continue
-                key, _, val = line.partition("=")
-                key = key.strip()
-                if key.startswith("export "):
-                    key = key[7:].strip()
-                pairs.append((key, val.strip().strip("\"'")))
-    except Exception:
-        return []
-    return pairs
-
-
 _KNOWN_SECRET_VALUES = None
-_PROJECT_ENV_FILES = (".env", ".env.local", ".env.production", ".env.development")
 
 
 def _known_secret_values():
-    """Literal secret values this machine holds, longest first: the values of
-    secret-named environment variables and of secret-named keys in the
-    project's dotenv files. Read to be RECOGNISED in outbound text; they are
-    never sent, logged or written anywhere. Cached for the process (one tool
-    call)."""
+    """Literal secret values this machine holds (see secret_scan.py). Cached for
+    the process (one tool call)."""
     global _KNOWN_SECRET_VALUES
-    if _KNOWN_SECRET_VALUES is not None:
-        return _KNOWN_SECRET_VALUES
-    values = set()
-    try:
-        # One cheap word test per variable before the full name test: a
-        # developer shell carries a couple of hundred variables and this runs
-        # on every sent WebFetch, MCP call and sub-agent spawn.
-        pairs = [(k, os.environ.get(k, "")) for k in os.environ
-                 if _SECRET_WORD_RE.search(k) and k not in ("PWD", "OLDPWD")]
-        if _HOOK_CWD:
-            for fname in _PROJECT_ENV_FILES:
-                pairs.extend(_env_file_pairs(os.path.join(_HOOK_CWD, fname)))
-        for key, val in pairs:
-            if len(values) >= 200:
-                break
-            if _is_secret_name(key) and not _plain_config_value(val) and _is_secret_value(val):
-                values.add(val)
-    except Exception:
-        pass
-    _KNOWN_SECRET_VALUES = sorted(values, key=len, reverse=True)
+    if _KNOWN_SECRET_VALUES is None:
+        _KNOWN_SECRET_VALUES = known_secret_values(_HOOK_CWD)
     return _KNOWN_SECRET_VALUES
 
 
-# Something inside a value that runs: a command substitution, a redirection, an
-# escaped line break. A person approves the masked copy, so the mask stops there.
-_RUNS_IN_QUOTES_RE = re.compile(r"[$<>]\(|`")
-_RUNS_RE = re.compile(r"\$\(|[<>`]|\\[nrtcxu0-7]")
-
-
-def _runs_at(value, quoted):
-    """Where in the value something starts that runs, or its length."""
-    found = (_RUNS_IN_QUOTES_RE if quoted else _RUNS_RE).search(value)
-    return found.start() if found else len(value)
-
-
-def _mask_found_group(match, counter, first=1):
-    """Mask the one group from `first` on that matched, keep the rest."""
-    for group in range(first, match.re.groups + 1):
-        value = match.group(group)
-        if value is None:
-            continue
-        if _not_a_secret(value):
-            return match.group(0)
-        counter[0] += 1
-        whole, base = match.group(0), match.start()
-        quoted = match.start(group) > 0 and match.string[match.start(group) - 1] in "\"'"
-        end = match.start(group) + _runs_at(value, quoted)
-        return whole[:match.start(group) - base] + _REDACTED + whole[end - base:]
-    return match.group(0)
+def _scrub_shell_command(command):
+    """A command as it may leave the machine, or be printed."""
+    return scrub_shell_command(command, _known_secret_values())
 
 
 def _mask_bearer(match, counter):
@@ -2963,23 +2881,8 @@ def _mask_basic(match, counter):
     return _mask_found_group(match, counter) if b":" in plain and plain.isascii() else match.group(0)
 
 
-def _in_command(match, words):
-    """The flag belongs to one of these programs: its name stands earlier in
-    the same command."""
-    before = match.string[max(0, match.start() - 200):match.start()]
-    for sep in "\n;|&":
-        before = before[before.rfind(sep) + 1:]
-    return bool(words.search(before))
-
-
-_CURL_RE = re.compile(r"\b(?:curl|wget|https?|xh|lftp)\b", re.IGNORECASE)
-_MYSQL_RE = re.compile(r"\b(?:mysql|mariadb|mysqladmin|mysqldump|mysqlimport|mysqlsh|mycli|sshpass|7z|7za|unzip|zip)\b", re.IGNORECASE)
 _LOGIN_RE = re.compile(r"\b(?:sshpass|redis-cli|valkey-cli|mongo|mongosh|mongodump|mongorestore|login)\b", re.IGNORECASE)
 _SECRET_SET_RE = re.compile(r"\bsecret\s{1,5}set\b", re.IGNORECASE)
-
-
-def _mask_flag(match, counter, words):
-    return _mask_found_group(match, counter) if _in_command(match, words) else match.group(0)
 
 
 def _mask_long_flag(match, counter):
@@ -3084,6 +2987,8 @@ def _quoted_value_may_run(match, group, code):
     if match.group(2) or match.group(3).strip() != "=":
         return False
     text, value = match.string, match.group(group)
+    if looks_generated(value):
+        return False
     if _STARTS_WITH_SEPARATOR_RE.match(value):
         return True  # echo 'token='; reboot; echo ' done'
     if value.endswith("\\") and not _token_like(value[:-1]):
@@ -3166,27 +3071,6 @@ def _mask_insert_literals(text):
     return text[:match.end()] + re.sub(r"'(?:[^'\n]|''){1,500}'", "'" + _REDACTED + "'", text[match.end():])
 
 
-def _mask_live_secrets(text):
-    """The certain part of the scan: this machine's own secret values and the
-    shapes only a real key has. Returns (text, count)."""
-    counter = [0]
-
-    def count_one(match):
-        if _is_placeholder(match.group(0)):
-            return match.group(0)
-        counter[0] += 1
-        return _REDACTED
-
-    for value in _known_secret_values():
-        quoted = urllib.parse.quote(value, safe="")
-        if value in text or (quoted != value and quoted in text):
-            counter[0] += 1
-            text = text.replace(value, _REDACTED).replace(quoted, _REDACTED)
-    for pattern in _SECRET_TOKEN_PATTERNS:
-        text = pattern.sub(count_one, text)
-    return text, counter[0]
-
-
 def _scrub_and_count(text, _urls=True):
     """Return (scrubbed_text, secrets_found). Everything _scrub_act_text masks
     is masked here too; the count is how many secret VALUES were removed.
@@ -3194,7 +3078,7 @@ def _scrub_and_count(text, _urls=True):
     column written to its own database is not a secret on its way out."""
     if not text or not isinstance(text, str):
         return text, 0
-    text, live = _mask_live_secrets(text)
+    text, live = mask_live_secrets(text, _known_secret_values())
     counter = [live]
     if "://" in text:
         text = _URL_PASSWORD_RE.sub(lambda m: _mask_found_group(m, counter, 2), text)
@@ -3329,6 +3213,8 @@ def _scrub_url(url, whole=True):
 
 
 _SCRUBBED_INPUT_MEMO = None
+# The last scan left something out: it was too long or nested too deep.
+_SCRUBBED_INPUT_CUT = False
 
 # {"key": "STRIPE_SECRET_KEY", "value": "..."}: the last word of the key that
 # holds the name, and of the key that holds the value.
@@ -3395,6 +3281,7 @@ def _pair_value_keys(item, secret_tool):
 def _scrub_key(key, state, out, random=False):
     """An argument name is text too. Two keys masked alike stay apart."""
     text = str(key)[:max(0, state["budget"])]
+    state["cut"] = state["cut"] or len(text) < len(str(key))
     state["budget"] -= len(text)
     text, found = _scrub_and_count(text)
     state["found"] += found
@@ -3413,6 +3300,7 @@ def _mask_leaves(value, state, depth, password=False, plain_keys=()):
     What stays: null and booleans, a reference to a secret ($TOKEN), a word
     that says how to sign in (credentials: "include"), a JSON Schema."""
     if depth >= 12:
+        state["cut"] = True
         return "[nested too deep to scan]"
     if isinstance(value, dict):
         if value.get("type") in _JSON_TYPES if isinstance(value.get("type"), str) else False:
@@ -3494,21 +3382,26 @@ def _scrub_tool_input(value, _state=None, _depth=0, tool_name=""):
     Every other string, and every key, goes through _scrub_and_count. Scanning
     stops counting past _SECRET_SCAN_BUDGET characters; text beyond it is
     dropped from the copy, so nothing unscanned is sent."""
-    global _SCRUBBED_INPUT_MEMO
+    global _SCRUBBED_INPUT_MEMO, _SCRUBBED_INPUT_CUT
     top = _state is None
     if top and _SCRUBBED_INPUT_MEMO is not None and _SCRUBBED_INPUT_MEMO[0] is value:
         return _SCRUBBED_INPUT_MEMO[1]
     state = _state if _state is not None else {
-        "found": 0, "budget": _SECRET_SCAN_BUDGET, "secret_tool": _is_secret_tool(tool_name)}
+        "found": 0, "cut": False, "budget": _SECRET_SCAN_BUDGET, "secret_tool": _is_secret_tool(tool_name)}
     if isinstance(value, str):
+        if len(value) > max(0, state["budget"]):
+            state["cut"] = True
         if state["budget"] <= 0:
             out = ""
         else:
             piece = value[:state["budget"]]
             state["budget"] -= len(piece)
+            if _WHOLE_URL_RE.match(piece) and len(piece) > _URL_SCAN_CAP:
+                state["cut"] = True
             out, found = (_scrub_url if _WHOLE_URL_RE.match(piece) else _scrub_and_count)(piece)
             state["found"] += found
     elif _depth >= 12:
+        state["cut"] = state["cut"] or isinstance(value, (dict, list, tuple))
         out = "[nested too deep to scan]"
     elif isinstance(value, dict):
         out = _scrub_dict(value, state, _depth)
@@ -3519,13 +3412,32 @@ def _scrub_tool_input(value, _state=None, _depth=0, tool_name=""):
     state["found"] = min(state["found"], _SECRETS_FOUND_MAX)
     if top:
         _SCRUBBED_INPUT_MEMO = (value, (out, state["found"]))
+        _SCRUBBED_INPUT_CUT = state["cut"]
     return out, state["found"]
 
 
+def _storable(text):
+    """The text without what cannot be sent (encode_json_body drops it on the
+    way). Dropped before cutting: a cut is recognized by the length that arrives."""
+    return re.sub("[\x00\ud800-\udfff]", "", text)
+
+
 def _scrub_excerpt(content, cap):
-    """File or script text for an act: the full scan, then the cap. Text far
-    past the cap is never sent, so it is not scanned either."""
-    return _clip_units(_scrub_and_count(content[:cap * 4])[0], cap)
+    """File or script text for an act: the full scan, then the cap. The server
+    takes an excerpt of `cap` characters as cut, so text that is left out always
+    leaves one of that length."""
+    window = cap * 4
+    while True:
+        text = _storable(_scrub_and_count(content[:window])[0])
+        whole = window >= len(content)
+        # A key that the window ends in is not recognized: keep clear of its end.
+        if whole or window >= _SECRET_SCAN_BUDGET or len(text) >= cap + 512:
+            break
+        window = min(window * 4, _SECRET_SCAN_BUDGET)
+    cut = _clip_units(text, cap)
+    if whole and cut == text:
+        return cut
+    return cut + "\n" * (cap - _units(cut))
 
 
 def _file_act(file, content):
@@ -3533,10 +3445,14 @@ def _file_act(file, content):
     excerpt no longer shows them, and a key written into a served file is
     something the server decides on."""
     act = {"kind": "file", "file": file}
-    live = _mask_live_secrets(content[:_SECRET_SCAN_BUDGET])[1] if content else 0
+    live = mask_live_secrets(content[:_SECRET_SCAN_BUDGET], _known_secret_values())[1] if content else 0
     if live:
         act["secrets_found"] = min(live, _SECRETS_FOUND_MAX)
     return act
+
+
+def _act_budget():
+    return _ACT_LONG_SERIALIZED_BUDGET if _server_act_caps().get("long_command") else _ACT_SERIALIZED_BUDGET
 
 
 def _wire_length(obj):
@@ -3549,7 +3465,7 @@ def _wire_length(obj):
 def _fit_tool_act(act):
     """Shorten the input excerpt until the whole act fits the server ceiling."""
     for _ in range(8):
-        over = _wire_length(act) - _ACT_SERIALIZED_BUDGET
+        over = _wire_length(act) - _act_budget()
         if over <= 0:
             break
         excerpt = act["tool"]["input_excerpt"]
@@ -3570,6 +3486,10 @@ def _build_tool_act(tool_name, tool_input):
         text = json.dumps(scrubbed, ensure_ascii=False, separators=(",", ":"), default=str)
         full = json.dumps(tool_input, ensure_ascii=False, separators=(",", ":"), default=str)
         input_bytes = len(full.encode("utf-8", errors="ignore"))
+        if _SCRUBBED_INPUT_CUT:
+            # Some of it was never scanned, so it is not in the text. Without its
+            # last bracket the text is no longer JSON, and reads as cut.
+            text = text[:-1]
         act = _fit_tool_act({
             "kind": "tool",
             "tool": {
@@ -3604,7 +3524,7 @@ def _build_http_get_act(tool_input):
 # --- what the server has said it can read -------------------------------------
 
 _ACT_CAPS_TTL_SECONDS = 15 * 60
-_ACT_CAPS_KNOWN = ("tool", "file_read")
+_ACT_CAPS_KNOWN = ("tool", "file_read", "long_command")
 
 
 def _act_caps_cache_path():
@@ -3703,17 +3623,17 @@ def _guard_check_with_act_fallback(context):
     return guard_resp
 
 
-def _resolve_local_script_path(cand):
-    """Resolve an exec candidate to an absolute path against _HOOK_CWD. No
+def _resolve_local_script_path(cand, folder):
+    """Resolve an exec candidate to an absolute path against `folder`. No
     ledger lookup here — unlike script-then-execute, this covers ANY local
     script the command runs, not only ones this session wrote."""
     p = (cand or "").strip().strip("\"'")
     if not p:
         return None
     if not os.path.isabs(p):
-        if not _HOOK_CWD:
+        if not folder:
             return None
-        p = os.path.join(_HOOK_CWD, p)
+        p = os.path.join(folder, p)
     return os.path.normpath(p)
 
 
@@ -3727,20 +3647,15 @@ def _build_act_script(command):
     no script key, never a broken act. The whole content comes back unmasked;
     _build_act masks and cuts it."""
     try:
-        parsed = parse_command(command)
-        for cand in extract_exec_candidates(parsed):
-            resolved = _resolve_local_script_path(cand)
-            if not resolved or not os.path.isfile(resolved):
-                continue
-            try:
-                if os.path.getsize(resolved) > _ACT_SCRIPT_MAX_BYTES:
-                    continue
-            except OSError:
-                continue
+        for cand, folder in exec_candidates_in(command, _HOOK_CWD):
+            resolved = _resolve_local_script_path(cand, folder)
+            raw = read_file(resolved, _ACT_SCRIPT_MAX_BYTES) if resolved else None
+            if raw is None:
+                continue  # no such file, not a plain one, or too large
             script = {"path": resolved[:1024]}
             if not _is_sensitive_path(resolved):
-                with open(resolved, encoding="utf-8", errors="replace") as f:
-                    script["content_excerpt"] = f.read()
+                text = raw.decode("utf-8", errors="replace")
+                script["content_excerpt"] = text.replace("\r\n", "\n").replace("\r", "\n")
             return script
         return None
     except Exception:
@@ -3814,7 +3729,9 @@ def _build_act(tool_name, tool_input):
         if not command:
             return None
         original = {"kind": "shell", "command": command}
-        act = {"kind": "shell", "command": _clip_units(scrub_command_text(command), _ACT_COMMAND_CAP)}
+        masked = _storable(_scrub_shell_command(command))
+        long_command = bool(_server_act_caps().get("long_command"))
+        act = {"kind": "shell", "command": _clip_units(masked, _ACT_LONG_COMMAND_CAP if long_command else _ACT_COMMAND_CAP)}
         if tool_name in _ACT_SHELL_LANGUAGE:
             original["shell"] = act["shell"] = _ACT_SHELL_LANGUAGE[tool_name]
         script = _build_act_script(command)
@@ -3826,6 +3743,8 @@ def _build_act(tool_name, tool_input):
                     script["content_excerpt"], _ACT_SCRIPT_EXCERPT_CAP)
         if tool_name == "terminal":
             original = _with_unshown_input(original, tool_input, ("command",))
+        if long_command and _wire_length(act) > _ACT_LONG_SERIALIZED_BUDGET:
+            act["command"] = _clip_units(masked, _ACT_COMMAND_CAP)
         return _bind_act(act, original)
     patch_entries = _patch_entries(tool_name, tool_input)
     if patch_entries:
@@ -4268,5 +4187,20 @@ def main():
     _dispatch_decision(decision, guard_resp, context, tool_use_id, tool_name, tool_input)
 
 
+def _run():
+    """main(), with every error ending the way "no decision" ends. Claude Code
+    runs the tool call when a PreToolUse hook exits with an error, so a crash
+    here would let through the call that caused it."""
+    try:
+        main()
+    except Exception as error:
+        _log_hook_error("main: " + type(error).__name__ + ": " + str(error))
+        if not (BASE_URL and API_KEY):
+            sys.exit(0)  # no server is set up here, so nobody asked for a guard
+        _exit_ungovernable(
+            "the hook hit an error of its own (" + type(error).__name__ + "), so this call was NOT governed.",
+            "Run the call again. If this stays, update the DashClaw hooks and report the error.")
+
+
 if __name__ == "__main__":
-    main()
+    _run()

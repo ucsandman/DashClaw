@@ -32,7 +32,7 @@ from datetime import datetime, timedelta, timezone
 # Quoting-aware segmentation, shared with the classifier so the hook's notion
 # of "this segment runs psql" matches the one the server grades on.
 from dashclaw_agent_intel.command_parser import parse_command, split_chain_texts
-from dashclaw_agent_intel.settings_files import parse_line, read_lines
+from dashclaw_agent_intel.settings_files import parse_line, read_file, read_lines
 
 # ---------------------------------------------------------------------------
 # Environment
@@ -369,12 +369,10 @@ def _read_text(path):
     """A plain file of a sensible size, else None. Also None when `a/../b` goes
     through a link: some programs drop `a/..` first and open another file."""
     try:
-        if not os.path.isfile(path) or os.path.getsize(path) > _LARGEST_SQL_FILE:
-            return None
         if os.path.realpath(path) != os.path.realpath(os.path.normpath(path)):
             return None
-        with open(path, encoding="utf-8", errors="replace", newline="") as f:
-            return f.read()
+        raw = read_file(path, _LARGEST_SQL_FILE)
+        return None if raw is None else raw.decode("utf-8", errors="replace")
     except Exception:
         return None
 

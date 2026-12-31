@@ -393,8 +393,11 @@ header values are stripped and `oc_live_*`/`sk-*`/`ghp_*`/`Bearer …` tokens an
 URLs and excerpts. The mask ends where the value ends, so whoever reviews
 `deploy --token=abc;reboot` sees `deploy --token=[REDACTED];reboot`. A quoted value
 is masked whole: `--token="a;b"` becomes `--token="[REDACTED]"`. It stays visible
-when it may hold something that runs, such as `"$(reboot)"` or a string given to
-`eval` or `sh -c`.
+when it may hold something that runs, such as `"$(reboot)"`, a string given to
+`eval` or `sh -c`, or a value the text runs later (`token="reboot now"; $token`).
+A long value that looks generated is always masked. The `input_excerpt` of a
+`tool` act is JSON, and there every value below a secret-named key such as
+`password` or `api_key` is masked too.
 
 **One approval, one command.** When a value was masked, the client adds
 `act.fingerprint`: a digest of the original act, keyed with your API key. It is

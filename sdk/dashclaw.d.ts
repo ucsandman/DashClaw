@@ -25,7 +25,10 @@ export type Act = {
   /** kind 'tool': any tool call that is not a shell command, HTTP request, SQL statement or file act. */
   tool?: {
     name: string;
-    /** JSON of the tool's arguments, secret values replaced by [REDACTED]; at most 8192 chars. */
+    /**
+     * JSON of the tool's arguments; at most 8192 chars. The client replaces values below
+     * secret-named keys and known key shapes by [REDACTED]. Replace any other secret yourself.
+     */
     input_excerpt?: string;
     /** Size of the full argument JSON before clipping. */
     input_bytes?: number;
