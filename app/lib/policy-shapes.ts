@@ -133,6 +133,8 @@ interface GrantContext {
   act?: unknown;
   /** SERVER-SET-ONLY (guard/types.ts). Never populated from request input. */
   evidence_flags?: unknown;
+  /** SERVER-SET-ONLY as well. */
+  evidence_action_types?: unknown;
 }
 
 /** Default grant lifetime (F1, governance gap audit 2026-08-05): grants
@@ -432,6 +434,11 @@ export function grantMatches(rules: GrantRules, context: GrantContext): boolean 
   if (typeof rules.action_type !== 'string' || rules.action_type !== context.action_type) {
     return false;
   }
+  // `vercel domains buy x.com && psql -c "drop table x"` is a purchase as well:
+  // a grant for one type says nothing about the other.
+  if (Array.isArray(context.evidence_action_types) && context.evidence_action_types.some((type) => type !== rules.action_type)) {
+    return false;
+  }
   // Precedent grants are scoped by the SERVER's own evidence flag set, never by
   // an operator-supplied target prefix. This branch is entered only when the
   // field is present, so every pre-existing grant behaves byte-identically.
@@ -495,6 +502,8 @@ export const NEVER_PRECEDENTED: ReadonlySet<string> = new Set([
   // Real money never earns a standing relaxation: every purchase is its own
   // exact-amount approval (spend gap 2026-09-04).
   'spend',
+  // `psql -c '\\! …'` runs any program.
+  'shell_escape',
 ]);
 
 /** Precedent grant lifetime. Deliberately shorter than GRANT_DEFAULT_TTL_DAYS:
