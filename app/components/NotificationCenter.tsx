@@ -154,8 +154,9 @@ export default function NotificationCenter() {
       addNotification('error', `${signalType} detected`, 'Risk signal');
     }
 
-    // Keep the pending-approvals list + badge fresh as actions arrive or resolve.
-    if (event === 'action.created' || event === 'action.updated') {
+    // Keep the pending-approvals list + badge fresh as actions arrive or resolve,
+    // and after a dropped connection is back.
+    if (event === 'action.created' || event === 'action.updated' || (event === 'sse.open' && payload?.reconnected)) {
       fetchPending();
     }
   }, [addNotification, fetchPending]));

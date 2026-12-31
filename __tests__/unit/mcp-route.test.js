@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeRequest } from '../helpers.js';
 // Mocked below via vi.mock (hoisted); imported here to assert constructor args.
@@ -83,6 +86,49 @@ describe('POST /api/mcp', () => {
 
     expect(data.result.content[0].type).toBe('text');
     expect(JSON.parse(data.result.content[0].text).decision).toBe('allow');
+  });
+
+  it('answers dashclaw_pair with how to pair locally, and creates no key and no pairing', async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dashclaw-pair-'));
+    vi.stubEnv('HOME', home);
+    vi.stubEnv('USERPROFILE', home);
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const res = await POST(makeRequest('http://localhost:3000/api/mcp', {
+        headers: { 'x-api-key': 'oc_live_test' },
+        body: {
+          jsonrpc: '2.0', id: 4, method: 'tools/call',
+          params: { name: 'dashclaw_pair', arguments: { agent_id: 'my-agent', wait: true } },
+        },
+      }));
+      const { result } = await res.json();
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toContain('No key and no pairing request were created');
+      expect(result.content[0].text).toContain('@dashclaw/mcp-server');
+      expect(mockPost).not.toHaveBeenCalled();
+      expect(fs.readdirSync(home)).toEqual([]);
+      expect(logged).not.toHaveBeenCalled();
+    } finally {
+      logged.mockRestore();
+      vi.unstubAllEnvs();
+      fs.rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it('lists dashclaw_pair as not available over this connection, and the other tools unchanged', async () => {
+    const res = await POST(makeRequest('http://localhost:3000/api/mcp', {
+      headers: { 'x-api-key': 'oc_live_test' },
+      body: { jsonrpc: '2.0', id: 5, method: 'tools/list', params: {} },
+    }));
+    const { result } = await res.json();
+    const listed = Object.fromEntries(result.tools.map((t) => [t.name, t.description]));
+    const { TOOL_DEFINITIONS } = await import('../../mcp-server/lib/tools.js');
+
+    expect(listed.dashclaw_pair).toMatch(/^Not available over this hosted connection/);
+    for (const def of TOOL_DEFINITIONS) {
+      if (def.name !== 'dashclaw_pair') expect(listed[def.name]).toBe(def.description);
+    }
   });
 
   it('returns error for unknown tool in tools/call', async () => {

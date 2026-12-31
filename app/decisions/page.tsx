@@ -273,7 +273,8 @@ function DecisionsLedgerInner() {
   // disrupted) and honor the current agent filter. useRealtime no-ops in demo.
   const liveTimer = useRef<any>(null);
   useRealtime(useCallback((event: string, payload: any) => {
-    if (event !== 'action.created' && event !== 'action.updated') return;
+    const reconnected = event === 'sse.open' && payload?.reconnected;
+    if (event !== 'action.created' && event !== 'action.updated' && !reconnected) return;
     const a = payload?.action || payload;
     if (filterAgent && a?.agent_id && a.agent_id !== filterAgent) return;
     if (page !== 0) return;
