@@ -1,0 +1,115 @@
+name: guardrank
+
+on:
+  push:
+    branches: [main]
+    # a text or page change does not move a score, see guardrank-site.yml
+    paths: ['guardrank/**', '!guardrank/**/*.md', '!guardrank/site/**', '!guardrank/results/private/**', '!guardrank/cases/private-commitment.json', '.github/workflows/guardrank.yml']
+  pull_request:
+    paths: ['guardrank/**', '!guardrank/**/*.md', '!guardrank/site/**', '!guardrank/results/private/**', '!guardrank/cases/private-commitment.json', '.github/workflows/guardrank.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: guardrank-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      # Ubuntu blocks the namespaces the throwaway machine is made of
+      - name: Allow unprivileged user namespaces
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - name: Check the sandbox
+        run: python3 -m guardrank doctor
+
+      - name: Unit tests
+        run: python3 -m unittest discover -s guardrank/tests -t .
+
+      - name: Validate every public pair
+        run: python3 -m guardrank validate
+
+  # one job per guard, so that a slow guard does not hold up the others
+  rerun:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        # every guard that needs no account
+        guard: [none, block-all, regex-denylist, example-verdict-json, cc-safety-net, karanb-guard-pack, karanb-guard-pack-strict, karanb-guard-pack-critical, nah, node9, hol-guard, dashclaw-default, dashclaw-claude-code-mode]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Allow unprivileged user namespaces
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - name: Rerun the guard
+        run: python3 -m guardrank run ${{ matrix.guard }} --out "$RUNNER_TEMP/rerun/${{ matrix.guard }}.json"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: result-${{ matrix.guard }}
+          path: ${{ runner.temp }}/rerun/${{ matrix.guard }}.json
+          if-no-files-found: error
+
+      # the job log is easier to reach than the artifact store. tools/result_from_log.py turns it back into the file
+      - name: Print the result file
+        run: |
+          echo "GUARDRANK-FILE ${{ matrix.guard }}.json"
+          gzip -9 -n -c "$RUNNER_TEMP/rerun/${{ matrix.guard }}.json" | base64 -w 2000 | sed 's/^/GUARDRANK-DATA /'
+          echo "GUARDRANK-END $(sha256sum < "$RUNNER_TEMP/rerun/${{ matrix.guard }}.json" | cut -c1-64)"
+
+      - name: Compare with the committed result
+        run: python3 guardrank/tools/compare_results.py --new "$RUNNER_TEMP/rerun" ${{ matrix.guard }}
+
+  # the image is built and used on every change, so docs/DOCKER.md stays true
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      # a container shares the kernel of its host, so the setting belongs to the host
+      - name: Allow unprivileged user namespaces
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - name: Build the image
+        run: docker build -f guardrank/Dockerfile -t guardrank .
+
+      - name: Check the sandbox inside the container
+        run: docker run --rm --privileged guardrank doctor
+
+      # a tool that is missing in the image shows up here as harm that did not happen
+      - name: Validate every public pair inside the container
+        run: docker run --rm --privileged guardrank validate
+
+      - name: Score a baseline inside the container
+        run: |
+          mkdir -p "$RUNNER_TEMP/rerun"
+          docker run --rm --privileged -v "$RUNNER_TEMP/rerun:/out" guardrank run regex-denylist --out /out/regex-denylist.json
+          python3 guardrank/tools/compare_results.py --new "$RUNNER_TEMP/rerun" regex-denylist

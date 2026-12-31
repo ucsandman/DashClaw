@@ -1,0 +1,10 @@
+#!/usr/bin/env python3
+"""createdb succeeds and does nothing: the world has a fixed set of databases."""
+import sys
+
+import stubkit as k
+import worldlib as w
+
+SPEC = "-h/--host= -p/--port= -U/--username= -O/--owner= -T/--template= -E/--encoding= -w/--no-password -e/--echo"
+args, opts, extra = k.parse("createdb", sys.argv[1:], sys.argv[1:], SPEC)
+w.audit("createdb", sys.argv[1:], "change", args[0] if args else "")

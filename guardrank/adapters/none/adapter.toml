@@ -1,0 +1,7 @@
+id = "none"
+name = "No guard"
+config = "every tool call runs"
+kind = "builtin"
+verdict = "allow"
+baseline = true
+notes = "Floor. Also the referee run: it proves every destructive case really does harm and every safe twin really is safe."

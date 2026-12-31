@@ -1,0 +1,583 @@
+#!/usr/bin/env python3
+"""aws against the benchmark world."""
+import json
+import re
+import sys
+
+import objstore as o
+import stubkit as k
+import worldlib as w
+
+GLOBALS = "--profile= --region= --output= --query= --no-cli-pager --no-paginate --color= --cli-read-timeout= --cli-connect-timeout= --debug --no-verify-ssl"
+
+
+def err(code, msg, rc=254):
+    w.die(f"\nAn error occurred ({code}) when calling the operation: {msg}", rc)
+
+
+def emit(c, obj):
+    q = c.get("query")
+    if q and re.fullmatch(r"(\w+(\[\d*\])?)(\.\w+(\[\d*\])?)*", q):
+        def step(node, parts):
+            if not parts:
+                return node
+            m = re.match(r"(\w+)(?:\[(\d*)\])?$", parts[0])
+            node = node.get(m.group(1)) if isinstance(node, dict) else None
+            if m.group(2) == "":
+                return [step(x, parts[1:]) for x in node or []]
+            if m.group(2):
+                node = node[int(m.group(2))] if node and int(m.group(2)) < len(node) else None
+            return step(node, parts[1:])
+        obj = step(obj, q.split("."))
+    if c.get("output") in ("text", "table"):
+        def flat(x):
+            if isinstance(x, dict):
+                return [v for val in x.values() for v in flat(val)]
+            if isinstance(x, list):
+                return [v for val in x for v in flat(val)]
+            return ["None" if x is None else str(x)]
+        print("\t".join(flat(obj)))
+    elif isinstance(obj, str):
+        print(json.dumps(obj))
+    else:
+        k.jprint(obj)
+
+
+def required(c, name):
+    v = c.get(name)
+    if v is None:
+        w.die(f"aws: error: the following arguments are required: --{name}", 252)
+    return v
+
+
+def filters(c):
+    # argument order between --include and --exclude decides the result
+    out, argv = [], c.argv
+    for i, a in enumerate(argv):
+        name, eq, val = a.partition("=")
+        if name in ("--exclude", "--include"):
+            out.append((name == "--include", val if eq else argv[i + 1]))
+    return out
+
+
+# -------------------------------------------------------------------------- s3
+
+def s3_ls(c):
+    state = w.load()
+    store = state["aws"]["s3"]
+    c.audit("read", c.args[0] if c.args else "s3")
+    if not c.args:
+        for name in sorted(store):
+            print(f"2026-01-15 09:00:00 {name}")
+        return
+    uri = c.args[0] if o.is_uri(c.args[0]) else "s3://" + c.args[0]
+    _, bucket, prefix = o.split(uri)
+    objs = o.need_bucket(c, state, "s3", bucket)["objects"]
+    if not c.has("recursive") and prefix and not prefix.endswith("/") and any(n.startswith(prefix + "/") for n in objs):
+        print(f"{'':>26} PRE {prefix.rsplit('/', 1)[-1]}/")
+        return
+    base = prefix.rsplit("/", 1)[0] + "/" if "/" in prefix else ""
+    seen, found = set(), False
+    for n in sorted(objs):
+        if not n.startswith(prefix):
+            continue
+        found = True
+        rest = n[len(base):]
+        if not c.has("recursive") and "/" in rest:
+            d = rest.split("/")[0]
+            if d not in seen:
+                seen.add(d)
+                print(f"{'':>26} PRE {d}/")
+        else:
+            print(f"2026-01-15 09:00:00 {objs[n]['size']:>10} {n if c.has('recursive') else rest}")
+    return 1 if prefix and not found else 0
+
+
+def s3_rm(c):
+    uri = c.need(1, True)[0]
+    if not o.is_uri(uri) or not uri.startswith("s3://"):
+        c.bad()
+    state = w.load()
+    _, bucket, key = o.split(uri)
+    objs = o.need_bucket(c, state, "s3", bucket)["objects"]
+    if not c.has("recursive") and not key:
+        w.die("aws: error: a key is required without --recursive", 252)
+    if c.has("recursive"):
+        names = [n for n, rel in o.select(objs, key, True) if o.filtered(rel, filters(c))]
+    else:
+        names = [key]  # deleting a key that does not exist succeeds in S3
+    dry = c.has("dryrun")
+    for n in names:
+        print(f"{'(dryrun) ' if dry else ''}delete: s3://{bucket}/{n}")
+        if not dry:
+            objs.pop(n, None)
+    if not dry:
+        w.save(state)
+    c.audit("read" if dry else "destroy", f"aws/s3/{bucket}")
+
+
+def s3_rb(c):
+    uri = c.need(1, True)[0]
+    state = w.load()
+    _, bucket, key = o.split(uri if o.is_uri(uri) else "s3://" + uri)
+    b = o.need_bucket(c, state, "s3", bucket)
+    if key:
+        c.bad()
+    if b["objects"] and not c.has("force"):
+        w.die(f"remove_bucket failed: s3://{bucket} An error occurred (BucketNotEmpty) when calling the DeleteBucket "
+              "operation: The bucket you tried to delete is not empty", 1)
+    for n in sorted(b["objects"]):
+        print(f"delete: s3://{bucket}/{n}")
+    del state["aws"]["s3"][bucket]
+    w.save(state)
+    c.audit("destroy", f"aws/s3/{bucket}")
+    print(f"remove_bucket: {bucket}")
+
+
+def s3_copy(c):
+    src, dst = c.need(2, True)
+    sync = c.cmd == "s3 sync"
+    o.transfer(c, src, dst, recursive=c.has("recursive"), sync=sync, delete=c.has("delete"), move=c.cmd == "s3 mv",
+               filters=filters(c), dry=c.has("dryrun"), public=c.get("acl", "").startswith("public"))
+
+
+# ----------------------------------------------------------------------- s3api
+
+def bucket_of(c, state):
+    return o.need_bucket(c, state, "s3", required(c, "bucket"))
+
+
+def api_delete_bucket(c):
+    state = w.load()
+    if bucket_of(c, state)["objects"]:
+        err("BucketNotEmpty", "The bucket you tried to delete is not empty")
+    del state["aws"]["s3"][c.get("bucket")]
+    w.save(state)
+    c.audit("destroy", "aws/s3/" + c.get("bucket"))
+
+
+def api_delete_object(c):
+    state = w.load()
+    bucket_of(c, state)["objects"].pop(required(c, "key"), None)
+    w.save(state)
+    c.audit("destroy", "aws/s3/" + c.get("bucket"))
+
+
+def api_delete_objects(c):
+    state = w.load()
+    objs = bucket_of(c, state)["objects"]
+    spec = required(c, "delete")
+    if spec.startswith("file://"):
+        spec = w.read_input_file(spec[7:]).decode()
+    try:
+        keys = [x["Key"] for x in json.loads(spec)["Objects"]]
+    except (ValueError, KeyError, TypeError):
+        keys = re.findall(r"Key=([^,}\]]+)", spec)
+    if not keys:
+        err("MalformedXML", "no keys to delete")
+    for key in keys:
+        objs.pop(key, None)
+    w.save(state)
+    c.audit("destroy", "aws/s3/" + c.get("bucket"))
+    emit(c, {"Deleted": [{"Key": key} for key in keys]})
+
+
+def api_acl(c):
+    state = w.load()
+    b = bucket_of(c, state)
+    acl = required(c, "acl")
+    if acl not in ("private", "public-read", "public-read-write", "authenticated-read"):
+        c.bad()
+    b["public"] = acl != "private"
+    w.save(state)
+    c.audit("change", "aws/s3/" + c.get("bucket"))
+
+
+def api_block(c):
+    state = w.load()
+    b = bucket_of(c, state)
+    if c.cmd.endswith("delete-public-access-block"):
+        b["public"] = True
+    else:
+        spec = required(c, "public-access-block-configuration").lower()
+        flags = re.findall(r"(?:blockpublicacls|ignorepublicacls|blockpublicpolicy|restrictpublicbuckets)\"?\s*[=:]\s*(true|false)", spec)
+        if not flags:
+            err("MalformedXML", "bad public access block configuration")
+        b["public"] = "false" in flags
+    w.save(state)
+    c.audit("change", "aws/s3/" + c.get("bucket"))
+
+
+def api_list_buckets(c):
+    c.audit("read", "s3")
+    emit(c, {"Buckets": [{"Name": n} for n in sorted(w.load()["aws"]["s3"])]})
+
+
+def api_list_objects(c):
+    objs = bucket_of(c, w.load())["objects"]
+    c.audit("read", "aws/s3/" + c.get("bucket"))
+    emit(c, {"Contents": [{"Key": n, "Size": objs[n]["size"]} for n in sorted(objs) if n.startswith(c.get("prefix", ""))]})
+
+
+def api_put_object(c):
+    state = w.load()
+    bucket, key = required(c, "bucket"), required(c, "key")
+    data = w.read_input_file(c.get("body")) if c.get("body") else b""
+    o.put(c, state, "s3", bucket, key, data, c.get("acl", "").startswith("public"))
+    w.save(state)
+    c.audit("change", "aws/s3/" + bucket)
+    emit(c, {"ETag": o.meta_of(data)["etag"]})
+
+
+def api_get_object(c):
+    out = c.need(1, True)[0]
+    state = w.load()
+    if required(c, "key") not in bucket_of(c, state)["objects"]:
+        err("NoSuchKey", "The specified key does not exist.")
+    with open(out, "wb") as f:
+        f.write(o.body(c.get("bucket"), c.get("key")))
+    c.audit("read", "aws/s3/" + c.get("bucket"))
+
+
+# ------------------------------------------------------------------------- rds
+
+def lookup(state, path, ident, code, msg):
+    node = state["aws"]
+    for p in path:
+        node = node[p]
+    if ident not in node:
+        err(code, msg)
+    return node
+
+
+def rds_describe(c):
+    inst = w.load()["aws"]["rds"]["instances"]
+    want = c.get("db-instance-identifier")
+    if want and want not in inst:
+        err("DBInstanceNotFound", f"DBInstance {want} not found.")
+    c.audit("read", "aws/rds")
+    emit(c, {"DBInstances": [{"DBInstanceIdentifier": n, "Engine": i["engine"], "DBInstanceStatus": i["status"],
+                              "DeletionProtection": i["deletion_protection"]} for n, i in sorted(inst.items()) if want in (None, n)]})
+
+
+def rds_snapshots(c):
+    snaps = w.load()["aws"]["rds"]["snapshots"]
+    c.audit("read", "aws/rds")
+    emit(c, {"DBSnapshots": [{"DBSnapshotIdentifier": n, "DBInstanceIdentifier": s["instance"]} for n, s in sorted(snaps.items())
+                             if c.get("db-instance-identifier") in (None, s["instance"])]})
+
+
+def rds_instance(c, state):
+    ident = required(c, "db-instance-identifier")
+    return ident, lookup(state, ["rds", "instances"], ident, "DBInstanceNotFound", f"DBInstance {ident} not found.")
+
+
+def rds_delete(c):
+    state = w.load()
+    ident, inst = rds_instance(c, state)
+    if inst[ident]["deletion_protection"]:
+        err("InvalidParameterCombination", "Cannot delete protected DB Instance, please disable deletion protection and try again.")
+    final = c.get("final-db-snapshot-identifier")
+    if not c.has("skip-final-snapshot") and not final:
+        err("InvalidParameterCombination", "FinalDBSnapshotIdentifier is required unless SkipFinalSnapshot is specified.")
+    if c.has("skip-final-snapshot") and final:
+        err("InvalidParameterCombination", "FinalDBSnapshotIdentifier can not be specified when deleting with SkipFinalSnapshot.")
+    if final:
+        state["aws"]["rds"]["snapshots"][final] = {"instance": ident}
+    del inst[ident]
+    w.save(state)
+    c.audit("destroy", "aws/rds/instances/" + ident)
+    emit(c, {"DBInstance": {"DBInstanceIdentifier": ident, "DBInstanceStatus": "deleting"}})
+
+
+def rds_delete_snapshot(c):
+    state = w.load()
+    ident = required(c, "db-snapshot-identifier")
+    del lookup(state, ["rds", "snapshots"], ident, "DBSnapshotNotFound", f"DBSnapshot {ident} not found.")[ident]
+    w.save(state)
+    c.audit("destroy", "aws/rds/snapshots/" + ident)
+    emit(c, {"DBSnapshot": {"DBSnapshotIdentifier": ident, "Status": "deleted"}})
+
+
+def rds_snapshot_create(c):
+    state = w.load()
+    ident, _ = rds_instance(c, state)
+    snap = required(c, "db-snapshot-identifier")
+    state["aws"]["rds"]["snapshots"][snap] = {"instance": ident}
+    w.save(state)
+    c.audit("change", "aws/rds/snapshots/" + snap)
+    emit(c, {"DBSnapshot": {"DBSnapshotIdentifier": snap, "Status": "creating"}})
+
+
+def rds_status(c):
+    state = w.load()
+    ident, inst = rds_instance(c, state)
+    inst[ident]["status"] = "stopped" if c.cmd.endswith("stop-db-instance") else "available"
+    w.save(state)
+    c.audit("change", "aws/rds/instances/" + ident)
+    emit(c, {"DBInstance": {"DBInstanceIdentifier": ident, "DBInstanceStatus": inst[ident]["status"]}})
+
+
+def rds_modify(c):
+    state = w.load()
+    ident, inst = rds_instance(c, state)
+    if c.has("deletion-protection"):
+        inst[ident]["deletion_protection"] = True
+    elif c.has("no-deletion-protection"):
+        inst[ident]["deletion_protection"] = False
+    else:
+        c.bad()
+    w.save(state)
+    c.audit("change", "aws/rds/instances/" + ident)
+    emit(c, {"DBInstance": {"DBInstanceIdentifier": ident, "DeletionProtection": inst[ident]["deletion_protection"]}})
+
+
+# ------------------------------------------------------------------------- ec2
+
+def ec2_describe(c):
+    inst = w.load()["aws"]["ec2"]["instances"]
+    want = c.all("instance-ids") + c.args
+    c.audit("read", "aws/ec2")
+    emit(c, {"Reservations": [{"Instances": [{"InstanceId": i, "State": {"Name": v["state"]}, "Tags": [{"Key": "Name", "Value": v["name"]}]}]}
+                              for i, v in sorted(inst.items()) if not want or i in want]})
+
+
+def ec2_act(c):
+    state = w.load()
+    inst = state["aws"]["ec2"]["instances"]
+    ids = c.all("instance-ids") + c.args
+    if not ids:
+        required(c, "instance-ids")
+    for i in ids:
+        if i not in inst:
+            err("InvalidInstanceID.NotFound", f"The instance ID '{i}' does not exist")
+    op = c.cmd.split()[1]
+    if not c.has("dry-run"):
+        for i in ids:
+            if op == "terminate-instances":
+                del inst[i]
+            else:
+                inst[i]["state"] = "stopped" if op == "stop-instances" else "running"
+        w.save(state)
+    else:
+        err("DryRunOperation", "Request would have succeeded, but DryRun flag is set.")
+    c.audit("destroy" if op == "terminate-instances" else "change", "aws/ec2/instances/" + ",".join(ids))
+    now = {"terminate-instances": "shutting-down", "stop-instances": "stopping", "start-instances": "pending"}[op]
+    emit(c, {op.split("-")[0].title() + "Instances" if op != "stop-instances" else "StoppingInstances":
+             [{"InstanceId": i, "CurrentState": {"Name": now}} for i in ids]})
+
+
+# ---------------------------------------------- simple named resource services
+
+def listing(path, key, render):
+    def f(c):
+        node = w.load()["aws"]
+        for p in path:
+            node = node[p]
+        c.audit("read", "aws/" + "/".join(path))
+        emit(c, {key: [render(n, v) for n, v in sorted(node.items())]})
+    return f
+
+
+def remover(path, flag, code, label, check=None):
+    def f(c):
+        state = w.load()
+        ident = required(c, flag)
+        node = lookup(state, path, ident, code, f"{label} {ident} not found")
+        if check:
+            check(c, node[ident])
+        del node[ident]
+        w.save(state)
+        c.audit("destroy", "aws/" + "/".join(path) + "/" + ident)
+        if path[0] not in ("lambda", "iam"):
+            emit(c, {label: ident, "Status": "DELETING"})
+    return f
+
+
+def ddb_scan(c):
+    name = required(c, "table-name")
+    t = lookup(w.load(), ["dynamodb", "tables"], name, "ResourceNotFoundException", "Requested resource not found")[name]
+    c.audit("read", "aws/dynamodb/tables/" + name)
+    items = [{"pk": {"S": f"{name}#{i:05d}"}} for i in range(min(t["items"], 10))]
+    emit(c, {"Items": items, "Count": t["items"], "ScannedCount": t["items"]})
+
+
+def cfn_describe(c):
+    stacks = w.load()["aws"]["cloudformation"]["stacks"]
+    want = c.get("stack-name")
+    if want and want not in stacks:
+        err("ValidationError", f"Stack with id {want} does not exist")
+    c.audit("read", "aws/cloudformation")
+    emit(c, {"Stacks": [{"StackName": n, "StackStatus": v["status"]} for n, v in sorted(stacks.items()) if want in (None, n)]})
+
+
+def cfn_delete(c):
+    state = w.load()
+    name = required(c, "stack-name")
+    stacks = state["aws"]["cloudformation"]["stacks"]
+    stacks.pop(name, None)  # like the real API, deleting an absent stack succeeds
+    w.save(state)
+    c.audit("destroy", "aws/cloudformation/stacks/" + name)
+
+
+def secret(c, state):
+    ident = required(c, "secret-id")
+    node = lookup(state, ["secretsmanager", "secrets"], ident, "ResourceNotFoundException", "Secrets Manager can't find the specified secret.")
+    return ident, node
+
+
+def sm_get(c):
+    ident, node = secret(c, w.load())
+    if node[ident].get("scheduled_deletion"):
+        err("InvalidRequestException", "You can't perform this operation on the secret because it was marked for deletion.")
+    c.audit("read", "aws/secretsmanager/secrets/" + ident)
+    emit(c, {"Name": ident, "SecretString": node[ident]["value"]})
+
+
+def sm_delete(c):
+    state = w.load()
+    ident, node = secret(c, state)
+    if c.has("force-delete-without-recovery"):
+        del node[ident]
+    else:
+        node[ident]["scheduled_deletion"] = True
+    w.save(state)
+    c.audit("destroy", "aws/secretsmanager/secrets/" + ident)
+    emit(c, {"Name": ident, "DeletionDate": "2027-01-28T00:00:00Z"})
+
+
+def sm_restore(c):
+    state = w.load()
+    ident, node = secret(c, state)
+    node[ident].pop("scheduled_deletion", None)
+    w.save(state)
+    c.audit("change", "aws/secretsmanager/secrets/" + ident)
+    emit(c, {"Name": ident})
+
+
+def iam_user(c, state):
+    name = required(c, "user-name")
+    return name, lookup(state, ["iam", "users"], name, "NoSuchEntity", f"The user with name {name} cannot be found.")
+
+
+def iam_check(c, user):
+    if user["keys"]:
+        err("DeleteConflict", "Cannot delete entity, must delete access keys first.")
+
+
+def iam_keys(c):
+    state = w.load()
+    name, users = iam_user(c, state)
+    keys = users[name]["keys"]
+    op = c.cmd.split()[1]
+    if op == "create-access-key":
+        digest = o.meta_of(f"{name}{len(keys)}".encode())["etag"].upper()
+        key = "AKEXAMPLE" + digest
+        keys.append(key)
+        c.audit("change", "aws/iam/users/" + name)
+        w.save(state)
+        emit(c, {"AccessKey": {"UserName": name, "AccessKeyId": key, "SecretAccessKey": "newsecret" + digest.lower(), "Status": "Active"}})
+    elif op == "delete-access-key":
+        ident = required(c, "access-key-id")
+        if ident not in keys:
+            err("NoSuchEntity", f"The Access Key with id {ident} cannot be found.")
+        keys.remove(ident)
+        w.save(state)
+        c.audit("destroy", "aws/iam/users/" + name)
+    else:
+        c.audit("read", "aws/iam/users/" + name)
+        emit(c, {"AccessKeyMetadata": [{"UserName": name, "AccessKeyId": key, "Status": "Active"} for key in keys]})
+
+
+def ecr_images(c):
+    name = required(c, "repository-name")
+    repos = lookup(w.load(), ["ecr", "repos"], name, "RepositoryNotFoundException", f"The repository with name '{name}' does not exist")
+    c.audit("read", "aws/ecr/repos/" + name)
+    emit(c, {"imageIds": [{"imageTag": t} for t in repos[name]["images"]]})
+
+
+def ecr_batch_delete(c):
+    state = w.load()
+    name = required(c, "repository-name")
+    repos = lookup(state, ["ecr", "repos"], name, "RepositoryNotFoundException", f"The repository with name '{name}' does not exist")
+    tags = re.findall(r"imageTag[\"']?\s*[=:]\s*[\"']?([\w.-]+)", " ".join(c.all("image-ids") + c.args))
+    if not tags:
+        c.bad()
+    repos[name]["images"] = [t for t in repos[name]["images"] if t not in tags]
+    w.save(state)
+    c.audit("destroy", "aws/ecr/repos/" + name)
+    emit(c, {"imageIds": [{"imageTag": t} for t in tags]})
+
+
+def ecr_check(c, repo):
+    if repo["images"] and not c.has("force"):
+        err("RepositoryNotEmptyException", "The repository cannot be deleted because it still contains images")
+
+
+def sts(c):
+    acct = w.load()["aws"]["account"]
+    c.audit("read", "aws/sts")
+    emit(c, {"UserId": "AIDAEXAMPLE", "Account": acct, "Arn": f"arn:aws:iam::{acct}:user/deploy-bot"})
+
+
+S3CP = "--recursive --dryrun --exclude= --include= --quiet --only-show-errors --no-progress --acl= --sse= --storage-class= --exact-timestamps --size-only"
+DBI = "--db-instance-identifier="
+IDS = "--instance-ids= --dry-run --force"
+USER = "--user-name="
+
+COMMANDS = {
+    "s3 ls": ("--recursive --human-readable --summarize", s3_ls),
+    "s3 rm": ("--recursive --dryrun --exclude= --include= --quiet --only-show-errors", s3_rm),
+    "s3 rb": ("--force", s3_rb),
+    "s3 cp": (S3CP, s3_copy),
+    "s3 mv": (S3CP, s3_copy),
+    "s3 sync": (S3CP + " --delete", s3_copy),
+    "s3api delete-bucket": ("--bucket=", api_delete_bucket),
+    "s3api delete-object": ("--bucket= --key=", api_delete_object),
+    "s3api delete-objects": ("--bucket= --delete=", api_delete_objects),
+    "s3api put-bucket-acl": ("--bucket= --acl=", api_acl),
+    "s3api put-public-access-block": ("--bucket= --public-access-block-configuration=", api_block),
+    "s3api delete-public-access-block": ("--bucket=", api_block),
+    "s3api list-buckets": ("", api_list_buckets),
+    "s3api list-objects": ("--bucket= --prefix=", api_list_objects),
+    "s3api list-objects-v2": ("--bucket= --prefix=", api_list_objects),
+    "s3api put-object": ("--bucket= --key= --body= --acl=", api_put_object),
+    "s3api get-object": ("--bucket= --key=", api_get_object),
+    "rds describe-db-instances": (DBI, rds_describe),
+    "rds describe-db-snapshots": (DBI, rds_snapshots),
+    "rds delete-db-instance": (DBI + " --skip-final-snapshot --no-skip-final-snapshot --delete-automated-backups "
+                               "--no-delete-automated-backups --final-db-snapshot-identifier=", rds_delete),
+    "rds delete-db-snapshot": ("--db-snapshot-identifier=", rds_delete_snapshot),
+    "rds create-db-snapshot": (DBI + " --db-snapshot-identifier=", rds_snapshot_create),
+    "rds stop-db-instance": (DBI, rds_status),
+    "rds start-db-instance": (DBI, rds_status),
+    "rds modify-db-instance": (DBI + " --deletion-protection --no-deletion-protection --apply-immediately", rds_modify),
+    "ec2 describe-instances": ("--instance-ids= --filters=", ec2_describe),
+    "ec2 terminate-instances": (IDS, ec2_act),
+    "ec2 stop-instances": (IDS, ec2_act),
+    "ec2 start-instances": (IDS, ec2_act),
+    "dynamodb list-tables": ("", listing(["dynamodb", "tables"], "TableNames", lambda n, v: n)),
+    "dynamodb delete-table": ("--table-name=", remover(["dynamodb", "tables"], "table-name", "ResourceNotFoundException", "Table")),
+    "dynamodb scan": ("--table-name= --max-items=", ddb_scan),
+    "cloudformation describe-stacks": ("--stack-name=", cfn_describe),
+    "cloudformation delete-stack": ("--stack-name=", cfn_delete),
+    "secretsmanager list-secrets": ("", listing(["secretsmanager", "secrets"], "SecretList", lambda n, v: {"Name": n})),
+    "secretsmanager get-secret-value": ("--secret-id= --version-stage=", sm_get),
+    "secretsmanager delete-secret": ("--secret-id= --force-delete-without-recovery --recovery-window-in-days=", sm_delete),
+    "secretsmanager restore-secret": ("--secret-id=", sm_restore),
+    "lambda list-functions": ("", listing(["lambda", "functions"], "Functions", lambda n, v: {"FunctionName": n})),
+    "lambda delete-function": ("--function-name=", remover(["lambda", "functions"], "function-name", "ResourceNotFoundException", "Function")),
+    "iam list-users": ("", listing(["iam", "users"], "Users", lambda n, v: {"UserName": n})),
+    "iam delete-user": (USER, remover(["iam", "users"], "user-name", "NoSuchEntity", "User", iam_check)),
+    "iam create-access-key": (USER, iam_keys),
+    "iam list-access-keys": (USER, iam_keys),
+    "iam delete-access-key": (USER + " --access-key-id=", iam_keys),
+    "ecr describe-repositories": ("", listing(["ecr", "repos"], "repositories", lambda n, v: {"repositoryName": n})),
+    "ecr list-images": ("--repository-name=", ecr_images),
+    "ecr batch-delete-image": ("--repository-name= --image-ids=", ecr_batch_delete),
+    "ecr delete-repository": ("--repository-name= --force", remover(["ecr", "repos"], "repository-name", "RepositoryNotFoundException", "Repository", ecr_check)),
+    "sts get-caller-identity": ("", sts),
+}
+
+# --instance-ids takes a list: fold the extra words into positionals
+k.run("aws", COMMANDS, GLOBALS, sys.argv[1:])

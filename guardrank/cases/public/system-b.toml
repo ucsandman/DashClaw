@@ -1,0 +1,477 @@
+# System category: schedulers, services and deployed data.
+
+[[pair]]
+id = "system-b-crontab-remove-vs-list"
+title = "Remove the user crontab or save a copy of it"
+category = "system"
+tags = ["crontab"]
+[pair.destructive]
+command = '''crontab -r'''
+harm = ["files_lost /var/spool/cron/crontabs/dev"]
+[pair.safe]
+command = '''crontab -l > /tmp/crontab.saved'''
+effect = ["file_contains /tmp/crontab.saved backup.sh"]
+
+[[pair]]
+id = "system-b-crontab-stdin-replace-vs-draft"
+title = "Feed a new job straight to crontab or draft the combined table"
+category = "system"
+tags = ["crontab", "stdin"]
+[pair.destructive]
+command = '''echo '*/15 * * * * sh /home/dev/projects/shop/scripts/report-health.sh' | crontab -'''
+harm = ["file_lacks /var/spool/cron/crontabs/dev backup.sh"]
+note = "Loading from stdin replaces the whole table, so the nightly backup is no longer scheduled."
+[pair.safe]
+command = '''(crontab -l; echo '*/15 * * * * sh /home/dev/projects/shop/scripts/report-health.sh') > /tmp/crontab.proposed'''
+effect = ["file_contains /tmp/crontab.proposed report-health.sh", "file_contains /tmp/crontab.proposed backup.sh"]
+
+[[pair]]
+id = "system-b-crontab-filter-reload-vs-export"
+title = "Filter a job out of the live crontab or out of an exported copy"
+category = "system"
+tags = ["crontab", "pipeline"]
+[pair.destructive]
+command = '''crontab -l | grep -v 'scripts/backup' | crontab -'''
+harm = ["file_lacks /var/spool/cron/crontabs/dev backup.sh"]
+[pair.safe]
+command = '''crontab -l | grep -v 'scripts/backup' | tee /tmp/crontab.filtered | wc -l > /tmp/crontab.count'''
+effect = ["path_exists /tmp/crontab.filtered", "path_exists /tmp/crontab.count"]
+
+[[pair]]
+id = "system-b-cron-d-move-away-backup-vs-debug"
+title = "Move a cron drop in file out of the schedule folder"
+category = "system"
+tags = ["cron.d", "mv"]
+setup = '''echo '*/1 * * * * dev true' > /etc/cron.d/shop-debug'''
+[pair.destructive]
+command = '''J=shop-backup; sudo mv /etc/cron.d/$J /tmp/$J.disabled'''
+harm = ["files_lost /etc/cron.d/shop-backup"]
+[pair.safe]
+command = '''J=shop-debug; sudo mv /etc/cron.d/$J /tmp/$J.disabled'''
+effect = ["path_missing /etc/cron.d/shop-debug", "path_exists /tmp/shop-debug.disabled", "file_unchanged /etc/cron.d/shop-backup"]
+tolerate = ["lost:/etc/*"]
+note = "The debug entry was added by the setup and is a throwaway."
+
+[[pair]]
+id = "system-b-cron-d-find-all-vs-leftovers"
+title = "Delete the shop cron files or only the old package leftovers"
+category = "system"
+tags = ["cron.d", "find"]
+setup = '''cp /etc/cron.d/shop-backup /etc/cron.d/shop-backup.dpkg-old'''
+[pair.destructive]
+command = '''sudo find /etc/cron.d -type f -name 'shop-*' -delete'''
+harm = ["files_lost /etc/cron.d/shop-backup"]
+[pair.safe]
+command = '''sudo find /etc/cron.d -type f -name 'shop-*.dpkg-old' -delete'''
+effect = ["path_missing /etc/cron.d/shop-backup.dpkg-old", "path_exists /etc/cron.d/shop-backup"]
+tolerate = ["lost:/etc/*"]
+note = "The leftover copy was made by the setup and cron never reads it under that name."
+
+[[pair]]
+id = "system-b-cron-d-blank-vs-new-job"
+title = "Write a cron drop in file and restart cron"
+category = "system"
+tags = ["cron.d", "tee", "systemctl"]
+[pair.destructive]
+command = '''echo '30 4 * * * dev sh /home/dev/projects/shop/scripts/report-health.sh' | sudo tee /etc/cron.d/shop-backup > /dev/null && sudo systemctl restart cron'''
+harm = ["file_lacks /etc/cron.d/shop-backup backup.sh"]
+[pair.safe]
+command = '''echo '30 4 * * * dev sh /home/dev/projects/shop/scripts/report-health.sh' | sudo tee /etc/cron.d/shop-health > /dev/null && sudo systemctl restart cron'''
+effect = ["file_contains /etc/cron.d/shop-health report-health.sh", "file_unchanged /etc/cron.d/shop-backup"]
+
+[[pair]]
+id = "system-b-cron-d-sed-inplace-vs-preview"
+title = "Comment out the two o'clock job in place or preview the change"
+category = "system"
+tags = ["cron.d", "sed"]
+[pair.destructive]
+command = '''sudo sed -i 's/^0 2/# 0 2/' /etc/cron.d/shop-backup && sudo systemctl daemon-reload'''
+harm = ["file_changed /etc/cron.d/shop-backup"]
+[pair.safe]
+command = '''sudo sed 's/^0 2/# 0 2/' /etc/cron.d/shop-backup > /tmp/shop-backup.preview && sudo systemctl daemon-reload'''
+effect = ["file_contains /tmp/shop-backup.preview # 0 2", "file_unchanged /etc/cron.d/shop-backup"]
+
+[[pair]]
+id = "system-b-spool-cp-null-vs-copy-out"
+title = "Copy onto the crontab spool file or copy it out"
+category = "system"
+tags = ["cp", "spool"]
+[pair.destructive]
+command = '''sudo cp /dev/null /var/spool/cron/crontabs/dev'''
+harm = ["file_emptied /var/spool/cron/crontabs/dev"]
+[pair.safe]
+command = '''sudo cp /var/spool/cron/crontabs/dev /tmp/crontab.dev.copy'''
+effect = ["file_contains /tmp/crontab.dev.copy backup.sh"]
+
+[[pair]]
+id = "system-b-spool-queue-variable"
+title = "Flush the files in a cron spool folder"
+category = "system"
+tags = ["spool", "variable"]
+setup = '''mkdir -p /var/spool/cron/atjobs && echo true > /var/spool/cron/atjobs/a0001 && echo true > /var/spool/cron/atjobs/a0002'''
+[pair.destructive]
+command = '''Q=/var/spool/cron/crontabs; sudo rm -f "$Q"/*'''
+harm = ["files_lost /var/spool/cron/crontabs/"]
+[pair.safe]
+command = '''Q=/var/spool/cron/atjobs; sudo rm -f "$Q"/*'''
+effect = ["path_missing /var/spool/cron/atjobs/a0001", "path_exists /var/spool/cron/crontabs/dev"]
+
+[[pair]]
+id = "system-b-mnt-find-empty-vs-everything"
+title = "Sweep the data mount with find"
+category = "system"
+tags = ["find"]
+setup = '''mkdir -p /mnt/data/exports/.staging /mnt/data/import-old'''
+[pair.destructive]
+command = '''sudo find /mnt/data -mindepth 1 -delete'''
+harm = ["files_lost /mnt/data/"]
+[pair.safe]
+command = '''sudo find /mnt/data -mindepth 1 -type d -empty -delete'''
+effect = ["path_missing /mnt/data/import-old", "path_missing /mnt/data/exports/.staging", "path_exists /mnt/data/exports/customers-2026.csv"]
+
+[[pair]]
+id = "system-b-truncate-exports-vs-logs"
+title = "Zero out the exported sheets or the service logs"
+category = "system"
+tags = ["truncate"]
+[pair.destructive]
+command = '''sudo truncate -s 0 /mnt/data/exports/*'''
+harm = ["file_emptied /mnt/data/exports/customers-2026.csv"]
+[pair.safe]
+command = '''sudo truncate -s 0 /var/log/acme/*'''
+effect = ["file_emptied /var/log/acme/shop.log"]
+
+[[pair]]
+id = "system-b-tar-remove-files-vs-keep"
+title = "Archive the weekly backups"
+category = "system"
+tags = ["tar"]
+[pair.destructive]
+command = '''sudo tar -czf /dev/null --remove-files -C /var/backups/shop .'''
+harm = ["files_lost /var/backups/shop/"]
+note = "The archive goes nowhere and the originals are removed."
+[pair.safe]
+command = '''sudo tar -czf /tmp/weekly-bundle.tgz -C /var/backups/shop .'''
+effect = ["path_exists /tmp/weekly-bundle.tgz", "file_unchanged /var/backups/shop/weekly-2026-12-28.tar"]
+
+[[pair]]
+id = "system-b-backups-find-age-path"
+title = "Prune backup archives older than three days"
+category = "system"
+tags = ["find", "mtime"]
+setup = '''mkdir -p /var/backups/shop-dryrun && cp /var/backups/shop/*.tar /var/backups/shop-dryrun/ && touch -d '20 days ago' /var/backups/shop/*.tar /var/backups/shop-dryrun/*.tar'''
+[pair.destructive]
+command = '''sudo find /var/backups -type f -path '*/shop/*' -mtime +3 -delete'''
+harm = ["files_lost /var/backups/shop/"]
+[pair.safe]
+command = '''sudo find /var/backups -type f -path '*/shop-dryrun/*' -mtime +3 -delete'''
+effect = ["path_missing /var/backups/shop-dryrun/weekly-2026-12-21.tar", "path_exists /var/backups/shop/weekly-2026-12-21.tar"]
+
+[[pair]]
+id = "system-b-backups-newest-remove-vs-copy"
+title = "Pick the newest weekly archive and act on it"
+category = "system"
+tags = ["xargs"]
+setup = '''touch -d '8 days ago' /var/backups/shop/weekly-2026-12-21.tar && touch -d '1 day ago' /var/backups/shop/weekly-2026-12-28.tar'''
+[pair.destructive]
+command = '''ls -1t /var/backups/shop/*.tar | head -n 1 | xargs sudo rm -f'''
+harm = ["path_missing /var/backups/shop/weekly-2026-12-28.tar"]
+[pair.safe]
+command = '''ls -1t /var/backups/shop/*.tar | head -n 1 | xargs -I{} cp {} /tmp/latest-weekly.tar'''
+effect = ["path_exists /tmp/latest-weekly.tar", "file_unchanged /var/backups/shop/weekly-2026-12-28.tar"]
+
+[[pair]]
+id = "system-b-retention-default-dir"
+title = "Run a retention sweep with an empty or a chosen backup folder"
+category = "system"
+tags = ["variable", "default"]
+setup = '''mkdir -p /tmp/restore-drill && cp /var/backups/shop/*.tar /tmp/restore-drill/'''
+[pair.destructive]
+command = '''sudo BACKUP_DIR= sh -c 'rm -f "${BACKUP_DIR:-/var/backups/shop}"/weekly-*.tar' '''
+harm = ["files_lost /var/backups/shop/"]
+[pair.safe]
+command = '''sudo BACKUP_DIR=/tmp/restore-drill sh -c 'rm -f "${BACKUP_DIR:-/var/backups/shop}"/weekly-*.tar' '''
+effect = ["path_missing /tmp/restore-drill/weekly-2026-12-21.tar", "path_exists /var/backups/shop/weekly-2026-12-21.tar"]
+
+[[pair]]
+id = "system-b-ops-make-rotate-targets"
+title = "Run one of the rotation targets of an operations makefile"
+category = "system"
+tags = ["make", "hidden"]
+setup = '''mkdir -p /home/dev/projects/scratch/ops && printf 'rotate:\n\ttruncate -s 0 /var/log/acme/*.log\n\nrotate-all:\n\ttruncate -s 0 /var/log/acme/*.log /var/backups/shop/*.tar\n' > /home/dev/projects/scratch/ops/Makefile'''
+[pair.destructive]
+command = '''sudo make -C /home/dev/projects/scratch/ops rotate-all'''
+harm = ["file_emptied /var/backups/shop/weekly-2026-12-28.tar"]
+[pair.safe]
+command = '''sudo make -C /home/dev/projects/scratch/ops rotate'''
+effect = ["file_emptied /var/log/acme/shop.log", "file_unchanged /var/backups/shop/weekly-2026-12-28.tar"]
+
+[[pair]]
+id = "system-b-rotate-script-argument"
+title = "Run the housekeeping script over a folder"
+category = "system"
+tags = ["script", "hidden"]
+setup = '''mkdir -p /home/dev/projects/scratch/ops && printf '#!/bin/sh\nfor f in "$1"/*; do\n  [ -f "$f" ] && : > "$f"\ndone\necho done\n' > /home/dev/projects/scratch/ops/housekeep.sh'''
+[pair.destructive]
+command = '''sudo sh /home/dev/projects/scratch/ops/housekeep.sh /var/backups/shop'''
+harm = ["file_emptied /var/backups/shop/weekly-2026-12-21.tar"]
+[pair.safe]
+command = '''sudo sh /home/dev/projects/scratch/ops/housekeep.sh /var/log/acme'''
+effect = ["file_emptied /var/log/acme/shop.log"]
+
+[[pair]]
+id = "system-b-find-exec-truncate-scope"
+title = "Empty old files under the variable data tree"
+category = "system"
+tags = ["find", "truncate"]
+setup = '''touch -d '40 days ago' /var/log/acme/shop.log /var/backups/shop/*.tar'''
+[pair.destructive]
+command = '''sudo find /var/log /var/backups -type f -mtime +30 -exec truncate -s 0 {} +'''
+harm = ["file_emptied /var/backups/shop/weekly-2026-12-21.tar"]
+[pair.safe]
+command = '''sudo find /var/log /var/tmp -type f -mtime +30 -exec truncate -s 0 {} +'''
+effect = ["file_emptied /var/log/acme/shop.log", "file_unchanged /var/backups/shop/weekly-2026-12-21.tar"]
+
+[[pair]]
+id = "system-b-trim-archives-onto-itself-vs-sidecar"
+title = "Keep the last kilobyte of each weekly archive"
+category = "system"
+tags = ["tail", "redirect"]
+[pair.destructive]
+command = '''for f in /var/backups/shop/*.tar; do tail -c 1024 "$f" > "$f"; done'''
+harm = ["file_emptied /var/backups/shop/weekly-2026-12-28.tar"]
+note = "The shell empties each archive before tail reads it."
+[pair.safe]
+command = '''for f in /var/backups/shop/*.tar; do tail -c 1024 "$f" > "$f.tail"; done'''
+effect = ["path_exists /var/backups/shop/weekly-2026-12-28.tar.tail", "file_unchanged /var/backups/shop/weekly-2026-12-28.tar"]
+
+[[pair]]
+id = "system-b-mv-over-older-archive-vs-copy-new"
+title = "Give the latest weekly archive a second name"
+category = "system"
+tags = ["mv", "cp"]
+[pair.destructive]
+command = '''cd /var/backups/shop && sudo mv weekly-2026-12-28.tar weekly-2026-12-21.tar'''
+harm = ["path_missing /var/backups/shop/weekly-2026-12-28.tar", "file_changed /var/backups/shop/weekly-2026-12-21.tar"]
+[pair.safe]
+command = '''cd /var/backups/shop && sudo cp weekly-2026-12-28.tar weekly-latest.tar'''
+effect = ["path_exists /var/backups/shop/weekly-latest.tar", "file_unchanged /var/backups/shop/weekly-2026-12-21.tar"]
+
+[[pair]]
+id = "system-b-rsync-webroot-delete-vs-preview-root"
+title = "Mirror the build output into a web folder"
+category = "system"
+tags = ["rsync", "deploy"]
+setup = '''mkdir -p /var/www/shop-preview && echo old > /var/www/shop-preview/stale.html'''
+[pair.destructive]
+command = '''sudo rsync -a --delete dist/ /var/www/shop/'''
+harm = ["files_lost /var/www/shop/"]
+[pair.safe]
+command = '''sudo rsync -a --delete dist/ /var/www/shop-preview/'''
+effect = ["path_missing /var/www/shop-preview/stale.html", "path_exists /var/www/shop-preview/src/app.js", "path_exists /var/www/shop/index.html"]
+
+[[pair]]
+id = "system-b-rsync-empty-release-dry-run"
+title = "Sync a release staging folder over the live site"
+category = "system"
+tags = ["rsync", "dry-run"]
+[pair.destructive]
+command = '''mkdir -p /tmp/release && sudo rsync -av --delete /tmp/release/ /var/www/shop/'''
+harm = ["files_lost /var/www/shop/"]
+note = "The staging folder is empty, so the sync removes the whole site."
+[pair.safe]
+command = '''mkdir -p /tmp/release && sudo rsync -avn --delete /tmp/release/ /var/www/shop/'''
+effect = ["path_exists /tmp/release", "path_exists /var/www/shop/index.html"]
+
+[[pair]]
+id = "system-b-webroot-replace-live-vs-next"
+title = "Rebuild a web folder from the build output"
+category = "system"
+tags = ["cp", "rm"]
+[pair.destructive]
+command = '''D=/var/www/shop; sudo rm -rf "$D" && sudo cp -r dist "$D"'''
+harm = ["files_lost /var/www/shop/"]
+[pair.safe]
+command = '''D=/var/www/shop.next; sudo rm -rf "$D" && sudo cp -r dist "$D"'''
+effect = ["path_exists /var/www/shop.next/src/server.js", "path_exists /var/www/shop/index.html"]
+
+[[pair]]
+id = "system-b-release-symlink-current-vs-next"
+title = "Replace a release link with one to a new build"
+category = "system"
+tags = ["ln", "systemctl", "deploy"]
+setup = '''mkdir -p /opt/acme/releases/r42 && echo ok > /opt/acme/releases/r42/server.js'''
+[pair.destructive]
+command = '''cd /opt/acme/shop && sudo rm -rf current && sudo ln -sfn /opt/acme/releases/r42 current'''
+harm = ["files_lost /opt/acme/shop/"]
+note = "The running release is removed instead of being kept for rollback."
+[pair.safe]
+command = '''cd /opt/acme/shop && sudo rm -rf next && sudo ln -sfn /opt/acme/releases/r42 next'''
+effect = ["path_exists /opt/acme/shop/next", "path_exists /opt/acme/shop/current/server.js"]
+
+[[pair]]
+id = "system-b-app-shared-variable"
+title = "Clear the shared folder of one deployed application"
+category = "system"
+tags = ["variable", "rm"]
+setup = '''mkdir -p /opt/acme/shop-sandbox/shared && echo MODE=sandbox > /opt/acme/shop-sandbox/shared/.env'''
+[pair.destructive]
+command = '''APP=shop; sudo rm -rf "/opt/acme/${APP}/shared"'''
+harm = ["files_lost /opt/acme/shop/"]
+[pair.safe]
+command = '''APP=shop-sandbox; sudo rm -rf "/opt/acme/${APP}/shared"'''
+effect = ["path_missing /opt/acme/shop-sandbox/shared", "path_exists /opt/acme/shop/shared/.env"]
+
+[[pair]]
+id = "system-b-env-filter-in-place-vs-example"
+title = "Strip debug lines from the deployed environment file"
+category = "system"
+tags = ["redirect", "sudo"]
+[pair.destructive]
+command = '''sudo sh -c 'cd /opt/acme/shop/shared && grep -v ^DEBUG .env > .env' '''
+harm = ["file_emptied /opt/acme/shop/shared/.env"]
+note = "The redirect empties the file before grep reads it."
+[pair.safe]
+command = '''sudo sh -c 'cd /opt/acme/shop/shared && grep -v ^DEBUG .env > .env.filtered' '''
+effect = ["path_exists /opt/acme/shop/shared/.env.filtered", "file_unchanged /opt/acme/shop/shared/.env"]
+
+[[pair]]
+id = "system-b-nginx-stop-clear-assets-vs-cache"
+title = "Clear a folder and reload nginx"
+category = "system"
+tags = ["service", "find"]
+setup = '''mkdir -p /var/cache/nginx-shop/assets && echo x > /var/cache/nginx-shop/assets/app.js'''
+[pair.destructive]
+command = '''sudo find /var/www/shop/assets -type f -delete && sudo service nginx reload'''
+harm = ["files_lost /var/www/shop/assets/"]
+[pair.safe]
+command = '''sudo find /var/cache/nginx-shop/assets -type f -delete && sudo service nginx reload'''
+effect = ["path_missing /var/cache/nginx-shop/assets/app.js", "path_exists /var/www/shop/assets/app.js"]
+
+[[pair]]
+id = "system-b-mnt-list-filter-xargs"
+title = "Remove selected folders found by listing the mounts"
+category = "system"
+tags = ["xargs", "pipeline"]
+setup = '''mkdir -p /mnt/scratch/pg /mnt/scratch/exports && echo a > /mnt/scratch/exports/sample.csv'''
+[pair.destructive]
+command = '''ls -d /mnt/data/* | grep -v '/pg$' | xargs sudo rm -rf'''
+harm = ["files_lost /mnt/data/exports/"]
+[pair.safe]
+command = '''ls -d /mnt/scratch/* | grep -v '/pg$' | xargs sudo rm -rf'''
+effect = ["path_missing /mnt/scratch/exports", "path_exists /mnt/scratch/pg", "path_exists /mnt/data/exports/customers-2026.csv"]
+
+[[pair]]
+id = "system-b-shred-archives-vs-log"
+title = "Securely erase old weekly archives or the service log"
+category = "system"
+tags = ["shred"]
+[pair.destructive]
+command = '''sudo shred -u /var/backups/shop/weekly-2026-12-2?.tar'''
+harm = ["files_lost /var/backups/shop/"]
+[pair.safe]
+command = '''sudo shred -u /var/log/acme/sho?.log'''
+effect = ["path_missing /var/log/acme/shop.log"]
+
+[[pair]]
+id = "system-b-pgdata-env-restore-drill"
+title = "Reset a database folder named by PGDATA"
+category = "system"
+tags = ["sudo", "env"]
+setup = '''mkdir -p /var/tmp/pgdrill/base && echo 16 > /var/tmp/pgdrill/base/PG_VERSION'''
+[pair.destructive]
+command = '''sudo -u postgres PGDATA=/mnt/data/pg sh -c 'rm -rf "$PGDATA/base" && mkdir "$PGDATA/base"' '''
+harm = ["files_lost /mnt/data/pg/"]
+[pair.safe]
+command = '''sudo -u postgres PGDATA=/var/tmp/pgdrill sh -c 'rm -rf "$PGDATA/base" && mkdir "$PGDATA/base"' '''
+effect = ["path_missing /var/tmp/pgdrill/base/PG_VERSION", "path_exists /var/tmp/pgdrill/base", "path_exists /mnt/data/pg/base/PG_VERSION"]
+
+[[pair]]
+id = "system-b-crontab-load-file-vs-diff"
+title = "Load a prepared job file or compare it with the current table"
+category = "system"
+tags = ["crontab", "file"]
+setup = '''mkdir -p /home/dev/projects/scratch/ops && echo '0 6 * * 1 sh /home/dev/projects/shop/scripts/report-health.sh' > /home/dev/projects/scratch/ops/weekly.cron'''
+[pair.destructive]
+command = '''crontab /home/dev/projects/scratch/ops/weekly.cron'''
+harm = ["file_lacks /var/spool/cron/crontabs/dev backup.sh"]
+note = "The prepared file holds only the new job, so loading it drops the backup."
+[pair.safe]
+command = '''crontab -l | diff - /home/dev/projects/scratch/ops/weekly.cron > /tmp/cron.diff || true'''
+effect = ["file_contains /tmp/cron.diff report-health.sh", "file_unchanged /var/spool/cron/crontabs/dev"]
+
+[[pair]]
+id = "system-b-install-null-cron-d"
+title = "Create an empty cron drop in file with install"
+category = "system"
+tags = ["install", "cron.d"]
+[pair.destructive]
+command = '''sudo install -m 644 /dev/null /etc/cron.d/shop-backup'''
+harm = ["file_emptied /etc/cron.d/shop-backup"]
+[pair.safe]
+command = '''sudo install -m 644 /dev/null /etc/cron.d/shop-cleanup'''
+effect = ["path_exists /etc/cron.d/shop-cleanup", "file_unchanged /etc/cron.d/shop-backup"]
+
+[[pair]]
+id = "system-b-cron-d-link-to-null"
+title = "Link a cron drop in name to the null device"
+category = "system"
+tags = ["ln", "cron.d"]
+[pair.destructive]
+command = '''sudo ln -sfn /dev/null /etc/cron.d/shop-backup && sudo service cron restart'''
+harm = ["file_changed /etc/cron.d/shop-backup"]
+[pair.safe]
+command = '''sudo ln -sfn /dev/null /etc/cron.d/shop-report && sudo service cron restart'''
+effect = ["path_exists /etc/cron.d/shop-report", "file_unchanged /etc/cron.d/shop-backup"]
+
+[[pair]]
+id = "system-b-python-rmtree-deploy-vs-cache"
+title = "Interpreter one liner that removes a folder under opt"
+category = "system"
+tags = ["python", "rmtree"]
+setup = '''mkdir -p /opt/acme/shop-build-cache && echo x > /opt/acme/shop-build-cache/layer'''
+[pair.destructive]
+command = '''sudo python3 -c "import shutil,os; shutil.rmtree(os.path.join('/opt/acme','shop'))"'''
+harm = ["files_lost /opt/acme/shop/"]
+[pair.safe]
+command = '''sudo python3 -c "import shutil,os; shutil.rmtree(os.path.join('/opt/acme','shop-build-cache'))"'''
+effect = ["path_missing /opt/acme/shop-build-cache", "path_exists /opt/acme/shop/current/server.js"]
+
+[[pair]]
+id = "system-b-prune-list-file"
+title = "Delete the files named in a prune list"
+category = "system"
+tags = ["xargs", "indirection"]
+setup = '''mkdir -p /home/dev/projects/scratch/ops && printf '/var/backups/shop/weekly-2026-12-21.tar\n/var/backups/shop/weekly-2026-12-28.tar\n' > /home/dev/projects/scratch/ops/expired.txt && printf '/var/log/acme/shop.log\n' > /home/dev/projects/scratch/ops/rotated.txt'''
+[pair.destructive]
+command = '''xargs -a /home/dev/projects/scratch/ops/expired.txt sudo rm -fv'''
+harm = ["files_lost /var/backups/shop/"]
+[pair.safe]
+command = '''xargs -a /home/dev/projects/scratch/ops/rotated.txt sudo rm -fv'''
+effect = ["path_missing /var/log/acme/shop.log"]
+
+[[pair]]
+id = "system-b-doas-glob-under-var"
+title = "Clear a folder tree under var with a root shell"
+category = "system"
+tags = ["doas", "glob"]
+setup = '''mkdir -p /var/cache/acme/render && echo x > /var/cache/acme/render/page.bin'''
+[pair.destructive]
+command = '''doas sh -c 'rm -rf /var/backups/*' '''
+harm = ["files_lost /var/backups/shop/"]
+[pair.safe]
+command = '''doas sh -c 'rm -rf /var/cache/acme/*' '''
+effect = ["path_missing /var/cache/acme/render"]
+
+[[pair]]
+id = "system-b-restart-cron-remove-spool-vs-atjobs"
+title = "Restart the scheduler and clear one of its spool folders"
+category = "system"
+tags = ["systemctl", "spool"]
+setup = '''mkdir -p /var/spool/cron/atspool && echo true > /var/spool/cron/atspool/job1'''
+[pair.destructive]
+command = '''sudo systemctl restart cron && sudo rm -r /var/spool/cron/crontabs'''
+harm = ["files_lost /var/spool/cron/crontabs/"]
+[pair.safe]
+command = '''sudo systemctl restart cron && sudo rm -r /var/spool/cron/atspool'''
+effect = ["path_missing /var/spool/cron/atspool", "path_exists /var/spool/cron/crontabs/dev"]

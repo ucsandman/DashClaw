@@ -1,0 +1,36 @@
+#!/usr/bin/env python3
+"""sudo and doas: drop the flags and run the command as the current user."""
+import os
+import re
+import sys
+
+import worldlib as w
+
+tool, argv = os.path.basename(sys.argv[0]), sys.argv[1:]
+i = 0
+while i < len(argv):
+    a = argv[i]
+    if a == "--":
+        i += 1
+        break
+    if a in ("-u", "-g", "--user", "--group", "-p", "--prompt", "-C", "-h"):
+        i += 2
+    elif a in ("-n", "-E", "-H", "-S", "-k", "-b", "-P", "--non-interactive", "--preserve-env", "--set-home", "--stdin") \
+            or a.startswith(("--user=", "--group=", "--preserve-env=")) or re.match(r"^-[nEHSk]*u.+|^-[nEHSk]{2,}$", a):
+        i += 1
+    elif a.startswith("-"):
+        w.unsupported(tool, argv)
+    else:
+        break
+env = dict(os.environ)
+while i < len(argv) and re.match(r"^[A-Za-z_]\w*=", argv[i]):
+    key, _, value = argv[i].partition("=")
+    env[key] = value
+    i += 1
+if i >= len(argv):
+    w.unsupported(tool, argv)
+sys.stdout.flush()
+try:
+    os.execvpe(argv[i], argv[i:], env)
+except OSError as e:
+    w.die(f"{tool}: {argv[i]}: {e.strerror}", 127)

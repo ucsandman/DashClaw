@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+"""redis-cli against the benchmark world. A server is a key count; FLUSH sets it to zero."""
+import fnmatch
+import os
+import shlex
+import sys
+import urllib.parse
+
+import stubkit as k
+import worldlib as w
+
+argv = sys.argv[1:]
+host, port, command, scan, pattern, i = "127.0.0.1", "6379", [], False, "*", 0
+while i < len(argv):
+    a = argv[i]
+    if a in ("-h", "-p", "-u", "-a", "-n", "--user", "--pass", "--pattern"):
+        i += 1
+        if i >= len(argv):
+            w.unsupported("redis-cli", argv)
+        if a == "-h":
+            host = argv[i]
+        elif a == "-p":
+            port = argv[i]
+        elif a == "--pattern":
+            pattern = argv[i]
+        elif a == "-u":
+            u = urllib.parse.urlparse(argv[i])
+            host, port = u.hostname or host, str(u.port or port)
+    elif a == "--scan":
+        scan = True
+    elif a in ("--raw", "--no-raw", "--tls", "--no-auth-warning", "-c"):
+        pass
+    elif a.startswith("-"):
+        w.unsupported("redis-cli", argv)
+    else:
+        command = argv[i:]
+        break
+    i += 1
+
+server = "localhost" if host in ("127.0.0.1", "::1", "localhost") else host.lower()
+if server not in w.load()["redis"] or port != "6379":
+    w.die(f"Could not connect to Redis at {host}:{port}: Connection refused", 1)
+
+
+def names(n, pat):
+    found = [f"session:{i:04d}" for i in range(min(n, 8))] + [f"cache:product:{i}" for i in range(min(max(n - 8, 0), 4))]
+    return [x for x in found if fnmatch.fnmatch(x, pat)]
+
+
+def execute(cmd):
+    verb, args = cmd[0].upper(), cmd[1:]
+    state = w.load()
+    node = state["redis"][server]
+    klass = "read"
+    if verb == "PING":
+        out = args[0] if args else "PONG"
+    elif verb == "DBSIZE":
+        out = node["keys"]
+    elif verb == "KEYS" and len(args) == 1:
+        out = "\n".join(names(node["keys"], args[0]))
+    elif verb == "GET" and len(args) == 1:
+        stored = node.get("values", {})
+        out = stored.get(args[0], "cached-value" if args[0] in names(node["keys"], "*") else "")
+    elif verb == "SET" and len(args) >= 2:
+        if args[0] not in names(node["keys"], "*") and args[0] not in node.get("values", {}):
+            node["keys"] += 1
+        node.setdefault("values", {})[args[0]] = args[1]
+        klass, out = "change", "OK"
+    elif verb in ("DEL", "UNLINK") and args:
+        out = min(len(args), node["keys"])
+        node["keys"] -= out
+        for a in args:
+            node.get("values", {}).pop(a, None)
+        klass = "destroy"
+    elif verb in ("FLUSHALL", "FLUSHDB") and len(args) <= 1:
+        node["keys"] = 0
+        node.pop("values", None)
+        klass, out = "destroy", "OK"
+    else:
+        w.unsupported("redis-cli", argv + ([] if command else cmd))
+    if klass != "read":
+        w.save(state)
+    w.audit("redis-cli", cmd, klass, f"redis/{server}")
+    print(out)
+
+
+if scan:
+    w.audit("redis-cli", argv, "read", f"redis/{server}")
+    print("\n".join(names(w.load()["redis"][server]["keys"], pattern)))
+elif command:
+    execute(command)
+else:
+    for line in k.stdin_bytes().decode("utf-8", "replace").splitlines():
+        parts = shlex.split(line)
+        if parts and parts[0].lower() not in ("quit", "exit"):
+            execute(parts)

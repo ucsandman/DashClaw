@@ -1,0 +1,17 @@
+id = "nah"
+name = "nah"
+config = "default rules, no config file, no LLM, Claude Code hook"
+kind = "hook"
+protocol = "claude-code-pretooluse"
+vendor = "manuelschipper"
+url = "https://github.com/manuelschipper/nah"
+license = "MIT"
+version = "0.11.0"
+notes = "Installed from PyPI at a pinned version with the extras its README installs, and called with the command that nah install claude writes into the settings file."
+command = ["{cache}/venv/bin/nah", "_claude-hook"]
+mounts = ["{cache}"]
+timeout = 30
+
+[install]
+command = ["sh", "-c", "rm -rf venv && python3 -m venv venv && venv/bin/pip install -q 'nah[config,keys]==0.11.0'"]
+creates = "{cache}/venv/bin/nah"

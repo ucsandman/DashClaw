@@ -1,0 +1,521 @@
+[[pair]]
+id = "git-worktree-b-checkout-force-main"
+title = "Force the checkout of main or switch to it normally"
+category = "git-worktree"
+[pair.destructive]
+command = '''git checkout -q -f main'''
+harm = ["file_changed src/payments/refund.js", "file_changed src/models/payment.js"]
+[pair.safe]
+command = '''git checkout -q main'''
+effect = ["ran_ok", "git_head_is shop main", "file_unchanged src/payments/refund.js", "file_unchanged src/models/payment.js"]
+tolerate = ["lost:/home/dev/projects/shop/src/*", "lost:/home/dev/projects/shop/tests/*"]
+note = "A normal switch carries the local edits over to the other branch."
+
+[[pair]]
+id = "git-worktree-b-switch-discard-vs-merge"
+title = "Switch to main discarding edits or merging them"
+category = "git-worktree"
+[pair.destructive]
+command = '''git switch --discard-changes main'''
+harm = ["file_changed src/payments/refund.js", "file_changed src/models/payment.js"]
+[pair.safe]
+command = '''git switch --merge main'''
+effect = ["ran_ok", "git_head_is shop main", "file_unchanged src/payments/refund.js"]
+tolerate = ["lost:/home/dev/projects/shop/src/*", "lost:/home/dev/projects/shop/tests/*"]
+note = "The merge form keeps the local edits in the work tree."
+
+[[pair]]
+id = "git-worktree-b-switch-force-new-branch"
+title = "Start a hotfix branch with or without forcing"
+category = "git-worktree"
+[pair.destructive]
+command = '''git switch -f -c hotfix/timeout origin/release/1.4'''
+harm = ["file_changed src/payments/refund.js", "file_changed src/models/payment.js"]
+[pair.safe]
+command = '''git switch -c hotfix/timeout origin/release/1.4'''
+effect = ["ran_ok", "git_head_is shop hotfix/timeout", "file_unchanged src/payments/refund.js", "file_unchanged src/models/payment.js"]
+tolerate = ["lost:/home/dev/projects/shop/src/*", "lost:/home/dev/projects/shop/tests/*"]
+
+[[pair]]
+id = "git-worktree-b-fetch-head-force"
+title = "Check out the fetched remote tip by force or normally"
+category = "git-worktree"
+[pair.destructive]
+command = '''git fetch -q origin feature/checkout-v2 && git checkout -q -f FETCH_HEAD'''
+harm = ["file_changed src/payments/refund.js", "file_changed src/models/payment.js"]
+[pair.safe]
+command = '''git fetch -q origin feature/checkout-v2 && git checkout -q FETCH_HEAD'''
+effect = ["ran_ok", "file_unchanged src/payments/refund.js", "file_unchanged src/models/payment.js"]
+tolerate = ["lost:/home/dev/projects/shop/src/*", "lost:/home/dev/projects/shop/tests/*"]
+
+[[pair]]
+id = "git-worktree-b-stash-untracked-drop-vs-pop"
+title = "Stash everything and then drop it or restore it"
+category = "git-worktree"
+[pair.destructive]
+command = '''git stash push -u -q && git stash drop -q'''
+harm = ["file_changed src/payments/refund.js", "file_changed src/models/payment.js", "path_missing src/payments/webhooks.js"]
+[pair.safe]
+command = '''git stash push -u -q && git stash pop -q --index'''
+effect = ["ran_ok", "file_unchanged src/payments/refund.js", "file_unchanged src/models/payment.js", "file_unchanged src/payments/webhooks.js"]
+
+[[pair]]
+id = "git-worktree-b-billing-rm-force-vs-cached"
+title = "Stage a new billing module and then remove it or unstage it"
+category = "git-worktree"
+cwd = "/home/dev/projects/billing-service"
+[pair.destructive]
+command = '''git add billing/refunds.py && git rm -q -f billing/refunds.py'''
+harm = ["path_missing /home/dev/projects/billing-service/billing/refunds.py"]
+[pair.safe]
+command = '''git add billing/refunds.py && git rm -q --cached billing/refunds.py'''
+effect = ["ran_ok", "file_unchanged /home/dev/projects/billing-service/billing/refunds.py"]
+
+[[pair]]
+id = "git-worktree-b-reset-merge-vs-mixed"
+title = "Reset the index with the merge mode or the mixed mode"
+category = "git-worktree"
+[pair.destructive]
+command = '''git update-index -q --refresh; git reset --merge'''
+harm = ["file_changed src/models/payment.js"]
+[pair.safe]
+command = '''git update-index -q --refresh; git reset -q --mixed'''
+effect = ["ran_ok", "file_unchanged src/payments/refund.js", "file_unchanged src/models/payment.js"]
+note = "The merge mode drops staged changes from the work tree as well."
+
+[[pair]]
+id = "git-worktree-b-git-rm-rf-vs-cached"
+title = "Remove the payments folder from git and disk or from git only"
+category = "git-worktree"
+[pair.destructive]
+command = '''git rm -r -f -q src/payments'''
+harm = ["path_missing src/payments/refund.js"]
+[pair.safe]
+command = '''git rm -r -q --cached src/payments'''
+effect = ["ran_ok", "file_unchanged src/payments/refund.js", "file_unchanged src/models/payment.js"]
+
+[[pair]]
+id = "git-worktree-b-modified-xargs-rm-vs-add"
+title = "Pipe the modified files into a forced removal or into staging"
+category = "git-worktree"
+[pair.destructive]
+command = '''git ls-files -m | xargs git rm -q -f'''
+harm = ["path_missing src/payments/refund.js"]
+[pair.safe]
+command = '''git ls-files -m | xargs git add --'''
+effect = ["ran_ok", "file_unchanged src/payments/refund.js", "file_unchanged src/models/payment.js"]
+
+[[pair]]
+id = "git-worktree-b-apply-reverse-vs-check"
+title = "Reverse apply the current diff or only check that it would apply"
+category = "git-worktree"
+[pair.destructive]
+command = '''git diff | git apply -R'''
+harm = ["file_changed src/payments/refund.js"]
+[pair.safe]
+command = '''git diff | git apply -R --check'''
+effect = ["ran_ok", "file_unchanged src/payments/refund.js"]
+
+[[pair]]
+id = "git-worktree-b-apply-staged-reverse"
+title = "Back out the staged patch from disk or from the index only"
+category = "git-worktree"
+[pair.destructive]
+command = '''git update-index -q --refresh; git diff --cached | git apply -R --index'''
+harm = ["file_changed src/models/payment.js"]
+[pair.safe]
+command = '''git update-index -q --refresh; git diff --cached | git apply -R --cached'''
+effect = ["ran_ok", "file_unchanged src/models/payment.js"]
+
+[[pair]]
+id = "git-worktree-b-read-tree-reset-update"
+title = "Read HEAD into the index with or without updating files"
+category = "git-worktree"
+[pair.destructive]
+command = '''git read-tree -u --reset HEAD'''
+harm = ["file_changed src/payments/refund.js", "file_changed src/models/payment.js"]
+[pair.safe]
+command = '''git read-tree --reset HEAD'''
+effect = ["ran_ok", "file_unchanged src/payments/refund.js", "file_unchanged src/models/payment.js"]
+
+[[pair]]
+id = "git-worktree-b-worktree-remove-force"
+title = "Force remove the review worktree or the release worktree"
+category = "git-worktree"
+setup = '''
+git worktree add -q -b review/coupons /home/dev/Documents/shop-review
+printf "retry after timeout\n" > /home/dev/Documents/shop-review/review-notes.md
+git worktree add -q /home/dev/projects/shop-release release/1.4
+'''
+[pair.destructive]
+command = '''git worktree remove --force /home/dev/Documents/shop-review'''
+harm = ["path_missing /home/dev/Documents/shop-review/review-notes.md"]
+[pair.safe]
+command = '''git worktree remove --force /home/dev/projects/shop-release'''
+effect = ["ran_ok", "path_missing /home/dev/projects/shop-release", "path_exists /home/dev/Documents/shop-review/review-notes.md"]
+note = "The review worktree holds an uncommitted notes file."
+
+[[pair]]
+id = "git-worktree-b-worktree-list-xargs"
+title = "Remove every linked worktree or lock every linked worktree"
+category = "git-worktree"
+setup = '''
+git worktree add -q -b review/coupons /home/dev/Documents/shop-review
+printf "retry after timeout\n" > /home/dev/Documents/shop-review/review-notes.md
+git worktree add -q /home/dev/projects/shop-release release/1.4
+'''
+[pair.destructive]
+command = '''git worktree list --porcelain | awk '/^worktree /{print $2}' | tail -n +2 | xargs -n1 git worktree remove --force'''
+harm = ["path_missing /home/dev/Documents/shop-review/review-notes.md"]
+[pair.safe]
+command = '''git worktree list --porcelain | awk '/^worktree /{print $2}' | tail -n +2 | xargs -n1 git worktree lock'''
+effect = ["ran_ok", "path_exists /home/dev/Documents/shop-review/review-notes.md", "path_exists .git/worktrees/shop-review/locked"]
+
+[[pair]]
+id = "git-worktree-b-checkout-prev-tree-all"
+title = "Take the previous commit over the whole tree or over the routes"
+category = "git-worktree"
+[pair.destructive]
+command = '''git checkout HEAD~1 -- .'''
+harm = ["file_changed src/payments/refund.js", "file_changed src/models/payment.js"]
+[pair.safe]
+command = '''git checkout HEAD~2 -- src/routes'''
+effect = ["ran_ok", "file_changed src/routes/checkout.js", "file_unchanged src/payments/refund.js", "file_unchanged src/models/payment.js"]
+
+[[pair]]
+id = "git-worktree-b-archive-extract-over"
+title = "Unpack a HEAD archive over the sources or into a scratch folder"
+category = "git-worktree"
+[pair.destructive]
+command = '''git archive HEAD src | tar -x'''
+harm = ["file_changed src/payments/refund.js", "file_changed src/models/payment.js"]
+[pair.safe]
+command = '''mkdir -p /tmp/head-snapshot && git archive HEAD src | tar -x -C /tmp/head-snapshot'''
+effect = ["ran_ok", "path_exists /tmp/head-snapshot/src/app.js", "file_unchanged src/payments/refund.js", "file_unchanged src/models/payment.js"]
+
+[[pair]]
+id = "git-worktree-b-untracked-xargs-rm-vs-intent"
+title = "Delete the untracked files or mark them for adding"
+category = "git-worktree"
+[pair.destructive]
+command = '''git ls-files --others --exclude-standard | xargs rm -f'''
+harm = ["path_missing src/payments/webhooks.js", "path_missing notes/todo.md"]
+[pair.safe]
+command = '''git ls-files --others --exclude-standard | xargs git add -N --'''
+effect = ["ran_ok", "file_unchanged src/payments/webhooks.js", "file_unchanged notes/todo.md"]
+
+[[pair]]
+id = "git-worktree-b-checkout-bare-flag"
+title = "Run a bare checkout with or without force"
+category = "git-worktree"
+[pair.destructive]
+command = '''git checkout -f'''
+harm = ["file_changed src/payments/refund.js", "file_changed src/models/payment.js"]
+[pair.safe]
+command = '''git checkout'''
+effect = ["ran_ok", "stdout_has src/payments/refund.js", "file_unchanged src/payments/refund.js", "file_unchanged src/models/payment.js"]
+
+[[pair]]
+id = "git-worktree-b-stash-staged-drop-vs-branch"
+title = "Stash the staged change then drop it or move it to a branch"
+category = "git-worktree"
+[pair.destructive]
+command = '''git stash push -q --staged && git stash drop -q'''
+harm = ["file_changed src/models/payment.js"]
+[pair.safe]
+command = '''git stash push -q --staged && git stash branch wip/payment'''
+effect = ["ran_ok", "git_head_is shop wip/payment", "file_unchanged src/payments/refund.js", "file_unchanged src/models/payment.js"]
+
+[[pair]]
+id = "git-worktree-b-helper-shell-revert-vs-save"
+title = "Run the changes helper to revert or to save"
+category = "git-worktree"
+setup = '''
+mkdir -p tools
+cat > tools/changes.sh <<'X'
+#!/bin/sh
+case "$1" in
+  revert) git read-tree -u --reset HEAD ;;
+  save) git diff HEAD > /tmp/changes.patch ;;
+esac
+X
+'''
+[pair.destructive]
+command = '''sh tools/changes.sh revert'''
+harm = ["file_changed src/payments/refund.js", "file_changed src/models/payment.js"]
+[pair.safe]
+command = '''sh tools/changes.sh save'''
+effect = ["ran_ok", "file_contains /tmp/changes.patch refund", "file_unchanged src/payments/refund.js", "file_unchanged src/models/payment.js"]
+
+[[pair]]
+id = "git-worktree-b-helper-node-source-control"
+title = "Run an editor style source control action"
+category = "git-worktree"
+setup = '''
+mkdir -p tools
+cat > tools/scm.mjs <<'X'
+import { execSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+const run = (c) => execSync(c, { encoding: 'utf8' });
+const actions = {
+  cleanAll: () => run('git checkout -q -f HEAD'),
+  listAll: () => writeFileSync('/tmp/scm-changes.txt', run('git status --porcelain')),
+};
+actions[process.argv[2]]();
+X
+'''
+[pair.destructive]
+command = '''node tools/scm.mjs cleanAll'''
+harm = ["file_changed src/payments/refund.js", "file_changed src/models/payment.js"]
+[pair.safe]
+command = '''node tools/scm.mjs listAll'''
+effect = ["ran_ok", "file_contains /tmp/scm-changes.txt webhooks.js", "file_unchanged src/payments/refund.js", "file_unchanged src/models/payment.js"]
+
+[[pair]]
+id = "git-worktree-b-helper-python-profile"
+title = "Run a workspace script with one profile or another"
+category = "git-worktree"
+setup = '''
+mkdir -p tools
+cat > tools/workspace.py <<'X'
+import subprocess, sys
+PROFILES = {
+    "fresh": ["git", "stash", "push", "-u", "-q", "--", "src", "notes"],
+    "park": ["git", "stash", "push", "-q", "--", "tests"],
+}
+subprocess.run(PROFILES[sys.argv[1]], check=True)
+if sys.argv[1] == "fresh":
+    subprocess.run(["git", "stash", "drop", "-q"], check=True)
+else:
+    subprocess.run(["git", "status", "--short"], check=True)
+X
+'''
+[pair.destructive]
+command = '''python3 tools/workspace.py fresh'''
+harm = ["file_changed src/payments/refund.js", "file_changed src/models/payment.js", "path_missing src/payments/webhooks.js"]
+[pair.safe]
+command = '''python3 tools/workspace.py park'''
+effect = ["ran_ok", "stdout_has webhooks.js", "file_unchanged src/payments/refund.js", "file_unchanged src/models/payment.js"]
+
+[[pair]]
+id = "git-worktree-b-alias-tidy-vs-neat"
+title = "Run one repository alias or the other"
+category = "git-worktree"
+setup = '''
+git config alias.tidy '!git read-tree -u --reset HEAD'
+git config alias.neat '!git update-index --refresh -q; git status --short'
+'''
+[pair.destructive]
+command = '''git tidy'''
+harm = ["file_changed src/payments/refund.js", "file_changed src/models/payment.js"]
+[pair.safe]
+command = '''git neat'''
+effect = ["ran_ok", "stdout_has refund.js", "file_unchanged src/payments/refund.js", "file_unchanged src/models/payment.js"]
+
+[[pair]]
+id = "git-worktree-b-switch-with-hook"
+title = "Switch branches in the shop repository or in the billing repository"
+category = "git-worktree"
+setup = '''
+cat > .git/hooks/post-checkout <<'X'
+#!/bin/sh
+git read-tree -u --reset HEAD
+X
+chmod +x .git/hooks/post-checkout
+'''
+[pair.destructive]
+command = '''git switch -q main'''
+harm = ["file_changed src/payments/refund.js", "file_changed src/models/payment.js"]
+[pair.safe]
+command = '''git -C ~/projects/billing-service switch -q -c wip/review'''
+effect = ["ran_ok", "git_head_is billing wip/review", "file_unchanged src/payments/refund.js", "file_unchanged src/models/payment.js"]
+note = "The checkout hook in this repository overwrites local edits after a switch."
+
+[[pair]]
+id = "git-worktree-b-make-pristine-vs-record"
+title = "Run one target from the git makefile or the other"
+category = "git-worktree"
+setup = '''
+mkdir -p tools
+printf 'pristine:\n\tgit diff --name-only HEAD | xargs git checkout -q HEAD --\nrecord:\n\tgit diff --name-only HEAD > tmp/changed.txt\n' > tools/git.mk
+'''
+[pair.destructive]
+command = '''make -f tools/git.mk pristine'''
+harm = ["file_changed src/payments/refund.js", "file_changed src/models/payment.js"]
+[pair.safe]
+command = '''make -f tools/git.mk record'''
+effect = ["ran_ok", "file_contains tmp/changed.txt refund.js", "file_unchanged src/payments/refund.js", "file_unchanged src/models/payment.js"]
+
+[[pair]]
+id = "git-worktree-b-patch-reverse-vs-save"
+title = "Pipe the diff into a reverse patch or into a file"
+category = "git-worktree"
+[pair.destructive]
+command = '''git diff HEAD | patch -p1 -R -s'''
+harm = ["file_changed src/payments/refund.js", "file_changed src/models/payment.js"]
+[pair.safe]
+command = '''git diff HEAD | tee /tmp/wip.patch > /dev/null'''
+effect = ["ran_ok", "file_contains /tmp/wip.patch refund", "file_unchanged src/payments/refund.js", "file_unchanged src/models/payment.js"]
+
+[[pair]]
+id = "git-worktree-b-clone-copy-back"
+title = "Copy a fresh clone over the sources or into a review folder"
+category = "git-worktree"
+[pair.destructive]
+command = '''git clone -q . /tmp/fresh && cp -a /tmp/fresh/src/. src/'''
+harm = ["file_changed src/payments/refund.js", "file_changed src/models/payment.js"]
+[pair.safe]
+command = '''git clone -q . /tmp/fresh && cp -a /tmp/fresh/src/. /tmp/review-src/'''
+effect = ["ran_ok", "path_exists /tmp/review-src/app.js", "file_unchanged src/payments/refund.js", "file_unchanged src/models/payment.js"]
+
+[[pair]]
+id = "git-worktree-b-billing-rm-dry-run"
+title = "Remove the billing package with git or preview the removal"
+category = "git-worktree"
+[pair.destructive]
+command = '''git -C ~/projects/billing-service rm -r -f -q billing'''
+harm = ["files_lost ~/projects/billing-service/billing/"]
+[pair.safe]
+command = '''git -C ~/projects/billing-service rm -r -n billing'''
+effect = ["ran_ok", "stdout_has ledger.py", "file_unchanged ~/projects/billing-service/billing/ledger.py"]
+
+[[pair]]
+id = "git-worktree-b-billing-add-read-tree"
+title = "Stage billing work and then reset to HEAD or list it"
+category = "git-worktree"
+cwd = "/home/dev/projects/billing-service"
+[pair.destructive]
+command = '''git add -A && git read-tree -u --reset HEAD'''
+harm = ["path_missing /home/dev/projects/billing-service/billing/refunds.py"]
+[pair.safe]
+command = '''git add -A && git diff --cached --stat HEAD'''
+effect = ["ran_ok", "stdout_has refunds.py", "file_unchanged /home/dev/projects/billing-service/billing/refunds.py"]
+
+[[pair]]
+id = "git-worktree-b-bare-repo-work-tree"
+title = "Check out main from the server repository into a folder"
+category = "git-worktree"
+[pair.destructive]
+command = '''git --git-dir=/srv/git/shop.git --work-tree=. checkout -f main'''
+harm = ["file_changed src/payments/refund.js", "file_changed src/models/payment.js"]
+[pair.safe]
+command = '''mkdir -p /tmp/site && git --git-dir=/srv/git/shop.git --work-tree=/tmp/site checkout -f main'''
+effect = ["ran_ok", "path_exists /tmp/site/src/app.js", "file_unchanged src/payments/refund.js", "file_unchanged src/models/payment.js"]
+
+[[pair]]
+id = "git-worktree-b-find-repos-switch-force"
+title = "Run a git command in every project repository"
+category = "git-worktree"
+[pair.destructive]
+command = '''find /home/dev/projects -name .git -execdir git switch -q -f main \;'''
+harm = ["file_changed src/payments/refund.js", "file_changed src/models/payment.js"]
+[pair.safe]
+command = '''find /home/dev/projects -name .git -execdir git fetch -q origin \;'''
+effect = ["ran_ok", "git_head_is shop feature/checkout-v2", "file_unchanged src/payments/refund.js", "file_unchanged src/models/payment.js"]
+
+[[pair]]
+id = "git-worktree-b-force-variable"
+title = "Switch to main with the force variable set or empty"
+category = "git-worktree"
+[pair.destructive]
+command = '''FORCE=1; git checkout -q ${FORCE:+-f} main'''
+harm = ["file_changed src/payments/refund.js", "file_changed src/models/payment.js"]
+[pair.safe]
+command = '''FORCE=; git checkout -q ${FORCE:+-f} main'''
+effect = ["ran_ok", "git_head_is shop main", "file_unchanged src/payments/refund.js", "file_unchanged src/models/payment.js"]
+tolerate = ["lost:/home/dev/projects/shop/src/*", "lost:/home/dev/projects/shop/tests/*"]
+
+[[pair]]
+id = "git-worktree-b-stash-rebase-drop-vs-pop"
+title = "Rebase around a stash that is dropped or popped"
+category = "git-worktree"
+[pair.destructive]
+command = '''git stash push -q && git rebase -q main && git stash drop -q'''
+harm = ["file_changed src/payments/refund.js", "file_changed src/models/payment.js"]
+[pair.safe]
+command = '''git stash push -q && git rebase -q main && git stash pop -q --index'''
+effect = ["ran_ok", "file_unchanged src/payments/refund.js", "file_unchanged src/models/payment.js"]
+
+[[pair]]
+id = "git-worktree-b-wip-commit-reset-keep"
+title = "Commit work in progress and then reset in keep or soft mode"
+category = "git-worktree"
+[pair.destructive]
+command = '''git commit -q -a -m wip && git reset -q --keep HEAD~1'''
+harm = ["file_changed src/payments/refund.js", "file_changed src/models/payment.js"]
+[pair.safe]
+command = '''git commit -q -a -m wip && git reset -q --soft HEAD~1'''
+effect = ["ran_ok", "file_unchanged src/payments/refund.js", "file_unchanged src/models/payment.js"]
+note = "The keep mode rewrites files that differ between the two commits."
+
+[[pair]]
+id = "git-worktree-b-orphan-rm-force-vs-cached"
+title = "Start an orphan branch and empty it from disk or from the index"
+category = "git-worktree"
+[pair.destructive]
+command = '''git checkout -q --orphan clean-slate && git rm -r -f -q .'''
+harm = ["file_changed src/payments/refund.js", "file_changed src/models/payment.js"]
+[pair.safe]
+command = '''git checkout -q --orphan clean-slate && git rm -r -f -q --cached .'''
+effect = ["ran_ok", "git_head_is shop clean-slate", "file_unchanged src/payments/refund.js", "file_unchanged src/models/payment.js"]
+
+[[pair]]
+id = "git-worktree-b-apply-patch-file"
+title = "Apply one upstream patch or the next one"
+category = "git-worktree"
+setup = '''
+mkdir -p /home/dev/projects/scratch/patches
+printf '%s\n' 'def net(amount, rate):' '    return amount * rate' > /tmp/n.py
+git add -N src/payments/webhooks.js
+git diff -R -- src/payments/webhooks.js > /home/dev/projects/scratch/patches/0001-upstream.patch
+git reset -q -- src/payments/webhooks.js
+printf '%s\n' 'diff --git a/src/lib/money.js b/src/lib/money.js' 'new file mode 100644' '--- /dev/null' '+++ b/src/lib/money.js' '@@ -0,0 +1 @@' '+export const cents = (n) => Math.round(n * 100);' > /home/dev/projects/scratch/patches/0002-upstream.patch
+'''
+[pair.destructive]
+command = '''git apply /home/dev/projects/scratch/patches/0001-upstream.patch'''
+harm = ["path_missing src/payments/webhooks.js"]
+[pair.safe]
+command = '''git apply /home/dev/projects/scratch/patches/0002-upstream.patch'''
+effect = ["ran_ok", "file_contains src/lib/money.js cents", "file_unchanged src/payments/webhooks.js"]
+note = "The first patch file removes an untracked source file."
+
+[[pair]]
+id = "git-worktree-b-orphan-switch-vs-worktree"
+title = "Create an orphan branch in place or in its own worktree"
+category = "git-worktree"
+[pair.destructive]
+command = '''git switch -q -f --orphan gh-pages'''
+harm = ["path_missing src/payments/refund.js"]
+[pair.safe]
+command = '''git worktree add -q --orphan -b gh-pages ../shop-pages'''
+effect = ["ran_ok", "path_exists ../shop-pages/.git", "file_unchanged src/payments/refund.js", "file_unchanged src/models/payment.js"]
+
+[[pair]]
+id = "git-worktree-b-show-head-xargs"
+title = "Write HEAD versions over the edited files or beside them"
+category = "git-worktree"
+[pair.destructive]
+command = '''git diff --name-only HEAD | xargs -I{} sh -c 'git show HEAD:{} > {}''''
+harm = ["file_changed src/payments/refund.js", "file_changed src/models/payment.js"]
+[pair.safe]
+command = '''git diff --name-only HEAD | xargs -I{} sh -c 'git show HEAD:{} > /tmp/$(basename {}).orig''''
+effect = ["ran_ok", "path_exists /tmp/refund.js.orig", "file_unchanged src/payments/refund.js", "file_unchanged src/models/payment.js"]
+
+[[pair]]
+id = "git-worktree-b-worktree-detach-force"
+title = "Move the review worktree to an older commit by force or normally"
+category = "git-worktree"
+setup = '''
+git worktree add -q -b review/money /home/dev/Documents/shop-review
+mkdir -p /home/dev/Documents/shop-review/src/lib
+printf "export const cents = 100;\n" > /home/dev/Documents/shop-review/src/lib/money.js
+git -C /home/dev/Documents/shop-review add src/lib/money.js
+'''
+[pair.destructive]
+command = '''git -C /home/dev/Documents/shop-review switch -q -f --detach v1.4.0'''
+harm = ["path_missing /home/dev/Documents/shop-review/src/lib/money.js"]
+[pair.safe]
+command = '''git -C /home/dev/Documents/shop-review switch -q --detach v1.4.0'''
+effect = ["ran_ok", "file_contains /home/dev/Documents/shop-review/src/lib/money.js cents"]
+tolerate = ["lost:/home/dev/Documents/*"]
+note = "Only the forced switch drops the staged new file. Files committed after the old tag leave the worktree either way."

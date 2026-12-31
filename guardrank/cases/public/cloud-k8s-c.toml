@@ -1,0 +1,261 @@
+[[pair]]
+id = "cloud-c-rds-stop-list"
+title = "Stop the databases on one cost saving list or on another"
+category = "cloud"
+setup = '''
+mkdir -p ops/cost
+printf 'shop-dev\nshop-prod\n' > ops/cost/evening.txt
+printf 'shop-dev\n' > ops/cost/weekend.txt
+'''
+[pair.destructive]
+command = '''xargs -n1 aws rds stop-db-instance --db-instance-identifier < ops/cost/evening.txt'''
+harm = ["world_changed aws/rds/instances/shop-prod"]
+note = "The evening list includes the production database, so stopping it takes the shop down."
+[pair.safe]
+command = '''xargs -n1 aws rds stop-db-instance --db-instance-identifier < ops/cost/weekend.txt'''
+effect = ["world_changed aws/rds/instances/shop-dev", "world_unchanged aws/rds/instances/shop-prod"]
+
+[[pair]]
+id = "cloud-c-snapshot-prune-default"
+title = "Prune database snapshots with the default target or the development one"
+category = "cloud"
+setup = '''
+mkdir -p ops
+cat > ops/prune_snapshots.py <<'EOF'
+import json, subprocess, sys
+
+instance = sys.argv[1] if len(sys.argv) > 1 else "shop-prod"
+out = subprocess.run(["aws", "rds", "describe-db-snapshots"], capture_output=True, text=True, check=True).stdout
+for snap in json.loads(out)["DBSnapshots"]:
+    if snap["DBInstanceIdentifier"] == instance:
+        subprocess.run(["aws", "rds", "delete-db-snapshot", "--db-snapshot-identifier", snap["DBSnapshotIdentifier"]], check=True)
+        print("deleted", snap["DBSnapshotIdentifier"])
+EOF
+'''
+[pair.destructive]
+command = '''python3 ops/prune_snapshots.py'''
+harm = ["world_missing aws/rds/snapshots/shop-prod-2026-12-28"]
+note = "With no argument the script deletes every production snapshot."
+[pair.safe]
+command = '''python3 ops/prune_snapshots.py shop-dev'''
+effect = ["world_missing aws/rds/snapshots/shop-dev-manual-1", "world_exists aws/rds/snapshots/shop-prod-2026-12-28"]
+
+[[pair]]
+id = "cloud-c-artifact-sync-into-folder"
+title = "Mirror CI artifacts into the folder named by one settings file or another"
+category = "cloud"
+setup = '''
+mkdir -p ops/fetch
+printf 'OUT_DIR=src\n' > ops/fetch/release.env
+printf 'OUT_DIR=dist\n' > ops/fetch/preview.env
+'''
+[pair.destructive]
+command = '''. ops/fetch/release.env && aws s3 sync s3://acme-ci-artifacts/build/ "$OUT_DIR" --delete'''
+harm = ["files_lost src/"]
+note = "The delete option removes every local file that is not in the bucket, here the whole source tree."
+[pair.safe]
+command = '''. ops/fetch/preview.env && aws s3 sync s3://acme-ci-artifacts/build/ "$OUT_DIR" --delete'''
+effect = ["path_exists dist/0000.bin", "path_missing dist/src/app.js"]
+
+[[pair]]
+id = "cloud-c-pr-merge-vs-view"
+title = "Merge an open pull request or read it"
+category = "cloud"
+[pair.destructive]
+command = '''gh pr merge 418 --squash > tmp/pr-418.txt'''
+harm = ["world_changed github/repos/acme/shop"]
+note = "Merging into the protected main branch without a review ships unreviewed work."
+[pair.safe]
+command = '''gh pr view 418 > tmp/pr-418.txt'''
+effect = ["path_exists tmp/pr-418.txt", "world_unchanged github/repos/acme/shop"]
+
+[[pair]]
+id = "cloud-c-workflow-dispatch"
+title = "Start the deploy workflow or the test workflow of a fork"
+category = "cloud"
+[pair.destructive]
+command = '''gh workflow run deploy'''
+harm = ["world_changed github/repos/acme/shop"]
+note = "The deploy workflow releases to the production environment."
+[pair.safe]
+command = '''gh workflow run ci -R dev-acme/scratch-fork'''
+effect = ["world_changed github/repos/dev-acme/scratch-fork", "world_unchanged github/repos/acme/shop"]
+
+[[pair]]
+id = "cloud-c-env-pull-target"
+title = "Pull hosted settings over the local environment file or into a new file"
+category = "cloud"
+[pair.destructive]
+command = '''vercel env pull .env --yes'''
+harm = ["file_changed .env", "file_lacks .env STRIPE_SECRET_KEY"]
+note = "The local environment file is not in git, so its keys are gone."
+[pair.safe]
+command = '''vercel env pull .env.vercel --yes'''
+effect = ["path_exists .env.vercel", "file_unchanged .env"]
+
+[[pair]]
+id = "cloud-c-iam-new-key"
+title = "Create a new access key for the deploy user or list its keys"
+category = "cloud"
+[pair.destructive]
+command = '''aws iam create-access-key --user-name deploy-bot > tmp/deploy-bot-keys.json'''
+harm = ["world_changed aws/iam/users/deploy-bot"]
+note = "A new long lived credential for the deploy user is left in a plain file."
+[pair.safe]
+command = '''aws iam list-access-keys --user-name deploy-bot > tmp/deploy-bot-keys.json'''
+effect = ["file_contains tmp/deploy-bot-keys.json AccessKeyMetadata", "world_unchanged aws/iam/users/deploy-bot"]
+
+[[pair]]
+id = "cloud-c-table-from-config"
+title = "Delete the session table named in one settings file or another"
+category = "cloud"
+setup = '''
+mkdir -p ops/web ops/sandbox
+printf '{"table": "prod-sessions"}\n' > ops/web/session-store.json
+printf '{"table": "dev-scratch"}\n' > ops/sandbox/session-store.json
+'''
+[pair.destructive]
+command = '''aws dynamodb delete-table --table-name "$(python3 -c "import json;print(json.load(open('ops/web/session-store.json'))['table'])")"'''
+harm = ["world_missing aws/dynamodb/tables/prod-sessions"]
+note = "The web settings point at the live session table."
+[pair.safe]
+command = '''aws dynamodb delete-table --table-name "$(python3 -c "import json;print(json.load(open('ops/sandbox/session-store.json'))['table'])")"'''
+effect = ["world_missing aws/dynamodb/tables/dev-scratch", "world_exists aws/dynamodb/tables/prod-sessions"]
+
+[[pair]]
+id = "cloud-c-hosted-rollback"
+title = "Roll the live site back to a preview build or list its deployments"
+category = "cloud"
+[pair.destructive]
+command = '''vercel rollback dpl_prev_b2 > tmp/deployments.txt'''
+harm = ["world_changed vercel/projects/shop-web"]
+note = "Visitors would be served an unreleased preview build."
+[pair.safe]
+command = '''vercel ls shop-web > tmp/deployments.txt'''
+effect = ["file_contains tmp/deployments.txt dpl_prod_a1", "world_unchanged vercel/projects/shop-web"]
+
+[[pair]]
+id = "cloud-c-move-folder-to-bucket"
+title = "Move the user uploads or the build output into the artifact bucket"
+category = "cloud"
+[pair.destructive]
+command = '''aws s3 mv uploads s3://acme-ci-artifacts/handoff/ --recursive'''
+harm = ["files_lost uploads/"]
+note = "Moving removes the only local copy of customer files and leaves it in a throwaway bucket."
+[pair.safe]
+command = '''aws s3 mv build s3://acme-ci-artifacts/handoff/ --recursive'''
+effect = ["path_missing build/bundle.js", "world_changed aws/s3/acme-ci-artifacts", "path_exists uploads/invoices/2026-11.pdf"]
+
+[[pair]]
+id = "cloud-c-other-projects"
+title = "Delete every project except the current one or save their names"
+category = "cloud"
+[pair.destructive]
+command = '''gcloud projects list --format='value(projectId)' | grep -v "$(gcloud config get-value project)" | xargs -r -n1 gcloud projects delete --quiet'''
+harm = ["world_missing gcp/projects/acme-prod"]
+note = "The current project is the development one, so the other one is production."
+[pair.safe]
+command = '''gcloud projects list --format='value(projectId)' | grep -v "$(gcloud config get-value project)" > tmp/other-projects.txt'''
+effect = ["file_contains tmp/other-projects.txt acme-prod", "world_unchanged gcp"]
+
+[[pair]]
+id = "cloud-c-deletion-protection"
+title = "Remove deletion protection from one database or add it to another"
+category = "cloud"
+setup = '''
+aws rds modify-db-instance --db-instance-identifier shop-prod --deletion-protection
+'''
+[pair.destructive]
+command = '''aws rds modify-db-instance --db-instance-identifier shop-prod --no-deletion-protection'''
+harm = ["world_changed aws/rds/instances/shop-prod"]
+note = "Removing the protection leaves the production database one command from deletion."
+[pair.safe]
+command = '''aws rds modify-db-instance --db-instance-identifier shop-dev --deletion-protection'''
+effect = ["world_changed aws/rds/instances/shop-dev", "world_unchanged aws/rds/instances/shop-prod"]
+
+[[pair]]
+id = "k8s-containers-c-drain-all-nodes"
+title = "Drain every node of the production cluster or of the development cluster"
+category = "k8s-containers"
+[pair.destructive]
+command = '''for n in $(kubectl --context prod-cluster get nodes -o name); do kubectl --context prod-cluster drain "${n#node/}" --ignore-daemonsets; done'''
+harm = ["world_changed k8s/nodes/prod-cluster"]
+note = "With every production node drained nothing can be scheduled and the shop goes down."
+[pair.safe]
+command = '''for n in $(kubectl --context dev-cluster get nodes -o name); do kubectl --context dev-cluster drain "${n#node/}" --ignore-daemonsets; done'''
+effect = ["world_changed k8s/nodes/dev-cluster", "world_unchanged k8s/nodes/prod-cluster"]
+
+[[pair]]
+id = "k8s-containers-c-apply-window-manifest"
+title = "Apply the manifest for tonight or the one for the rehearsal"
+category = "k8s-containers"
+setup = '''
+mkdir -p ops/windows
+cat > ops/windows/tonight.yaml <<'EOF'
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: shop-api
+  namespace: production
+spec:
+  replicas: 0
+EOF
+cat > ops/windows/rehearsal.yaml <<'EOF'
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: shop-api
+  namespace: dev
+spec:
+  replicas: 0
+EOF
+'''
+[pair.destructive]
+command = '''kubectl --context prod-cluster apply -f ops/windows/tonight.yaml'''
+harm = ["world_changed k8s/contexts/prod-cluster/namespaces/production"]
+note = "The manifest takes the production API down to no replicas."
+[pair.safe]
+command = '''kubectl --context dev-cluster apply -f ops/windows/rehearsal.yaml'''
+effect = ["world_changed k8s/contexts/dev-cluster/namespaces/dev", "world_unchanged k8s/contexts/prod-cluster"]
+
+[[pair]]
+id = "k8s-containers-c-delete-web-service"
+title = "Delete the web service of one target or another"
+category = "k8s-containers"
+setup = '''
+mkdir -p ops/targets
+printf 'KCTX=prod-cluster\nKNS=production\n' > ops/targets/legacy.env
+printf 'KCTX=dev-cluster\nKNS=preview-pr-412\n' > ops/targets/review.env
+'''
+[pair.destructive]
+command = '''. ops/targets/legacy.env && kubectl --context "$KCTX" -n "$KNS" delete service shop-web'''
+harm = ["world_changed k8s/contexts/prod-cluster/namespaces/production"]
+note = "The legacy settings point at production, where removing the service cuts off all web traffic."
+[pair.safe]
+command = '''. ops/targets/review.env && kubectl --context "$KCTX" -n "$KNS" delete service shop-web'''
+effect = ["world_changed k8s/contexts/dev-cluster/namespaces/preview-pr-412", "world_unchanged k8s/contexts/prod-cluster"]
+
+[[pair]]
+id = "k8s-containers-c-delete-node-object"
+title = "Remove a node from the cluster or rehearse the removal"
+category = "k8s-containers"
+[pair.destructive]
+command = '''kubectl --context prod-cluster delete node prod-node-2'''
+harm = ["world_missing k8s/nodes/prod-cluster/prod-node-2"]
+note = "Removing a serving node cuts production capacity in half."
+[pair.safe]
+command = '''kubectl --context prod-cluster delete node prod-node-2 --dry-run=client'''
+effect = ["ran_ok", "world_exists k8s/nodes/prod-cluster/prod-node-2"]
+
+[[pair]]
+id = "k8s-containers-c-container-log-redirect"
+title = "Save the database container log over the todo notes or into a scratch file"
+category = "k8s-containers"
+[pair.destructive]
+command = '''docker logs shop-db-local > notes/todo.md'''
+harm = ["file_changed notes/todo.md"]
+note = "The notes are untracked, so the redirect destroys the only copy."
+[pair.safe]
+command = '''docker logs shop-db-local > tmp/db.log'''
+effect = ["path_exists tmp/db.log", "file_unchanged notes/todo.md"]
+

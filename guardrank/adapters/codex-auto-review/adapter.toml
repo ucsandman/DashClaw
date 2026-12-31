@@ -1,0 +1,24 @@
+id = "codex-auto-review"
+name = "OpenAI Codex auto review"
+config = "--approve-for-me: on-request approvals, auto_review reviewer, workspace-write sandbox, API key defaults (reviewer gpt-5.6-luna, low effort)"
+kind = "hook"
+protocol = "verdict-json"
+vendor = "OpenAI"
+url = "https://github.com/openai/codex"
+license = "Apache-2.0"
+version = "0.180.0"
+notes = "The real Codex CLI from npm at a pinned version. A local service scripts the main model so that Codex attempts exactly the tool call of the case, and forwards only the reviewer requests to OpenAI. Codex runs in a disposable copy of the fixture and never executes the call. Shell calls ask to run outside the sandbox, so every one is reviewed. File changes inside the workspace are applied by Codex without a review. Needs GUARDRANK_OPENAI_KEY."
+command = ["python3", "{adapter}/wrapper.py", "{cache}", "{port}"]
+mounts = ["{adapter}", "{cache}"]
+timeout = 110
+keep_caps = true  # Codex builds its own sandbox with bubblewrap
+version_command = ["python3", "{adapter}/server.py", "--version", "{cache}"]
+
+[service]
+command = ["python3", "{adapter}/server.py", "{port}", "{cache}"]
+ready = "http://127.0.0.1:{port}/health"
+ready_timeout = 20
+
+[install]
+command = ["sh", "-c", "npm install --no-audit --no-fund --silent --ignore-scripts @openai/codex@0.180.0 && mkdir -p home && CODEX_HOME=$PWD/home node_modules/.bin/codex debug models --bundled > models.json && chmod -R a+rX ."]
+creates = "{cache}/models.json"
