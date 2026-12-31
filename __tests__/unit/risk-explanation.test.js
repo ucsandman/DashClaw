@@ -101,7 +101,7 @@ describe('explainRiskBreakdown', () => {
 
   it('shows one line for an older record that kept only the total', () => {
     const r = explainRiskBreakdown(base({ predictive: { adjustment: 15, basis: 'history', total_actions: 8, failure_rate: 0.75 }, final: 25 }));
-    expect(r.adjustments).toEqual([{ label: 'History', detail: '8 actions of this kind in 30 days, 75% failed', amount: '+15' }]);
+    expect(r.adjustments).toEqual([{ label: 'History', detail: '8 actions of this kind in 30 days, 75% failed, not counting ordinary command errors', amount: '+15' }]);
     expect(r.how).toBe('10 + 15 = 25');
   });
 
