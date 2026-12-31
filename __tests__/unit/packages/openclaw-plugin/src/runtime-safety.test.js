@@ -326,14 +326,18 @@ describe('@dashclaw/openclaw-plugin runtime safety', () => {
     });
     const event = { toolName: 'bash', params: { command: 'echo ok' }, runId: 'run_fifo' };
 
-    assert.equal(await api.emit('before_tool_call', event), undefined);
+    const first = api.emit('before_tool_call', event);
     const overlap = await api.emit('before_tool_call', event);
+    assert.equal(await first, undefined);
     assert.equal(overlap?.block, true);
     assert.match(overlap.blockReason, /stable tool call id/i);
+    assert.equal((await api.emit('before_tool_call', event))?.block, true);
     assert.equal(calls.filter((call) => call.path === '/api/actions' && call.method === 'POST').length, 1);
 
     await api.emit('after_tool_call', event);
     assert.equal(await api.emit('before_tool_call', event), undefined);
-    assert.equal(calls.filter((call) => call.path === '/api/actions' && call.method === 'POST').length, 2);
+    const posts = calls.filter((call) => call.path === '/api/actions' && call.method === 'POST');
+    assert.equal(posts.length, 2);
+    assert.notEqual(posts[0].body.idempotency_key, posts[1].body.idempotency_key);
   });
 });

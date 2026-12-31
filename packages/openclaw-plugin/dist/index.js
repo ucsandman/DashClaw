@@ -22,7 +22,7 @@
 import { definePluginEntry, } from 'openclaw/plugin-sdk/plugin-entry';
 import { DashClaw, } from 'dashclaw';
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { createHmac, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomUUID } from 'node:crypto';
 import { resolve as resolvePath } from 'node:path';
 import { maybeAutoPair } from './auto-pairing.js';
 import { runLivenessProbe, shouldProbeNow, PROBE_AGENT_ID } from './liveness-probe.js';
@@ -92,6 +92,7 @@ let cachedClient = null;
 let cachedClientKey = '';
 /** Maps synthetic call key → DashClaw action_id so `after_tool_call` can close it. */
 const pendingActions = new Map();
+const openingWithoutId = new Set();
 const tokenTurnByRun = new Map();
 // Cap for in-memory per-run state. `agent_end` deletes entries, but a crash
 // or an agent framework that never fires `agent_end` in a long-lived gateway
@@ -187,7 +188,7 @@ function callKey(toolName, toolCallId, runId) {
     // name so a later `after_tool_call` without a toolCallId can still find the
     // pending record.
     if (toolCallId)
-        return `id:${toolCallId}`;
+        return `id:${JSON.stringify([runId, toolCallId])}`;
     if (runId)
         return `run:${runId}:${toolName}`;
     return `tool:${toolName}`;
@@ -606,8 +607,11 @@ function isApproved(action) {
         return true;
     return action.status === 'running' || action.status === 'completed';
 }
+function withCallIds(event, ctx) {
+    return { ...event, toolCallId: event.toolCallId || ctx?.toolCallId, runId: event.runId || ctx?.runId };
+}
 function registerGovernanceGate(api, config) {
-    api.on('before_tool_call', async (event, _ctx) => handleBeforeToolCall(event, config));
+    api.on('before_tool_call', async (event, ctx) => handleBeforeToolCall(withCallIds(event, ctx), config));
 }
 function registerTokenAttribution(api, config) {
     api.on('llm_output', async (event, _ctx) => handleLlmOutput(event, config));
@@ -616,7 +620,7 @@ function registerRunCleanup(api, config) {
     api.on('agent_end', async (_event, ctx) => handleAgentEnd(ctx, config));
 }
 function registerOutcomeRecorder(api, config) {
-    api.on('after_tool_call', async (event, _ctx) => handleAfterToolCall(event, config));
+    api.on('after_tool_call', async (event, ctx) => handleAfterToolCall(withCallIds(event, ctx), config));
 }
 /**
  * Enforcement-liveness probe on `session_start` (v8.2; per-seam since
@@ -650,15 +654,28 @@ function registerLivenessProbe(api, config) {
     });
 }
 async function handleBeforeToolCall(event, config) {
-    const { toolName, params, toolCallId, runId } = event;
+    const { toolName, toolCallId, runId } = event;
     const key = callKey(toolName, toolCallId, runId);
-    if (!toolCallId && pendingActions.has(key)) {
+    if (toolCallId)
+        return governToolCall(event, config, key);
+    // Without a host ID the outcome slot must be reserved before the first await.
+    if (openingWithoutId.has(key) || pendingActions.has(key)) {
         return {
             block: true,
             blockReason: 'OpenClaw did not provide a stable tool call ID and another matching call is still open. ' +
                 'Execution was interrupted because its outcome could not be correlated safely.',
         };
     }
+    openingWithoutId.add(key);
+    try {
+        return await governToolCall(event, config, key);
+    }
+    finally {
+        openingWithoutId.delete(key);
+    }
+}
+async function governToolCall(event, config, key) {
+    const { toolName, params, runId } = event;
     const workspace = typeof event.workspace === 'string' ? event.workspace : undefined;
     const classification = classifyToolCall(toolName, params, config, workspace);
     const client = getBeforeClient(config);
@@ -679,6 +696,7 @@ async function handleBeforeToolCall(event, config) {
         classification,
         decision: decision.value,
         toolName,
+        toolCallId: event.toolCallId,
         key,
         runId,
         config,
@@ -804,11 +822,12 @@ async function openActionRecord(ctx) {
 }
 async function createGovernanceAction(ctx) {
     const { actionType, declaredGoal, riskScore, reversible, systemsTouched, act } = ctx.classification;
-    // An older dashclaw package builds the retry key from the goal, which two
-    // masked commands can share. The second would get the first one's record.
-    const retryKey = act?.fingerprint && {
-        idempotency_key: `openclaw:${ctx.config.agentId}:${act.fingerprint}:${Math.floor(Date.now() / 3_600_000)}`,
-    };
+    // The SDK's hourly goal key merges separate edits to the same path. Bind
+    // retries to the host invocation instead. Without an ID only retries of
+    // this POST can be identified, so allocate a nonce once before sending.
+    const retryKey = createHash('sha256').update(JSON.stringify([
+        'openclaw', ctx.config.agentId, ctx.runId, ctx.toolCallId || randomUUID(), act?.fingerprint,
+    ])).digest('hex');
     try {
         const created = await ctx.client.createAction({
             action_type: actionType,
@@ -818,7 +837,7 @@ async function createGovernanceAction(ctx) {
             systems_touched: systemsTouched,
             client_capabilities: ['execution_claims'],
             ...(act ? { act } : {}),
-            ...retryKey,
+            idempotency_key: retryKey,
             metadata: { openclaw_tool_name: ctx.toolName },
         });
         const ids = [created.action_id, created.action?.action_id, created.action?.id]
