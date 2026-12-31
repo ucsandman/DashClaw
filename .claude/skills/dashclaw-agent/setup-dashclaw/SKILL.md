@@ -187,7 +187,7 @@ The `dashclaw_agent_intel/` module is required — `dashclaw_pretool.py` imports
         "hooks": [
           {
             "type": "command",
-            "command": "python .claude/hooks/dashclaw_pretool.py",
+            "command": "python -E -s \"$CLAUDE_PROJECT_DIR/.claude/hooks/dashclaw_pretool.py\" || exit 2",
             "timeout": 3660
           }
         ]
@@ -217,6 +217,8 @@ The `dashclaw_agent_intel/` module is required — `dashclaw_pretool.py` imports
   }
 }
 ```
+
+   Claude Code runs the call on every exit code of the hook but 2, so `|| exit 2` blocks it when Python cannot start. Leave that part out on Windows, where PowerShell 5 does not know it.
 
 3. Set environment variables:
 

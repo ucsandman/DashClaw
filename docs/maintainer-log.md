@@ -311,6 +311,14 @@ stayed behind when its agent was killed, and a late approval then recorded a run
 that never happened. And a few MCP calls that were refused before had slipped
 through my new reading of them. All of it is fixed in both readers and tested.
 
+I asked the same reviewer to check those fixes, and one of them was worse than
+what it fixed. I had wanted a missing Python not to block people who share a
+project's settings and never set DashClaw up. The shell line I wrote for that
+also swallowed the hook's own answer. With the key only in the project's `.env`,
+a call that a policy blocked ran. It never left the branch. The answer of the
+hook now always stays, and a test runs the line with every mix of answer, key
+and mode.
+
 A name that a program works out while it runs stays out of reach
 for any reader of text. The guides say so, and point to a sandbox.
 

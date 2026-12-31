@@ -455,6 +455,7 @@ class ThroughTheHook(unittest.TestCase):
             proc = subprocess.run([shutil.which("node"), os.path.join(copy, "run_hook.cjs"), "dashclaw_pretool.py"], input=self.call("touch a"), capture_output=True,
                                   env={**self.env, "PATH": tools + os.pathsep + os.environ["PATH"]}, cwd=self.work, timeout=60)
             self.assertEqual((proc.returncode, self.seen), (2, []), proc.stderr)
+        self.assertFalse(os.path.exists(os.path.join(self.temp, "dashclaw-run-hook-python.txt")), "the next call looks for a Python that works")
 
     @unittest.skipIf(os.name == "nt", "a shell does it there")
     def test_a_hook_that_cannot_say_why_still_blocks(self):

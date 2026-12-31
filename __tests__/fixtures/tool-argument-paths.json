@@ -88,5 +88,11 @@
   {"tool": "mcp__fs__copy_file", "args": {"source": "a", "destination": "d/b"}, "writes": ["d/b"]},
   {"tool": "put", "args": {"file": "Makefile"}, "writes": ["Makefile"]},
   {"tool": "mcp__x__save", "args": {"path": "oc_live_abc123def456"}, "writes": [], "unresolved": true},
-  {"tool": "mcp__fs__install", "args": {"destination": "node_modules/@types/a.d.ts"}, "writes": ["node_modules/@types/a.d.ts"]}
+  {"tool": "mcp__fs__install", "args": {"destination": "node_modules/@types/a.d.ts"}, "writes": ["node_modules/@types/a.d.ts"]},
+  {"tool": "mcp__sh__run", "args": {"shell": "bash", "script": ["rm a"]}, "writes": ["a"]},
+  {"tool": "mcp__sh__run", "args": {"shell": "bash", "script": ["rm", "a"]}, "writes": ["a"]},
+  {"tool": "mcp__sh__run", "args": {"shell": "bash", "script": ["touch b", "rm a"]}, "writes": ["a", "b"]},
+  {"tool": "mcp__sh__run", "args": {"shell": "bash", "command": "ls", "script": "rm a"}, "writes": ["a"]},
+  {"tool": "mcp__sh__run", "args": {"shell": "bash", "script": "ls", "code": "rm a"}, "writes": ["a"]},
+  {"tool": "mcp__sh__run", "args": {"shell": "bash", "command": "cat", "stdin": "rm a"}, "writes": []}
 ]

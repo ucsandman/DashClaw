@@ -2045,8 +2045,10 @@ def _nobody_waits():
         if above != _GUARDED_BY:
             return True
         try:
-            with open("/proc/%d/stat" % _GUARDED_BY, encoding="utf-8", errors="replace") as f:
-                above = int(f.read().rpartition(")")[2].split()[1])
+            above = _STARTED_BY
+            if os.readlink("/proc/self") == str(os.getpid()):  # not the /proc of another namespace
+                with open("/proc/%d/stat" % _GUARDED_BY, encoding="utf-8", errors="replace") as f:
+                    above = int(f.read().rpartition(")")[2].split()[1])
         except (OSError, ValueError, IndexError):
             above = _STARTED_BY
     if above != _STARTED_BY:

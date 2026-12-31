@@ -133,8 +133,12 @@ export function detectPythonCommand() {
 // Python that cannot start has to end in a 2, except in observe mode. PowerShell
 // 5 does not know `||`. The settings of a project are often shared with people
 // who do not use DashClaw, so there only a key in the environment makes it block.
-const OR_BLOCK = process.platform === 'win32' ? '' : ' || [ "$DASHCLAW_HOOK_MODE" = observe ] || exit 2';
-const OR_BLOCK_IF_SET_UP = OR_BLOCK && ' || [ -z "$DASHCLAW_API_KEY" ]' + OR_BLOCK;
+// A 2 from the hook itself is its answer and always stays: the key and the mode
+// may stand in a file that the shell does not read.
+const orBlockUnless = (excuse) => (process.platform === 'win32' ? '' : ` || { [ $? -ne 2 ] && ${excuse}; } || exit 2`);
+const OBSERVES = '[ "$DASHCLAW_HOOK_MODE" = observe ]';
+const OR_BLOCK = orBlockUnless(OBSERVES);
+const OR_BLOCK_IF_SET_UP = orBlockUnless(`{ [ -z "$DASHCLAW_API_KEY" ] || ${OBSERVES}; }`);
 // Without -E and -s a uuid.py in the repository could stand in for the real
 // module when PYTHONPATH has a "." in it.
 const PYTHON_FLAGS = '-E -s';

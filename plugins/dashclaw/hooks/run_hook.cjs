@@ -98,10 +98,13 @@ if (!python) endUnchecked(...NO_PYTHON);
 // stand in for the real module.
 const hookArgs = ['-E', '-s', path.join(__dirname, script), ...process.argv.slice(3)];
 let result = spawnSync(python, hookArgs, { stdio: 'inherit' });
-if (result.status !== 0 && result.status !== 2 && !result.signal) {
+if (result.status !== 0 && result.status !== 2) {
   // The remembered interpreter is gone, or was never one: the cache is a file
-  // in the temp folder. Look again, and run the hook once with another one.
+  // in the temp folder. Look again.
   try { fs.unlinkSync(PYTHON_CACHE_FILE); } catch { /* already gone */ }
+}
+if (result.status !== 0 && result.status !== 2 && !result.signal) {
+  // Run the hook once with another one.
   const fresh = probePython();
   if (!fresh) endUnchecked(...NO_PYTHON);
   // The first try may have read the call already. Then there is none for the second.

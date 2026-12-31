@@ -1,4 +1,7 @@
 import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { describe, it, expect } from 'vitest';
 import {
   isManagedHookCommand,
@@ -169,7 +172,7 @@ describe('install-hooks python interpreter selection (Linux python3 fix)', () =>
 
   // A Python that cannot start has to end in the one code that blocks the call,
   // but not for people who share the project's settings and never set DashClaw up.
-  const orBlock = process.platform === 'win32' ? '' : ' || [ -z "$DASHCLAW_API_KEY" ] || [ "$DASHCLAW_HOOK_MODE" = observe ] || exit 2';
+  const orBlock = process.platform === 'win32' ? '' : ' || { [ $? -ne 2 ] && { [ -z "$DASHCLAW_API_KEY" ] || [ "$DASHCLAW_HOOK_MODE" = observe ]; }; } || exit 2';
 
   it.skipIf(process.platform === 'win32')('blocks when Python cannot start, only where DashClaw is set up and enforces', () => {
     const ends = (command, env) => spawnSync('sh', ['-c', command], { env: { PATH: process.env.PATH, ...env } }).status;
@@ -178,6 +181,26 @@ describe('install-hooks python interpreter selection (Linux python3 fix)', () =>
     expect([project, own].map((each) => ends(each, { DASHCLAW_API_KEY: 'k' }))).toEqual([2, 2]);
     expect([project, own].map((each) => ends(each, {}))).toEqual([0, 2]);
     expect([project, own].map((each) => ends(each, { DASHCLAW_API_KEY: 'k', DASHCLAW_HOOK_MODE: 'observe' }))).toEqual([0, 0]);
+  });
+
+  // The hook also reads the key and the mode from files that the shell does not
+  // know, so an environment without them says nothing about its answer.
+  it.skipIf(process.platform === 'win32')('keeps the answer of the hook, whatever the environment says', () => {
+    const folder = mkdtempSync(path.join(tmpdir(), 'install-hooks-'));
+    try {
+      const python = path.join(folder, 'python');
+      writeFileSync(python, '#!/bin/sh\nexit "$ANSWER"\n', { mode: 0o755 });
+      const project = hookBlocks(python).PreToolUse[0].hooks[0].command;
+      const own = mergeGlobalGovernanceHooks({}, '/nowhere', { python }).hooks.PreToolUse[0].hooks[0].command;
+      for (const command of [project, own]) {
+        for (const set of [{}, { DASHCLAW_API_KEY: 'k' }, { DASHCLAW_HOOK_MODE: 'observe' }, { DASHCLAW_API_KEY: 'k', DASHCLAW_HOOK_MODE: 'observe' }]) {
+          const ends = (ANSWER) => spawnSync('sh', ['-c', command], { env: { PATH: process.env.PATH, ...set, ANSWER } }).status;
+          expect([ends('0'), ends('2')], JSON.stringify([command, set])).toEqual([0, 2]);
+        }
+      }
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
   });
 
   it('renders pure helpers with the literal "python" by default (deterministic)', () => {

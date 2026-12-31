@@ -120,7 +120,7 @@ args = [".../dashclaw-mcp.js", "--agent-id", "codex"]
 matcher = "Bash|Edit|Write|MultiEdit|mcp__.*"
 [[hooks.PreToolUse.hooks]]
 type = "command"
-command = "python ~/.codex/hooks/dashclaw/dashclaw_pretool.py"
+command = "python3 -E -s ~/.codex/hooks/dashclaw/dashclaw_pretool.py || exit 2"
 
 # Same hooks. Same audit ledger. agent_id = codex.`
   },

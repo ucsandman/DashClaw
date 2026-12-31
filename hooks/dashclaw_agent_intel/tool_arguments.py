@@ -173,11 +173,18 @@ def read_arguments(tool_name, tool_input):
             return
         if not only_reads and (last in _COMMANDS or whole in ("command_line", "shell_command")):
             if last in ("shell", "bash") and _ONLY_A_SHELL.match(value.strip()):  # which shell, not what it does
-                script = given(beside, _FOR_A_SHELL)
-                if sum(bool(beside.get(each)) for each in _COMMANDS) > 1:
+                several = sum(bool(beside.get(each)) for each in _COMMANDS) > 1
+                for each in _FOR_A_SHELL[:2] if several else _FOR_A_SHELL:  # the input belongs to the other command
+                    script = beside.get(each)
+                    if isinstance(script, (list, tuple)):  # lines, or the words of one line
+                        lines = [line for line in script if isinstance(line, str)]
+                        out.commands.append(("\n".join(lines), None))
+                        if len(lines) > 1 and not re.search(r"\s", lines[0]):
+                            out.commands.append((" ".join(map(shlex.quote, lines)), None))
+                    elif isinstance(script, str) and script:
+                        out.commands.append((script, None))
+                if several:
                     return
-                if isinstance(script, str):
-                    out.commands.append((script, None))
                 if not given(beside, _ARGUMENTS):
                     return
             command(value, beside)

@@ -157,11 +157,20 @@ export function readArguments(toolName, params) {
         }
         if (!onlyReads && (COMMANDS.has(last) || whole === 'command_line' || whole === 'shell_command')) {
             if ((last === 'shell' || last === 'bash') && ONLY_A_SHELL.test(value.trim())) { // which shell, not what it does
-                if ([...COMMANDS].filter((name) => Object.hasOwn(beside, name) && holds(beside[name])).length > 1)
+                const several = [...COMMANDS].filter((name) => Object.hasOwn(beside, name) && holds(beside[name])).length > 1;
+                for (const each of several ? FOR_A_SHELL.slice(0, 2) : FOR_A_SHELL) { // the input belongs to the other command
+                    const script = Object.hasOwn(beside, each) ? beside[each] : undefined;
+                    if (Array.isArray(script)) { // lines, or the words of one line
+                        const lines = script.filter((line) => typeof line === 'string');
+                        out.commands.push({ command: lines.join('\n'), typed: null });
+                        if (lines.length > 1 && !/\s/.test(lines[0]))
+                            out.commands.push({ command: lines.map(shellQuote).join(' '), typed: null });
+                    }
+                    else if (typeof script === 'string' && script)
+                        out.commands.push({ command: script, typed: null });
+                }
+                if (several)
                     return;
-                const script = given(beside, FOR_A_SHELL);
-                if (typeof script === 'string')
-                    out.commands.push({ command: script, typed: null });
                 if (!given(beside, ARGUMENTS))
                     return;
             }
