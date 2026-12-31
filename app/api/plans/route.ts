@@ -24,6 +24,11 @@ import { listDeviationsForPlans } from '../../lib/repositories/plan-deviations.r
 
 const DEFAULT_MAX_STEPS = 25;
 const MAX_PENDING_PLANS = 10;
+// The review page scans this text for secrets, so it has an upper limit. A step has the limits
+// of POST /api/actions and /api/guard: one that is over them could never run.
+const MAX_PLAN_GOAL_LENGTH = 8000;
+const MAX_STEP_GOAL_LENGTH = 2000;
+const MAX_ACT_LENGTH = 16 * 1024;
 // U5: same hard ceiling as DEFAULT_TTL_CLAMP_MINUTES in
 // app/api/plans/[planId]/route.ts — ttl_minutes is stored in an int4 column
 // and also bounds a grant's live window, so an unclamped value (e.g. 3e9)
@@ -87,6 +92,9 @@ export async function POST(request: Request) {
     if (!body.declared_goal || typeof body.declared_goal !== 'string') {
       return NextResponse.json({ error: 'declared_goal is required' }, { status: 400 });
     }
+    if (body.declared_goal.length > MAX_PLAN_GOAL_LENGTH) {
+      return NextResponse.json({ error: `declared_goal exceeds max length of ${MAX_PLAN_GOAL_LENGTH}` }, { status: 400 });
+    }
     const steps: PlanStepBody[] = Array.isArray(body.steps) ? body.steps : [];
     if (steps.length === 0) {
       return NextResponse.json({ error: 'steps must be a non-empty array' }, { status: 400 });
@@ -98,8 +106,14 @@ export async function POST(request: Request) {
       if (typeof step.step_goal !== 'string' || !step.step_goal) {
         return NextResponse.json({ error: `steps[${i}] requires step_goal` }, { status: 400 });
       }
+      if (step.step_goal.length > MAX_STEP_GOAL_LENGTH) {
+        return NextResponse.json({ error: `steps[${i}].step_goal exceeds max length of ${MAX_STEP_GOAL_LENGTH}` }, { status: 400 });
+      }
       if (step.act !== undefined && (typeof step.act !== 'object' || step.act === null || Array.isArray(step.act))) {
         return NextResponse.json({ error: `steps[${i}].act must be an object ({ kind: ... })` }, { status: 400 });
+      }
+      if (step.act !== undefined && JSON.stringify(step.act).length > MAX_ACT_LENGTH) {
+        return NextResponse.json({ error: `steps[${i}].act exceeds max serialized size of 16KB (ACT_TOO_LARGE)` }, { status: 400 });
       }
       if (parseDeclaredList(step.declared_paths, 256) === null) {
         return NextResponse.json({ error: `steps[${i}].declared_paths must be an array of non-empty strings (max 50, <=256 chars)` }, { status: 400 });

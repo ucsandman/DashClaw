@@ -1,9 +1,10 @@
 'use client';
 
-import { useState, Fragment } from 'react';
-import { Check, X, ListChecks } from 'lucide-react';
+import { useMemo, useState, Fragment } from 'react';
+import { AlertTriangle, Check, X, ListChecks } from 'lucide-react';
 import { Card, CardContent } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
+import { MASKED_COMMAND_WARNING, MAY_RUN_MARKER, maskedJson, maskSecrets } from '../../lib/plain-language/mask-secrets';
 import PlanAttestLine, { type PlanAttestFields } from './PlanAttestLine';
 
 const PREVIEW_VARIANT: Record<string, string> = {
@@ -19,11 +20,10 @@ interface PlanStep {
 // R5: the act hash binds content the operator can't fully see once it's been
 // redacted for display (see S2 in plans.repository.ts createPlanWithSteps).
 // Surface how many values were scrubbed so the operator knows the hash they're
-// approving covers hidden content, not just what's rendered. security.ts's
-// redactAny always stamps `[REDACTED:<pattern>]`, never the bare literal.
-function countRedactions(act: unknown): number {
-  if (act === undefined || act === null) return 0;
-  return (JSON.stringify(act).match(/\[REDACTED:/g) ?? []).length;
+// approving covers hidden content, not just what's rendered. The server and
+// maskedJson always stamp `[REDACTED:<pattern>]`, never the bare literal.
+function countRedactions(shownAct: string): number {
+  return (shownAct.match(/\[REDACTED:/g) ?? []).length;
 }
 interface Plan extends PlanAttestFields {
   plan_id: string; agent_id: string; declared_goal: string; status: string;
@@ -40,6 +40,14 @@ export default function PlanReviewCard({ plan, steps, canDecide, onResolved }: {
   // previously approving act-bound steps blind (Act-bound badge, no way to
   // see the act itself).
   const [expandedActs, setExpandedActs] = useState<Record<string, boolean>>({});
+  // Once per plan: a click on the card, or the same plan loaded again, does not scan every step again.
+  const recorded = JSON.stringify(steps);
+  const shown = useMemo(() => new Map((JSON.parse(recorded) as PlanStep[]).map((step) => {
+    const goal = maskSecrets(step.step_goal ?? '');
+    // The second pass finds a secret by its field, as in "db_password".
+    const act = step.act == null ? '' : maskSecrets(maskedJson(step.act) ?? '');
+    return [step.step_id, { goal, act, mayRun: MAY_RUN_MARKER.test(goal) || MAY_RUN_MARKER.test(act) }] as const;
+  })), [recorded]);
   const toggleAct = (stepId: string) => {
     setExpandedActs((prev) => ({ ...prev, [stepId]: !prev[stepId] }));
   };
@@ -80,7 +88,7 @@ export default function PlanReviewCard({ plan, steps, canDecide, onResolved }: {
           <span className="text-xs text-tertiary">{plan.agent_id}</span>
           <span className="text-xs text-tertiary">· TTL {plan.ttl_minutes}m after approval</span>
         </div>
-        <h3 className="text-lg font-semibold text-white mb-1">{plan.declared_goal}</h3>
+        <h3 className="text-lg font-semibold text-white mb-1">{maskSecrets(plan.declared_goal ?? '')}</h3>
         {/* The whole-plan pin an unattended runner attests against at wake
             (drizzle/0075). Shown short — it is an identity to recognize
             across the plan card and the runner's logs, not a value to read. */}
@@ -107,14 +115,15 @@ export default function PlanReviewCard({ plan, steps, canDecide, onResolved }: {
             <tbody>
               {steps.map((step) => {
                 const denied = overrides[step.step_id] === 'deny';
-                const redactedCount = countRedactions(step.act);
+                const { goal: shownGoal, act: shownAct, mayRun } = shown.get(step.step_id) ?? { goal: '', act: '', mayRun: false };
+                const redactedCount = countRedactions(shownAct);
                 const actExpanded = expandedActs[step.step_id] ?? false;
                 return (
                   <Fragment key={step.step_id}>
                     <tr className="border-t border-border">
                       <td className="px-3 py-2 tabular-nums text-tertiary">{step.seq}</td>
                       <td className="px-3 py-2 text-white">
-                        {step.step_goal}
+                        {shownGoal}
                         {step.act_content_hash ? (
                           <span className="ml-2 inline-flex items-center gap-1.5">
                             <Badge variant="info" size="xs">Act-bound</Badge>
@@ -133,6 +142,12 @@ export default function PlanReviewCard({ plan, steps, canDecide, onResolved }: {
                           >
                             <Badge size="xs">Goal-bound</Badge>
                           </span>
+                        )}
+                        {mayRun && (
+                          <p className="mt-1.5 flex items-start gap-1.5 text-xs text-warning">
+                            <AlertTriangle size={12} className="mt-0.5 shrink-0" aria-hidden="true" />
+                            {MASKED_COMMAND_WARNING}
+                          </p>
                         )}
                       </td>
                       <td className="px-3 py-2 text-secondary">{step.action_type}</td>
@@ -166,7 +181,7 @@ export default function PlanReviewCard({ plan, steps, canDecide, onResolved }: {
                       <tr className="border-t border-border">
                         <td colSpan={5} className="px-3 py-2 bg-white/5">
                           <pre className="max-h-64 overflow-x-auto rounded bg-white/5 p-2 font-mono text-xs text-secondary">
-                            {JSON.stringify(step.act, null, 2)}
+                            {shownAct}
                           </pre>
                           {redactedCount > 0 && (
                             <p
