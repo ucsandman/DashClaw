@@ -120,6 +120,24 @@ class ActMaskingTests(unittest.TestCase):
                 with self.subTest(path, text=row["text"]):
                     self.assertEqual(mask(path, row["text"]), row["text"])
 
+    def test_a_value_apart_from_its_key_in_a_settings_file_is_masked_and_no_command(self):
+        rows = VECTORS["settings"]
+        indented = rows["indented"]
+
+        def mask(path, text):
+            return scrub_act({"kind": "file", "file": {"path": path, "content_excerpt": text}})["file"]["content_excerpt"]
+
+        for path in rows["files"]:
+            cases = [(row["text"], row["masked"]) for row in rows["masked"]] + [(text, text) for text in rows["visible"]]
+            cases.append((indented["text"], indented["masked" if path in rows["indented_files"] else "text"]))
+            for text, masked in cases:
+                with self.subTest(path, text=text):
+                    self.assertEqual(mask(path, text), masked)
+        for path in rows["others"] + [None, 7]:
+            for row in rows["masked"]:
+                with self.subTest(path, text=row["text"]):
+                    self.assertEqual(mask(path, row["text"]), row.get("other", row["text"]))
+
     def test_the_mask_stays_fast_on_long_repeated_input(self):
         for name, mask in FIELDS.items():
             started = time.perf_counter()

@@ -349,6 +349,23 @@ describe('client masks', () => {
       }
     });
 
+  it.each([['sdk/dashclaw.js', scrubAct], ['sdk/index.cjs', cjs.scrubAct]])(
+    '%s masks a value apart from its key in a settings file and no command', (_name, scrub) => {
+      const mask = (path, text) => scrub({ kind: 'file', file: { path, content_excerpt: text } }).file.content_excerpt;
+      const { files, others, masked, visible, indented, indented_files: indentedFiles } = vectors.settings;
+      for (const path of files) {
+        for (const row of masked) expect(mask(path, row.text)).toBe(row.masked);
+        for (const text of visible) expect(mask(path, text)).toBe(text);
+        expect(mask(path, indented.text)).toBe(indentedFiles.includes(path) ? indented.masked : indented.text);
+        const started = performance.now();
+        for (const unit of ['token', 'token= ', 'token=\n ', 'token=\\\n', ' ', '\n', 'token= "a']) mask(path, unit.repeat(65536 / unit.length));
+        expect(performance.now() - started).toBeLessThan(5000);
+      }
+      for (const path of [...others, undefined, 7]) {
+        for (const { text, other = text } of masked) expect(mask(path, text)).toBe(other);
+      }
+    });
+
   it.each(FIELDS)('%s stays fast on long repeated input', (_name, mask) => {
     const started = performance.now();
     for (const unit of ['token="', "token='", 'token="a" ', 'token ', '|', '$a', "'", '\\']) mask(unit.repeat(65536 / unit.length));

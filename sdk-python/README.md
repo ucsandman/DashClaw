@@ -396,6 +396,9 @@ is masked whole: `--token="a;b"` becomes `--token="[REDACTED]"`. It stays visibl
 when it may hold something that runs, such as `"$(reboot)"` or a string given to
 `eval` or `sh -c`. In a JavaScript, TypeScript or Go file a backtick string is
 masked too; in any other file a backtick may run a command and stays visible.
+In an `.ini`, `.cfg`, `.properties` or `.toml` file a setting such as
+`password= value` is masked too. In any other file, `.env` and `.conf` included, a
+shell may run what follows the space, so it stays visible.
 
 **One approval, one command.** When a value was masked, the client adds
 `act.fingerprint`: a digest of the original act, keyed with your API key. It is

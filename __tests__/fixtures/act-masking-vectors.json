@@ -103,7 +103,7 @@
   ],
   "backticks": {
     "about": "The content_excerpt of a file act, in the SDKs. strings: files where a backtick opens a plain string. commands: files where it may run something, so the masked rows stay as they are. visible: code that no file may hide.",
-    "strings": ["a.js", "src/a.mjs", "a.cjs", "C:\\w\\a.TS", "a.tsx", "a.d.ts", "main.go", "a.vue"],
+    "strings": ["a.js", "src/a.mjs", "a.cjs", "C:\\w\\a.TS", "a.tsx", "a.d.ts", "main.go", "a.vue", "a.html", "a.htm"],
     "commands": ["a.sh", "a.rb", "a.php", "a.pl", "a.py", "Makefile", "Dockerfile", ".github/workflows/ci.yml", "a.js.sh", "js", ""],
     "masked": [
       { "text": "const token = `abc;def's`;", "masked": "const token = `[REDACTED]`;" },
@@ -127,5 +127,38 @@
       "token = `abc${reboot()}`",
       "token = `a\\`;reboot();x = `b`"
     ]
+  },
+  "settings": {
+    "about": "The content_excerpt of a file act, in the SDKs. files: settings files, where a value may stand apart from its key. others: a shell may run what stands there, so the masked rows stay as they are, or as in other. visible: nothing in a settings file may hide these. indented: masked in the files of indented_files only, because elsewhere the line may continue a command.",
+    "files": ["a.ini", "C:\\w\\a.INI", "setup.cfg", "db.properties", "a.toml"],
+    "others": ["a.sh", ".env", "a.conf", "a.ini.sh", "ini", "a.py", ""],
+    "masked": [
+      { "text": "password= abc", "masked": "password= [REDACTED]" },
+      { "text": "password=\tabc\r\nuser=x", "masked": "password=\t[REDACTED]\r\nuser=x" },
+      { "text": "db.password=\n  abc", "masked": "db.password=\n  [REDACTED]" },
+      { "text": "db.password=\r\n\tabc\r\nuser=x", "masked": "db.password=\r\n\t[REDACTED]\r\nuser=x" },
+      { "text": "db.password=\\\n  abc", "masked": "db.password=[REDACTED]\n  [REDACTED]", "other": "db.password=[REDACTED]\n  abc" },
+      { "text": "password= \"abc;def\"", "masked": "password= \"[REDACTED]\"" },
+      { "text": "password= 'abc def'", "masked": "password= '[REDACTED]'" },
+      { "text": "[db]\nuser=x\nPASSWORD= abc # note\nport=1", "masked": "[db]\nuser=x\nPASSWORD= [REDACTED] # note\nport=1" },
+      { "text": "token= abc;reboot", "masked": "token= [REDACTED];reboot" },
+      { "text": "api_token=\n  YWJj==", "masked": "api_token=\n  [REDACTED]" }
+    ],
+    "visible": [
+      "command=sh -c \"token= reboot\"",
+      "run=a; \\\ntoken= reboot",
+      "run=a; \\\r\ntoken= reboot",
+      "password=\nuser=x",
+      "password=\n  user=x",
+      "password=\n[db]",
+      "password=\n  # reboot",
+      "token= $(reboot)",
+      "token= `reboot`",
+      "token= \"$(reboot)\"",
+      "run = \"\"\"\ntoken= reboot\n\"\"\"",
+      "run = '''\ntoken= reboot\n'''"
+    ],
+    "indented": { "text": "run =\n  token= abc", "masked": "run =\n  token= [REDACTED]" },
+    "indented_files": ["db.properties", "a.toml"]
   }
 }

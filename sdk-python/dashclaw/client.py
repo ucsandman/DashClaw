@@ -152,7 +152,7 @@ def _scrub_quoted_values(text):
 
 # In these languages a backtick opens a plain string. In shell, Ruby, PHP, Perl, a
 # Makefile or a CI file it runs a command, so any other file keeps it visible.
-_BACKTICK_STRING_FILE_PATTERN = re.compile(r"\.(?:[cm]?[jt]sx?|go|vue|svelte|astro)\Z", re.IGNORECASE)
+_BACKTICK_STRING_FILE_PATTERN = re.compile(r"\.(?:[cm]?[jt]sx?|go|vue|svelte|astro|html?)\Z", re.IGNORECASE)
 # After a closing backtick comes an operator, a bracket, a space or a keyword. Such
 # a value is code between two strings and stays visible, as does one with `${`.
 _SCRUB_BACKTICK_PATTERN = re.compile(
@@ -174,6 +174,35 @@ def _scrub_backtick_values(text):
                 m.group(1) + "`[REDACTED]`" if m.start() < end else m.group(0), line)
         lines.append(line)
     return "\n".join(lines)
+
+
+# In a settings file `password= x` is a setting, while a shell runs x. A shell can
+# source .env and .conf files, so those keep the rule for other text.
+_SETTINGS_FILE_PATTERN = re.compile(r"\.(ini|cfg|properties|toml)\Z", re.IGNORECASE)
+_SCRUB_SETTING_PATTERN = re.compile(
+    r"(?<![^\n])(?<!\\\n)(?<!\\\r\n)([ \t]*)([a-z0-9_.:/-]*(?:password|token|secret)[ \t]*="
+    r"(?:[ \t]*\\?\r?\n[ \t]+(?![\[#]|[a-z0-9_.:/-]+[ \t]*=[ \t]*[^\s=])|[ \t]+))"
+    r"(?:(?!\$\(|`|>)[^\s&\"';|]+|\"(?!\$)(?:[^\"\\`$\r\n]|\\(?![\"`$\r\n])|\$(?![({]))+\"|'[^'\r\n]+')",
+    re.IGNORECASE)
+
+
+def _scrub_settings(text, path):
+    """Mask `password= x`, and a value on the next line, in a settings file. Only a
+    setting that starts its line counts: `command=sh -c "token= reboot"` runs
+    something, and so may an indented line of an .ini or .cfg value or a line of a
+    triple quoted string. Node parity: sdk/dashclaw.js scrubSettings."""
+    file_type = _SETTINGS_FILE_PATTERN.search(path)
+    if not file_type or '"""' in text or "'''" in text:
+        return text
+    indent_is_value = file_type.group(1).lower() in ("ini", "cfg")
+
+    def mask(match):
+        if match.group(1) and indent_is_value:
+            return match.group(0)
+        quote = match.group(0)[-1] if match.group(0)[-1] in "\"'" else ""
+        return f"{match.group(1)}{match.group(2)}{quote}[REDACTED]{quote}"
+
+    return _SCRUB_SETTING_PATTERN.sub(mask, text)
 
 
 def _scrub_act_text(text):
@@ -257,8 +286,9 @@ def scrub_act(act):
             request["headers"] = _scrub_act_headers(request["headers"])
     file_payload = clone.get("file")
     if isinstance(file_payload, dict) and isinstance(file_payload.get("content_excerpt"), str):
-        content = file_payload["content_excerpt"]
-        if _BACKTICK_STRING_FILE_PATTERN.search(str(file_payload.get("path"))):
+        path = str(file_payload.get("path"))
+        content = _scrub_settings(file_payload["content_excerpt"], path)
+        if _BACKTICK_STRING_FILE_PATTERN.search(path):
             content = _scrub_backtick_values(content)
         file_payload["content_excerpt"] = _scrub_act_text(content)
     return clone

@@ -198,7 +198,7 @@ function scrubQuotedValues(text) {
 
 // In these languages a backtick opens a plain string. In shell, Ruby, PHP, Perl, a
 // Makefile or a CI file it runs a command, so any other file keeps it visible.
-const BACKTICK_STRING_FILE_RE = /\.(?:[cm]?[jt]sx?|go|vue|svelte|astro)$/i;
+const BACKTICK_STRING_FILE_RE = /\.(?:[cm]?[jt]sx?|go|vue|svelte|astro|html?)$/i;
 // After a closing backtick comes an operator, a bracket, a space or a keyword. Such
 // a value is code between two strings and stays visible, as does one with `${`.
 const BACKTICK_VALUE_RE = /((?:password|token|secret)[ \t]*=[ \t]*)`(?!(?:as|in|instanceof|satisfies)\b|[-\s()[\]},;.?:&|=<>+*/%^!])(?:[^`\\$\r\n]|\\(?![`\r\n])|\$(?!\{))+`/gi;
@@ -217,6 +217,27 @@ function scrubBacktickValues(text) {
     return line.replace(BACKTICK_VALUE_RE, (match, key, index) =>
       (quoteAt === -1 || index < quoteAt ? `${key}\`[REDACTED]\`` : match));
   }).join('\n');
+}
+
+// In a settings file `password= x` is a setting, while a shell runs x. A shell can
+// source .env and .conf files, so those keep the rule for other text.
+const SETTINGS_FILE_RE = /\.(ini|cfg|properties|toml)$/i;
+const SETTING_RE = /(?<![^\n])(?<!\\\n)(?<!\\\r\n)([ \t]*)([a-z0-9_.:/-]*(?:password|token|secret)[ \t]*=(?:[ \t]*\\?\r?\n[ \t]+(?![\[#]|[a-z0-9_.:/-]+[ \t]*=[ \t]*[^\s=])|[ \t]+))(?:(?!\$\(|`|>)[^\s&"';|]+|"(?!\$)(?:[^"\\`$\r\n]|\\(?!["`$\r\n])|\$(?![({]))+"|'[^'\r\n]+')/gi;
+
+/**
+ * Mask `password= x`, and a value on the next line, in a settings file. Only a
+ * setting that starts its line counts: `command=sh -c "token= reboot"` runs
+ * something, and so may an indented line of an .ini or .cfg value or a line of a
+ * triple quoted string.
+ */
+function scrubSettings(text, path) {
+  const type = SETTINGS_FILE_RE.exec(path)?.[1].toLowerCase();
+  if (!type || /"""|'''/.test(text)) return text;
+  return text.replace(SETTING_RE, (match, indent, key) => {
+    if (indent && (type === 'ini' || type === 'cfg')) return match;
+    const quote = /["']$/.exec(match)?.[0] ?? '';
+    return `${indent}${key}${quote}[REDACTED]${quote}`;
+  });
 }
 
 /** Mask secret-looking substrings in a URL, body or content excerpt. */
@@ -286,9 +307,10 @@ function scrubAct(act) {
     if (clone.request.headers) clone.request.headers = scrubActHeaders(clone.request.headers);
   }
   if (clone.file && typeof clone.file === 'object' && typeof clone.file.content_excerpt === 'string') {
-    const text = clone.file.content_excerpt;
+    const { path } = clone.file;
+    const text = scrubSettings(clone.file.content_excerpt, path);
     clone.file.content_excerpt = scrubActText(
-      BACKTICK_STRING_FILE_RE.test(clone.file.path) ? scrubBacktickValues(text) : text);
+      BACKTICK_STRING_FILE_RE.test(path) ? scrubBacktickValues(text) : text);
   }
   return clone;
 }
