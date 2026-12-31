@@ -29,13 +29,14 @@ A cell is one fresh machine walking one install path:
 
 | dimension | values |
 | --- | --- |
-| machine | a clean Docker image (Node 20, 22, 24, 26 on Debian slim; Debian with python3, git and unzip; Node with npm 12; Alpine), or a GitHub runner (Linux, macOS, Windows) |
+| machine | a clean Docker image (Node 20, 22, 24, 26 on Debian slim; Debian with python3, git and unzip; Node with npm 12; Alpine; Ubuntu, Fedora, Arch, Amazon Linux, Rocky and openSUSE with only Node added, which `run.mjs` builds itself), or a GitHub runner (Linux, macOS, Windows, on x64 and ARM) |
 | user | root, or a normal user |
 | Docker | absent, or installed with no daemon running |
 | network | direct, or behind a forward proxy on a network with no route out |
 | shell | `/bin/sh`; on Windows `cmd.exe`, Windows PowerShell 5.1 or PowerShell 7, each with its factory execution policy |
-| entry | `bare`: `npx --yes dashclaw up --yes --no-browser`. `scoped`: `npx --yes @dashclaw/cli up --yes --no-browser`. `global`: `npm i -g @dashclaw/cli`, then `dashclaw up --yes --no-browser` |
-| agent | claude, codex, hermes, openclaw |
+| entry | `bare`: `npx --yes dashclaw up --yes --no-browser`. `scoped`: `npx --yes @dashclaw/cli up --yes --no-browser`. `global`: `npm i -g @dashclaw/cli`, then `dashclaw up --yes --no-browser`. `pnpm`, `yarn` and `bunx`: the same through another package manager |
+| agent | claude, codex, hermes, openclaw; `agent@version` pins an older release |
+| condition | one thing about the machine that no image has, such as a taken port, almost no shared memory, a strict umask or another project's settings in the shell. The list is `CONDITIONS` in `matrix.mjs` |
 | source | `published` (npm and the latest release), or `candidate` (this working tree) |
 | app form | `prebuilt`, `source` or `release`, see below |
 

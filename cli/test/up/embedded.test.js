@@ -163,6 +163,7 @@ describe('relocateBinaries', () => {
     const first = relocateBinaries(opts);
     assert.equal(first.initdb, '/var/lib/dashclaw/pg-runtime/embedded-postgres_18.4.0-beta.17/bin/initdb');
     assert.equal(calls.filter((c) => c[0] === 'cp').length, 1);
+    assert.ok(calls.some((c) => c.join(' ') === 'chmod 755 /var/lib/dashclaw/pg-runtime'), 'reachable under a strict umask too');
     relocateBinaries(opts);
     assert.equal(calls.filter((c) => c[0] === 'cp').length, 1, 'second call does not copy again');
   });
@@ -264,6 +265,30 @@ describe('provisionEmbedded', () => {
       /initdb failed as "nobody" \(exit 1\)\.\ninitdb: boom/,
     );
     assert.equal(m.files.has('/srv/dc/pg'), false);
+  });
+
+  test('without usable shared memory the cluster is made with files instead', async () => {
+    const m = machine({ reachable: () => true });
+    const inits = [];
+    const run = async (cmd, args, opts) => {
+      if (!cmd.endsWith('initdb')) return m.spawn(cmd, args, opts);
+      inits.push(args.slice(-2));
+      return inits.length === 1
+        ? { status: 1, stdout: '', stderr: 'FATAL:  could not resize shared memory segment "/PostgreSQL.1": No space left on device' }
+        : m.spawn(cmd, args, opts);
+    };
+    await provisionEmbedded({ ...base, baseDir: '/srv/dc', pgDir: '/srv/dc/pg', spawn: m.spawn, run, fs: m.fs });
+    assert.equal(inits.length, 2);
+    assert.deepEqual(inits[1], ['--set', 'dynamic_shared_memory_type=mmap']);
+  });
+
+  test('a user id without a name is told what to do', async () => {
+    const m = machine({ reachable: () => true });
+    const run = async () => ({ status: 1, stdout: '', stderr: 'initdb: could not look up effective user ID 4321: user does not exist' });
+    await assert.rejects(
+      provisionEmbedded({ ...base, baseDir: '/srv/dc', pgDir: '/srv/dc/pg', spawn: m.spawn, run, fs: m.fs }),
+      /user id 4321 has no name on this machine.*\/etc\/passwd/,
+    );
   });
 
   test('a port taken between the probe and the bind moves to the next free port', async () => {

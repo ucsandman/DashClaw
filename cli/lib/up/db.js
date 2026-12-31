@@ -21,6 +21,7 @@ import { tmpdir } from 'node:os';
 import { existsSync, writeFileSync } from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { provisionEmbedded } from './embedded.js';
+import { hasApk, runtimeGlibc } from './pg-alpine.js';
 import { loadBinaries, platformPackage, PG_VERSION } from './pg-runtime.js';
 
 const EMBEDDED_PG_VERSION = `embedded-postgres@${PG_VERSION}`;
@@ -188,30 +189,22 @@ export function dockerSkipNote(status) {
  * Why the built in Postgres cannot run on this system, or null when it can.
  *
  * It is published for a fixed list of systems, and the Linux builds are linked
- * against glibc. On a musl system (Alpine) they fail with a bare "ENOENT",
- * after the app was already downloaded. Node reports a glibc version only when
- * it is itself running on glibc.
+ * against glibc. On a musl system they fail with a bare "ENOENT", after the app
+ * was already downloaded. Alpine is such a system, and there Postgres comes from
+ * its own packages (pg-alpine.js). Node reports a glibc version only when it is
+ * itself running on glibc.
  */
 export function embeddedUnsupported({
-  platform = process.platform, arch = process.arch, glibcVersion = runtimeGlibc(),
+  platform = process.platform, arch = process.arch, glibcVersion = runtimeGlibc(), apk = hasApk,
 } = {}) {
   const published = platformPackage({ platform, arch });
   if (published && (platform !== 'linux' || glibcVersion)) return null;
+  if (platform === 'linux' && !glibcVersion && apk()) return null;
   const why = published
-    ? 'The built in Postgres needs glibc, and this system (Alpine Linux or similar) does not have it. '
+    ? 'The built in Postgres needs glibc, and this system does not have it. '
     : `There is no built in Postgres for ${platform} on ${arch}. `;
   return `${why}Start Docker and run this again, or use a Postgres you already have: `
     + 'set DASHCLAW_DATABASE_URL to its postgresql:// address and run this again.';
-}
-
-function runtimeGlibc() {
-  if (process.platform !== 'linux' || !process.report) return 'unknown';
-  try {
-    process.report.excludeNetwork = true; // the network section can take seconds
-    return process.report.getReport().header.glibcVersionRuntime ?? null;
-  } catch {
-    return 'unknown'; // cannot tell, so do not stand in the way
-  }
 }
 
 /** The operator's own database, given without a prompt. */

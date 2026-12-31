@@ -484,15 +484,20 @@ export async function runWithConsent({ run, argv, interactive }) {
 }
 
 /**
- * Install the plugin. openclaw 2026.9 fails `plugins install <npm spec>` with
- * "no valid plugin manifest" for npm packages (its own @openclaw ones too),
- * while the same tarball installs from disk, so fall back to fetching the pinned
- * package with npm and installing that file.
+ * Install the plugin from npm. The `npm:` in front matters: since 2026.11 openclaw
+ * looks a plain package name up in ClawHub only and never tries npm. Versions that
+ * do not know `npm:` yet (before 2026.4) take the plain name.
+ *
+ * Some 2026.9 builds fail with "no valid plugin manifest" for npm packages (its own
+ * @openclaw ones too), while the same tarball installs from disk, so fall back to
+ * fetching the pinned package with npm and installing that file.
  */
 export async function installPlugin({ run, spec, interactive = false, pack = packPlugin, logger = console }) {
   const attempt = (target) => runWithConsent({ run, argv: ['plugins', 'install', target], interactive });
-  const result = await attempt(spec);
-  if (result.ok || !/no valid plugin manifest/i.test(`${result.stderr}\n${result.stdout}`)) return result;
+  const says = (result, pattern) => !result.ok && pattern.test(`${result.stderr}\n${result.stdout}`);
+  let result = await attempt(`npm:${spec}`);
+  if (says(result, /unsupported npm spec/i)) result = await attempt(spec);
+  if (!says(result, /no valid plugin manifest/i)) return result;
   logger.info(`openclaw could not install ${spec} from npm directly. Downloading it and installing the file.`);
   try {
     return await attempt(await pack(spec));
@@ -503,13 +508,12 @@ export async function installPlugin({ run, spec, interactive = false, pack = pac
 
 /** What a person without a terminal here has to run to approve the plugin. */
 export function manualPluginInstall(spec, bin = 'openclaw') {
-  const file = `${spec.replace(/^@/, '').replace('/', '-').replace(/@([^@]*)$/, '-$1')}.tgz`;
   return [
     `openclaw wants a person to approve ${spec}, and there is no terminal here to ask in. Nothing was installed.`,
     'Either run `dashclaw install openclaw` in a terminal and answer openclaw\'s questions,',
-    'or review the package, then run these (the flags are your approval) and run this installer again:',
-    `  npm pack ${spec}`,
-    `  ${bin} plugins install ./${file} --force --accept-capabilities`,
+    `or review the package (\`npm pack ${spec}\` downloads it without installing it),`,
+    'then run this (the flags are your approval) and run this installer again:',
+    `  ${bin} plugins install npm:${spec} --force --accept-capabilities`,
   ].join('\n');
 }
 
@@ -676,7 +680,7 @@ export async function installOpenclaw({
     if (installed.needsConsent) throw new Error(manualPluginInstall(spec, bin));
     if (!installed.ok) {
       const said = [installed.stderr, installed.stdout].map((t) => String(t ?? '').trim()).filter(Boolean).join('\n');
-      throw new Error(`openclaw plugins install ${spec} failed: ${redactKey(said, key)}`);
+      throw new Error(`openclaw plugins install npm:${spec} failed: ${redactKey(said, key)}`);
     }
     resolvedPluginVersion = pluginVersion;
   }

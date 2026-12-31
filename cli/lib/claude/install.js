@@ -406,6 +406,7 @@ async function countPolicies(endpoint, apiKey, fetchImpl = fetch) {
  * @param {boolean} [opts.trial]
  * @param {boolean} [opts.observe]  Fresh installs default to enforce; pass true to start in observe mode
  * @param {string} [opts.homeDir]   Injectable for tests
+ * @param {string} [opts.configDir] Claude Code's settings folder, default $CLAUDE_CONFIG_DIR or ~/.claude
  * @param {Function} [opts.fetchImpl]
  * @param {Function} [opts.pythonProbe]   Injected probe for resolvePythonCommand
  * @param {Function} [opts.prompt]        (question) => Promise<string>
@@ -420,6 +421,8 @@ export async function installClaude({
   trial = false,
   observe = false,
   homeDir = homedir(),
+  // Claude Code reads its settings from this folder instead of ~/.claude when it is set.
+  configDir = homeDir === homedir() ? process.env.CLAUDE_CONFIG_DIR : undefined,
   env = process.env,
   fetchImpl = fetch,
   pythonProbe,
@@ -471,7 +474,7 @@ export async function installClaude({
   if (!python) logger.log(`  [note] ${NODE_GUARD_NOTE}`);
 
   // 5. Claude Code settings ----------------------------------------------------
-  const settingsPath = join(homeDir, '.claude', 'settings.json');
+  const settingsPath = join(configDir || join(homeDir, '.claude'), 'settings.json');
   logger.log(`  Wiring hooks into ${settingsPath} (runs on: ${python ?? 'node'}, agent: ${agentId})`);
   mergeClaudeSettings(settingsPath, hooksDir, python, agentId);
 

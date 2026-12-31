@@ -13,10 +13,10 @@ dashclaw install openclaw
 Installing the plugin directly also works:
 
 ```bash
-openclaw plugins install @dashclaw/openclaw-plugin
+openclaw plugins install npm:@dashclaw/openclaw-plugin
 ```
 
-but the raw install only puts the plugin on disk — it is not enabled and has no configuration until you complete the steps below. Already ran it? `dashclaw install openclaw` detects the installed plugin, keeps it (it never downgrades an equal-or-newer version), and finishes the rest. Full walkthrough: [dashclaw.io/guides/openclaw](https://www.dashclaw.io/guides/openclaw).
+(keep the `npm:`: since OpenClaw 2026.11 a plain package name is looked up in ClawHub only), but the raw install only puts the plugin on disk — it is not enabled and has no configuration until you complete the steps below. Already ran it? `dashclaw install openclaw` detects the installed plugin, keeps it (it never downgrades an equal-or-newer version), and finishes the rest. Full walkthrough: [dashclaw.io/guides/openclaw](https://www.dashclaw.io/guides/openclaw).
 
 ## Configure
 

@@ -134,6 +134,15 @@ describe('installClaude', () => {
     assert.ok(fs.existsSync(path.join(result.hooksDir, 'dashclaw_db_containment.py')));
   });
 
+  it('writes to the folder that CLAUDE_CONFIG_DIR names, the only one Claude Code then reads', async () => {
+    const home = makeTempHome();
+    const configDir = path.join(home, 'my claude');
+    const { settingsPath } = await installClaude({ ...BASE_OPTS, homeDir: home, configDir });
+    assert.equal(settingsPath, path.join(configDir, 'settings.json'));
+    assert.ok(JSON.parse(fs.readFileSync(settingsPath, 'utf8')).hooks.PreToolUse.some(isManagedHookEntry));
+    assert.equal(fs.existsSync(path.join(home, '.claude')), false);
+  });
+
   it('fresh install writes enforce + 120s timeout; --observe opts back to observe', async () => {
     const home = makeTempHome();
     const observed = await installClaude({ ...BASE_OPTS, homeDir: home, observe: true });

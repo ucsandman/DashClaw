@@ -5,7 +5,9 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
+import fs from 'node:fs';
 import net from 'node:net';
+import os from 'node:os';
 import { join } from 'node:path';
 
 import {
@@ -406,6 +408,18 @@ describe('appEnv', () => {
 
   test('an operator who set the variable keeps their choice', () => {
     assert.equal(appEnv({ NEXT_TELEMETRY_DISABLED: '0' }).NEXT_TELEMETRY_DISABLED, '0');
+  });
+
+  test("a server keeps its own settings when the shell holds another project's", () => {
+    const appDir = fs.mkdtempSync(join(os.tmpdir(), 'dashclaw-env-'));
+    fs.writeFileSync(join(appDir, '.env.local'), '# written by setup\nDATABASE_URL=postgresql://own\nexport NEXTAUTH_SECRET="own"\nPORT=1\n');
+    let seen;
+    startServer({
+      appDir, port: 3302, logger: { error() {} }, out: sink(), err: sink(),
+      launch: { cmd: 'node', args: [], opts: { env: { PORT: '3302', PATH: '/bin', DATABASE_URL: 'postgresql://other', NEXTAUTH_SECRET: 'other', REDIS_URL: 'redis://mine' } } },
+      spawn: (cmd, args, opts) => { seen = opts.env; return fakeChild(); },
+    });
+    assert.deepEqual(seen, { PORT: '3302', PATH: '/bin', REDIS_URL: 'redis://mine' });
   });
 
   test('the build and the server both get it', () => {

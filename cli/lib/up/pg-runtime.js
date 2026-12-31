@@ -12,6 +12,7 @@
 import { spawn as nodeSpawn } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
+import { loadAlpineBinaries, runtimeGlibc } from './pg-alpine.js';
 import { winSafeSpawnArgs } from './run.js';
 import { discard, unpackArchive } from './unpack.js';
 
@@ -23,7 +24,8 @@ const BUILDS = [
 
 /** Name of the package with this machine's binaries, or null when none is published. */
 export function platformPackage({ platform = process.platform, arch = process.arch } = {}) {
-  const build = `${platform === 'win32' ? 'windows' : platform}-${arch}`;
+  // Windows on ARM runs x64 programs, and there is no build of its own.
+  const build = platform === 'win32' ? `windows-${arch === 'arm64' ? 'x64' : arch}` : `${platform}-${arch}`;
   return BUILDS.includes(build) ? `@embedded-postgres/${build}` : null;
 }
 
@@ -74,7 +76,9 @@ export function linkLibraries(packageDir) {
  */
 export async function loadBinaries({
   baseDir, logger = console, pack = npmPack, binaries = platformPackage(), platform = process.platform,
+  alpine = platform === 'linux' && !runtimeGlibc(),
 }) {
+  if (alpine) return loadAlpineBinaries({ baseDir, logger });
   if (!binaries) throw new Error(`no built in Postgres is published for ${platform} ${process.arch}`);
   const dir = pgRuntimeDir(baseDir);
   const program = (name) => join(dir, 'native', 'bin', platform === 'win32' ? `${name}.exe` : name);

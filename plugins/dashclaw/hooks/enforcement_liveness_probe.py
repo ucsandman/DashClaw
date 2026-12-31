@@ -514,7 +514,7 @@ def default_settings_paths(project_root, runtime="unknown"):
         return [os.path.join(hermes_home(), "config.yaml")]
     return [
         os.path.join(project_root, ".claude", "settings.json"),
-        os.path.join(home, ".claude", "settings.json"),
+        os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(home, ".claude"), "settings.json"),
     ]
 
 

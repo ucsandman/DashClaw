@@ -49,7 +49,7 @@ function mcp({ endpoint, apiKey }) {
 
 function openclaw({ endpoint, apiKey }) {
   return `# 1) Install the plugin:
-openclaw plugins install @dashclaw/openclaw-plugin
+openclaw plugins install npm:@dashclaw/openclaw-plugin
 
 # 2) Add the env vars before the gateway starts (e.g. in your OpenClaw env file):
 export DASHCLAW_URL="${endpoint}"

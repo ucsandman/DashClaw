@@ -82,7 +82,7 @@ policies:
       codeTitle: 'Terminal',
       codeBody: 'dashclaw install openclaw',
       note:
-        'The API key is written as DASHCLAW_API_KEY to the .env beside your openclaw.json, so it follows openclaw --profile rather than always landing in the default profile. Pass --write-config to store it in openclaw.json instead. The key is written before the plugin is enabled, on purpose: a plugin that comes up with no key refuses every tool call. The installer also sets failClosed: true, and there is currently no flag to change it: if DashClaw is unreachable, the plugin blocks the call instead of letting it through. Already ran "openclaw plugins install @dashclaw/openclaw-plugin" by hand? Run this command anyway: the raw install only puts the plugin on disk, with no key, no config, and not enabled. The installer detects it, keeps it (it never downgrades an equal-or-newer version), and finishes the rest.',
+        'The API key is written as DASHCLAW_API_KEY to the .env beside your openclaw.json, so it follows openclaw --profile rather than always landing in the default profile. Pass --write-config to store it in openclaw.json instead. The key is written before the plugin is enabled, on purpose: a plugin that comes up with no key refuses every tool call. The installer also sets failClosed: true, and there is currently no flag to change it: if DashClaw is unreachable, the plugin blocks the call instead of letting it through. Already ran "openclaw plugins install npm:@dashclaw/openclaw-plugin" by hand? Run this command anyway: the raw install only puts the plugin on disk, with no key, no config, and not enabled. The installer detects it, keeps it (it never downgrades an equal-or-newer version), and finishes the rest.',
     },
     {
       number: 3,

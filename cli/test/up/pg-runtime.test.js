@@ -87,7 +87,8 @@ describe('the built in Postgres', () => {
 
   test('a system without a build is told so', async () => {
     assert.equal(platformPackage({ platform: 'win32', arch: 'x64' }), '@embedded-postgres/windows-x64');
-    assert.equal(platformPackage({ platform: 'win32', arch: 'arm64' }), null);
+    assert.equal(platformPackage({ platform: 'win32', arch: 'arm64' }), '@embedded-postgres/windows-x64', 'Windows on ARM runs x64 programs');
+    assert.equal(platformPackage({ platform: 'win32', arch: 'ia32' }), null);
     await assert.rejects(loadBinaries({ baseDir: temp(), binaries: null }), /no built in Postgres is published/);
   });
 

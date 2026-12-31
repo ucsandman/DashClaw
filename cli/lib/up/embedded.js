@@ -128,6 +128,7 @@ export function relocateBinaries({
   const dest = join(runtimeRoot, 'pg-runtime', version.replace(/[^A-Za-z0-9._-]/g, '_'));
   if (!exists(join(dest, 'bin', 'initdb'))) {
     mkdir(dirname(dest), { recursive: true });
+    spawn('chmod', ['755', dirname(dest)], { stdio: 'ignore' }); // root may have a strict umask
     const staging = `${dest}.partial-${process.pid}`;
     rm(staging, { recursive: true, force: true });
     // cp -R keeps the lib symlinks; the tree is ~60 MB and copies in about a second.
@@ -231,6 +232,7 @@ export async function provisionEmbedded({
   if (account && !existingHere && !canEnter(baseDir, account, { spawn })) {
     const home = join(needRuntimeRoot(), 'pg-data', dataKey(baseDir));
     fs.mkdir(home, { recursive: true });
+    fs.chmod(dirname(home), 0o755);
     fs.chmod(home, 0o755);
     dataDir = join(home, 'data');
     logFile = join(home, 'pg.log');
@@ -275,10 +277,22 @@ export async function provisionEmbedded({
       fs.write(pwFile, `${password}\n`, { mode: 0o600 });
       own(pwFile);
       try {
-        const init = await run(active.initdb, [
+        const initdb = (more = []) => run(active.initdb, [
           `--pgdata=${dataDir}`, '--auth=password', `--username=${user}`, `--pwfile=${pwFile}`,
-          '--lc-messages=C', ...initdbFlags,
+          '--lc-messages=C', ...initdbFlags, ...more,
         ], { ...runAs, stdio: ['ignore', 'pipe', 'pipe'] });
+        let init = await initdb();
+        // Some containers have next to no shared memory. Postgres can use files instead.
+        if (init.status && /could not \w+ shared memory segment/.test(init.stderr)) {
+          init = await initdb(['--set', 'dynamic_shared_memory_type=mmap']);
+        }
+        const nameless = /could not look up effective user ID (\d+)/.exec(init.stderr);
+        if (nameless) {
+          throw new Error(
+            `user id ${nameless[1]} has no name on this machine, and Postgres does not start without one. `
+            + 'Run this as a user that is listed in /etc/passwd (for a container: another --user).\n',
+          );
+        }
         if (init.error || init.status !== 0) {
           throw new Error(
             `initdb failed${as}${init.error ? ` (${init.error.message})` : ` (exit ${init.status})`}.\n`

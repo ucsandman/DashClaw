@@ -60,14 +60,14 @@
 // infrastructure failures do not fail the run.
 
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { appendFileSync, chmodSync, existsSync, mkdirSync, openSync, readFileSync, readSync, closeSync, realpathSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, readSync, closeSync, realpathSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { closerFor, startForwardProxy } from './forward-proxy.mjs';
-import { LINUX_CELLS, selectCells, ENTRIES, AGENTS } from './matrix.mjs';
+import { CONDITIONS, LINUX_CELLS, selectCells, ENTRIES, AGENTS } from './matrix.mjs';
 import { packCandidate, REPO_ROOT } from './pack.mjs';
 import { startRegistry } from './registry.mjs';
 import { summarizeFiles } from './summarize.mjs';
@@ -110,6 +110,7 @@ function parseArgs(argv) {
     else if (a === '--host') out.host = true;
     else if (a === '--entry') out.entry = next();
     else if (a === '--agent') out.agent = next();
+    else if (a === '--agent-version') out.agentVersion = next();
     else if (a === '--path') {
       // <entry>-<agent> in one word, which is easier to carry in a CI matrix.
       const value = next();
@@ -304,6 +305,32 @@ function fetchNpm(version, dir) {
   return target;
 }
 
+/**
+ * A plain system image with the official Node build in /opt/node and a user
+ * called node. Built once and kept, like a pulled image.
+ */
+function ensureDistroImage({ image, base, nodeVersion }, dir) {
+  if (docker(['image', 'inspect', image], { stdio: 'ignore' }).status === 0) return;
+  const context = join(dir, `node-${nodeVersion}`);
+  if (!existsSync(join(context, 'node', 'bin', 'node'))) {
+    mkdirSync(join(context, 'node'), { recursive: true });
+    const name = `node-v${nodeVersion}-linux-${process.arch}.tar.gz`;
+    execFileSync('curl', ['-fsSL', '-o', join(context, name), `https://nodejs.org/dist/v${nodeVersion}/${name}`], { stdio: 'inherit' });
+    execFileSync('tar', ['xzf', join(context, name), '-C', join(context, 'node'), '--strip-components=1', '--no-same-owner']);
+    rmSync(join(context, name));
+  }
+  // Not every base image has useradd. Ubuntu already has a user 1000.
+  const dockerfile = [
+    `FROM ${base}`,
+    'COPY node/ /opt/node/',
+    'ENV PATH=/opt/node/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',
+    "RUN echo 'node:x:1001:1001::/home/node:/bin/sh' >> /etc/passwd && echo 'node:x:1001:' >> /etc/group && mkdir -p /home/node && chown 1001:1001 /home/node",
+  ].join('\n');
+  console.log(`[farm] building ${image}`);
+  const built = docker(['build', '-q', '-t', image, '-f', '-', context], { input: dockerfile, timeout: 300_000 });
+  if (built.status !== 0) throw new Error(`Could not build ${image}: ${String(built.stderr).trim()}`);
+}
+
 /** Small files that get bind mounted into cells to create a condition. */
 function writeMountFiles(dir) {
   mkdirSync(dir, { recursive: true });
@@ -484,8 +511,8 @@ async function main() {
   if (args.host) {
     const suffix = `${args.shell !== 'default' ? `-${args.shell}` : ''}${args.hide ? `-no${args.hide}` : ''}`;
     cells = [{
-      id: args.id || `${args.idPrefix || `host-${process.platform}`}-${args.entry}-${args.agent}${suffix}`,
-      os: process.platform, entry: args.entry, agent: args.agent, tags: ['host'],
+      id: args.id || `${args.idPrefix || `host-${process.platform}`}-${args.entry}-${args.agent}${args.agentVersion ? `-${args.agentVersion}` : ''}${suffix}`,
+      os: process.platform, entry: args.entry, agent: args.agent, agentVersion: args.agentVersion, tags: ['host'],
     }];
   } else {
     cells = selectCells(args.cells, LINUX_CELLS);
@@ -562,6 +589,7 @@ async function main() {
   const npmFor = Object.fromEntries((args.host ? [] : [...new Set(cells.map((c) => c.npm).filter(Boolean))])
     .map((version) => [version, fetchNpm(version, join(args.out, '.mounts'))]));
   const dockerCli = args.host ? null : hostDockerCli();
+  if (!args.host) for (const cell of new Map(cells.filter((c) => c.base).map((c) => [c.image, c])).values()) ensureDistroImage(cell, join(args.out, '.mounts'));
 
   const jobs = [];
   for (let rep = 1; rep <= args.repeat; rep += 1) for (const cell of cells) jobs.push({ cell, rep });
@@ -606,6 +634,7 @@ async function main() {
     const logPath = join(logsDir, `${cell.id}.r${rep}${attempt > 1 ? `.try${attempt}` : ''}.log`);
     const driverArgs = [
       '--id', cell.id, '--entry', cell.entry, '--agent', cell.agent, '--source', args.source,
+      ...(cell.agentVersion ? ['--agent-version', cell.agentVersion] : []),
       '--health-timeout-s', String(args.healthTimeoutS),
     ];
     // Behind the proxy the app must come from the real release, so the CLI's
@@ -648,7 +677,10 @@ async function main() {
         dockerArgs.push('-v', `${useReal ? dockerCli : mounts.dockerStub}:/usr/local/bin/docker:ro`);
         dockerCondition = useReal ? 'real docker CLI, no daemon socket' : 'stub docker CLI that fails like a stopped daemon';
       }
-      dockerArgs.push(cell.image, 'node', '/farm/cell-driver.mjs', ...driverArgs);
+      const condition = CONDITIONS[cell.condition] ?? {};
+      dockerArgs.push(...(condition.docker ?? []), cell.image);
+      if (condition.before) dockerArgs.push('sh', '-c', `${condition.before}; exec node /farm/cell-driver.mjs "$@"`, 'sh', ...driverArgs);
+      else dockerArgs.push('node', '/farm/cell-driver.mjs', ...driverArgs);
       running.add(container);
       outcome = await runWithLimit('docker', dockerArgs, {
         timeoutMs: args.timeoutS * 1000,
@@ -687,7 +719,7 @@ async function main() {
       load_start: loadStart, load_end: load1(), waited_for_quiet_s: waited, host_cpus: run.host.cpus, log: logPath,
     };
     if (!args.host) {
-      result.cell_spec = { image: cell.image, image_key: cell.imageKey, user: cell.user, docker: cell.docker, net: cell.net, python_alias: cell.pythonAlias, npm: cell.npm, tags: cell.tags };
+      result.cell_spec = { image: cell.image, image_key: cell.imageKey, user: cell.user, docker: cell.docker, net: cell.net, condition: cell.condition, python_alias: cell.pythonAlias, npm: cell.npm, tags: cell.tags };
       if (dockerCondition) result.cell_spec.docker_condition = dockerCondition;
     }
 

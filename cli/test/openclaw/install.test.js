@@ -73,10 +73,30 @@ describe('installPlugin', () => {
     assert.equal(count, 1);
   });
 
-  it('prints commands that name the tarball npm pack writes', () => {
+  it('asks for npm by name, because newer versions look a plain name up in ClawHub only', async () => {
+    const targets = [];
+    const newer = async (argv) => {
+      targets.push(argv[2]);
+      return argv[2].startsWith('npm:') ? ok() : fail('fetch failed\nResolving clawhub:pkg@1');
+    };
+    assert.equal((await installPlugin({ run: newer, spec: 'pkg@1', logger: silent })).ok, true);
+    assert.deepEqual(targets, ['npm:pkg@1']);
+  });
+
+  it('uses the plain name on a version that does not know npm: yet', async () => {
+    const targets = [];
+    const older = async (argv) => {
+      targets.push(argv[2]);
+      return argv[2].startsWith('npm:') ? fail('unsupported npm spec: protocol specs are not allowed') : ok();
+    };
+    assert.equal((await installPlugin({ run: older, spec: 'pkg@1', logger: silent })).ok, true);
+    assert.deepEqual(targets, ['npm:pkg@1', 'pkg@1']);
+  });
+
+  it('prints one command that names the npm package', () => {
     const text = manualPluginInstall('@dashclaw/openclaw-plugin@1.6.5');
     assert.match(text, /npm pack @dashclaw\/openclaw-plugin@1\.6\.5/);
-    assert.match(text, /openclaw plugins install \.\/dashclaw-openclaw-plugin-1\.6\.5\.tgz --force --accept-capabilities/);
+    assert.match(text, /^ {2}openclaw plugins install npm:@dashclaw\/openclaw-plugin@1\.6\.5 --force --accept-capabilities$/m);
   });
 });
 

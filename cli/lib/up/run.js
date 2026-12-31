@@ -3,7 +3,7 @@
 // Build, start, health-wait, and open-browser primitives for `npx dashclaw up`.
 
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import net from 'node:net';
 import { join } from 'node:path';
 import { prebuiltServerCommand } from './prebuilt.js';
@@ -41,6 +41,20 @@ export function winSafeSpawnSync(cmd, args, opts) {
  */
 export function appEnv(env = process.env) {
   return { ...env, NEXT_TELEMETRY_DISABLED: env.NEXT_TELEMETRY_DISABLED ?? '1' };
+}
+
+/**
+ * The server's environment without the settings its own .env.local holds.
+ * Next lets the shell win over that file, so a DATABASE_URL, NEXTAUTH_SECRET or
+ * DASHCLAW_API_KEY that belongs to another project would point this server at
+ * the wrong database or give it a key nobody was told.
+ */
+export function withoutOwnSettings(env, appDir, readFile = readFileSync) {
+  let file;
+  try { file = readFile(join(appDir, '.env.local'), 'utf8'); } catch { return env; }
+  const own = new Set([...file.matchAll(/^\s*(?:export\s+)?([A-Za-z_]\w*)\s*=/gm)].map(([, key]) => key));
+  own.delete('PORT'); // `up` picks the port
+  return Object.fromEntries(Object.entries(env).filter(([key]) => !own.has(key)));
 }
 
 function npm(args, cwd, logger, runner = winSafeSpawnSync) {
@@ -117,11 +131,11 @@ export function startServer({
   logger.error(`-> Starting server on :${port}`);
   const child = spawnFn(launch.cmd, launch.args, {
     cwd: appDir,
-    env: appEnv(),
     stdio: ['ignore', 'pipe', 'pipe'],
     detached: platform !== 'win32',
     windowsHide: true,
     ...launch.opts,
+    env: withoutOwnSettings(launch.opts?.env ?? appEnv(), appDir),
   });
   return trackServer(child, { out, err });
 }

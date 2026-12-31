@@ -452,17 +452,18 @@ describe('provisionDatabase — docker mode port handling', () => {
 
 describe('a system the built in Postgres cannot run on', () => {
   test('Linux without glibc is refused, with both ways on', () => {
-    const reason = embeddedUnsupported({ platform: 'linux', arch: 'x64', glibcVersion: null });
-    assert.match(reason, /Alpine/);
+    const reason = embeddedUnsupported({ platform: 'linux', arch: 'x64', glibcVersion: null, apk: () => false });
+    assert.match(reason, /glibc/);
     assert.match(reason, /Docker/);
     assert.match(reason, /DASHCLAW_DATABASE_URL/);
     assert.strictEqual(embeddedUnsupported({ platform: 'linux', arch: 'arm64', glibcVersion: '2.39' }), null);
+    assert.strictEqual(embeddedUnsupported({ platform: 'linux', arch: 'x64', glibcVersion: null, apk: () => true }), null, 'Alpine brings its own');
     assert.strictEqual(embeddedUnsupported({ platform: 'darwin', arch: 'arm64', glibcVersion: null }), null);
     assert.strictEqual(embeddedUnsupported({ platform: 'win32', arch: 'x64', glibcVersion: null }), null);
   });
 
   test('a system without a published build is refused by name', () => {
-    assert.match(embeddedUnsupported({ platform: 'win32', arch: 'arm64' }), /no built in Postgres for win32 on arm64.*DASHCLAW_DATABASE_URL/);
+    assert.match(embeddedUnsupported({ platform: 'win32', arch: 'ia32' }), /no built in Postgres for win32 on ia32.*DASHCLAW_DATABASE_URL/);
   });
 
   test('embedded mode stops with that reason before touching anything', async () => {

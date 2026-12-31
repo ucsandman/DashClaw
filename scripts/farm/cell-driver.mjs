@@ -34,7 +34,7 @@
 // The last line printed is `FARM_RESULT <json>`.
 //
 // Usage:
-//   node cell-driver.mjs --id <cell> --entry bare|scoped|global
+//   node cell-driver.mjs --id <cell> --entry bare|scoped|global|pnpm|yarn|bunx
 //        --agent claude|codex|hermes|openclaw --source published|candidate
 //        [--registry <url>] [--port 3000] [--health-timeout-s 600]
 //        [--app prebuilt|source|release] [--shell default|cmd|powershell|pwsh] [--hide python]
@@ -96,7 +96,7 @@ function parseArgs(argv) {
   const out = {
     id: 'adhoc', entry: 'bare', agent: 'claude', source: 'published',
     registry: null, port: 3000, healthTimeoutS: 600, workDir: null, keepRunning: false,
-    app: null, shell: 'default', hide: [],
+    app: null, shell: 'default', hide: [], agentVersion: null,
   };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
@@ -104,6 +104,7 @@ function parseArgs(argv) {
     if (a === '--id') out.id = next();
     else if (a === '--entry') out.entry = next();
     else if (a === '--agent') out.agent = next();
+    else if (a === '--agent-version') out.agentVersion = next();
     else if (a === '--source') out.source = next();
     else if (a === '--registry') out.registry = next();
     else if (a === '--port') out.port = Number(next());
@@ -115,8 +116,9 @@ function parseArgs(argv) {
     else if (a === '--hide') out.hide = next().split(',').map((x) => x.trim()).filter(Boolean);
     else throw new Error(`Unknown flag: ${a}`);
   }
-  if (!['bare', 'scoped', 'global'].includes(out.entry)) throw new Error('--entry must be bare, scoped or global');
+  if (!['bare', 'scoped', 'global', 'pnpm', 'yarn', 'bunx'].includes(out.entry)) throw new Error('--entry must be bare, scoped, global, pnpm, yarn or bunx');
   if (!['claude', 'codex', 'hermes', 'openclaw'].includes(out.agent)) throw new Error('--agent must be claude, codex, hermes or openclaw');
+  if (out.agentVersion && !/^[\w.-]+$/.test(out.agentVersion)) throw new Error('--agent-version must be a version or a tag');
   if (!['published', 'candidate'].includes(out.source)) throw new Error('--source must be published or candidate');
   if (out.source === 'candidate' && !out.registry) throw new Error('--source candidate needs --registry <url>');
   if (out.registry) out.registry = out.registry.replace(/\/+$/, '');
@@ -449,7 +451,7 @@ function matcherAccepts(matcher, toolName) {
 }
 
 function claudeHookFromSettings() {
-  const path = join(HOME, '.claude', 'settings.json');
+  const path = join(process.env.CLAUDE_CONFIG_DIR || join(HOME, '.claude'), 'settings.json');
   if (!existsSync(path)) return null;
   let settings;
   try {
@@ -638,13 +640,15 @@ function standinAnswer(stdout) {
 }
 
 /**
- * The two commands the installer prints when OpenClaw wants a person to approve
- * the plugin and there is no terminal to ask in. Only these exact shapes, for
- * our own package, are ever run.
+ * The command the installer prints when OpenClaw wants a person to approve the
+ * plugin and there is no terminal to ask in. Up to CLI 0.13.6 it printed two.
+ * Only these exact shapes, for our own package, are ever run.
  */
 function openclawApprovalCommands(output) {
   // eslint-disable-next-line no-control-regex
   const lines = output.replace(/\u001b\[[0-9;]*m/g, '').split(/\r?\n/).map((l) => l.trim());
+  const direct = lines.find((l) => /^openclaw plugins install npm:@dashclaw\/openclaw-plugin@[\w.-]+ --force --accept-capabilities$/.test(l));
+  if (direct) return [direct];
   const pack = lines.find((l) => /^npm pack @dashclaw\/openclaw-plugin@[\w.-]+$/.test(l));
   const install = lines.find((l) => /^openclaw plugins install \.\/dashclaw-openclaw-plugin-[\w.-]+\.tgz --force --accept-capabilities$/.test(l));
   return pack && install ? [pack, install] : null;
@@ -758,7 +762,7 @@ async function runCell(cell) {
   const upLogPath = join(workDir, 'up.log');
   const projectDir = join(HOME, 'farm-project');
   mkdirSync(projectDir, { recursive: true });
-  const baseUrl = `http://localhost:${cell.port}`;
+  let baseUrl = `http://localhost:${cell.port}`;
 
   const result = {
     cell: cell.id,
@@ -813,6 +817,9 @@ async function runCell(cell) {
     // Keep dependency tarballs on their real host. Without this npm rewrites
     // every registry.npmjs.org URL in the app lockfile to the farm registry.
     env.npm_config_replace_registry_host = 'never';
+    // The same for pnpm 11 and Yarn, which do not read npm's variables.
+    if (cell.entry === 'pnpm') env.pnpm_config_registry = env.npm_config_registry;
+    if (cell.entry === 'yarn') Object.assign(env, { YARN_NPM_REGISTRY_SERVER: cell.registry, YARN_UNSAFE_HTTP_WHITELIST: new URL(cell.registry).hostname, YARN_NPM_MINIMAL_AGE_GATE: '0' });
     result.env_overrides = ['npm_config_registry', 'npm_config_replace_registry_host'];
     if (cell.app === 'prebuilt' && !manifest.body.prebuilt) {
       throw new Error(`farm registry at ${cell.registry} has no prebuilt bundle. Pack one with: pack.mjs --app prebuilt`);
@@ -840,7 +847,7 @@ async function runCell(cell) {
   const upFlags = `up --yes --no-browser${portFlag}`;
   // Where scripts are refused the user types the .cmd form, as documented.
   const cmd = cell.shell === 'powershell' ? '.cmd' : '';
-  const cliPrefix = { bare: `npx${cmd} --yes dashclaw`, scoped: `npx${cmd} --yes @dashclaw/cli`, global: `dashclaw${cmd}` }[cell.entry];
+  const cliPrefix = { bare: `npx${cmd} --yes dashclaw`, scoped: `npx${cmd} --yes @dashclaw/cli`, global: `dashclaw${cmd}`, pnpm: 'npx --yes pnpm@11 dlx @dashclaw/cli', yarn: 'npx --yes @yarnpkg/cli-dist dlx @dashclaw/cli', bunx: 'npx --yes bun x @dashclaw/cli' }[cell.entry];
   const entryCommands = cell.entry === 'global'
     ? [`npm${cmd} i -g @dashclaw/cli`, `${cliPrefix} ${upFlags}`]
     : [`${cliPrefix} ${upFlags}`];
@@ -881,8 +888,9 @@ async function runCell(cell) {
     const agentPackage = { codex: '@openai/codex', openclaw: 'openclaw' }[cell.agent];
     if (agentPackage) {
       const prefix = join(HOME, '.farm-agent');
-      step(cell.id, 'agent_binary', `npm i -g --prefix ${prefix} ${agentPackage}`);
-      const res = shell(`npm i -g --prefix "${prefix}" ${agentPackage}`, { env, timeoutMs: 900_000 }); // OpenClaw takes over 5 minutes on Windows
+      const spec = cell.agentVersion ? `${agentPackage}@${cell.agentVersion}` : agentPackage;
+      step(cell.id, 'agent_binary', `npm i -g --prefix ${prefix} ${spec}`);
+      const res = shell(`npm i -g --prefix "${prefix}" ${spec}`, { env, timeoutMs: 900_000 }); // OpenClaw takes over 5 minutes on Windows
       const binDir = IS_WIN ? prefix : join(prefix, 'bin');
       env.PATH = `${binDir}${IS_WIN ? ';' : ':'}${env.PATH || env.Path || ''}`;
       if (IS_WIN) env.Path = env.PATH;
@@ -951,10 +959,17 @@ async function runCell(cell) {
 
     // -- 2. Health -----------------------------------------------------------
     const healthy = async () => {
+      // `up` moves on when another program has the port, and says so.
+      const moved = /Using port (\d+) instead/.exec(readText(upLogPath));
+      if (moved) {
+        cell.port = Number(moved[1]);
+        baseUrl = `http://localhost:${cell.port}`;
+        result.port = cell.port;
+      }
       for (const host of ['localhost', '127.0.0.1']) {
         try {
           const res = await httpJson(`http://${host}:${cell.port}/api/health`, { timeoutMs: 2500 });
-          if (res.status === 200) return res.body || {};
+          if (res.status === 200 && res.body?.version) return res.body;
         } catch {
           // Not up yet.
         }
@@ -1163,7 +1178,7 @@ async function runCell(cell) {
         // OpenClaw asks a person to approve a plugin from outside ClawHub, and
         // the installer leaves that to the person. This machine is thrown away
         // and the package is ours, so the driver types what was printed.
-        result.deviations.push(`A person approving by hand: OpenClaw wants a person to approve the plugin and there is no terminal to ask in, so the driver ran the two commands the installer printed (\`${approval.join('` and `')}\`), then the installer again. The time a person takes to read them is not in any timing.`);
+        result.deviations.push(`A person approving by hand: OpenClaw wants a person to approve the plugin and there is no terminal to ask in, so the driver ran what the installer printed (\`${approval.join('` and `')}\`), then the installer again. The time a person takes to read them is not in any timing.`);
         for (const command of approval) {
           res = runInstall(command, { timeoutMs: 420_000 });
           if (res.code !== 0) break;

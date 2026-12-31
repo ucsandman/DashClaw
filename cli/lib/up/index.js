@@ -28,7 +28,7 @@ import {
 } from './run.js';
 import { fireFirstHold, watchFirstHold } from './first-hold.js';
 import {
-  fetchPrebuiltApp, detectPrebuilt, prebuiltSetupCommand, commandLooksLikePrebuiltServer,
+  fetchPrebuiltApp, detectPrebuilt, prebuiltSetupCommand, commandLooksLikePrebuiltServer, satisfiesNodeRange,
 } from './prebuilt.js';
 import { installClaude } from '../claude/install.js';
 import { parseUpArgs } from './args.js';
@@ -621,6 +621,21 @@ export function realDeps() {
 }
 
 /**
+ * Settings in the shell win over the ones an install writes, so keys left over
+ * from another DashClaw send this machine's agents there. One line that says
+ * so, or null.
+ */
+export function shellSettingsNote({ baseUrl, apiKey, env = process.env }) {
+  const differs = (value, own) => value && own && value.trim().replace(/\/+$/, '') !== own;
+  const names = [
+    differs(env.DASHCLAW_BASE_URL, baseUrl) && 'DASHCLAW_BASE_URL',
+    differs(env.DASHCLAW_API_KEY, apiKey) && 'DASHCLAW_API_KEY',
+  ].filter(Boolean);
+  return names.length === 0 ? null
+    : `[note] Your shell sets ${names.join(' and ')} for another DashClaw, and that wins. Remove ${names.length > 1 ? 'them' : 'it'} there, or your agents will not reach this one.`;
+}
+
+/**
  * The closing lines of `up`: what was caught, where to answer it, what to do
  * next. Kept short. The last line keeps its "Done. First steps" opening
  * because scripts wait for it to know `up` has finished.
@@ -670,6 +685,9 @@ export function closingLines({ baseUrl, firstHold = null, signInUrl = null, brow
  */
 export async function runUp({ args, baseDir = join(homedir(), '.dashclaw'), deps = realDeps() }) {
   const { logger } = deps;
+  if (!satisfiesNodeRange(deps.nodeVersion ?? process.version, '>=20.9.0')) {
+    throw new Error(`DashClaw needs Node 20.9 or newer, and this is Node ${deps.nodeVersion ?? process.version}. Install a current one from https://nodejs.org and run this again.`);
+  }
 
   let inst = loadInstance(baseDir) ?? { completed: [] };
   let updatePrevious = null;
@@ -1022,6 +1040,8 @@ export async function runUp({ args, baseDir = join(homedir(), '.dashclaw'), deps
     browserOpened: !args.noBrowser,
     claude,
   });
+  const elsewhere = shellSettingsNote({ baseUrl, apiKey: inst.apiKey });
+  if (elsewhere) lines.splice(-1, 0, elsewhere);
   for (const line of lines) logger.log(line);
 
   if (args.update) inst = saveInstance(baseDir, { update: null });

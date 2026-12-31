@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { EventEmitter } from 'node:events';
 
 import {
-  runUp, runDown, mintLoginToken, closingLines, syncEnvLocalPort, holdUntilExit,
+  runUp, runDown, mintLoginToken, closingLines, shellSettingsNote, syncEnvLocalPort, holdUntilExit,
 } from '../../lib/up/index.js';
 import { chooseDbMode } from '../../lib/up/db.js';
 import { loadInstance, saveInstance, checkpoint, STEPS } from '../../lib/up/instance.js';
@@ -84,6 +84,23 @@ describe('runUp — full pipeline', () => {
     assert.strictEqual(installClaudeArg.apiKey, 'oc_live_test');
     assert.strictEqual(calls.installClaude, 1);
     assert.strictEqual(calls.openBrowser, 0); // --no-browser
+  });
+});
+
+describe('runUp: the machine and the shell', () => {
+  test('a Node that cannot run the app is refused before any work', async () => {
+    const { deps, calls } = makeDeps({ nodeVersion: 'v18.20.8' });
+    await assert.rejects(runUp({ args: { yes: true, noBrowser: true }, baseDir: tempBase(), deps }), /needs Node 20\.9 or newer.*v18\.20\.8/);
+    assert.strictEqual(calls.downloadAndExtract, 0);
+  });
+
+  test('keys of another DashClaw in the shell are pointed out, its own are not', () => {
+    const own = { baseUrl: 'http://localhost:3000', apiKey: 'oc_live_own' };
+    const note = (env) => shellSettingsNote({ ...own, env });
+    assert.equal(note({}), null);
+    assert.equal(note({ DASHCLAW_BASE_URL: 'http://localhost:3000/', DASHCLAW_API_KEY: 'oc_live_own' }), null);
+    assert.match(note({ DASHCLAW_BASE_URL: 'https://old.example', DASHCLAW_API_KEY: 'oc_live_old' }), /DASHCLAW_BASE_URL and DASHCLAW_API_KEY.*Remove them/);
+    assert.doesNotMatch(note({ DASHCLAW_API_KEY: 'oc_live_old' }), /oc_live_old|BASE_URL/);
   });
 });
 
