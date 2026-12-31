@@ -666,6 +666,27 @@ describe('/api/actions/[actionId]', () => {
         expect(body.action).toEqual(terminalRow);
       });
 
+      it.each([
+        ['the Stop hook', { close_if_running: true }],
+        ['the outcome hook', {}],
+      ])('stores an unconfirmed close from %s as unknown', async (_name, extra) => {
+        mockValidateActionOutcome.mockReturnValue({ valid: true, data: { status: 'completed' }, errors: [] });
+        mockUpdateActionOutcome.mockResolvedValue({ action_id: 'act_1', status: 'unknown' });
+        const res = await PATCH(req({ status: 'completed', unconfirmed: true, ...extra }), routeCtx);
+        expect(res.status).toBe(200);
+        expect(mockUpdateActionOutcome.mock.calls[0][3]).toEqual({ status: 'unknown' });
+      });
+
+      it('leaves a failed status alone, and ignores the flag unless it is true', async () => {
+        mockUpdateActionOutcome.mockResolvedValue({ action_id: 'act_1', status: 'x' });
+        for (const [status, unconfirmed] of [['failed', true], ['completed', 'true']]) {
+          mockUpdateActionOutcome.mockClear();
+          mockValidateActionOutcome.mockReturnValue({ valid: true, data: { status }, errors: [] });
+          await PATCH(req({ status, unconfirmed }), routeCtx);
+          expect(mockUpdateActionOutcome.mock.calls[0][3]).toEqual({ status });
+        }
+      });
+
       it('omits close_if_running from validated data so the flag never hits the DB', async () => {
         // The flag is a route-level contract, not a column. validateActionOutcome
         // is called with the full body, but only validated fields go to the

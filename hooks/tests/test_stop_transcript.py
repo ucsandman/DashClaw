@@ -171,6 +171,18 @@ class TestDistribution(unittest.TestCase):
     def test_early_buckets_get_remainder(self):
         self.assertEqual(st.distribute(10, 3), [4, 3, 3])
 
+    def test_patch_body_uses_the_outcome_from_the_transcript(self):
+        body = st.patch_body_for(0, 0, "m", False, "ts", ("failed", "Exit code 1"))
+        self.assertEqual((body["status"], body["output_summary"]), ("failed", "Exit code 1"))
+        self.assertNotIn("unconfirmed", body)
+        body = st.patch_body_for(0, 0, "m", False, "ts", ("completed", None))
+        self.assertEqual((body["status"], body["output_summary"]), ("completed", "Auto-closed by Stop hook"))
+        self.assertNotIn("unconfirmed", body)
+
+    def test_patch_body_without_evidence_is_unconfirmed(self):
+        for outcome in (None, (None, None)):
+            self.assertIs(st.patch_body_for(0, 0, "m", False, "ts", outcome)["unconfirmed"], True)
+
     def test_patch_body_without_tokens_omits_token_fields(self):
         body = st.patch_body_for(0, 0, "m", False, "ts")
         self.assertNotIn("tokens_in", body)
@@ -183,6 +195,50 @@ class TestDistribution(unittest.TestCase):
 
     def test_datetime_now_iso_ends_with_z(self):
         self.assertTrue(st.datetime_now_iso().endswith("Z"))
+
+
+# What Claude Code 2.1.358 wrote for a command that was interrupted while it ran.
+_INTERRUPTED = (
+    "The user doesn't want to proceed with this tool use. The tool use was rejected. "
+    "Correction to the text above: this call was stopped while running, not refused before it ran."
+)
+
+
+class TestToolOutcomes(unittest.TestCase):
+    def _read_result(self, content, is_error=True):
+        entry = {"type": "user", "message": {"role": "user", "content": [
+            {"type": "tool_result", "tool_use_id": "t1", "content": content, "is_error": is_error}]}}
+        return st.collect_tool_outcomes([{"type": "assistant", "message": {"content": "x"}}, entry], {"t1"}).get("t1")
+
+    def test_result_without_error_is_completed(self):
+        self.assertEqual(self._read_result("ok", False), ("completed", None))
+        self.assertEqual(self._read_result("ok", None), ("completed", None))
+
+    def test_exit_code_and_tool_error_are_failed(self):
+        self.assertEqual(self._read_result("Exit code 3\nboom"), ("failed", "Exit code 3\nboom"))
+        self.assertEqual(self._read_result([{"type": "text", "text": "Exit code 1"}]), ("failed", "Exit code 1"))
+        self.assertEqual(self._read_result("<tool_use_error>no match</tool_use_error>")[0], "failed")
+
+    def test_interrupted_or_declined_is_not_known(self):
+        self.assertEqual(self._read_result(_INTERRUPTED), (None, None))
+        self.assertEqual(self._read_result("Exit code 137\n[Request interrupted by user for tool use]"), (None, None))
+
+    def test_background_command_is_not_known(self):
+        entry = {"type": "user", "toolUseResult": {"backgroundTaskId": "b1"}, "message": {"content": [
+            {"type": "tool_result", "tool_use_id": "t1", "content": "Command running in background", "is_error": False}]}}
+        self.assertEqual(st.collect_tool_outcomes([entry], {"t1"}), {"t1": (None, None)})
+
+    def test_no_result_or_an_odd_entry_finds_nothing(self):
+        self.assertEqual(st.collect_tool_outcomes([], {"t1"}), {})
+        self.assertEqual(st.collect_tool_outcomes(
+            [{"type": "user", "message": {"content": "hi"}}, {"type": "user"}, {"type": "user", "message": {"content": ["x"]}}],
+            {"t1"}), {})
+
+    def test_exit_code_line(self):
+        self.assertEqual(st.reported_exit_code("Exit code 0"), 0)
+        self.assertEqual(st.reported_exit_code("Exit code 12\r\nx"), 12)
+        for text in (None, "", "spawn failed", "Exit code 1 was printed", "out\nExit code 1"):
+            self.assertIsNone(st.reported_exit_code(text))
 
 
 if __name__ == "__main__":

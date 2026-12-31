@@ -133,6 +133,15 @@ export function computeStatisticalAdjustment(stats: HistoricalStats): Statistica
 const EXECUTED_BASIS_PREDICATE = `(status NOT IN ('blocked', 'pending_approval', 'cancelled') OR executed_despite IS NOT NULL)`;
 
 /**
+ * A tool call that a harness hook reports as failed: a command with a nonzero
+ * exit code, an edit that did not apply. Routine for a coding agent, so it does
+ * not raise the risk of the next call. A denied approval is also stored as
+ * failed, but it never ran and its outcome stays 'pending', so it still counts.
+ * The repeated_failures signal (signals.ts) leaves out the same rows.
+ */
+const ROUTINE_TOOL_FAILURE_PREDICATE = `(harness_session_id IS NOT NULL AND outcome_status = 'failed')`;
+
+/**
  * Query historical action stats for this (org, agent, action_type).
  * Executed behavior only — see EXECUTED_BASIS_PREDICATE.
  */
@@ -145,7 +154,7 @@ async function queryHistoricalStats(
   const rows = await sql.query(
     `SELECT
       COUNT(*) as total,
-      COUNT(*) FILTER (WHERE status = 'failed') as failures,
+      COUNT(*) FILTER (WHERE status = 'failed' AND NOT ${ROUTINE_TOOL_FAILURE_PREDICATE}) as failures,
       AVG(risk_score) as avg_risk,
       COUNT(*) FILTER (WHERE timestamp_start::timestamptz > NOW() - INTERVAL '1 hour') as recent_count
     FROM action_records

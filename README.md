@@ -292,7 +292,7 @@ Approved actions carry a terminal outcome separate from their lifecycle status. 
 | `completed` | Finished successfully. Set by the agent. |
 | `partial` | Started but did not finish. Set by the agent with a progress payload. |
 | `failed` | Attempted and errored. Set by the agent with an error message. |
-| `lost_confirmation` | Timeout exceeded without a report. Set by the cron sweep. |
+| `lost_confirmation` | How it ended is not known. Set by the cron sweep after a timeout, or when a hook closes a call that it saw no result for. Shown as Unconfirmed. |
 
 `POST /api/actions/[actionId]/outcome` is one-shot: the first call wins, every later POST returns 409. A cron sweep marks stale pending rows `lost_confirmation` and emits a `signal.detected` event. That state means completion is unknown, not that the effect did not happen. Reconcile the external system and action record, or use the target system's idempotency primitive, before retrying. Spec: [`docs/architecture/durable-execution-finality.md`](docs/architecture/durable-execution-finality.md).
 

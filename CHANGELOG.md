@@ -71,6 +71,11 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
   - Claude Code hooks that reported as "unknown" are now named after the settings file the test found them in.
   - The test's own block is recorded as before, under the test agent, and sends no Discord alert.
   - The change is in the server, so installed Claude Code and Codex hooks need no reinstall. On Hermes the test still needs a rule that holds `.env` writes, because its adapter reports under its own agent name.
+- **A command that failed is recorded as failed.** Claude Code reports a failed tool call to its `PostToolUseFailure` event, which no installer registered, so the Stop hook later closed the call as completed. Every installer and the plugin now register the event, and the error and exit code are recorded. The hook always lets the tool go on, as before.
+  - **An outcome nobody saw is stored as unknown, not as completed.** That covers a command you interrupted, one that went on in the background or reached its time limit, a call with no result in the transcript, and shell commands under Codex, whose hook gives no exit code. The badge reads "Unconfirmed" (it was "Lost"), and confidence scoring leaves these out.
+  - **Numbers will change.** Completed goes down, Failed goes up, and Codex shell commands move to unknown. The success rate on `/decisions` now leaves out unknown outcomes. Records already stored are not rewritten.
+  - A failed command does not count toward the "Repeated failures" signal and does not raise the risk score of the next call, because a coding agent's commands fail routinely. Denied approvals still count toward both, as before.
+  - Run your installer again, or update the plugin, to register the event. Until then the Stop hook takes the outcome from the transcript.
 
 ### Security
 

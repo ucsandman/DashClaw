@@ -33,6 +33,17 @@
         ]
       }
     ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "Agent|Task|Workflow|Bash|PowerShell|Edit|Write|MultiEdit|mcp__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/run_hook.cjs\" dashclaw_posttool.py"
+          }
+        ]
+      }
+    ],
     "SessionStart": [
       {
         "hooks": [

@@ -9,6 +9,10 @@ created by the PreToolUse hook. v2 adds richer outcome reporting:
   - Improved error detection: checks exit code AND error field
   - Error classification: timeout, permission, not_found, runtime
 
+Registered for two events. PostToolUse fires when a tool call succeeded,
+PostToolUseFailure when it ran and failed. A call whose end is not known, such
+as an interrupted one, is reported as unconfirmed and never as completed.
+
 Never blocks. Always exits 0.
 """
 
@@ -31,6 +35,7 @@ from dashclaw_agent_intel.stop_state import contained_turn_path as _contained_tu
 from dashclaw_agent_intel.command_mask import (
     ENV_FILE, mask_env_value, mask_text_value, scrub_command_text, scrub_file_values, scrub_quoted_values)
 from dashclaw_agent_intel.command_parser import parse_command as _parse_command
+from dashclaw_agent_intel.stop_transcript import reported_exit_code as _reported_exit_code
 from dashclaw_agent_intel.written_paths_ledger import record_written_paths as _ledger_record
 
 # Database containment (basis db_branch, RFC 2026-09-04): schema diff + the
@@ -224,6 +229,40 @@ def _extract_outcome(tool_response):
 
     # Otherwise: completed
     return "completed", output_val[:MAX_SUMMARY], metadata
+
+
+_SHELL_TOOLS = ("Bash", "PowerShell")
+_INTERRUPTED_SUMMARY = "Interrupted. How far it got is not known."
+_BACKGROUND_SUMMARY = "Still running in the background when this was recorded."
+
+
+def _outcome_from_event(data, tool_name):
+    """(status, output_summary, outcome_metadata) for one hook event.
+
+    status is "unconfirmed" when the event does not say how the call ended:
+      - the user interrupted it, so it may have run in part or in full;
+      - it went on in the background, by request or because it reached its time
+        limit, and no later event reports its end;
+      - a shell tool answered with plain text. Codex sends the output of a
+        command that way, without the exit code, for passes and failures alike.
+        Claude Code sends an object, and only for a command that succeeded."""
+    if data.get("hook_event_name") == "PostToolUseFailure":
+        if data.get("is_interrupt") is True:
+            return "unconfirmed", _INTERRUPTED_SUMMARY, {}
+        error = str(data.get("error") or "The tool call failed.")
+        return _extract_outcome({"error": error, "exit_code": _reported_exit_code(error)})
+
+    tool_response = data.get("tool_response")
+    status, summary, metadata = _extract_outcome(tool_response or {})
+    if status == "completed" and tool_name in _SHELL_TOOLS:
+        if isinstance(tool_response, dict):
+            if tool_response.get("interrupted") is True:
+                return "unconfirmed", summary or _INTERRUPTED_SUMMARY, metadata
+            if tool_response.get("backgroundTaskId"):
+                return "unconfirmed", summary or _BACKGROUND_SUMMARY, metadata
+        elif not isinstance(tool_response, list):
+            return "unconfirmed", summary, metadata
+    return status, summary, metadata
 
 
 # ---------------------------------------------------------------------------
@@ -993,12 +1032,18 @@ def _require_action_id(state, tool_use_id, tool_name):
 
 
 def _patch_body(status, output_summary, outcome_metadata):
-    return {
+    body = {
         "status": status,
         "output_summary": output_summary,
         "timestamp_end": datetime.now(timezone.utc).isoformat(),
         "outcome_metadata": outcome_metadata,
     }
+    if status == "unconfirmed":
+        # The server stores this as an unknown outcome. A server from before the
+        # flag ignores it, and "completed" is the only close word it takes here.
+        body["status"] = "completed"
+        body["unconfirmed"] = True
+    return body
 
 
 _WRITE_FILE_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
@@ -1091,9 +1136,9 @@ def main():
         _cleanup_temp(tool_use_id)
         sys.exit(0)
 
-    # Extract structured outcome from tool_response
+    # Extract the structured outcome from the event
     tool_response = data.get("tool_response") or {}
-    status, output_summary, outcome_metadata = _extract_outcome(tool_response)
+    status, output_summary, outcome_metadata = _outcome_from_event(data, tool_name)
 
     # v4.3 fleet attribution: an Agent/Task/Workflow spawn's tool_response
     # carries the spawned sub-agent's harness uuid once available. Fail-soft —
@@ -1108,9 +1153,10 @@ def main():
 
     # Containment Verdicts (Task 10): a contained mutation's staged diff is
     # uploaded as an artifact and the action flipped to awaiting_promotion.
-    # No-op for ordinary (non-contained) actions.
+    # No-op for ordinary (non-contained) actions. A failed call is not offered
+    # for promotion: it stays 'contained'.
     containment_ref = state.get("containment_ref")
-    if containment_ref:
+    if containment_ref and data.get("hook_event_name") != "PostToolUseFailure":
         # Two staging media, one lifecycle: the db_branch state has no
         # worktree to commit or diff, so it takes the Neon evidence path.
         db_state = state.get("containment_db")

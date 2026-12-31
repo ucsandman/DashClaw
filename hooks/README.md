@@ -130,7 +130,7 @@ Project-level `.claude/settings.json` hooks only load **after** you accept Claud
 node scripts/install-hooks.mjs --global --governance   # add --dry-run to preview, --uninstall to remove
 ```
 
-This merges `PreToolUse` + `PostToolUse` + `Stop` into `~/.claude/settings.json`, pointing at this repo's `hooks/*.py` by absolute path. User-level hooks are **not** gated by folder trust, so they fire out of the box — including in Docker/headless. **No secret is written**: the hooks read `DASHCLAW_BASE_URL` (or `DASHCLAW_URL`) + `DASHCLAW_API_KEY` from the environment (or this repo's `.env.local`) at runtime, and `git pull` upgrades them automatically.
+This merges `PreToolUse` + `PostToolUse` + `PostToolUseFailure` + `Stop` into `~/.claude/settings.json`, pointing at this repo's `hooks/*.py` by absolute path. User-level hooks are **not** gated by folder trust, so they fire out of the box — including in Docker/headless. **No secret is written**: the hooks read `DASHCLAW_BASE_URL` (or `DASHCLAW_URL`) + `DASHCLAW_API_KEY` from the environment (or this repo's `.env.local`) at runtime, and `git pull` upgrades them automatically.
 
 ### Manual install
 
@@ -178,7 +178,7 @@ If DashClaw is reachable, the hook evaluates the command against your guard poli
 
 `dashclaw_stop.py` runs at the end of every assistant turn. It reads the session transcript, sums LLM token usage across that turn's assistant messages (with cache-read tokens weighted at 0.1× to match real Anthropic billing), and PATCHes `tokens_in`, `tokens_out`, and `model` onto each action_id the pretool opened during the turn. Cost is derived server-side from the configured pricing table.
 
-The Stop hook also auto-closes any action still in `status='running'` at turn end (PostToolUse safety net) — terminal statuses written by PostToolUse are preserved, never overwritten.
+The Stop hook also closes any action still in `status='running'` at turn end. The transcript decides how: a result closes it as completed, an error with an exit code or a tool error closes it as failed, and a call that was interrupted, or that has no result, is closed as unconfirmed. Statuses that PostToolUse or PostToolUseFailure reported are kept, never overwritten.
 
 ### Enforcement-liveness probe (SessionStart hook)
 
@@ -315,7 +315,9 @@ Secrets are masked before anything is sent: `deploy --token=abc;reboot` leaves t
 
 A function call after a secret name stays visible, because it runs: `const token = wipe(disk)` and PowerShell's `$token = Restart-Computer` are sent as written. An unquoted password with an opening bracket, such as `password=ab(cd`, looks the same and stays visible too, except in an `.env` file. So does `password = abc (note)` with blanks around the `=`.
 
-The PostToolUse hook runs after execution completes. It updates the action record with the outcome (completed or failed) and a summary of the output (up to 500 characters). The hook sends structured `outcome_metadata` including `exit_code` and `error_type` when applicable. Errors are classified into four types: `timeout`, `permission`, `not_found`, and `runtime`. The posttool hook never blocks.
+The PostToolUse hook runs after a tool call. Claude Code sends a call that succeeded to `PostToolUse` and one that ran and failed to `PostToolUseFailure`, and the installers register the same script for both. An installation made before `PostToolUseFailure` was registered needs its installer run again; until then the Stop hook records the failures it finds in the transcript. The script updates the action record with the outcome (completed or failed) and a summary of the output (up to 500 characters). The hook sends structured `outcome_metadata` including `exit_code` and `error_type` when applicable. Errors are classified into four types: `timeout`, `permission`, `not_found`, and `runtime`. The posttool hook never blocks.
+
+When the event does not say how the call ended, the outcome is sent as unconfirmed, and the server stores it as unknown instead of completed. That covers a command the user interrupted, a command that went on in the background (Claude Code also moves one there when it reaches its time limit), and a shell command under Codex, whose hook gives the output but no exit code, so a pass and a failure look the same. Unconfirmed outcomes are not scored. Two limits remain: a sub-agent started in the background is recorded as completed when it starts, and a command whose exit code Claude Code does not treat as an error, such as `grep` with no match, is recorded as completed.
 
 ### Database containment (Neon)
 

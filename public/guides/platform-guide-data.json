@@ -915,6 +915,7 @@
             "body.tokens_in / tokens_out": "integer >=0, optional, clamped to 10,000,000",
             "body.model": "string, optional max 128; settable once: ignored when the row already has a model. Cost is derived from the row's stored model, and from this value only when the row has none",
             "body.close_if_running": "boolean, optional — Stop-hook contract; when true, close fields only apply if the row is still status='running'",
+            "body.unconfirmed": "boolean, optional. Sent by a hook that saw no evidence of how the call ended; with status='completed' the row is stored as status='unknown' and outcome_status='lost_confirmation'",
             "body.outcome_metadata.spawned_agent_uuid": "string, optional, <=200 chars — persisted into outcome_progress regardless of the close gate"
           },
           "response": "{ action: updated row, allowed_next: string[], security: {clean, findings_count, critical_count, categories}, cost_alert?: {threshold, severity} }; a status equal to the stored one is a no-op 200 with the current row",

@@ -150,7 +150,8 @@ function historyWords(p: Obj): { label: string; detail: string } {
     label: 'History',
     detail: [
       `${plural(total, 'action', 'actions')} of this kind in 30 days`,
-      `${failed}% failed`,
+      // Failed tool calls that a hook reports are left out (predictive-risk.ts).
+      `${failed}% failed, not counting ordinary command errors`,
       ...(recent === null ? [] : [`${recent} in the last hour`]),
     ].join(', '),
   };
