@@ -289,7 +289,7 @@ class ActMaskingTests(unittest.TestCase):
             acts = []
             for last in ("echo ok", "reboot"):
                 script.write_text("#" + "x" * 6200 + "\n" + last, encoding="utf-8")
-                acts.append(self.act("bash " + str(script)))
+                acts.append(self.act("bash " + script.as_posix()))
         self.assertEqual(acts[0]["script"], acts[1]["script"])
         self.assertNotEqual(acts[0], acts[1])
 
