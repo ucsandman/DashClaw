@@ -4,7 +4,7 @@
 
 FROM node:22-trixie-slim AS node
 
-FROM python:3.12-slim-trixie
+FROM python:3.15-slim-trixie
 
 # git, openssl and util-linux (unshare, setpriv) are needed by the harness.
 # git must be 2.42 or newer, which Debian 13 has and Debian 12 does not.
