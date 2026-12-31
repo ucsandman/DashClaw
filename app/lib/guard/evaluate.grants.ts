@@ -9,7 +9,7 @@ import { readAsDestructive } from '../grantable';
 import { grantMatches, grantCoversOnlyPart, grantIsExpired, grantCoversRisk, grantMaxRisk, commandShapeKey } from '../policy-shapes';
 import { INTERRUPTION_BUDGET_DEFAULTS } from '../posture/loosening';
 import type { GuardEvalContext, PolicyRow, PolicyRules } from './types';
-import { evaluatePolicy, isKnownPolicyType } from './policy';
+import { actualActionTypes, evaluatePolicy, isKnownPolicyType, otherActionTypes } from './policy';
 import { getActiveApprovalPause, getOverBudgetPolicyIds, getOverBudgetShapeKeys } from './caches';
 import { raiseDecision, applyResult, applyBlockOverride } from './evaluate.accumulator';
 import type { GuardAccumulator } from './evaluate.accumulator';
@@ -166,7 +166,7 @@ export function applyAllowGrants(
       return;
     }
     // Announced for the same reason as the risk ceiling above.
-    if (grantCoversOnlyPart(rules, context)) {
+    if (grantCoversOnlyPart(rules, context) || grantMatches(rules, { ...context, evidence_action_types: undefined })) {
       acc.warnings.push(`${policy.name}: grant does not cover everything this action touches`);
     }
   }
@@ -615,11 +615,10 @@ export async function applyPlanStepGrant(deps: GuardPhaseDeps, acc: GuardAccumul
   if (declaredGoal || actHash) {
     try {
       const { findDeniedStepMatch } = await import('../repositories/plans.repository');
-      const denied = await findDeniedStepMatch(sql as never, orgId, {
-        actionType: context.action_type ?? null,
-        declaredGoal,
-        actHash,
-      });
+      let denied: Awaited<ReturnType<typeof findDeniedStepMatch>> = null;
+      for (const actionType of [context.action_type ?? null, ...actualActionTypes(context).slice(1)]) {
+        denied ??= await findDeniedStepMatch(sql as never, orgId, { actionType, declaredGoal, actHash });
+      }
       if (denied) {
         applyBlockOverride(acc, `Plan step ${denied.step_id} was explicitly denied by ${denied.reviewed_by || 'operator'}`);
         acc.matchedPolicies.push('builtin:plan_deny');
@@ -657,6 +656,12 @@ export async function applyPlanStepGrant(deps: GuardPhaseDeps, acc: GuardAccumul
       actHash,
     });
     if (!grant) return null;
+    // A step that names no exact command was approved for its type only.
+    const others = otherActionTypes(context);
+    if (others.length > 0 && !grant.act_content_hash) {
+      acc.warnings.push(`Plan ${grant.plan_id} step ${grant.seq} covers ${context.action_type}, but this command also does: ${others.join(', ')}`);
+      return null;
+    }
     acc.executionAuthorization = { kind: 'plan', id: String(grant.step_id) };
     acc.warnings.push(
       `Covered by plan ${grant.plan_id} step ${grant.seq}/${grant.total_steps} (approved by ${grant.reviewed_by || 'operator'}${grant.act_content_hash ? ', act-bound' : ''}) — require_approval downgraded to allow`,

@@ -11,7 +11,7 @@ import type { ExternalVerdictEvidence } from './external-verdict';
 import type { CalibrationAssessment } from './calibration';
 import { serverRiskTerms } from './risk';
 import type { RiskBreakdown, EvidenceDerivedBreakdown } from './risk';
-import { gradeAct } from './evidence';
+import { evidenceParts, gradeAct } from './evidence';
 import type { EngineResult } from './engine/types';
 import type { ActInput } from './evidence';
 import { recordReading } from '../plain-language';
@@ -243,7 +243,8 @@ export function foldEvidenceIntoContext(context: GuardEvalContext): EvidenceDeri
   const declaredBase = serverRiskTerms(context).base.score;
   const modifiers = evidence.modifiers.map((m) => ({ reason: m.reason, delta: m.delta }));
   let mismatch = false;
-  if (evidence.derived_action_type !== declaredType && evidence.base_risk > declaredBase) {
+  const parts = evidenceParts(evidence);
+  if (parts.some((part) => part.action_type !== declaredType && part.base_risk > declaredBase)) {
     mismatch = true;
     modifiers.push({ reason: `declared/derived mismatch (declared ${declaredType ?? 'none'} → derived ${evidence.derived_action_type})`, delta: 10 });
     // `containment_promote` is a governance sentinel, not a risk-scored action
@@ -258,7 +259,7 @@ export function foldEvidenceIntoContext(context: GuardEvalContext): EvidenceDeri
     // bypass) and would also break the grant lookup's action_type predicate
     // for the legitimate happy path. Evidence still raises risk (mismatch +
     // modifier kept) — only the type swap is suppressed for this sentinel.
-    if (declaredType !== 'containment_promote') {
+    if (declaredType !== 'containment_promote' && evidence.derived_action_type !== declaredType) {
       // Keep the declared type visible to restrictive policy matching: swapping
       // to a lower-information derived type (e.g. social_post → other) must not
       // let the action dodge a rule written against the declared type.
@@ -294,6 +295,12 @@ export function foldEvidenceIntoContext(context: GuardEvalContext): EvidenceDeri
   // trustworthy enough to key a downgrade on.
   const flags = Array.isArray(evidence.flags) ? evidence.flags : [];
   context.evidence_flags = flags;
+  // Every part that confirms the declared type, or would have replaced it on its own.
+  if (parts.length > 1) {
+    const told = parts.filter((part) => (part.base_risk > declaredBase || part.action_type === declaredType) && part.action_type !== 'other' && part.action_type !== 'review');
+    context.evidence_action_types = told.map((part) => part.action_type);
+    context.evidence_implied_types = told.filter((part) => part.implied).map((part) => part.action_type);
+  }
 
   return { derived_action_type: evidence.derived_action_type, base_risk: evidence.base_risk, modifiers, total, mismatch, flags };
 }

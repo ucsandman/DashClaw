@@ -74,6 +74,14 @@ describe('guard risk breakdown', () => {
     expect(result.risk_score).toBe(65);
   });
 
+  it('takes the highest risk template over everything a compound command does', async () => {
+    const template = (id, action_type, base_risk) => ({ id, name: id, status: 'active', action_type, base_risk, rules: [] });
+    const sql = stubSql([template('rt_deletes', 'security', 85), template('rt_buys', 'spend', 99)]);
+    const act = { kind: 'shell', command: 'vercel domains buy x.com && psql -c "delete from users"' };
+    const result = await evaluateGuard('org_b8', { action_type: 'other', act }, sql);
+    expect(result.risk_breakdown.template).toEqual({ id: 'rt_buys', name: 'rt_buys', score: 99 });
+  });
+
   it('fixture 4: predictive decomposition flows into the breakdown (statistical vs LLM)', async () => {
     // Predictive enabled; failing-fast history → +15 failure prior +5 velocity
     // amplifier; server evidence (10) + 20 stays under the LLM threshold (60).

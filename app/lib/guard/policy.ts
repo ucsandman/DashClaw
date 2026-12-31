@@ -89,7 +89,33 @@ function contextActionTypes(context: GuardEvalContext): string[] {
   if (typeof capability === 'string' && capability && !types.includes(capability)) {
     types.push(capability);
   }
+  // `git push && psql -c "drop table x"` is a push and a migration. Additive, too.
+  for (const type of context.evidence_action_types ?? []) {
+    if (!types.includes(type)) types.push(type);
+  }
   return types;
+}
+
+/**
+ * The types a role's lists have to judge: the one this evaluation runs under,
+ * and with it everything else a compound command does. `vercel domains buy x.com
+ * && psql -c "drop table x"` is outside a role that may migrate but not spend,
+ * whichever of the two graded higher.
+ */
+export function actualActionTypes(context: GuardEvalContext): string[] {
+  const own = typeof context.action_type === 'string' ? context.action_type : '';
+  return own ? [...new Set([own, ...(context.evidence_action_types ?? [])])] : [];
+}
+
+/** What the command does besides the type it runs under. A second name for the
+ *  same thing (a DROP is also `apply`) is not one of them. */
+export function otherActionTypes(context: GuardEvalContext): string[] {
+  return actualActionTypes(context).filter((t) => t !== context.action_type && !context.evidence_implied_types?.includes(t));
+}
+
+/** The first type outside this allow-list. */
+function typeNotAllowed(context: GuardEvalContext, allowed: string[]): string | undefined {
+  return actualActionTypes(context).slice(0, 1).concat(otherActionTypes(context)).find((t) => !allowed.includes(t));
 }
 
 // require_approval / block_action_type share action_type matching; only the
@@ -460,9 +486,8 @@ const POLICY_EVALUATORS: Record<string, PolicyEvaluator> = {
     // (the envelope is the learned allow-set), so it is precision-at-volume safe.
     const allowed = Array.isArray(rules.allowed_action_types) ? rules.allowed_action_types : [];
     if (allowed.length === 0) return null;
-    const actionType = context.action_type;
-    if (!actionType) return null;
-    if (!allowed.includes(actionType)) {
+    const actionType = typeNotAllowed(context, allowed);
+    if (actionType) {
       return { action: rules.action || 'warn', reason: `Action type "${actionType}" is outside the agent's allowlist` };
     }
     return null;
@@ -586,11 +611,12 @@ const POLICY_EVALUATORS: Record<string, PolicyEvaluator> = {
         return { action: escalate, reason: `risk ${risk} exceeds the delegated ceiling ${rules.max_risk_score} for ${agentId}` };
       }
     }
-    const actionType = typeof context.action_type === 'string' ? context.action_type : '';
-    if (Array.isArray(rules.blocked_action_types) && actionType && rules.blocked_action_types.includes(actionType)) {
-      return { action: escalate, reason: `action type "${actionType}" is outside ${agentId}'s delegated authority (blocked)` };
+    const blockedType = Array.isArray(rules.blocked_action_types) && actualActionTypes(context).find((t) => rules.blocked_action_types?.includes(t));
+    if (blockedType) {
+      return { action: escalate, reason: `action type "${blockedType}" is outside ${agentId}'s delegated authority (blocked)` };
     }
-    if (Array.isArray(rules.allowed_action_types) && actionType && !rules.allowed_action_types.includes(actionType)) {
+    const actionType = Array.isArray(rules.allowed_action_types) && typeNotAllowed(context, rules.allowed_action_types);
+    if (actionType) {
       return { action: escalate, reason: `action type "${actionType}" is outside ${agentId}'s delegated allowlist` };
     }
     if (Array.isArray(rules.blocked_path_globs) && rules.blocked_path_globs.length > 0) {
@@ -636,12 +662,13 @@ const POLICY_EVALUATORS: Record<string, PolicyEvaluator> = {
       }
     }
 
-    const actionType = typeof context.action_type === 'string' ? context.action_type : '';
-    if (Array.isArray(rules.blocked_action_types) && actionType && rules.blocked_action_types.includes(actionType)) {
-      return { action: escalate, reason: `action type "${actionType}" is blocked for the "${role}" role` };
+    const blockedType = Array.isArray(rules.blocked_action_types) && actualActionTypes(context).find((t) => rules.blocked_action_types?.includes(t));
+    if (blockedType) {
+      return { action: escalate, reason: `action type "${blockedType}" is blocked for the "${role}" role` };
     }
-    if (Array.isArray(rules.allowed_action_types) && rules.allowed_action_types.length > 0 && actionType
-      && !rules.allowed_action_types.includes(actionType)) {
+    const actionType = Array.isArray(rules.allowed_action_types) && rules.allowed_action_types.length > 0
+      && typeNotAllowed(context, rules.allowed_action_types);
+    if (actionType) {
       return { action: escalate, reason: `action type "${actionType}" is outside the "${role}" role's allowlist` };
     }
     if (typeof rules.max_risk_score === 'number') {
@@ -943,13 +970,14 @@ export async function evaluateWebhookPolicy(
   sql: GuardSql,
   preliminary: Preliminary,
 ): Promise<PolicyResult | null> {
-  const payload = buildWebhookPayload(context, orgId, preliminary);
   const timeoutMs = rules.timeout_ms || 5000;
   // Degradation contract: per-policy on_timeout → DASHCLAW_GUARD_FALLBACK →
   // fail-closed default (require_approval). 'allow' is the explicit escape hatch.
   const onTimeout = resolveDegradedAction(rules.on_timeout);
 
-  const result = await deliverGuardWebhook({
+  // The endpoint sees one action type, so it is asked about each thing that a
+  // compound command does. The strictest answer counts.
+  const answers = await Promise.all([context.action_type, ...otherActionTypes(context)].map(async (action_type) => interpretWebhookResponse(await deliverGuardWebhook({
     // rules.url is string|undefined on the loose policy-config type; a webhook
     // policy always has it, and deliverGuardWebhook's safeUrlWithIps(url) runs
     // inside a try/catch that already fails closed on a missing/invalid URL —
@@ -957,10 +985,9 @@ export async function evaluateWebhookPolicy(
     url: rules.url as string,
     policyId: policy.id,
     orgId,
-    payload,
+    payload: buildWebhookPayload({ ...context, action_type }, orgId, preliminary),
     timeoutMs,
     sql,
-  });
-
-  return interpretWebhookResponse(result, policy, preliminary, onTimeout);
+  }), policy, preliminary, onTimeout)));
+  return answers.reduce((a, b) => (b && (!a || sevOf(b.action) > sevOf(a.action)) ? b : a));
 }

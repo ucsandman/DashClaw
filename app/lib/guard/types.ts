@@ -50,6 +50,12 @@ export interface GuardEvalContext {
    * it from request input.
    */
   evidence_flags?: string[];
+  /** SERVER-SET-ONLY, like evidence_flags: every action type of a command that
+   *  does several things. Rules by action type match each of them. */
+  evidence_action_types?: string[];
+  /** SERVER-SET-ONLY: those among them that only repeat another one (a DROP is
+   *  also `apply`). A role that allows the other one covers them. */
+  evidence_implied_types?: string[];
   target?: string;
   /** SERVER-SET-ONLY (same strip as evidence_flags): `target` is the URL foldEvidenceIntoContext copied from an http act. */
   target_from_act?: boolean;
