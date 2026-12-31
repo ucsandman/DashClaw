@@ -95,7 +95,7 @@ async function readPull(gh, number) {
 async function readRegistry(lookups, fetchImpl) {
   const out = {};
   for (const { name, version } of lookups) {
-    const res = await fetchImpl(`https://registry.npmjs.org/${name.replace('/', '%2f')}`);
+    const res = await fetchImpl(`https://registry.npmjs.org/${encodeURIComponent(name)}`);
     if (!res.ok) continue;
     const doc = await res.json();
     out[`${name}@${version}`] = {
