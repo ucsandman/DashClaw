@@ -1,72 +1,212 @@
+# Every manifest in the repository that declares dependencies is listed here.
+# __tests__/unit/dependency-maintenance-config.test.js fails when one is missing.
+#
+# How updates arrive:
+#   - patch and minor updates are grouped, one pull request per group
+#   - major updates are never grouped, so each one gets its own pull request
+#   - security updates are grouped per directory and ignore the cooldown
+#
+# The "automerge" groups must list exactly the root packages allowed in
+# .github/dependency-policy.json (same test). They come first because Dependabot
+# puts a package in the first group it matches. See docs/dependency-maintenance.md
+#
+# `ignore` entries here use update-types "version-update:...", which holds back
+# routine updates only. Never add `versions:` or a bare `dependency-name`: those
+# forms also hide security updates.
 version: 2
 updates:
   - package-ecosystem: "npm"
     directory: "/"
     schedule:
       interval: "weekly"
-    open-pull-requests-limit: 3
+    open-pull-requests-limit: 5
     labels:
       - "dependencies"
-    # Reduce PR spam: group patch/minor updates into a single weekly PR.
+    cooldown:
+      default-days: 7
     groups:
-      npm-weekly:
+      automerge-dev-patch:
+        applies-to: version-updates
         patterns:
-          - "*"
-        update-types:
-          - "patch"
-          - "minor"
-    # Major updates are often breaking (React, Tailwind, Next, etc.).
-    # Ignore the biggest breaking upgrades; handle them intentionally as planned work.
+          - "@cfworker/json-schema"
+          - "@isaacs/nonrecursive-glob-match"
+          - "@testing-library/react"
+          - "@types/react-dom"
+          - "@types/web-push"
+          - "autocannon"
+          - "brace-expansion"
+          - "minimatch"
+        update-types: ["patch"]
+      automerge-dev-patch-security:
+        applies-to: security-updates
+        patterns:
+          - "@cfworker/json-schema"
+          - "@isaacs/nonrecursive-glob-match"
+          - "@testing-library/react"
+          - "@types/react-dom"
+          - "@types/web-push"
+          - "autocannon"
+          - "brace-expansion"
+          - "minimatch"
+        update-types: ["patch"]
+      root-dev:
+        applies-to: version-updates
+        dependency-type: "development"
+        update-types: ["patch", "minor"]
+      root-runtime:
+        applies-to: version-updates
+        dependency-type: "production"
+        update-types: ["patch", "minor"]
+      root-security:
+        applies-to: security-updates
+        patterns: ["*"]
+        update-types: ["patch", "minor"]
+    # Major updates that are planned work, not routine.
     ignore:
       - dependency-name: "react"
-        update-types:
-          - "version-update:semver-major"
+        update-types: ["version-update:semver-major"]
       - dependency-name: "react-dom"
-        update-types:
-          - "version-update:semver-major"
+        update-types: ["version-update:semver-major"]
       - dependency-name: "tailwindcss"
-        update-types:
-          - "version-update:semver-major"
+        update-types: ["version-update:semver-major"]
       - dependency-name: "eslint-config-next"
-        update-types:
-          - "version-update:semver-major"
+        update-types: ["version-update:semver-major"]
       - dependency-name: "next"
-        update-types:
-          - "version-update:semver-major"
+        update-types: ["version-update:semver-major"]
       - dependency-name: "redis"
-        update-types:
-          - "version-update:semver-major"
+        update-types: ["version-update:semver-major"]
       # @types/node must track the MINIMUM supported runtime (engines: Node
-      # 20+, CI runs 20/24) — a major typings bump past that lets code
+      # 20+, CI runs 20/24): a major typings bump past that lets code
       # type-check against Node APIs the supported runtimes don't have.
       # Bump it intentionally when the supported Node floor moves.
       - dependency-name: "@types/node"
-        update-types:
-          - "version-update:semver-major"
-      # jsdom 30 requires Node ^22.22.2+ (engines) — incompatible with the
-      # Node 20 floor for the same reason as @types/node above. Bump it
-      # intentionally when the supported Node floor moves.
+        update-types: ["version-update:semver-major"]
+      # jsdom 30 requires Node ^22.22.2+ (engines), incompatible with the
+      # Node 20 floor for the same reason as @types/node above.
       - dependency-name: "jsdom"
-        update-types:
-          - "version-update:semver-major"
+        update-types: ["version-update:semver-major"]
+      # vitest 5 requires Node ^22.12.0, same Node 20 floor. The coverage
+      # package must match vitest exactly, so the two move together.
+      - dependency-name: "vitest"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@vitest/coverage-v8"
+        update-types: ["version-update:semver-major"]
       # TypeScript 7 (the native compiler) is unsupported by typescript-eslint
       # (lint hard-errors: "typescript-eslint does not support TS 7.0").
       # Adopt it intentionally when the lint toolchain supports it.
       - dependency-name: "typescript"
-        update-types:
-          - "version-update:semver-major"
+        update-types: ["version-update:semver-major"]
+
+  # Published packages. A merge here reaches users only at the next release.
+  - package-ecosystem: "npm"
+    directory: "/cli"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 3
+    labels:
+      - "dependencies"
+    cooldown:
+      default-days: 7
+    groups:
+      cli-routine:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: ["patch", "minor"]
+      cli-security:
+        applies-to: security-updates
+        patterns: ["*"]
+        update-types: ["patch", "minor"]
+
+  - package-ecosystem: "npm"
+    directory: "/mcp-server"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 3
+    labels:
+      - "dependencies"
+    cooldown:
+      default-days: 7
+    groups:
+      mcp-server-routine:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: ["patch", "minor"]
+      mcp-server-security:
+        applies-to: security-updates
+        patterns: ["*"]
+        update-types: ["patch", "minor"]
+    ignore:
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: "npm"
+    directory: "/packages/openclaw-plugin"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 3
+    labels:
+      - "dependencies"
+    cooldown:
+      default-days: 7
+    groups:
+      openclaw-plugin-routine:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: ["patch", "minor"]
+      openclaw-plugin-security:
+        applies-to: security-updates
+        patterns: ["*"]
+        update-types: ["patch", "minor"]
+    ignore:
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+
+  # Not shipped to anyone: README video tooling and runnable examples.
+  - package-ecosystem: "npm"
+    directories:
+      - "/media/remotion"
+      - "/examples"
+      - "/examples/anthropic-governed-agent"
+      - "/examples/claude-code-review-agent"
+      - "/examples/governed-chat-harness"
+      - "/examples/openai-agents-governed"
+      - "/examples/openai-deploy-pipeline"
+      - "/examples/openai-governed-agent"
+      - "/examples/vercel-ai-governed"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 3
+    labels:
+      - "dependencies"
+    cooldown:
+      default-days: 7
+    groups:
+      extras-routine:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: ["patch", "minor"]
+      extras-security:
+        applies-to: security-updates
+        patterns: ["*"]
+        update-types: ["patch", "minor"]
 
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
-    open-pull-requests-limit: 2
+    open-pull-requests-limit: 3
     labels:
       - "dependencies"
+    cooldown:
+      default-days: 7
     groups:
       github-actions-weekly:
-        patterns:
-          - "*"
+        patterns: ["*"]
+        update-types: ["patch", "minor"]
 
   - package-ecosystem: "pip"
     directory: "/sdk-python"
@@ -75,7 +215,62 @@ updates:
     open-pull-requests-limit: 2
     labels:
       - "dependencies"
+    cooldown:
+      default-days: 7
     groups:
       pip-weekly:
-        patterns:
-          - "*"
+        patterns: ["*"]
+        update-types: ["patch", "minor"]
+
+  - package-ecosystem: "pip"
+    directories:
+      - "/examples"
+      - "/examples/autogen-governed"
+      - "/examples/crewai-governed"
+      - "/examples/langgraph-governed"
+      - "/examples/managed-agent-governed"
+      - "/examples/managed-agent-mcp"
+      - "/examples/pydantic-ai-governed"
+      - "/examples/python-research-agent"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 2
+    labels:
+      - "dependencies"
+    cooldown:
+      default-days: 7
+    groups:
+      pip-examples:
+        patterns: ["*"]
+        update-types: ["patch", "minor"]
+
+  - package-ecosystem: "docker"
+    directories:
+      - "/"
+      - "/mcp-server"
+      - "/guardrank"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 2
+    labels:
+      - "dependencies"
+    groups:
+      docker-images:
+        patterns: ["*"]
+        update-types: ["patch", "minor"]
+    ignore:
+      # The image must match the Node version CI tests.
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: "docker-compose"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 1
+    labels:
+      - "dependencies"
+    ignore:
+      # A Postgres major needs a data migration on every self-hosted install.
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]

@@ -1,0 +1,95 @@
+name: Dependency maintenance
+
+# Checks every open Dependabot pull request against .github/dependency-policy.json
+# and writes a daily exception report to the run summary. It merges nothing until
+# the repository variable DEPENDENCY_POLICY_APPROVED holds the fingerprint of the
+# exact policy on main AND main requires the same checks in GitHub.
+# To turn merging off, delete that variable. Docs: docs/dependency-maintenance.md
+#
+# The write token is safe here because no step checks out, installs or runs
+# anything from a pull request. The code always comes from the default branch.
+
+on:
+  schedule:
+    # Daily. Deploy Sentinel polls at :12 and :42, so it picks up a red run quickly.
+    - cron: '55 10 * * *'
+  workflow_run:
+    workflows: [CI, CodeQL]
+    types: [completed]
+    # Filter here, not with `if`: a skipped run would hide a red CI run from Sentinel.
+    branches: ['dependabot/**']
+  workflow_dispatch:
+
+permissions: {}
+
+# One queue per trigger, so check events cannot push the daily report out of line.
+concurrency:
+  group: dependency-maintenance-${{ github.event_name }}
+  cancel-in-progress: false
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      pull-requests: read
+      statuses: read
+      vulnerability-alerts: read
+    outputs:
+      mode: ${{ steps.review.outputs.mode }}
+      next: ${{ steps.review.outputs.next }}
+      attention: ${{ steps.review.outputs.attention }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Check open updates (read only)
+        id: review
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          APPROVED_POLICY: ${{ vars.DEPENDENCY_POLICY_APPROVED }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: node scripts/dependency-maintenance/run.mjs review ${HEAD_SHA:+--head-sha "$HEAD_SHA"}
+
+  merge:
+    needs: review
+    if: needs.review.outputs.mode == 'enforce' && needs.review.outputs.next != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: dependency-merge
+      cancel-in-progress: false
+    permissions:
+      actions: write # start CI on main after the merge
+      checks: read
+      contents: write # merge
+      pull-requests: write # merge
+      statuses: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Check again, then merge that exact commit
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          APPROVED_POLICY: ${{ vars.DEPENDENCY_POLICY_APPROVED }}
+          PR: ${{ needs.review.outputs.next }}
+        run: node scripts/dependency-maintenance/run.mjs merge --pr "$PR"
+
+  # Red on purpose. Deploy Sentinel turns a red run into an incident and an
+  # email that links to this run, where the report is.
+  needs-attention:
+    needs: [review, merge]
+    if: always() && needs.review.outputs.attention == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Dependency exceptions need a person
+        run: |
+          echo "::error::Dependency exceptions need a person. Open the run summary for the report."
+          exit 1
