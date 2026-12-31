@@ -1,8 +1,14 @@
 'use client';
 
-import { useAgentFilter } from '../lib/AgentFilterContext';
+import { useMemo } from 'react';
+import { useAgentFilter, type AgentFilterOption } from '../lib/AgentFilterContext';
 import { getAgentColor } from '../lib/colors';
 import { Users } from 'lucide-react';
+
+const agentLabel = (agent: AgentFilterOption) => agent.agent_name || agent.agent_id;
+
+// A to Z by the label on screen, ignoring case; "agent-2" comes before "agent-10".
+const labelOrder = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
 
 interface AgentFilterDropdownProps {
   /**
@@ -16,6 +22,12 @@ interface AgentFilterDropdownProps {
 
 export default function AgentFilterDropdown({ pageScoped = true }: AgentFilterDropdownProps) {
   const { agents, agentId, setAgentId, loading } = useAgentFilter();
+  // /api/agents answers most recently active first, which is no help when
+  // looking for one agent by name.
+  const sortedAgents = useMemo(
+    () => [...agents].sort((a, b) => labelOrder.compare(agentLabel(a), agentLabel(b))),
+    [agents],
+  );
 
   if (loading || agents.length === 0) return null;
 
@@ -41,9 +53,9 @@ export default function AgentFilterDropdown({ pageScoped = true }: AgentFilterDr
         style={{ backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2371717a' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")`, backgroundRepeat: 'no-repeat', backgroundPosition: 'right 8px center' }}
       >
         <option value="" className="bg-secondary text-secondary">All agents</option>
-        {agents.map((agent) => (
+        {sortedAgents.map((agent) => (
           <option key={agent.agent_id} value={agent.agent_id} className="bg-secondary text-secondary">
-            {agent.agent_name || agent.agent_id}
+            {agentLabel(agent)}
           </option>
         ))}
       </select>
