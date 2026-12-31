@@ -26,7 +26,7 @@ Not an auth failure — **policy blocked the action**. The response carries the 
 
 ### `410 Gone` with `code: "APPROVAL_EXPIRED"`
 
-The approval you (or the agent) tried to act on can no longer release anything — the requesting client provably stopped waiting. This is a truthful terminal state, not an error to retry. The agent should re-issue the action; the fresh request re-queues for approval.
+The request ran out of time before anyone answered (an unanswered request stays open for 7 days), so the approval you (or the agent) tried to act on can no longer release anything. This is a truthful terminal state, not an error to retry. The agent should re-issue the action; the fresh request re-queues for approval.
 
 ### `409` on outcome reporting: `outcome already set`
 
@@ -42,7 +42,7 @@ Prompt-injection scanning runs against `declared_goal` before evaluation. High-c
 
 The #1 integration bug: **two different ids.** `guard()` returns a `decision_id` (`act_gd_…`, with a deprecated `action_id` alias of the same value). `createAction()` returns the real `action_id` (`act_…`). `waitForApproval`, outcome reporting, and `GET /api/actions/:id` take the id from **`createAction`**. Passing guard's id targets a different table and will never resolve.
 
-Also check the wait window: clients declare `approval_wait_seconds` (SDKs/MCP default 300, the Claude Code pretool hook defaults 30 via `DASHCLAW_APPROVAL_TIMEOUT`). If the human reliably approves at minute six, raise the window — or rely on the 15-minute late-approval grace and just retry the identical call.
+Also check the wait window: a client polls for a limited time (SDKs/MCP default 300 seconds, the Claude Code pretool hook 30 via `DASHCLAW_APPROVAL_TIMEOUT`). The request stays open for 7 days after the client gives up. If the human answers later, retry the identical call: the approval covers it for 24 hours when it is bound to a recorded act, and for 15 minutes otherwise.
 
 ### Agent retried and did the work twice
 

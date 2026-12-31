@@ -22,11 +22,10 @@ import { isDemoHold } from '../../../lib/first-hold.js';
 import { createDemoHoldResponse, demoHoldAvailabilityResponse } from '../../../lib/first-hold.server';
 import { DURABLE_APPROVAL_PROTOCOL } from '../../../lib/guard/durable-approval';
 
-// Truthful response for acting on a dead approval (roadmap v2.3): the
-// requesting client stopped polling long ago, so flipping the row to
-// running would release nothing and report nothing.
+// Truthful response for acting on a dead approval (roadmap v2.3): the request
+// ran out of time, so approving it releases nothing.
 const APPROVAL_EXPIRED_RESPONSE = {
-  error: 'Approval expired: the requesting agent stopped waiting for this decision, so approving it can no longer release anything. If the action is still wanted, have the agent retry it — a fresh approval request will be created.',
+  error: 'Approval expired: nobody answered before the request ran out of time, so approving it can no longer release anything. If the action is still wanted, have the agent retry it. That opens a fresh request.',
   code: 'APPROVAL_EXPIRED',
 };
 
@@ -122,8 +121,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
       return approvalExpiredResponse(expired, true);
     };
 
-    // Lazy expiry (roadmap v2.3, pairing-flow precedent): a pending row whose
-    // client stopped waiting flips to expired here — self-healing — and the
+    // Lazy expiry (roadmap v2.3, pairing-flow precedent): a pending row that
+    // ran out of time flips to expired here (self-healing), and the
     // operator gets the truth instead of a fake success. The UPDATE re-checks
     // status + overdue, so a concurrent approve wins cleanly (null return).
     if (action.status === 'pending_approval' && isApprovalOverdue(action)) {

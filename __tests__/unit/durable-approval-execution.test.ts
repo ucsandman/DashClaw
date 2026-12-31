@@ -37,7 +37,9 @@ describe('durable approval authority', () => {
 
   it('sets a human deadline independently of the legacy worker polling window', () => {
     expect(computeApprovalExpiry(5, 0, 86_400)).toBe('1970-01-02T00:00:00.000Z');
-    expect(computeApprovalExpiry(5, 0)).toBe('1970-01-01T00:15:05.000Z');
+    // An ordinary request waits 7 days; only one that holds no agent follows the polling window.
+    expect(computeApprovalExpiry(5, 0)).toBe('1970-01-08T00:00:00.000Z');
+    expect(computeApprovalExpiry(5, 0, undefined, true)).toBe('1970-01-01T00:15:05.000Z');
   });
 
   it('keeps durable retries bound to the held row without masking a new block', () => {

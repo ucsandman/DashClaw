@@ -794,7 +794,7 @@ async function main() {
 
   // M: approvals lifecycle hygiene (owner roadmap v2.3)
   // Spec: docs/plans/2026-07-02-approvals-lifecycle-hygiene.md
-  // A pending approval whose client stopped waiting must expire, render as
+  // A pending approval that ran out of time must expire, render as
   // expired, and refuse to "release" anything. Time cannot be faked over
   // HTTP, so the past-the-window state is SEEDED by backdating
   // approval_expires_at via direct SQL (DATABASE_URL — same .env.local / CI
@@ -822,9 +822,9 @@ async function main() {
     // Measured against this script's clock, NOT created_at — created_at is a
     // no-timezone column whose serialized form parses as local time.
     const stampDelta = (new Date(act.approval_expires_at).getTime() - Date.now()) / 1000;
-    check('M1', 'pending approval carries expiry = declared wait (30s) + retry grace (900s)',
+    check('M1', 'pending approval stays open for 7 days although the client polls for 30s',
       guarded.json?.decision === 'require_approval' && Number.isFinite(stampDelta)
-        && stampDelta > 900 - 60 && stampDelta <= 930 + 15,
+        && stampDelta > 7 * 86400 - 60 && stampDelta <= 7 * 86400 + 15,
       `decision=${guarded.json?.decision} expires_at=${act.approval_expires_at} delta=${stampDelta}`);
 
     if (actionId && seedSql) {

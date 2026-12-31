@@ -300,7 +300,7 @@ const DECISION_EXPLAIN: Record<Decision, string> = {
     'Between warn and require_approval, and only for a caller that negotiates support for the staging medium. A file-scoped action runs in an isolated worktree instead of the working tree; a database action runs against an ephemeral branch instead of the real database. A human promotes (governed merge, or governed replay) or discards the staged result from /approvals.',
   block: 'High risk with no approval path configured. The action is refused and recorded as blocked. Blocks are absolute.',
   require_approval:
-    'High risk. Execution pauses until a human approves: dashboard, CLI, or chat. An approval covers the identical action for 15 minutes.',
+    'High risk. Execution pauses until a human approves: dashboard, CLI, or chat. The request waits up to 7 days, and the approval then covers one run of the identical action for 24 hours.',
 };
 
 const fieldLabel = 'grid gap-1 text-[13px] text-text-tertiary';

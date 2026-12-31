@@ -3,14 +3,15 @@ import { buildPromotionGoal } from '../guard/containment';
 import { invalidateGuardPolicyCache } from '../guard';
 import { assertTransition } from '../action-lifecycle';
 import { DURABLE_APPROVAL_PROTOCOL } from '../guard/durable-approval';
+import { APPROVAL_HOLD_SECONDS } from '../guard/approval-window';
 import type { Row, SqlClient } from './actions.repository.shared';
 
 // ── Approvals lifecycle hygiene (roadmap v2.3, drizzle/0039) ────────────────
-// A pending_approval row is only approvable while the requesting client can
-// still act on the outcome. Clients declare their wait window at request time
-// (approval_wait_seconds); the stamp adds a retry grace that mirrors
-// OPERATOR_APPROVAL_WINDOW_MINUTES in guard.ts, so "operator approves after
-// the hook timed out, agent retries the identical call" keeps working.
+// An unanswered request waits in the inbox for APPROVAL_HOLD_SECONDS (days),
+// however soon the asking client stops polling: the agent acts on a late
+// answer by retrying the identical call (guard/approval-window.ts).
+// The declared poll window (approval_wait_seconds) plus this grace sets the
+// expiry only when no agent is held by the request (see computeApprovalExpiry).
 export const APPROVAL_RETRY_GRACE_SECONDS = 15 * 60;
 // Conservative default for clients that don't declare a window — matches the
 // widest shipped client default (MCP/SDK waitForApproval: 300s).
@@ -22,12 +23,24 @@ const APPROVAL_WAIT_MAX_SECONDS = 86_400;
 export const LEGACY_APPROVAL_TTL_HOURS = 24;
 
 export const APPROVAL_EXPIRED_ERROR =
-  'Approval expired: the requesting client stopped waiting before a decision was made';
+  'Approval expired: nobody answered before the request ran out of time';
 const DURABLE_APPROVAL_EXPIRED_ERROR = 'Approval expired: no reviewer decided before the approval deadline';
 
-/** ISO expiry stamp for a new pending_approval row. */
-export function computeApprovalExpiry(waitSeconds?: unknown, nowMs: number = Date.now(), durableWindow?: number): string {
+/**
+ * ISO expiry stamp for a new pending_approval row.
+ *
+ * `noAgentHeld` marks a request whose answer releases nothing: an observe mode
+ * hook already ran the call, and a self test has no agent behind it. Those keep
+ * the short expiry, so they do not pile up in the inbox for days.
+ */
+export function computeApprovalExpiry(
+  waitSeconds?: unknown,
+  nowMs: number = Date.now(),
+  durableWindow?: number,
+  noAgentHeld = false,
+): string {
   if (durableWindow !== undefined) return new Date(nowMs + durableWindow * 1000).toISOString();
+  if (!noAgentHeld) return new Date(nowMs + APPROVAL_HOLD_SECONDS * 1000).toISOString();
   const parsed = Number(waitSeconds);
   const wait = Number.isFinite(parsed)
     ? Math.min(Math.max(Math.round(parsed), APPROVAL_WAIT_MIN_SECONDS), APPROVAL_WAIT_MAX_SECONDS)
@@ -57,11 +70,15 @@ export function isApprovalOverdue(
  * up a request it would then be allowed to approve. Only a pending, unexpired
  * row matches, so a request stops being reusable at the moment it stops being
  * approvable.
+ *
+ * `folder`, when given (null included), must equal the folder recorded with the
+ * request: the same command in another folder is another ask. `sessionId`, when
+ * given, limits the match to requests of that harness session.
  */
 export async function findOpenApprovalRequest(
   sql: SqlClient,
   orgId: string,
-  ask: { agentId?: unknown; actionType?: unknown; declaredGoal?: unknown; actContentHash?: string | null; createdBy?: string | null },
+  ask: { agentId?: unknown; actionType?: unknown; declaredGoal?: unknown; actContentHash?: string | null; createdBy?: string | null; folder?: string | null; sessionId?: string },
 ): Promise<Row | null> {
   const { agentId, actionType, declaredGoal } = ask;
   if (typeof agentId !== 'string' || !agentId) return null;
@@ -78,6 +95,11 @@ export async function findOpenApprovalRequest(
       AND status = 'pending_approval'
       AND (execution_protocol IS NULL OR execution_protocol = 1)
       AND approval_expires_at > NOW()
+      AND (${ask.folder === undefined}::boolean OR (
+        SELECT gd.context::jsonb ->> 'cwd' FROM guard_decisions gd
+        WHERE gd.id = action_records.guard_decision_id AND gd.org_id = action_records.org_id
+      ) IS NOT DISTINCT FROM ${ask.folder ?? null}::text)
+      AND (${ask.sessionId ?? null}::text IS NULL OR harness_session_id = ${ask.sessionId ?? null}::text)
     ORDER BY created_at DESC
     LIMIT 1
   `;
@@ -649,7 +671,7 @@ export async function getActionForGrant(
  * risk predicates to count covered requests.
  *
  * Overdue rows are excluded on the same predicate as other approval reads: a
- * sweep must never "approve" an approval whose client already stopped waiting
+ * sweep must never "approve" a request that already ran out of time
  * (roadmap v2.3).
  */
 export async function listPendingApprovalsForGrant(

@@ -24,7 +24,7 @@ const AGENT_TERMINAL_STATES = new Set(['completed', 'partial', 'failed']);
 // one-shot `outcome_status='pending'` guard alone let an agent stamp a
 // 'completed' outcome onto a blocked or denied action. The set comes from the
 // lifecycle table (app/lib/action-lifecycle.ts) and includes 'expired': an
-// approval the client stopped waiting on was never released for execution.
+// approval that ran out of time was never released for execution.
 const OUTCOME_FORBIDDEN_STATUSES = new Set<string>(ACTION_STATES_REFUSING_OUTCOME);
 
 const MAX_SUMMARY_LEN = 4000;

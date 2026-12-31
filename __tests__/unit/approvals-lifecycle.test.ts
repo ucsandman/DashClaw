@@ -15,6 +15,7 @@ import {
   APPROVAL_RETRY_GRACE_SECONDS,
   DEFAULT_APPROVAL_WAIT_SECONDS,
 } from '../../app/lib/repositories/actions.repository';
+import { APPROVAL_HOLD_SECONDS } from '../../app/lib/guard/approval-window';
 import { actionInsertValuesByColumn } from './helpers/action-insert-values.js';
 
 type Row = Record<string, unknown>;
@@ -44,26 +45,26 @@ function makeSql(responses: Row[][] = []) {
 
 describe('computeApprovalExpiry', () => {
   const NOW = 1_750_000_000_000;
+  const seconds = (iso: string) => (new Date(iso).getTime() - NOW) / 1000;
+  const noAgentHeld = (wait?: unknown) => seconds(computeApprovalExpiry(wait, NOW, undefined, true));
 
-  it('stamps declared wait + retry grace', () => {
-    const iso = computeApprovalExpiry(30, NOW);
-    expect(new Date(iso).getTime()).toBe(NOW + (30 + APPROVAL_RETRY_GRACE_SECONDS) * 1000);
+  it('holds a request for 7 days, however short or long the client polls', () => {
+    expect(APPROVAL_HOLD_SECONDS).toBe(7 * 86_400);
+    for (const wait of [undefined, 5, 30, 300, 86_400, 'soon']) {
+      expect(seconds(computeApprovalExpiry(wait, NOW))).toBe(APPROVAL_HOLD_SECONDS);
+    }
   });
 
-  it('falls back to the conservative default when the client declares nothing', () => {
-    const iso = computeApprovalExpiry(undefined, NOW);
-    expect(new Date(iso).getTime()).toBe(NOW + (DEFAULT_APPROVAL_WAIT_SECONDS + APPROVAL_RETRY_GRACE_SECONDS) * 1000);
+  it('keeps the window that a durable request asked for', () => {
+    expect(seconds(computeApprovalExpiry(30, NOW, 60))).toBe(60);
   });
 
-  it('clamps the declared window to 5..86400 seconds', () => {
-    expect(new Date(computeApprovalExpiry(1, NOW)).getTime())
-      .toBe(NOW + (5 + APPROVAL_RETRY_GRACE_SECONDS) * 1000);
-    expect(new Date(computeApprovalExpiry(999_999, NOW)).getTime())
-      .toBe(NOW + (86_400 + APPROVAL_RETRY_GRACE_SECONDS) * 1000);
-  });
-
-  it('treats non-numeric input as undeclared', () => {
-    expect(computeApprovalExpiry('soon', NOW)).toBe(computeApprovalExpiry(undefined, NOW));
+  it('expires a request that holds no agent after the declared wait and the grace', () => {
+    expect(noAgentHeld(30)).toBe(30 + APPROVAL_RETRY_GRACE_SECONDS);
+    expect(noAgentHeld()).toBe(DEFAULT_APPROVAL_WAIT_SECONDS + APPROVAL_RETRY_GRACE_SECONDS);
+    expect(noAgentHeld('soon')).toBe(noAgentHeld());
+    expect(noAgentHeld(1)).toBe(5 + APPROVAL_RETRY_GRACE_SECONDS);
+    expect(noAgentHeld(999_999)).toBe(86_400 + APPROVAL_RETRY_GRACE_SECONDS);
   });
 });
 
@@ -86,24 +87,29 @@ describe('isApprovalOverdue', () => {
 });
 
 describe('createActionRecord expiry stamping', () => {
-  const payload = (actionStatus: string, wait?: number) => ({
+  const payload = (actionStatus: string, wait?: number, extra: Record<string, unknown> = {}) => ({
     orgId: 'org1',
     action_id: 'act_1',
-    data: { agent_id: 'a1', action_type: 'deploy', declared_goal: 'g', approval_wait_seconds: wait },
+    data: { agent_id: 'a1', action_type: 'deploy', declared_goal: 'g', approval_wait_seconds: wait, ...extra },
     actionStatus,
     signature: null,
     verified: false,
     timestamp_start: new Date().toISOString(),
   });
 
-  it('stamps approval_expires_at on pending_approval rows from the declared window', async () => {
+  it.each([
+    ['an enforcing agent', { enforcement_mode: 'enforce' }, APPROVAL_HOLD_SECONDS],
+    ['an agent that names no mode', {}, APPROVAL_HOLD_SECONDS],
+    ['an observe mode hook, which already ran the call', { enforcement_mode: 'observe' }, 30 + APPROVAL_RETRY_GRACE_SECONDS],
+    ['a self test, which has no agent', { self_test: true }, 30 + APPROVAL_RETRY_GRACE_SECONDS],
+  ])('stamps approval_expires_at on the pending row of %s', async (_label, extra, expected) => {
     const sql = makeSql([[{ action_id: 'act_1' }]]);
     const before = Date.now();
-    await createActionRecord(sql, payload('pending_approval', 30));
+    await createActionRecord(sql, payload('pending_approval', 30, extra));
     const stamp = actionInsertValuesByColumn(sql.calls[0]!).approval_expires_at as string;
     const delta = (new Date(stamp).getTime() - before) / 1000;
-    expect(delta).toBeGreaterThanOrEqual(30 + APPROVAL_RETRY_GRACE_SECONDS - 5);
-    expect(delta).toBeLessThanOrEqual(30 + APPROVAL_RETRY_GRACE_SECONDS + 5);
+    expect(delta).toBeGreaterThanOrEqual(expected - 5);
+    expect(delta).toBeLessThanOrEqual(expected + 5);
   });
 
   it('leaves the stamp NULL for every non-pending status', async () => {

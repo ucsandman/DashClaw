@@ -219,6 +219,8 @@ export async function runChecks({ env = process.env, orgId = null } = {}) {
         WHERE org_id = ${scopeOrg}
           AND status = 'running'
           AND created_at < NOW() - INTERVAL '24 hours'
+          -- An approval may be given days after the request and used for a day.
+          AND (approved_at IS NULL OR approved_at < NOW() - INTERVAL '48 hours')
       `;
       const zombieCount = zombies[0]?.count ?? 0;
       if (zombieCount > 0) {

@@ -243,6 +243,29 @@ describe('/api/guard: an approval ask opens a request a human can answer', () =>
     expect(body.action_id).not.toBe('act_open1');
   });
 
+  it('gives an enforcing hook its open request back when the same session asks again', async () => {
+    mockEvaluateGuard.mockImplementation(async () => ({ ...NEEDS_APPROVAL }));
+    mockFindOpenRequest.mockResolvedValue({ action_id: 'act_open1', status: 'pending_approval' });
+    const act = { kind: 'shell', command: 'git push origin main' };
+    const ask = { ...ASK, act, enforcement_mode: 'enforce', harness_session_id: 'sess_1', cwd: '/repo/a' };
+
+    const body = await (await post(ask, '?record=true')).json();
+
+    expect(body).toMatchObject({ recorded: true, action_id: 'act_open1' });
+    expect(mockFindOpenRequest.mock.calls[0][2]).toMatchObject({ sessionId: 'sess_1', folder: '/repo/a' });
+    expect(mockCreateActionRecord).not.toHaveBeenCalled();
+  });
+
+  it('records every call of an observe mode hook, because each one ran', async () => {
+    mockEvaluateGuard.mockImplementation(async () => ({ ...NEEDS_APPROVAL }));
+    mockFindOpenRequest.mockResolvedValue({ action_id: 'act_open1', status: 'pending_approval' });
+
+    await post({ ...ASK, enforcement_mode: 'observe', harness_session_id: 'sess_1' }, '?record=true');
+
+    expect(mockFindOpenRequest).not.toHaveBeenCalled();
+    expect(mockCreateActionRecord).toHaveBeenCalledTimes(1);
+  });
+
   it('answers a keyed retry of the ask with the request the first call opened', async () => {
     const key = 'a'.repeat(64);
     mockGetPriorDecision.mockResolvedValue({

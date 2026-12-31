@@ -59,7 +59,8 @@ export function statedConfidence(value: unknown): number | undefined {
  * The folder a shell command ran in, as the hook reports it, for the decision
  * page. Like statedConfidence it stays out of GUARD_INPUT_SCHEMA: a bad value is
  * dropped and never refuses a governed call, and no grade or approval digest
- * reads it. A path with a control character is dropped whole.
+ * reads it. An open request or a late approval for a shell command only covers
+ * the same folder. A path with a control character is dropped whole.
  */
 export function workingFolder(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() !== '' && value.length <= 1024 && !/\p{Cc}/u.test(value)
@@ -171,10 +172,15 @@ export async function recordRunningAction(
 
   // One open request per ask (the guard route's approval-request path): when
   // the same ask is already waiting on a human, return that request instead
-  // of opening a second one and prompting the operator again.
+  // of opening a second one and prompting the operator again. A hook that
+  // enforces the verdict gets the same within its own session: the call did not
+  // run, and a request waits for days, so every retry would add a duplicate
+  // card. An observe mode call did run, so it keeps its own row.
   // Strict approvals need the scope on this decision. The legacy open-request
   // lookup matches the act tuple and cannot establish that scope is identical.
-  if (opts.reuseOpenRequest && result.decision === 'require_approval' && !result.strict_execution_claim
+  const sessionId = !opts.reuseOpenRequest && opts.approvalWindow === undefined && data.enforcement_mode === 'enforce'
+    && typeof data.harness_session_id === 'string' && data.harness_session_id ? data.harness_session_id : undefined;
+  if ((opts.reuseOpenRequest || sessionId) && result.decision === 'require_approval' && !result.strict_execution_claim
     && !isUnboundMaskedAct(data.act)) {
     const open = await findOpenApprovalRequest(sql, orgId, {
       agentId: record.agent_id,
@@ -182,6 +188,11 @@ export async function recordRunningAction(
       declaredGoal: record.declared_goal,
       actContentHash: computeActContentHash(data.act),
       createdBy,
+      // The same command in another folder is another ask.
+      ...((data.act as { kind?: unknown } | undefined)?.kind === 'shell' && {
+        folder: typeof data.cwd === 'string' ? data.cwd : null,
+      }),
+      ...(sessionId && { sessionId }),
     });
     if (open?.action_id) return { recorded: true, action_id: String(open.action_id), security };
   }
