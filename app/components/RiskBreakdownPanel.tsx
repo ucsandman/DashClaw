@@ -1,99 +1,88 @@
 'use client';
 
-import { Target } from 'lucide-react';
+import { Check, Target } from 'lucide-react';
 import { Card, CardHeader, CardContent } from './ui/Card';
+import { explainRiskBreakdown } from '../lib/risk-explanation';
 
 /**
- * Risk derivation ledger — renders the guard's persisted _risk_breakdown as an
- * additive table (base + modifiers + template + client + predictive = final),
- * so a risk score is provable instead of reading as arbitrary. Token-first,
- * evidence-over-decoration.
+ * Shows how a decision's risk score was reached, from the guard's saved
+ * _risk_breakdown. The competing scores are a group with the highest one
+ * marked, because the guard takes the highest and never adds them. Only the
+ * numbers that are really added appear in the sum. The logic and its edge
+ * cases live in lib/risk-explanation.ts.
  */
-export default function RiskBreakdownPanel({ breakdown }: { breakdown: any }) {
-  if (!breakdown || typeof breakdown !== 'object' || breakdown.final == null) return null;
-
-  const rows: Array<{ label: string; detail?: string; delta: string; emphasis?: boolean }> = [];
-  rows.push({
-    label: `Base · ${breakdown.base?.action_type ?? 'other'}`,
-    detail: 'action-type base score',
-    delta: String(breakdown.base?.score ?? 0),
-  });
-  for (const m of breakdown.modifiers || []) {
-    rows.push({ label: m.factor, delta: `+${m.delta}` });
-  }
-  if (breakdown.template) {
-    rows.push({
-      label: `template:${breakdown.template.name}`,
-      detail: 'org risk template (max-folded)',
-      delta: String(breakdown.template.score),
-    });
-  }
-  if (breakdown.client_reported != null) {
-    rows.push({
-      label: 'agent-reported risk',
-      detail: 'max-folded with the server score',
-      delta: String(breakdown.client_reported),
-    });
-  }
-  if (breakdown.predictive) {
-    const p = breakdown.predictive;
-    const basis = p.basis === 'no_history'
-      ? 'no history yet: fixed prior; improves as more actions are recorded'
-      : p.total_actions != null
-        ? `${p.total_actions} actions, failure rate ${p.failure_rate ?? 0}${p.velocity != null ? `, ${p.velocity}/hr` : ''}`
-        : undefined;
-    const signed = (n: number) => (n >= 0 ? `+${n}` : String(n));
-    // Newer decisions decompose statistical vs LLM; older rows only carry the
-    // summed adjustment and render as the single legacy row.
-    const hasSplit = p.statistical_adjustment != null || p.llm != null;
-    if (hasSplit) {
-      rows.push({
-        label: 'history prior',
-        detail: basis,
-        delta: signed(p.statistical_adjustment ?? 0),
-      });
-      if (p.llm) {
-        rows.push({
-          label: 'LLM assessment',
-          detail: [p.llm.model, p.llm.reasoning].filter(Boolean).join(': '),
-          delta: signed(p.llm.adjustment),
-        });
-      }
-    } else {
-      rows.push({
-        label: 'predictive adjustment',
-        detail: basis,
-        delta: signed(p.adjustment),
-      });
-    }
-  }
+export default function RiskBreakdownPanel({ breakdown }: { breakdown: unknown }) {
+  const risk = explainRiskBreakdown(breakdown);
+  if (!risk) return null;
+  const { scores, tied, adjustments, how, final, gaps } = risk;
+  const several = scores.length > 1;
 
   return (
     <Card hover={false}>
-      <CardHeader title="Risk derivation" icon={Target} />
+      <CardHeader title="How the risk score was set" icon={Target} />
       <CardContent>
-        <table className="w-full text-left text-xs">
-          <tbody className="divide-y divide-white/[0.04]">
-            {rows.map((r, i) => (
-              <tr key={`${r.label}-${i}`}>
-                <td className="py-1.5 pr-3">
-                  <span className="font-mono text-secondary">{r.label}</span>
-                  {r.detail && <span className="ml-2 text-[11px] text-tertiary">{r.detail}</span>}
-                </td>
-                <td className="py-1.5 text-right font-mono tabular-nums text-secondary">{r.delta}</td>
-              </tr>
-            ))}
-            <tr>
-              <td className="py-2 pr-3 text-[11px] font-semibold uppercase tracking-wider text-tertiary">
-                Final (effective {breakdown.effective}, clamped 0–100)
-              </td>
-              <td className="py-2 text-right font-mono text-sm font-semibold tabular-nums text-white">{breakdown.final}</td>
-            </tr>
-          </tbody>
-        </table>
-        <p className="mt-2 text-[11px] text-tertiary">
-          Server total = base + modifiers; effective = max(server, template, agent-reported); final = effective + predictive.
-        </p>
+        {scores.length > 0 && (
+          <section>
+            <h3 className="text-xs font-semibold text-white">
+              {several ? 'DashClaw takes the highest of these scores' : 'The starting score'}
+            </h3>
+            {several && <p className="mt-0.5 text-[11px] text-tertiary">They are compared, not added together.</p>}
+            <ul className="mt-2 space-y-1">
+              {scores.map((s) => (
+                <li
+                  key={s.key}
+                  data-highest={s.highest}
+                  className={`flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-xs ${
+                    several && s.highest ? 'border-white/20 bg-white/5' : 'border-transparent'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <span className={several && s.highest ? 'font-semibold text-white' : 'text-secondary'}>{s.label}</span>
+                    {several && s.highest && (
+                      <span className="ml-2 inline-flex items-center gap-1 text-[11px] font-semibold text-white">
+                        <Check size={12} aria-hidden="true" />
+                        {tied ? 'Tied for highest' : 'Highest'}
+                      </span>
+                    )}
+                    {s.detail && <div className="mt-0.5 break-words text-[11px] text-tertiary">{s.detail}</div>}
+                  </div>
+                  <span className={`shrink-0 font-mono tabular-nums ${several && s.highest ? 'font-semibold text-white' : 'text-tertiary'}`}>
+                    {s.score}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {adjustments.length > 0 && (
+          <section className="mt-4">
+            <h3 className="text-xs font-semibold text-white">Then it adjusts that score</h3>
+            <ul className="mt-2 space-y-1">
+              {adjustments.map((a) => (
+                <li key={a.label} className="flex items-center justify-between gap-3 px-3 py-2 text-xs">
+                  <div className="min-w-0">
+                    <span className="text-secondary">{a.label}</span>
+                    {a.detail && <div className="mt-0.5 break-words text-[11px] text-tertiary">{a.detail}</div>}
+                  </div>
+                  <span className="shrink-0 font-mono tabular-nums text-secondary">{a.amount}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        <div className="mt-3 flex items-center justify-between gap-3 border-t border-border px-3 pt-3">
+          <div className="min-w-0 text-xs">
+            <span className="font-semibold text-white">Final score</span>
+            {how && <span className="ml-2 font-mono tabular-nums text-secondary">{how}</span>}
+          </div>
+          <span className="shrink-0 font-mono text-sm font-semibold tabular-nums text-white">{final}</span>
+        </div>
+
+        {gaps.map((gap) => (
+          <p key={gap} className="mt-2 px-3 text-[11px] text-warning">{gap}</p>
+        ))}
       </CardContent>
     </Card>
   );
