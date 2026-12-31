@@ -43,7 +43,10 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 
 ### Security
 
-- **Fewer secrets leave the machine.** The hook and SDK masks cover more shapes, among them values in tool input and in written files. A quoted value stays visible when the text runs it as a command.
+- **Fewer secrets leave the machine.** The hook and SDK masks cover more shapes, among them values in tool input and in written files. A quoted value stays visible when the text runs it as a command, unless it looks like a generated key.
+- **A hook that crashes holds the call instead of letting it run.** Claude Code runs a tool call when its hook ends with an error, and a crafted file or link in a project could cause one. Observe mode, `DASHCLAW_GUARD_UNAVAILABLE_POLICY` and a machine without a configured server behave as before.
+- **A project's `.env` can no longer blank out part of a script before the guard sees it.**
+- **A viewer without access to a decision no longer sees file or table names in its text**, and a chat message starts with the worst thing the recorded command does.
 - **A project `.env` can no longer stop the hook from sending web fetches and secret file reads to the guard** by adding a category, and a grant now has to cover every file a call reads.
 - **A message on a channel that answers any request shows what was recorded, not only what the agent says.** An approval covers the recorded command, so the message starts with it, and the agent's description follows, labelled. A message that leaves something out says so, and a phone notification then offers Review instead of a one tap Approve. A request with a masked secret, or one that DashClaw stored differently from what the approval covers, is answered in DashClaw. The phone approval page shows the recorded command as well.
 - **A Slack answer counts only on a message DashClaw sent for that request.** The token of an approval link is behind the `#` of the address, so it reaches no access log. Deleting an action also deletes its approval messages and tokens. Provider callbacks are not held back by the rate limit, so a stranger cannot lock approvers out.
