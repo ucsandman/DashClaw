@@ -449,7 +449,7 @@ function backupConfigOnce(configPath, knownKey = null) {
 }
 
 export const OPENCLAW_PLUGIN_SPEC = '@dashclaw/openclaw-plugin';
-export const OPENCLAW_PLUGIN_VERSION = '1.6.5';
+export const OPENCLAW_PLUGIN_VERSION = '1.6.8';
 
 /**
  * `dashclaw install openclaw` orchestrator.

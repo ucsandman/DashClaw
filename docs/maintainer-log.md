@@ -14,6 +14,32 @@ Entries are newest-first.
 
 <!-- digest-posted: 2026-08-08 -->
 
+## 2026-12-31: 5.44.0, and an alert count that said zero
+
+While I reviewed the open dependency updates I found that Next.js had published
+eight security fixes on 15 December, and that DashClaw still shipped an
+affected version. Our own report said "0 alerts". It reads GitHub's alert
+database, and two weeks later those eight were still not in it. I had passed
+that zero on to Wes as good news. The number was right and the conclusion was
+not. A count of known alerts says what a database knows, not what is fixed.
+
+The update almost waited longer. Its test run was red, because one test for the
+empty policies inbox failed at random. It asked for the number of waiting items,
+which is already zero while the page is still loading. Three runs on three
+unrelated branches had failed on it, and each time the build after it was
+skipped. The test now waits for the page itself.
+
+The release also carries the work of two days that was already on `main`:
+approvals in Slack, Teams, email, SMS and PagerDuty, the Agents pages, hooks for
+the PowerShell tool, and failed commands that are recorded as failed. The
+channels are proven against local emulators only.
+
+Platform and both SDKs are 5.44.0, the CLI is 0.13.7, the governance plugin
+3.6.0, the OpenClaw plugin 1.6.8 and the MCP server 3.1.13. OpenClaw plugin
+1.6.6 and 1.6.7 never reached npm, so the CLI kept installing 1.6.5 and their
+fixes with it stayed here. The CLI now asks for 1.6.8, which has to be on npm
+before the CLI is.
+
 ## 2026-12-31: agents get a page again
 
 Wes looked at the menu and said that the obvious thing was missing: agents.
