@@ -202,7 +202,9 @@ describe('TriageInbox — queue order', () => {
 
 describe('TriageInbox — silence when empty', () => {
   it('renders nothing at all rather than an empty-state card', async () => {
-    fetchReview.mockResolvedValue(emptyish);
+    // Answers late on purpose: the pending count is already 0 while the inbox
+    // is still loading, so only the empty page itself proves loading is over.
+    fetchReview.mockImplementation(() => new Promise((resolve) => setTimeout(() => resolve(emptyish), 50)));
     fetchLoosening.mockResolvedValue({ proposals: [], misfires: [] });
     fetchProposals.mockResolvedValue({ policies: [], proposals: [] });
     fetchTightening.mockResolvedValue({ proposals: [] });
@@ -210,11 +212,11 @@ describe('TriageInbox — silence when empty', () => {
 
     const onCount = vi.fn();
     const { container } = render(<TriageInbox onChanged={() => {}} onCount={onCount} />);
-    await waitFor(() => expect(onCount).toHaveBeenLastCalledWith(0));
+    await waitFor(() => expect(container.textContent).toBe(''));
 
     expect(screen.queryByText('Nothing waiting')).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Needs your call' })).toBeNull();
-    expect(container.textContent).toBe('');
+    expect(onCount).toHaveBeenLastCalledWith(0);
   });
 });
 
