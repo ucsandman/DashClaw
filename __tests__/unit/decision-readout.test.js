@@ -88,6 +88,28 @@ describe('finding the folder', () => {
     'Edit: src/cart.ts', 'Edit: /c/[REDACTED]/a.ts', 'Send the report to C:\\work',
   ])('finds none in: %s', (goal) => expect(folder(goal)).toBeNull());
 
+  it.each([
+    ['Bash: npm test', 'C:\\work\\shop', undefined],
+    ['PowerShell: npm test', 'C:\\work\\shop', undefined],
+    ['Bash: cd src && ls', 'C:\\work\\shop\\src', undefined],
+    ['Bash: cd ./src/api && ls', 'C:\\work\\shop\\src\\api', undefined],
+    ['Bash: cd /d/other && ls', 'D:\\other', undefined],
+    ['Bash: cd .. && ls', 'C:\\work\\shop', true],
+    ['Bash: cd ~/shop && ls', 'C:\\work\\shop', true],
+    ['Bash: cd "$HOME" && ls', 'C:\\work\\shop', true],
+    ['Bash: cd - && ls', 'C:\\work\\shop', true],
+  ])('uses the folder that the hook recorded: %s', (goal, path, startOnly) => {
+    const found = actionFolder(readAction(goal), { cwd: 'C:\\work\\shop' });
+    expect(found.path).toBe(path);
+    expect(found.startOnly).toBe(startOnly);
+  });
+
+  it('checks the recorded folder like any other path', () => {
+    for (const cwd of ['\\\\server\\share', 'C:\\work\u202Eshop', '../shop', 'C:\\[REDACTED]', 7]) {
+      expect(folder('Bash: npm test', { cwd })).toBeNull();
+    }
+  });
+
   it('prefers the file that the call itself named', () => {
     expect(folder('Edit: cart.ts', { act: { kind: 'file', file: { path: 'C:\\work\\shop\\cart.ts' } } })).toBe('C:\\work\\shop');
     expect(folder('Edit: cart.ts', { target: '/srv/shop/cart.ts' })).toBe('/srv/shop');

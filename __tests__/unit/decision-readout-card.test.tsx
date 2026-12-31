@@ -52,6 +52,14 @@ describe('DecisionReadout', () => {
     expect(await screen.findByText("Couldn't copy")).toBeTruthy();
   });
 
+  it('shows the folder that the hook recorded', () => {
+    show({ declared_goal: 'PowerShell: npm test' }, { decision: 'allow', context: { cwd: 'C:\\work\\shop' } });
+    expect(screen.getByRole('region', { name: 'Folder' }).textContent).toContain('C:\\work\\shop');
+    cleanup();
+    show({ declared_goal: 'Bash: cd .. && npm test' }, { decision: 'allow', context: { cwd: 'C:\\work\\shop' } });
+    expect(screen.getByRole('region', { name: 'Folder it started in' })).toBeTruthy();
+  });
+
   it('says when no folder was recorded', () => {
     expect(show({ declared_goal: 'Bash: npm test' }).textContent).toContain("doesn't say which folder");
     expect(screen.queryByRole('link')).toBeNull();

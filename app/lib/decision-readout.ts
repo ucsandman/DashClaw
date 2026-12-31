@@ -125,6 +125,8 @@ export interface LocalFolder {
   /** The folder as its own computer writes it: `C:\Projects\app` or `/srv/app`. */
   path: string;
   windows: boolean;
+  /** Set when the command moves on to a folder that the record does not show. */
+  startOnly?: boolean;
 }
 
 // Line breaks and other control characters, and characters that hide or reorder
@@ -164,21 +166,33 @@ function parentFolder(file: unknown): LocalFolder | null {
   return localFolder(path.path.slice(0, path.windows && at === 2 ? 3 : at));
 }
 
-/** The folder a command moves to first, as in `cd /c/app && npm test`. */
-function startingFolder(command: string): LocalFolder | null {
+/** Where a command moves to first, as in `cd /c/app && npm test`. */
+function firstMove(command: string): string | null {
   const first = (commandSteps(command)[0] ?? '').replace(/(&&|;|\n)\s*$/, '').trim();
   const match = /^(?:cd|pushd|set-location|sl)\s+(?:\/d\s+|-literalpath\s+|-path\s+)?(?:"([^"]+)"|'([^']+)'|([^\s"'|&;]+))$/i.exec(first);
-  return match ? localFolder(match[1] ?? match[2] ?? match[3]) : null;
+  return match?.[1] ?? match?.[2] ?? match?.[3] ?? null;
+}
+
+/** The folder a command ran in: where it moves to first, else where the hook says it started. */
+function commandFolder(command: string, cwd: unknown): LocalFolder | null {
+  const move = firstMove(command);
+  const start = localFolder(cwd);
+  if (move === null) return start;
+  const target = localFolder(move);
+  if (target || !start) return target;
+  // `cd src` starts from the recorded folder. localFolder refuses `..` and variables.
+  const joined = /^[~\\/-]/.test(move) || /^[A-Za-z]:/.test(move) ? null : localFolder(`${start.path}/${move.replace(/^\.[\\/]/, '')}`);
+  return joined ?? { ...start, startOnly: true };
 }
 
 /**
- * Where the action happened, as far as the record shows it: the folder that the
- * command moves to first, or the folder of the file it names. Null when the
- * record names neither.
+ * Where the action happened, as far as the record shows it: the folder that a
+ * command ran in, or the folder of the file it names. Null when the record names
+ * neither, as on decisions from before the hook sent the folder.
  */
 export function actionFolder(readout: ActionReadout, guardContext: unknown): LocalFolder | null {
-  if (readout.kind === 'command') return startingFolder(readout.text);
   const context = obj(guardContext);
+  if (readout.kind === 'command') return commandFolder(readout.text, context.cwd);
   const file = obj(obj(context.act).file).path;
   if (readout.kind !== 'file') return parentFolder(file);
   return parentFolder(file) ?? parentFolder(context.target) ?? parentFolder(readout.text);
