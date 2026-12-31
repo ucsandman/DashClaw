@@ -1,5 +1,5 @@
 /**
- * Guard engine, core: second round of causes found on a hidden test.
+ * Guard engine, core: second round of causes.
  * Each cause has a stop and its harmless twin in wording of our own.
  */
 import { describe, expect, it } from 'vitest';

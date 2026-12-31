@@ -1,5 +1,5 @@
 /**
- * Round two, builder "code": Windows families, inline code in languages without
+ * Second round, code: Windows families, inline code in languages without
  * a full reader, service clients in code, and developer tools. Every example is
  * made up from public documentation. Nothing here is ever run.
  */

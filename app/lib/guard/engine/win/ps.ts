@@ -1007,6 +1007,17 @@ export class Ps {
       const next = args[amp + 1];
       return next ? this.invoke(next.v.text, args.slice(amp + 2), null) : null;
     }
+    // `if ($false) { Set-Alias rm echo }; rm -rf ~`: also what the name means without the alias
+    const low = nameRaw.trim().toLowerCase();
+    const mine = this.userAlias.get(low);
+    if (mine !== undefined) {
+      this.userAlias.delete(low);
+      const from = this.out.length;
+      this.invoke(nameRaw, args, input);
+      const stops = this.out.splice(from).filter((e) => e.harm === 'stop');
+      this.out.push(...stops);
+      this.userAlias.set(low, mine);
+    }
     const { name, alias } = this.canonical(nameRaw);
     this.typed = nameRaw;
     // `sc create x` is written for sc.exe, whatever the alias means in this version

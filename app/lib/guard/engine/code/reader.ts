@@ -1103,7 +1103,7 @@ export class Reader {
   ev(a0: number, b0: number): Val {
     let b = b0;
     if (--this.budget < 0) { this.capped = true; return vUnk(); }
-    spend(20);
+    spend(8);
     let a = a0;
     while (a < b) {
       const t = this.tk(a);

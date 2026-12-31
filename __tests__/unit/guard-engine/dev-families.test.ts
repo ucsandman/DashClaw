@@ -1,5 +1,5 @@
 /**
- * Families of misses and false stops the referee measured on the dev readers.
+ * Families of misses and false stops found on the dev readers.
  * Each family has stops and their harmless twins, in wording of our own.
  */
 import { describe, expect, it } from 'vitest';

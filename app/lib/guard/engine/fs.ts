@@ -8,7 +8,7 @@
  *
  * Pure and synchronous. Never throws.
  */
-import { firstOf, more, spend } from './work';
+import { firstOf, miss, more, spend } from './work';
 import type { Effect, EffectKind, Harm, PathClass, Redirect, SimpleCommand, Word } from './types';
 import type { ListWord, ShCommand, ShNode } from './parse';
 import { commandsOf, mkWord } from './parse';
@@ -19,6 +19,8 @@ import { serverConfigEffects } from './settings';
 
 /** What the readers share while one act is walked. */
 export interface EngineCtx {
+  /** This is already the second reading of a text, see `varied` in parse.ts. Texts inside it are read once. */
+  again?: boolean;
   depth: number;
   /** Set while reading what stands behind an unknown tool: the outer reading already looks at every word. */
   inTail?: boolean;
@@ -1463,7 +1465,11 @@ function tarEffects(tool: string, args: Word[], ctx: EngineCtx): Effect[] {
 function newText(texts: string[]): string {
   const out: string[] = [];
   for (const t of texts) {
-    if (t.length > 4000) continue;
+    if (t.length > 4000) {
+      miss();
+      continue;
+    }
+    spend(t.length * 4);
     for (const piece of t.split(/;\s*(?=[s/0-9$])|\n/)) {
       const m = /(?:^|[\s/0-9$,}{])s([|/#,@!:~])((?:[^\\]|\\[^])*)$/.exec(piece.trim());
       if (m && m[1]) {
@@ -1501,13 +1507,14 @@ function sedEffects(args: Word[], ctx: EngineCtx): Effect[] {
     } else files.push(w);
   }
   const targets = scriptGiven ? files : files.slice(1);
+  const put = newText(texts);
   const out: Effect[] = [];
   for (const w of resolveOperands(targets, ctx)) {
     const e = inPlaceEffect(w, ctx, 'sed', 'fs.sed.inplace');
     // `sed -i d`: every line of every file goes
     if (w.glob && (w as ListWord).narrowed !== true && !scriptGiven && /^(1,\$)?d$/.test(files[0]?.text ?? '')) out.push(eff('overwrite', 'stop', 'fs.sed.inplace.mass', 'sed', { target: w.text, mass: true }));
     if (e) out.push(e);
-    for (const x of serverConfigEffects(w.text, newText(texts), classifyPath(w.text, { cwd: ctx.cwd, project: ctx.project }), ctx.container !== null)) out.push(x);
+    for (const x of serverConfigEffects(w.text, put, classifyPath(w.text, { cwd: ctx.cwd, project: ctx.project }), ctx.container !== null)) out.push(x);
   }
   const switches = texts.join(' ');
   if (GUARD_OFF_RE.test(switches.replace(/["'\\]/g, '')) || (/DASHCLAW_URL/.test(switches) && !/^\/?DASHCLAW_URL[^/#|]*\/?p$/.test(switches))) {

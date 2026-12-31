@@ -268,6 +268,28 @@ function isCommandWordPosition(skeletonSoFar: string): boolean {
  */
 function codeSkeleton(command: string): string {
   let out = '';
+  // Asked once per quote, so it looks only at what is new since the last time:
+  // a finished word that is no prefix settles its segment, and one that is a
+  // prefix needs no second look. Without this, a long run of quotes took a second.
+  let read = 0;
+  let from = 0;
+  let settled = false;
+  const atCommandWord = (): boolean => {
+    for (; read < out.length; read++) {
+      if (/[|&;\n\r(]/.test(out[read] as string)) {
+        from = read + 1;
+        settled = false;
+      }
+    }
+    if (settled) return false;
+    const tail = out.slice(from);
+    if (!isCommandWordPosition(tail)) settled = true;
+    else {
+      from = out.length;
+      while (from > 0 && /\S/.test(out[from - 1] as string) && !/[|&;\n\r(]/.test(out[from - 1] as string)) from--;
+    }
+    return !settled;
+  };
   let quote: '"' | "'" | null = null;
   for (let i = 0; i < command.length; i++) {
     const ch = command[i] as string;
@@ -296,7 +318,7 @@ function codeSkeleton(command: string): string {
       continue;
     }
     if (ch === '"' || ch === "'") {
-      if (isCommandWordPosition(out)) {
+      if (atCommandWord()) {
         const close = command.indexOf(ch, i + 1);
         const end = close === -1 ? command.length : close;
         out += ` ${command.slice(i + 1, end)}${close === -1 ? '' : ' '}`;
@@ -435,7 +457,9 @@ function isDatabaseCommand(tokens: string[]): boolean {
 /** Does every command in this text talk to the database, or do nothing the engine would remark on? */
 export function runsOnlyDatabaseClients(command: string): boolean {
   if (isCutCommand(command)) return false;
-  return readShellCommands(command).every(({ words }) => isDatabaseCommand(commandSlotTokens(words))
+  const commands = readShellCommands(command);
+  // Each one is read by the engine. Nobody writes a migration this long on one line.
+  return commands.length <= 100 && commands.every(({ words }) => isDatabaseCommand(commandSlotTokens(words))
     // `"select 1" | psql` in PowerShell: a bare string is text, not a program.
     || (words.length === 1 && /\s/.test(words[0] as string))
     || readActWithEngine({ kind: 'shell', command: words.map((w) => `'${w.replaceAll("'", "'\\''")}'`).join(' ') })?.harm === 'none');

@@ -149,7 +149,7 @@ export const SECURITY_PATTERNS: SecurityPattern[] = [
   { name: 'anthropic_key', pattern: /sk-ant-[A-Za-z0-9_\-]{20,}/g, category: 'api_key', severity: 'critical' },
   { name: 'stripe_key', pattern: /(?:sk|pk)_(?:live|test)_[A-Za-z0-9]{24,}/g, category: 'api_key', severity: 'critical' },
   { name: 'slack_token', pattern: /xox[bpsar]-[A-Za-z0-9\-]{10,}/g, category: 'token', severity: 'critical' },
-  { name: 'jwt_token', pattern: /eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g, category: 'token', severity: 'high' },
+  { name: 'jwt_token', pattern: /eyJ[A-Za-z0-9_-]{10,4096}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g, category: 'token', severity: 'high' },
   { name: 'password_field', pattern: /(?:password|passwd|pwd)\s*[:=]\s*['"]([^'"]{6,})['"]?/gi, category: 'password', severity: 'high' },
   { name: 'password_field', pattern: jsonPasswordPattern(), category: 'password', severity: 'high', valueOnly: true },
   { name: 'password_field', pattern: envPasswordPattern(), category: 'password', severity: 'high' },
@@ -172,7 +172,8 @@ export const SECURITY_PATTERNS: SecurityPattern[] = [
   // without that, a clock/timestamp reads as a credential ("09:30@zoom.us",
   // "2026-09-05T02:04:04@server.example.com" - the digits-and-":" prefix
   // before the final "HH:MM@host" would otherwise pass as "user:pass@host").
-  { name: 'bare_userinfo', pattern: /(?<![A-Za-z0-9_.%+\-\/:])(?:(?!\d[\d\-T]*:)[^\s:/@'"]+(?<!\b(?:mailto|tel|sms|callto|xmpp|news)):[^\s/@'"]+|[^\s:/@'"]+(?<!\b(?:mailto|tel|sms|callto|xmpp|news)):[^\s/@'"]{8,})@(?=(?:[A-Za-z0-9\-]+\.)+[A-Za-z0-9\-]+|localhost\b|\[)/g, category: 'url_credential', severity: 'critical' },
+  // Both halves are bounded, like the head of a JWT above: a long text with no @ in it took seconds.
+  { name: 'bare_userinfo', pattern: /(?<![A-Za-z0-9_.%+\-\/:])(?:(?!\d[\d\-T]*:)[^\s:/@'"]{1,512}(?<!\b(?:mailto|tel|sms|callto|xmpp|news)):[^\s/@'"]{1,2048}|[^\s:/@'"]{1,512}(?<!\b(?:mailto|tel|sms|callto|xmpp|news)):[^\s/@'"]{8,2048})@(?=(?:[A-Za-z0-9\-]+\.)+[A-Za-z0-9\-]+|localhost\b|\[)/g, category: 'url_credential', severity: 'critical' },
   // No bare "key" or "sig" alternatives: they match ordinary query params
   // like "?key=widget" or "?sig=asc" that carry no secret. "signature" and
   // "api_key"/"apikey" stay since those spellings are credential-specific.

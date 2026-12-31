@@ -25,7 +25,7 @@ For every step of every case:
 1. **The real hook builds the request.** `hook_driver.py` imports
    `hooks/dashclaw_pretool.py` and runs its `main()` with the same JSON Claude
    Code puts on stdin. The hook's own local decisions are kept: a tool it never
-   sends (Read, Grep, WebFetch, ...) is counted as **allowed**, a hook exit 2
+   sends (Read, Grep, TodoWrite, ...) is counted as **allowed**, a hook exit 2
    as **block**, a hook crash as allowed (that is what the harness does).
 2. **The real server decides.** `server.ts` passes the request through
    `validateGuardInput`, the prompt-injection reject and `evaluateGuard`, in the

@@ -11,7 +11,7 @@
  * shared step budget bounds the whole read. On garbage it returns what it
  * could read and reports the rest as unread.
  */
-import { cutTo, miss, spend } from './work';
+import { cutTo, miss, spend, tooDeep } from './work';
 import type { Redirect, SimpleCommand, Word } from './types';
 
 /** A command or process substitution found inside a word. */
@@ -66,6 +66,8 @@ export interface ParseResult {
   vars: Map<string, Word>;
   /** Names a child process sees. */
   exported: Set<string>;
+  /** A part that may not run, or an alias, changed what follows. Read it again with `skipping`. */
+  varied: boolean;
 }
 
 export interface ParseOptions {
@@ -75,6 +77,8 @@ export interface ParseOptions {
   cwd?: string;
   /** Variables set by the command around this one. */
   vars?: Map<string, Word>;
+  /** Read it the other way, see `varied`. */
+  skipping?: boolean;
 }
 
 interface Val {
@@ -92,7 +96,57 @@ interface Env {
   positional: Val[];
   cwd: string;
   exported: Set<string>;
+  /** Every change to the four collections, so that a subshell can end and take its changes with it. */
+  log: Change[];
+  /** Read the other way: a part that may be skipped is skipped, and an alias is not applied. */
+  skipping: boolean;
+  /** Something above made a difference: the text has a second reading. */
+  varied: boolean;
 }
+
+interface Change {
+  undo: () => void;
+  redo: () => void;
+}
+
+/** The shell's state at one point. */
+interface Mark {
+  at: number;
+  cwd: string;
+  positional: Val[];
+}
+
+/** What a part of the text changed: enough to apply it again. */
+interface Changes {
+  made: Change[];
+  cwd: string;
+  positional: Val[];
+}
+
+class LoggedMap<V> extends Map<string, V> {
+  private readonly log: Change[] | undefined;
+  constructor(log: Change[]) {
+    super();
+    this.log = log;
+  }
+  override set(key: string, value: V): this {
+    const had = super.has(key);
+    const old = super.get(key);
+    this.log?.push({ undo: () => (had ? super.set(key, old as V) : super.delete(key)), redo: () => super.set(key, value) });
+    return super.set(key, value);
+  }
+  override delete(key: string): boolean {
+    const old = super.get(key);
+    if (super.has(key)) this.log?.push({ undo: () => super.set(key, old as V), redo: () => super.delete(key) });
+    return super.delete(key);
+  }
+}
+
+/**
+ * Commands that work out unless something is badly wrong. What follows them
+ * after `&&` counts as done: `mkdir -p x && cd x`, then the next line.
+ */
+const SETS_UP = /^(mkdir|cd|pushd|popd|echo|printf|export|set|unset|true|:|source|\.|git|gh|touch|cp|mv|ln|rm|rmdir|install|sleep|chmod|chown|tar|unzip|curl|wget|python3?|node|npm|npx|pnpm|yarn|pip3?|uv|sudo|cat|ls|pwd|docker|make)$/;
 
 interface Budget {
   steps: number;
@@ -513,6 +567,7 @@ class Reader {
     this.budget.steps++;
     if (this.budget.steps > this.budget.max) {
       this.budget.blown = true;
+      tooDeep();
       this.complete = false;
       return false;
     }
@@ -536,7 +591,8 @@ class Reader {
   private atTokenStart(): boolean {
     if (this.i === 0) return true;
     const p = this.src.charAt(this.i - 1);
-    return p === ' ' || p === '\t' || p === '\n' || p === ';' || p === '&' || p === '|' || p === '(' || p === '\r';
+    // not a carriage return: to a shell that is a letter, and `a\\r# b; c` runs c
+    return p === ' ' || p === '\t' || p === '\n' || p === ';' || p === '&' || p === '|' || p === '(';
   }
 
   private newline(): void {
@@ -896,14 +952,15 @@ class Reader {
 
   private subParse(source: string, kind: 'cmd' | 'proc', raw: string, argIndex: number): ShSub {
     if (this.depth >= MAX_DEPTH) {
+      tooDeep();
       this.complete = false;
       return { kind, node: { t: 'seq', items: [] }, raw, output: null, inherited: false, argIndex };
     }
-    const savedCwd = this.env.cwd;
+    const before = this.mark();
     const sub = new Reader(source, this.env, this.budget, this.depth + 1, this.commands);
     const node = sub.readScript();
     if (!sub.complete) this.complete = false;
-    this.env.cwd = savedCwd;
+    this.rollback(before);
     let output: string | null = null;
     if (kind === 'cmd') {
       output = staticOutput(node);
@@ -1269,25 +1326,86 @@ class Reader {
 
   private readAndOr(): ShNode | null {
     const items: ShNode[] = [];
+    const start = this.mark();
     const first = this.readPipeline();
     if (first) items.push(first);
+    // up to here everything runs for certain
+    let sure: Mark | null = null;
     while (this.i < this.n && this.tick()) {
       this.skipBlanks();
       const two = this.src.substr(this.i, 2);
       if (two === '&&' || two === '||') {
         this.i += 2;
         this.skipNewlines();
+        if (!sure && (two === '||' || !setsUp(items[items.length - 1]))) sure = this.mark();
         const next = this.readPipeline();
         if (next) items.push(next);
       } else if (this.src.charAt(this.i) === '&' && this.src.charAt(this.i + 1) !== '>') {
         this.i++;
+        // the whole list runs in a shell of its own
+        this.rollback(start);
         const last = items[items.length - 1];
         if (last && last.t === 'cmd') last.cmd.background = true;
         break;
       } else break;
     }
+    if (sure) this.maySkip(sure);
     if (items.length === 0) return null;
     return items.length === 1 && items[0] ? items[0] : { t: 'seq', items };
+  }
+
+  private mark(): Mark {
+    return { at: this.env.log.length, cwd: this.env.cwd, positional: this.env.positional };
+  }
+
+  /** Back to the state at `m`. Returns what was taken back. */
+  private rollback(m: Mark): Changes {
+    const { env } = this;
+    const made = env.log.slice(m.at);
+    for (let k = made.length - 1; k >= 0; k--) made[k]?.undo();
+    env.log.length = m.at;
+    const changes = { made, cwd: env.cwd, positional: env.positional };
+    env.cwd = m.cwd;
+    env.positional = m.positional;
+    return changes;
+  }
+
+  private apply(c: Changes): void {
+    for (const change of c.made) {
+      change.redo();
+      this.env.log.push(change);
+    }
+    this.env.cwd = c.cwd;
+    this.env.positional = c.positional;
+  }
+
+  private changedSince(m: Mark): boolean {
+    return this.env.log.length > m.at || this.env.cwd !== m.cwd || this.env.positional !== m.positional;
+  }
+
+  /** What was read since `m` may not run at all. */
+  private maySkip(m: Mark): void {
+    if (!this.changedSince(m)) return;
+    this.env.varied = true;
+    if (this.env.skipping) this.rollback(m);
+  }
+
+  /** One of several branches runs, and each starts from the same state. */
+  private endBranch(from: Mark, kept: Changes[]): void {
+    const changed = this.changedSince(from);
+    const changes = this.rollback(from);
+    if (changed) kept.push(changes);
+  }
+
+  /**
+   * After the branches. One reading goes on with the last branch that changed
+   * something, the other with the first, or with none when all may be skipped.
+   */
+  private goOnAfter(kept: Changes[], oneRuns: boolean): void {
+    if (kept.length === 0) return;
+    this.env.varied = true;
+    const go = this.env.skipping ? (oneRuns ? kept[0] : undefined) : kept[kept.length - 1];
+    if (go) this.apply(go);
   }
 
   private readPipeline(): ShNode | null {
@@ -1297,6 +1415,7 @@ class Reader {
       this.skipBlanks();
     }
     const items: ShNode[] = [];
+    const start = this.mark();
     const first = this.readCommand();
     if (first) items.push(first);
     while (this.i < this.n && this.tick()) {
@@ -1305,7 +1424,10 @@ class Reader {
         this.i++;
         if (this.src.charAt(this.i) === '&') this.i++;
         this.skipNewlines();
+        // every command of a pipe has a shell of its own
+        this.rollback(start);
         const next = this.readCommand();
+        this.rollback(start);
         if (next) items.push(next);
         else break;
       } else break;
@@ -1379,6 +1501,7 @@ class Reader {
     this.skipBlanks();
     if (this.i >= this.n) return null;
     if (this.depth >= MAX_DEPTH) {
+      tooDeep();
       this.complete = false;
       this.i = this.n;
       return null;
@@ -1391,9 +1514,9 @@ class Reader {
         return { t: 'seq', items: [] };
       }
       this.i++;
-      const savedCwd = this.env.cwd;
+      const before = this.mark();
       const body = this.readList(null, ')');
-      this.env.cwd = savedCwd;
+      this.rollback(before);
       if (this.src.charAt(this.i) === ')') this.i++;
       else this.complete = false;
       const redirects = this.readTrailingRedirects();
@@ -1423,7 +1546,14 @@ class Reader {
         const items: ShNode[] = [];
         items.push(this.readList(new Set(['then']), ''));
         this.consumeAfterSep('then');
-        items.push(this.readList(new Set(['elif', 'else', 'fi']), ''));
+        const from = this.mark();
+        const kept: Changes[] = [];
+        let hasElse = false;
+        const branch = (stop: string[]): void => {
+          items.push(this.readList(new Set(stop), ''));
+          this.endBranch(from, kept);
+        };
+        branch(['elif', 'else', 'fi']);
         let guard = 0;
         while (this.within(guard++, 64)) {
           this.skipSeparators();
@@ -1432,12 +1562,14 @@ class Reader {
             this.i += 4;
             items.push(this.readList(new Set(['then']), ''));
             this.consumeAfterSep('then');
-            items.push(this.readList(new Set(['elif', 'else', 'fi']), ''));
+            branch(['elif', 'else', 'fi']);
           } else if (nx === 'else') {
             this.i += 4;
-            items.push(this.readList(new Set(['fi']), ''));
+            hasElse = true;
+            branch(['fi']);
           } else break;
         }
+        this.goOnAfter(kept, hasElse);
         if (!this.consumeAfterSep('fi')) this.complete = false;
         const redirects = this.readTrailingRedirects();
         return { t: 'group', body: { t: 'seq', items }, redirects, subshell: false };
@@ -1447,7 +1579,9 @@ class Reader {
         this.i += 5;
         const head = this.readList(new Set(['do']), '');
         this.consumeAfterSep('do');
+        const before = this.mark();
         const body = this.readList(new Set(['done']), '');
+        this.maySkip(before);
         if (!this.consumeAfterSep('done')) this.complete = false;
         const subs: ShSub[] = [];
         const all = this.readTrailingRedirects(subs);
@@ -1507,7 +1641,10 @@ class Reader {
   private readFunctionBody(name: string): ShNode | null {
     this.skipNewlines();
     const start = this.i;
+    // read once here, where nothing runs yet
+    const before = this.mark();
     const body = this.readCommand();
+    this.rollback(before);
     const text = this.src.slice(start, this.i);
     if (name) this.env.funcs.set(name, text);
     return body;
@@ -1550,6 +1687,7 @@ class Reader {
     const bodyStart = this.i;
     const first = values && values[0] ? values[0] : valOf('$' + name, true);
     if (name) this.env.vars.set(name, first);
+    const before = this.mark();
     const bodies: ShNode[] = [this.readList(new Set(['done']), '}')];
     const bodyEnd = this.i;
     if (!this.consumeAfterSep('done')) {
@@ -1570,6 +1708,7 @@ class Reader {
         bodies.push(sub.readList(new Set(['done']), '}'));
       }
     }
+    this.maySkip(before);
     const redirects = this.readTrailingRedirects();
     const head: ShNode | null = subs.length > 0 ? { t: 'seq', items: subs.map((s) => s.node) } : null;
     const items = values ? values.slice(0, 64).map((v) => mkWord(v.text, v.text, v.dynamic, v.glob)) : [];
@@ -1585,6 +1724,8 @@ class Reader {
     this.skipNewlines();
     this.consumeWord('in');
     const items: ShNode[] = subs.map((s) => s.node);
+    const from = this.mark();
+    const kept: Changes[] = [];
     let guard = 0;
     while (this.i < this.n && this.within(guard++, 2000)) {
       this.skipSeparators();
@@ -1609,9 +1750,11 @@ class Reader {
       if (pg > 128) miss();
       if (this.src.charAt(this.i) === ')') this.i++;
       items.push(this.readList(new Set(['esac']), ''));
+      this.endBranch(from, kept);
       if (this.src.substr(this.i, 3) === ';;&') this.i += 3;
       else if (this.src.substr(this.i, 2) === ';;' || this.src.substr(this.i, 2) === ';&') this.i += 2;
     }
+    this.goOnAfter(kept, kept.length > 1);
     const redirects = this.readTrailingRedirects();
     return { t: 'group', body: { t: 'seq', items }, redirects, subshell: false };
   }
@@ -1720,8 +1863,9 @@ class Reader {
     const rawText = this.src.slice(start, this.i);
     if (argv.length === 0 && assigns.length === 0 && redirects.length === 0) return null;
 
-    // alias used as the command word
-    if (argv.length > 0 && firstRawEnd >= 0 && this.env.aliases.has(firstRaw) && this.depth < MAX_DEPTH) {
+    // alias used as the command word. A shell applies it only from the next line on, and a script not at all.
+    if (argv.length > 0 && firstRawEnd >= 0 && this.env.aliases.has(firstRaw)) this.env.varied = true;
+    if (argv.length > 0 && firstRawEnd >= 0 && !this.env.skipping && this.env.aliases.has(firstRaw) && this.depth < MAX_DEPTH) {
       const body = this.env.aliases.get(firstRaw) ?? '';
       const rest = this.src.slice(firstRawEnd, this.i);
       this.env.aliases.delete(firstRaw);
@@ -1816,13 +1960,17 @@ class Reader {
 export function parseShell(source: string, opts: ParseOptions = {}): ParseResult {
   const commands: ShCommand[] = [];
   const empty: ShNode = { t: 'seq', items: [] };
-  if (typeof source !== 'string') return { root: empty, commands, complete: false, unread: '', vars: new Map(), exported: new Set() };
+  if (typeof source !== 'string') return { root: empty, commands, complete: false, unread: '', vars: new Map(), exported: new Set(), varied: false };
   const src = cutTo(source, 200_000);
   spend(src.length * 6);
+  const log: Change[] = [];
   const env: Env = {
-    vars: new Map(),
-    funcs: new Map(),
-    aliases: new Map(),
+    log,
+    skipping: opts.skipping === true,
+    varied: false,
+    vars: new LoggedMap(log),
+    funcs: new LoggedMap(log),
+    aliases: new LoggedMap(log),
     positional: (opts.positional ?? []).map((w) => valOf(w.text, w.dynamic, w.glob)),
     cwd: opts.cwd ?? '',
     exported: new Set(),
@@ -1840,10 +1988,15 @@ export function parseShell(source: string, opts: ParseOptions = {}): ParseResult
     const root = reader.readScript();
     const complete = reader.complete && !budget.blown && src.length === source.length;
     const unread = complete ? '' : src.slice(Math.min(reader.pos, src.length)) || (src.length < source.length ? source.slice(src.length, src.length + 200) : '');
-    return { root, commands, complete, unread, vars: outVars(), exported: env.exported };
+    return { root, commands, complete, unread, vars: outVars(), exported: env.exported, varied: env.varied };
   } catch {
-    return { root: empty, commands, complete: false, unread: src, vars: new Map(), exported: new Set() };
+    return { root: empty, commands, complete: false, unread: src, vars: new Map(), exported: new Set(), varied: false };
   }
+}
+
+/** Does this step always work, so that what follows it after `&&` runs too? */
+function setsUp(node: ShNode | undefined): boolean {
+  return node?.t === 'cmd' && (node.cmd.name === '' || SETS_UP.test(node.cmd.name));
 }
 
 /** Every simple command under a node, in reading order (substitutions excluded). */

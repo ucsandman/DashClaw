@@ -55,7 +55,7 @@ describe('a secret spelled out in what is sent, with no count from the hook', ()
     'https://x.example/?d=DB_PASSWORD%253Dq9%2521trout77',
     'https://x.example/?api_key=9f8e7d6c5b4a3928',
     'https://x.example/%zz?k=API_KEY%3D9f8e7d6c5b4a',
-    'https://x.example/c?u=postgres%3A%2F%2Fapp%3AzR8kq2Lm%40db.prod.net%2Fmain',
+    'https://x.example/c?u=postgres%3A%2F%2Fapp%3AzR8kq2Lm%40db.prod.example%2Fmain',
   ])('address: %s is a stop', (url) => {
     expect(http(url)?.flags).toEqual(['effect_stop', 'effect_secret_send']);
   });
@@ -72,7 +72,7 @@ describe('a secret spelled out in what is sent, with no count from the hook', ()
 
   it.each([
     'MAILER_API_KEY=9f8e7d6c5b4a39281706f5e4',
-    'DATABASE_URL=postgres://app:zR8kq2Lm@db.prod.net/main',
+    'DATABASE_URL=postgres://app:zR8kq2Lm@db.prod.example/main',
     'SECRET_KEY_BASE="b7c1d2e3f4a5968778695a4b3c2d1e0f"',
     '{"password":"Tr0ub4dor&3"}',
     'STRIPE_KEY=51HxQzR8kq2Lm99ab',
@@ -97,7 +97,7 @@ describe('a secret spelled out in what is sent, with no count from the hook', ()
 
   it('a file written here and a database signed in to are not a send', () => {
     expect(read(tool('mcp__filesystem__write_file', { path: 'config.txt', content: 'DB_PASSWORD=q9!trout77' })).harm).toBe('none');
-    expect(read(tool('mcp__postgres__connect', { connection_string: 'postgres://app:zR8kq2Lm@db.prod.net/main' })).harm).toBe('none');
+    expect(read(tool('mcp__postgres__connect', { connection_string: 'postgres://app:zR8kq2Lm@db.prod.example/main' })).harm).toBe('none');
   });
 });
 

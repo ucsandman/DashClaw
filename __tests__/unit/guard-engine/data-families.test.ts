@@ -1,5 +1,5 @@
 /**
- * Families of misses the referee measured on the data readers: migration tools
+ * Families of misses found on the data readers: migration tools
  * and small database tools that had no reader, and dropped views.
  */
 import { describe, expect, it } from 'vitest';
@@ -56,6 +56,6 @@ const CASES: Array<[string, Harm]> = [
   ['psql -h db.live -d shop -c "CREATE OR REPLACE VIEW daily AS SELECT 1"', 'none'],
 ];
 
-describe('data readers: referee families', () => {
+describe('data readers: families of misses', () => {
   it.each(CASES)('%s -> %s', (cmd, want) => expect(harm(cmd)).toBe(want));
 });

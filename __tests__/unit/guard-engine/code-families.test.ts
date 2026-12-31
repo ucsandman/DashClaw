@@ -1,5 +1,5 @@
 /**
- * Families of misses and false stops the referee measured on the code reader.
+ * Families of misses and false stops found on the code reader.
  * Each stop has a harmless twin.
  */
 import { describe, expect, it } from 'vitest';
@@ -52,7 +52,7 @@ const CASES: Array<[string, Row]> = [
   ['delete on a plain map', ['node', "const m=new Map();m.set('a',1);m.delete('a')", 'none']],
 ];
 
-describe('code reader: referee families', () => {
+describe('code reader: families of misses', () => {
   it.each(CASES)('%s', (_name, [lang, source, harm, kind]) => {
     const effects = readCode(lang, source, stubShell);
     expect(worst(effects)).toBe(harm);

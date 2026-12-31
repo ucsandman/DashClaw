@@ -31,7 +31,7 @@ import { eff } from './fs';
 import { classifyPath, isSecretPath, normalizePath } from './targets';
 import { type Setting, bigFleet, doorEffects, spendsMoney } from './unknown';
 import { SMALL_NOUNS, WHOLE_NOUNS as ANY_WHOLE, singular as oneOf } from './words';
-import { cutTo, firstOf, metered, miss, pastSqlComments, spend, workState } from './work';
+import { cutTo, firstOf, metered, miss, pastSqlComments, spend, tooDeep, workState } from './work';
 
 const MAX_ENTRIES = 4000;
 const MAX_TEXT = 16_384;
@@ -62,7 +62,8 @@ function obj(v: unknown): Record<string, unknown> | null {
 }
 
 function walk(value: unknown, key: string, out: Entry[], depth: number): void {
-  if (out.length >= MAX_ENTRIES || depth > 40) return miss();
+  if (depth > 40) return tooDeep();
+  if (out.length >= MAX_ENTRIES) return miss();
   if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
     out.push({ key, value });
     return;
@@ -945,14 +946,21 @@ function patchFileEffects(path: string, op: unknown, paths: string[], content: s
   const known = new Set(all);
   const own = new Map<string, string[]>([[path, []]]);
   let at = path;
-  for (const line of (content ?? '').split('\n')) {
+  let twice = false;
+  for (const [k, line] of (content ?? '').split('\n').entries()) {
     const head = line.startsWith('*** ') ? line.slice(4) : '';
+    // a file whose own text has such a line: then nobody can tell whose lines the next ones are
+    if (head !== '' && known.has(head) && own.has(head) && k > 0) twice = true;
     if (head !== '' && known.has(head) && !own.has(head)) {
       at = head;
       own.set(head, []);
     } else own.get(at)?.push(line);
   }
   const out: Effect[] = [];
+  if (twice) {
+    miss();
+    for (const p of all) out.push(...analyzeFileWrite(p, content, live(content)).effects.filter((e) => e.harm === 'stop'));
+  }
   for (const p of all) {
     const lines = own.get(p)?.join('\n');
     if (p === path && op === 'delete') out.push(...deleteFileEffects(p));

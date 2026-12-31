@@ -592,7 +592,7 @@ function makeRecipes(content: string, target?: string, tabs = true): string {
  * `target` narrows a Makefile or package.json to one entry.
  */
 export function scriptEffects(path: string, content: string, ctx: EngineCtx, target?: string): Effect[] | null {
-  if (ctx.depth > 12) return [eff('exec_opaque', 'gray', 'wrap.script.too_deep', base(path), { sure: false })];
+  if (ctx.depth > 12) return [eff('exec_opaque', 'stop', 'wrap.script.too_deep', base(path), { sure: false })];
   const lang = langOfPath(path, content);
   const shellCb = (c: string): Effect[] => ctx.shell(c, { ...ctx, stdinText: null, stdinPaths: null, upstream: [] });
   const inner: EngineCtx = { ...ctx, stdinText: null, stdinPaths: null, upstream: [] };
@@ -641,7 +641,17 @@ export function scriptEffects(path: string, content: string, ctx: EngineCtx, tar
         }
         return out;
       } catch {
-        return [];
+        // cut at the client's limit, or only the lines that an edit adds
+        miss();
+        const start = content.search(/"scripts"\s{0,20}:\s{0,20}\{/);
+        const end = start < 0 ? -1 : content.indexOf('}', start);
+        const part = start < 0 ? content : content.slice(content.indexOf('{', start) + 1, end < 0 ? undefined : end);
+        const out: Effect[] = [];
+        for (const m of firstOf([...part.matchAll(/"([^"\\\n]{1,100})"\s{0,20}:\s{0,20}("(?:[^"\\\n]|\\.)*")/g)], 200)) {
+          if (target && ![`pre${target}`, target, `post${target}`].includes(m[1] ?? '')) continue;
+          for (const e of ctx.shell(JSON.parse(m[2] ?? '""') as string, inner)) if (e.harm === 'stop') out.push(e);
+        }
+        return out;
       }
     }
     case 'notebook': {
@@ -1480,7 +1490,7 @@ function serveFolder(name: string, argv: Word[]): Effect | null {
 }
 
 export function readWrapper(name: string, argv: Word[], cmd: ShCommand, ctx: EngineCtx): WrapResult | null {
-  if (ctx.depth > 16) return { effects: [eff('exec_opaque', 'gray', 'wrap.too_deep', name, { sure: false })] };
+  if (ctx.depth > 16) return { effects: [eff('exec_opaque', 'stop', 'wrap.too_deep', name, { sure: false })] };
   const deeper: EngineCtx = { ...ctx, depth: ctx.depth + 1 };
 
   followDownloads(name, argv, cmd, ctx);

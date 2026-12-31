@@ -1,5 +1,5 @@
 /**
- * Round two, builder "seams": what falls between the parts. Programs that
+ * Second round, the seams: what falls between the parts. Programs that
  * arrive on standard input, script files written and then run, commands hidden
  * in options, stores emptied from a listing, consoles, connected tools whose
  * arguments carry a command or a statement under any name, and short texts

@@ -14,8 +14,12 @@
  * outermost entry point.
  */
 
-/** About 100 ms of reading on an ordinary machine. A long script (8 KB) needs a fifth of it. */
-export const MAX_WORK = 600_000;
+/**
+ * About a quarter of a second of reading on an ordinary machine. The longest
+ * command a client sends (32 KB) needs a third of it, a loop over a few dozen
+ * names with scripts in it about half. What needs more is held as unread.
+ */
+export const MAX_WORK = 1_600_000;
 
 export class OutOfWork extends Error {}
 /** Made once: a stack trace for each reader that has to stop would cost more than the reading. */
@@ -26,9 +30,10 @@ interface Work {
   steps: number;
   over: boolean;
   missed: boolean;
+  deep: boolean;
 }
 
-const now: Work = { nest: 0, steps: 0, over: false, missed: false };
+const now: Work = { nest: 0, steps: 0, over: false, missed: false, deep: false };
 
 /** Take `n` steps off the allowance. Throws when it is used up, and keeps throwing until the act ends. */
 export function spend(n: number): void {
@@ -39,6 +44,12 @@ export function spend(n: number): void {
     now.missed = true;
     throw STOP_READING;
   }
+}
+
+/** Commands nested so deep that the innermost ones were not read. No honest command does that. */
+export function tooDeep(): void {
+  now.missed = true;
+  now.deep = true;
 }
 
 /** Something in this act was not read. */
@@ -61,8 +72,8 @@ export function cutTo(text: string, n: number): string {
 }
 
 /** Whether the allowance ran out, whether something was missed, the steps used, and whether another entry point asked. */
-export function workState(): { over: boolean; missed: boolean; steps: number; nested: boolean } {
-  return { over: now.over, missed: now.missed, steps: now.steps, nested: now.nest > 1 };
+export function workState(): { over: boolean; missed: boolean; deep: boolean; steps: number; nested: boolean } {
+  return { over: now.over, deep: now.deep, missed: now.missed, steps: now.steps, nested: now.nest > 1 };
 }
 
 /** Run one entry point. Entry points call each other: only the outermost one starts the count. */
@@ -71,6 +82,7 @@ export function metered<T>(run: () => T): T {
     now.steps = 0;
     now.over = false;
     now.missed = false;
+    now.deep = false;
   }
   now.nest++;
   try {

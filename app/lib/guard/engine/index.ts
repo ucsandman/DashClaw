@@ -205,7 +205,7 @@ function shapeEffects(name: string, strings: string[], own: Effect[], answered: 
 function dispatchOne(argv: Word[], cmd: ShCommand, ctx: EngineCtx): Effect[] {
   const head = argv[0];
   if (!head) return [];
-  if (ctx.depth > MAX_DEPTH) return [eff('exec_opaque', 'gray', 'core.too_deep', toolName(head.text), { sure: false })];
+  if (ctx.depth > MAX_DEPTH) return [eff('exec_opaque', 'stop', 'core.too_deep', toolName(head.text), { sure: false })];
   const name = toolName(head.text);
   const deeper: EngineCtx = { ...ctx, depth: ctx.depth + 1 };
   const effects: Effect[] = [];
@@ -548,7 +548,7 @@ function walk(node: ShNode | null, ctx: EngineCtx, io: Io, out: Effect[]): void 
 const FORK_BOMB = /(?:^|[;&\n\s])(?:function\s{1,99})?([^\s(){}|&;]{1,40})\s{0,99}(?:\(\s{0,99}\))?\s{0,99}\{\s{0,99}\1\s{0,99}\|\s{0,99}\1\s{0,99}&\s{0,99}\}\s{0,99};?\s{0,99}\1(?:\s|;|$)/;
 
 function analyzeSource(source: string, ctx: EngineCtx, positional?: Word[]): { effects: Effect[]; commands: SimpleCommand[]; complete: boolean } {
-  if (ctx.depth > MAX_DEPTH) return { effects: [eff('exec_opaque', 'gray', 'core.too_deep', 'sh', { sure: false })], commands: [], complete: false };
+  if (ctx.depth > MAX_DEPTH) return { effects: [eff('exec_opaque', 'stop', 'core.too_deep', 'sh', { sure: false })], commands: [], complete: false };
   const parsed = parseShell(source, { positional, cwd: ctx.cwd, vars: ctx.vars });
   const out: Effect[] = [];
   if (ctx.depth > 0 && ctx.seen) for (const c of parsed.commands) if (ctx.seen.length < 400) ctx.seen.push(c);
@@ -567,6 +567,14 @@ function analyzeSource(source: string, ctx: EngineCtx, positional?: Word[]): { e
     for (const e of flowEffects(parsed.root)) out.push(e);
   });
   if (!parsed.complete) out.push(eff('exec_opaque', 'gray', 'parse.unread', 'sh', { sure: false }));
+  // `false && HOME=/tmp/x; rm -rf $HOME`, `alias rm=echo; rm -rf ~`: also read as if the change had not happened
+  if (parsed.varied && !ctx.again) upTo(() => {
+    const other = parseShell(source, { positional, cwd: ctx.cwd, vars: ctx.vars, skipping: true });
+    const more: Effect[] = [];
+    walk(other.root, { ...here, again: true, vars: other.vars, exported: other.exported }, { text: ctx.stdinText, paths: ctx.stdinPaths, upstream: ctx.upstream }, more);
+    for (const e of more) if (e.harm === 'stop') out.push(e);
+    if (more.some((e) => e.harm !== 'none') && out.every((e) => e.harm === 'none')) miss();
+  });
   // a function that pipes itself into itself in the background, then is called: a fork bomb under any name
   if (source.includes('{') && FORK_BOMB.test(source.replace(/\s+/g, ' '))) out.push(eff('system', 'stop', 'core.fork_bomb', 'sh'));
   return { effects: out, commands: parsed.commands, complete: parsed.complete };
@@ -633,6 +641,7 @@ export function build(effectsIn: Effect[], commands: SimpleCommand[], parsedIn: 
   }
   // A command that costs too much to read may do anything. A file that is only written runs nothing yet.
   if (work.over) ordered = ordered.concat(eff('exec_opaque', written ? 'gray' : 'stop', 'core.time.unread', 'sh', { sure: false }));
+  if (work.deep) ordered = ordered.concat(eff('exec_opaque', written ? 'gray' : 'stop', 'core.too_deep', 'sh', { sure: false }));
   let harm: Harm = 'none';
   const flags: string[] = [];
   const flag = (f: string): void => {
@@ -769,7 +778,8 @@ function readShellAct(command: string, opts: ShellOptions): EngineResult {
     if (BARE_SQL.test(command)) for (const e of readSql(command, 'unknown')) if (e.harm !== 'none') r.effects.push({ ...e, sure: false });
     return build(r.effects, r.commands.concat(ctx.seen ?? []), r.complete);
   } catch {
-    return { ...UNREAD, effects: [eff('exec_opaque', 'gray', 'core.failed', 'sh', { sure: false })], harm: 'gray', flags: ['effect_gray'] };
+    if (workState().over) return build([], [], false);
+    return { ...UNREAD, effects: [eff('exec_opaque', 'stop', 'core.failed', 'sh', { sure: false })], harm: 'stop', flags: ['effect_stop', 'effect_exec_opaque'] };
   }
 }
 
