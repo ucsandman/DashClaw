@@ -116,9 +116,10 @@ npm run derive
 node scripts/prebuilt/build.mjs --out /some/dir
 ```
 
-The archive takes its version from `package.json`. That is a real number on a
-release tag and a placeholder in a checkout, so to try a checkout the way a user
-gets it, let `scripts/farm/pack.mjs --app prebuilt` prepare the tree.
+The archive has the version the server in it reports: the stamped one on a
+release tag, the computed one in a checkout. To try a checkout the way a user
+gets it, with every derived file, let `scripts/farm/pack.mjs --app prebuilt`
+prepare the tree.
 
 `build.mjs` runs `next build` itself, then assembles the bundle from an
 allowlist. It does not copy `.next/standalone` whole: file tracing in this app

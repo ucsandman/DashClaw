@@ -424,10 +424,21 @@ function gitRevision(tree) {
   return process.env.GITHUB_SHA ?? null;
 }
 
+/**
+ * The version the built server reports. next.config.js asks the same resolver,
+ * and the CLI refuses a server that answers with another version than the
+ * bundle it unpacked. In a plain checkout package.json holds a placeholder.
+ */
+export function bundleVersion(tree) {
+  const resolver = join(tree, 'scripts', 'release', 'lib', 'versions.cjs');
+  if (!existsSync(resolver)) return readJson(join(tree, 'package.json')).version;
+  return createRequire(resolver)(resolver).resolveVersions(tree).versions.platform;
+}
+
 export async function buildPrebuilt(options) {
   const { tree, target } = options;
   const pkg = readJson(join(tree, 'package.json'));
-  const version = pkg.version;
+  const version = bundleVersion(tree);
   const nextPkg = readJson(join(tree, 'node_modules', 'next', 'package.json'));
   const hostTarget = `${process.platform}-${process.arch}`;
   const targetName = target === 'any' ? 'any' : hostTarget;
@@ -458,6 +469,8 @@ export async function buildPrebuilt(options) {
   for (const name of ['server.js', 'package.json', '.next', 'node_modules']) {
     cpSync(join(standalone, name), join(stage, name), { recursive: true });
   }
+  const stagedPkg = join(stage, 'package.json');
+  writeFileSync(stagedPkg, `${JSON.stringify({ ...readJson(stagedPkg), version }, null, 2)}\n`);
   cpSync(join(tree, '.next', 'static'), join(stage, '.next', 'static'), { recursive: true });
 
   // 2. public/
