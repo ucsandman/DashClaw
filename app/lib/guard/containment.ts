@@ -10,7 +10,7 @@
  *    allow_contained (negotiation converts to require_approval — version skew
  *    only tightens).
  */
-import { classifyAct } from './evidence';
+import { classifyAct, NON_DATABASE_EFFECT_FLAGS } from './evidence';
 import type { GuardEvalContext } from './types';
 import type { GuardAccumulator } from './evaluate';
 
@@ -29,15 +29,6 @@ export const DB_REF_PREFIX = 'dashclaw/contained-db-';
 // the shell classifier grades them 'apply'.
 const GIT_NETWORK_RE = /\bgit\s+(push|pull|fetch)\b/i;
 
-// Evidence flags that disqualify a `database` shell act from db containment:
-// each one names an effect the ephemeral branch does NOT contain. `ddl` and
-// `whereless` are deliberately absent — those are exactly the acts containment
-// exists for (RFC 2026-09-04, Eligibility).
-const DB_DISQUALIFYING_FLAGS = [
-  'destructive', 'secret_exposure', 'remote_exec', 'vcs_dangerous',
-  'deploy', 'privilege', 'sensitive_path', 'device_write', 'protected_target',
-];
-
 export function isContainableAct(context: GuardEvalContext): { eligible: boolean; basis: string } {
   const act = context.act as { kind?: string; command?: string } | undefined;
   if (!act || typeof act !== 'object') return { eligible: false, basis: 'no act attached' };
@@ -51,9 +42,11 @@ export function isContainableAct(context: GuardEvalContext): { eligible: boolean
   if (!cls) return { eligible: false, basis: 'unclassifiable shell act' };
   // Database shell acts, checked BEFORE the file-ops rule: the classifier's
   // `database` flag proves the effect lands in Postgres, which the branch
-  // contains — as long as the act carries no OTHER effect class.
+  // contains — as long as the act carries no OTHER effect class. `ddl` and
+  // `whereless` are deliberately not on that list: those are exactly the acts
+  // containment exists for (RFC 2026-09-04, Eligibility).
   if (cls.flags.includes('database')) {
-    const blocking = cls.flags.filter((f) => DB_DISQUALIFYING_FLAGS.includes(f));
+    const blocking = cls.flags.filter((f) => NON_DATABASE_EFFECT_FLAGS.includes(f));
     if (blocking.length > 0) {
       return { eligible: false, basis: `database act carries non-database effects [${blocking.join(',')}]` };
     }
