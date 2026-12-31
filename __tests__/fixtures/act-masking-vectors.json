@@ -106,7 +106,7 @@
     "strings": ["a.js", "src/a.mjs", "a.cjs", "C:\\w\\a.TS", "a.tsx", "a.d.ts", "main.go", "a.vue", "a.html", "a.htm"],
     "commands": ["a.sh", "a.rb", "a.php", "a.pl", "a.py", "Makefile", "Dockerfile", ".github/workflows/ci.yml", "a.js.sh", "js", ""],
     "masked": [
-      { "text": "const token = `abc;d&f`;", "masked": "const token = `[REDACTED]`;" },
+      { "text": "\nconst token = `abc;d&f`;", "masked": "\nconst token = `[REDACTED]`;" },
       { "text": "\nexport let password=`abc;d&f`", "masked": "\nexport let password=`[REDACTED]`" },
       { "text": "\npassword=`abc;d&f`", "masked": "\npassword=`[REDACTED]`" },
       { "text": "\nconst accessToken: string = 1; secret = `abc;d&f`;", "masked": "\nconst accessToken: string = 1; secret = `[REDACTED]`;" },
@@ -139,6 +139,8 @@
       "<a title=\"\ntoken=`x\" onclick=reboot() b=`c`>",
       "token=`reboot`')",
       "token=`reboot`",
+      "let token=`reboot`",
+      "export const token = `reboot`",
       "\nrun(`x`); token = `reboot`"
     ]
   },

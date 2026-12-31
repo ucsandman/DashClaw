@@ -110,17 +110,16 @@ const BACKTICK_STRING_FILE_RE = /\.(?:[cm]?[jt]sx?|go|vue|svelte|astro|html?)$/i
 const BACKTICK_VALUE_RE = /((?:password|token|secret)[ \t]*=[ \t]*)`(?!(?:as|extends|implements|in|instanceof|is|of|satisfies|then)(?![a-z0-9_])|[-\s()[\]},;.?:&|=<>+*/%^!])(?:[^`\\"'<>{*\r\n]|\*(?!\/)|\\(?![`\r\n]))+`/gi;
 // What may stand before the key: no quote, slash or other backtick, or a // comment.
 const BACKTICK_LEAD_RE = /^(?:[ \t]*\/\/[^"'`]*|[^"'`/]*)$/;
-const DECLARATION_RE = /^[ \t]*(?:export[ \t]+)?(?:const|let|var)[ \t]/;
 
 /**
  * Mask backtick strings in source code. In `run('token=...')` the backtick belongs
- * to a shell command, and an excerpt may start in the middle of one, so on its first
- * line only a declaration counts.
+ * to a shell command, and an excerpt may start in the middle of one, so its first
+ * line stays as it is.
  */
 function scrubBacktickValues(text) {
   let continued = false;
   return text.split('\n').map((line, at) => {
-    const skip = continued || (at === 0 && !DECLARATION_RE.test(line));
+    const skip = continued || at === 0;
     continued = /\\\r?$/.test(line);
     if (skip) return line;
     return line.replace(BACKTICK_VALUE_RE, (match, key, index) =>

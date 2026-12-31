@@ -162,13 +162,12 @@ _SCRUB_BACKTICK_PATTERN = re.compile(
     r"(?:[^`\\\"'<>{*\r\n]|\*(?!/)|\\(?![`\r\n]))+`", re.IGNORECASE)
 # What may stand before the key: no quote, slash or other backtick, or a // comment.
 _BACKTICK_LEAD_PATTERN = re.compile(r"(?:[ \t]*//[^\"'`]*|[^\"'`/]*)\Z")
-_DECLARATION_PATTERN = re.compile(r"[ \t]*(?:export[ \t]+)?(?:const|let|var)[ \t]")
 
 
 def _scrub_backtick_values(text):
     """Mask backtick strings in source code. In `run('token=...')` the backtick
-    belongs to a shell command, and an excerpt may start in the middle of one, so on
-    its first line only a declaration counts.
+    belongs to a shell command, and an excerpt may start in the middle of one, so
+    its first line stays as it is.
     Node parity: sdk/dashclaw.js scrubBacktickValues."""
     def mask(match):
         lead = _BACKTICK_LEAD_PATTERN.match(match.string[:match.start()])
@@ -176,7 +175,7 @@ def _scrub_backtick_values(text):
 
     lines, continued = [], False
     for at, line in enumerate(text.split("\n")):
-        skip = continued or (at == 0 and not _DECLARATION_PATTERN.match(line))
+        skip = continued or at == 0
         continued = line.endswith(("\\", "\\\r"))
         lines.append(line if skip else _SCRUB_BACKTICK_PATTERN.sub(mask, line))
     return "\n".join(lines)
