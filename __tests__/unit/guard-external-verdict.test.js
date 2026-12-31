@@ -604,6 +604,18 @@ describe('external verdict applicability scope (action_type allowlist)', () => {
     expect(persistedContext(sql)._external_verdict.regime).toBe('external+local');
   });
 
+  it('asks a provider about every part of a compound database command, not only the worst', async () => {
+    providerAnswers('deny');
+    mockGetSettings.mockResolvedValue(settingsRows({ ...PROVIDER_SETTINGS, EXTERNAL_VERDICT_ACTION_TYPES: 'spend' }));
+    const sql = createSqlMock({ taggedResponses: [[]] });
+    const act = { kind: 'shell', command: 'vercel domains buy x.com && psql -c "select 1; delete from users"' };
+    const result = await evaluateGuard('org_1', ctx({ action_type: 'other', act }), sql);
+    expect(persistedContext(sql).action_type).toBe('security');
+    expect(mockSafeFetch).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(mockSafeFetch.mock.calls[0])).toContain('\\"action_type\\":\\"spend\\"');
+    expect(result.decision).toBe('block');
+  });
+
   it('scoped provider + act with no action_type → out of scope (a provider governs only what it declared)', async () => {
     providerAnswers('deny');
     mockGetSettings.mockResolvedValue(settingsRows(SCOPED_SETTINGS));

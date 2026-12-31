@@ -10,7 +10,7 @@ import { computeActContentHash } from '../act-content-hash';
 import { commandShapeKey } from '../policy-shapes';
 import { DECISION_SEVERITY, sevOf } from './internal';
 import type { GuardSql, GuardEvalContext, PolicyRow, PolicyRules, PolicyResult, Preliminary } from './types';
-import { evaluatePolicy, evaluateWebhookPolicy } from './policy';
+import { evaluatePolicy, evaluateWebhookPolicy, otherActionTypes } from './policy';
 import { getCalibrationRuntime, getHasLivePlan } from './caches';
 import { classifyDeviation, summarizeAct } from './deviation';
 import type { DeviationFinding, LivePlanStep } from './deviation';
@@ -244,12 +244,16 @@ export async function runDeviationCheck(
         : [],
       act_summary: summarizeAct(context.act),
     };
-    const finding = classifyDeviation({
-      planId: live.plan_id,
-      steps: live.steps as unknown as LivePlanStep[],
-      observed,
-      grantedStepId: planGrant?.step_id ?? null,
+    const steps = live.steps as unknown as LivePlanStep[];
+    const deviation = (action_type: string | null) => classifyDeviation({
+      planId: live.plan_id, steps, observed: { ...observed, action_type }, grantedStepId: planGrant?.step_id ?? null,
     });
+    let finding = deviation(observed.action_type);
+    // On plan by its first type, but the plan may not know the rest of the
+    // command, unless it names exactly this one.
+    if (!planGrant && !steps.some((step) => step.act_content_hash && step.act_content_hash === observed.act_hash)) {
+      for (const type of otherActionTypes(context)) finding ??= deviation(type);
+    }
     if (!finding) return null;
 
     // The agent's channel (RFC §7): a warning line on the guard response,
