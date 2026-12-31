@@ -35,7 +35,7 @@ v2 hooks classify every Claude Code tool into a semantic category and govern bas
 | `search` | Read, Glob, Grep, WebFetch, WebSearch |
 | `system` | EnterPlanMode, ExitPlanMode, Config, Sleep |
 
-Configure which categories are governed via the `DASHCLAW_GOVERNED_CATEGORIES` environment variable (comma-separated list). Unknown tools that do not match any category fail-safe to governed.
+Configure which categories are governed via the `DASHCLAW_GOVERNED_CATEGORIES` environment variable (comma-separated list). A project's `.env` can add categories but not remove any. Unknown tools that do not match any category fail-safe to governed.
 
 > **Narrowing this is visible on the dashboard.** A category you exclude never reaches the server at all — the hook exits before the guard call — so its tool calls are simply absent from `/decisions`, which looks identical to "that agent did nothing". Since v5.20 the hook declares the gap on the calls it *does* still make, and any category dropped below the default raises a red **Governance scope narrowed** signal naming what is unwatched. That is a visibility guarantee, not an enforcement one: the variable lives on the agent's own machine, so a compromised client can still lie about its scope. It catches the case that actually happens — an honest agent misconfigured, or a typo that silently dropped a real category.
 
@@ -168,7 +168,7 @@ echo '{"tool_name":"Bash","tool_input":{"command":"echo hello"},"tool_use_id":"t
   | python .claude/hooks/dashclaw_pretool.py
 ```
 
-If DashClaw is reachable, the hook evaluates the command against your guard policies. If the configured instance is unreachable, the default `DASHCLAW_GUARD_UNAVAILABLE_POLICY=block` stops the command; set `warn` or `allow` explicitly for a development fail-open posture.
+If DashClaw is reachable, the hook evaluates the command against your guard policies. If the configured instance is unreachable, the default `DASHCLAW_GUARD_UNAVAILABLE_POLICY=block` stops the command; set `warn` or `allow` in the environment or the installer's own file for a development fail-open posture (see [Configuration](#configuration)).
 
 > Use `python3` here if your system has no `python` on PATH. (Installed hooks don't have this concern — they run through the `run_hook.cjs` shim, which resolves the interpreter automatically.)
 
@@ -222,13 +222,45 @@ If the server is unreachable, the credentials are missing, or `settings.local.js
 
 ## Configuration
 
+The hooks read their settings from three places, in this order of trust:
+
+1. The environment that starts your agent. It always wins.
+2. The installer's own file: the `.env` in the same folder as the hook script.
+3. Project files: every other `.env.local` and `.env`, from the hook's folder upward.
+
+**A project file can tighten the guard, never loosen it.** An agent can write to those files, so a line in one of them that would weaken the hook is ignored. That covers `observe` or `off` modes, `allow` or `warn` when the guard is unreachable, fewer governed categories, waits and timeouts beyond the safe range, a switched off liveness probe, and proxy or certificate settings for the guard's address. A stricter value in a project file still counts. The address, the API key and the agent id come from a project file only when neither trusted place has them. An empty address counts as not set. The hook prints one line for every setting it ignores, with the file and the place to move it to, and never its value.
+
+`NEON_API_KEY`, `NEON_PROJECT_ID` and settings that are not in the table below, such as `CODEX_HOME`, are never taken from a project file, and the hook prints nothing about them.
+
+The hook reads plain files and named pipes, waits 3 seconds at most and takes the first 256 KB of each file. A value that makes no sense never stops it from governing the call. It names a file it could not read, and blocks the call when that is the installer's own file and the environment does not have both the address and the key.
+
+Where the installer's own file is:
+
+| Installed with | File |
+|---|---|
+| `dashclaw install claude` | `~/.dashclaw/claude-hooks/.env` |
+| `dashclaw install codex` | `~/.codex/hooks/dashclaw/.env` |
+| `npm run hooks:install` | `.claude/hooks/.env` in the target project |
+| `npm run hooks:install -- --global --governance`, or Hermes | `hooks/.env` in the DashClaw checkout |
+| the Claude Code plugin | none, because an update replaces its folder. Use the environment. |
+
+Create the file if it is not there. To log without blocking for one session, set the environment instead:
+
+```bash
+DASHCLAW_HOOK_MODE=observe claude
+```
+
+```powershell
+$env:DASHCLAW_HOOK_MODE = "observe"; claude
+```
+
 | Variable | Required | Default | Description |
 |---|---|---|---|
 | `DASHCLAW_BASE_URL` | Yes | -- | URL of your DashClaw instance |
 | `DASHCLAW_API_KEY` | Yes | -- | Operator API key from `/settings` |
 | `DASHCLAW_AGENT_ID` | No | `claude-code` | Identity for this agent in DashClaw. A `--agent-id <id>` flag on the hook command line (written by the harness installers since v2.2) takes precedence, so each harness on a machine reports its own identity even when this var is exported machine-wide. |
 | `DASHCLAW_SUBAGENT_IDENTITY` | No | `distinct` | `distinct` (default since v2.2) gives each sub-agent type its own composed agent_id (`<parent>:<type>`) — a distinct fleet agent; the server falls back to the parent's pairing/targeted policies and rolls agent-scoped x402 budgets up to the family base. `provenance` restores the legacy behavior (agent_id stays the parent; sub-agent identity rides the provenance fields only). |
-| `DASHCLAW_HOOK_MODE` | No | `enforce` | `enforce` blocks on policy violations. `observe` logs everything but never blocks. The hook reports this mode on every guard call and action record (`enforcement_mode`), so observe-mode agents surface as a **red** signal, a red banner on `/approvals` and `/decisions`, and a doctor warning with a fix. When an observe-mode block or approval gate executes anyway, PostToolUse stamps `executed_despite` on the row — the ledger renders it "Executed despite block," never identically to an enforced block. CAUTION: the hook loads `.env` files by walking up from the **hook file's** directory, so one `observe` override applies to every session using that hook install. |
+| `DASHCLAW_HOOK_MODE` | No | `enforce` | `enforce` blocks on policy violations. `observe` logs everything but never blocks. The hook reports this mode on every guard call and action record (`enforcement_mode`), so observe-mode agents surface as a **red** signal, a red banner on `/approvals` and `/decisions`, and a doctor warning with a fix. When an observe-mode block or approval gate executes anyway, PostToolUse stamps `executed_despite` on the row — the ledger renders it "Executed despite block," never identically to an enforced block. CAUTION: `observe` counts only from the environment or from the installer's own file, and there it applies to every session that uses that hook install. |
 | `DASHCLAW_REQUIRE_EXECUTION_CLAIMS` | No | `0` | Staged rollout pin. Set `1` after upgrading the server to execution claim protocol 1. Without the pin, a server that omits claim negotiation uses the existing guard and approval flow, which does not guarantee a single execution attempt. Advertised claims always require an exact acknowledgement; unsupported or malformed advertised protocols block. Install live hooks from a stable release, because editing a checkout used by a harness changes its next tool call immediately. |
 | `DASHCLAW_PERMISSION_MODE` | No | `danger` | Permission mode passed to the guard for policy evaluation |
 | `DASHCLAW_GOVERNED_CATEGORIES` | No | `execution,orchestration,file_io,interactive,mcp` | Comma-separated list of tool categories that are governed |
@@ -247,8 +279,8 @@ If the server is unreachable, the credentials are missing, or `settings.local.js
 | `DASHCLAW_CONTAINMENT` | No | `1` | Full kill switch for Containment Verdicts. `1` (default) redirects an eligible `allow_contained` tool call into a staged worktree. `0` disables containment locally even if the server still emits `allow_contained` (version skew, mixed hook versions) — the hook treats it as an interrupt instead of ever creating a worktree. |
 | `DASHCLAW_CONTAINMENT_REWRITE` | No | `1` | `1` (default) rewrites an eligible `Edit`/`Write`/`MultiEdit` call in place to target the containment worktree, transparent to the agent. `0` falls back to an instructive deny (exit 2) that tells the agent to re-run the call against the worktree path. **On the file bases, Bash is never rewritten either way** — the Bash tool input schema has no `cwd` field, so a file-contained Bash call always gets the instructive deny (Locked Decision 6, RFC containment-verdicts). The `db_branch` basis *is* a Bash rewrite: it redirects the `command` field itself (see Database containment below). |
 | `DASHCLAW_CONTAINMENT_DIFF_CAP_BYTES` | No | `1500000` | Byte cap on the staged-diff text uploaded as an artifact after a contained mutation (keeps a single artifact under the `/api/artifacts` request-body cap). |
-| `NEON_API_KEY` | No | unset | Enables database containment (basis `db_branch`). Without it the hook never advertises `allow_contained:db`, so an eligible database act lands on `require_approval` exactly as it does today. |
-| `NEON_PROJECT_ID` | No | unset | Optional: skips the project walk that resolves your `ep-…` endpoint to its project. |
+| `NEON_API_KEY` | No | unset | Only from the environment or the installer's own file. Enables database containment (basis `db_branch`). Without it the hook never advertises `allow_contained:db`, so an eligible database act lands on `require_approval` exactly as it does today. |
+| `NEON_PROJECT_ID` | No | unset | Only from the environment or the installer's own file. Optional: skips the project walk that resolves your `ep-…` endpoint to its project. |
 | `DASHCLAW_DB_CONTAINMENT` | No | `1` | DB-only kill switch. `0` disables database containment while leaving file containment on; `DASHCLAW_CONTAINMENT=0` still disables both. |
 | `DASHCLAW_DB_CONTAINMENT_TTL_HOURS` | No | `72` | Expiry stamped on the contained Neon branch. Neon deletes the branch itself when it lapses — that expiry *is* the cleanup story, so an abandoned session leaves nothing behind. |
 
@@ -277,7 +309,7 @@ advertisement blocks even when that strict pin is unset.
 
 The PreToolUse hook attaches the tool's real input to the guard call as `act` evidence, so the server grades what the act does rather than the model's description of it. For a `Bash` call this is the command text. When that command runs a local script (`node buy.mjs`, `python deploy.py`, `bash release.sh`, `./task.mjs`), the hook also attaches the script itself as `act.script`: the resolved path and an excerpt of its contents, capped at 6144 characters. The server grades that excerpt with the same classifier it runs on the inline command and folds the two by the same max rule, so `node buy.mjs` is a plain `other` by its command line and a `spend` by what the file actually does. Without the excerpt the command text is all the server sees, and a purchase hidden one file away grades as an ordinary shell call. A script that lives on a sensitive path (`.env`, keys, `secrets/**`) attaches its path only, never its contents. The OpenClaw plugin 1.6.3 attaches the same shape.
 
-Secrets are masked before anything is sent: `deploy --token=abc;reboot` leaves the machine as `deploy --token=[REDACTED];reboot`, in the act and in the goal text. The act then also carries `fingerprint`, a digest of the original act keyed with your API key. An approval is bound to it, so approving one command never releases another that only looks the same once masked. The fingerprint is also added when the text was cut to the size limit, and it covers the whole script a command runs, up to 64 KB. A tool that sends no act, such as an MCP tool or `CronCreate`, gets a short fingerprint at the end of its goal when the goal does not show the whole input. The outcome text is masked in the same way. The path a call writes to is sent as it is, because protected path policies match it. File content sent for the server's secret scan (`content`) is not masked, because that scan has to see it.
+Secrets are masked before anything is sent: `deploy --token=abc;reboot` leaves the machine as `deploy --token=[REDACTED];reboot`, in the act and in the goal text. A quoted secret is masked whole: `--token="a;b"` leaves as `--token="[REDACTED]"`. It stays visible when it may hold something that runs, such as `"$(reboot)"` or a string given to `eval` or `sh -c`. The act then also carries `fingerprint`, a digest of the original act keyed with your API key. An approval is bound to it, so approving one command never releases another that only looks the same once masked. The fingerprint is also added when the text was cut to the size limit, and it covers the whole script a command runs, up to 64 KB. A tool that sends no act, such as an MCP tool or `CronCreate`, gets a short fingerprint at the end of its goal when the goal does not show the whole input. The outcome text is masked in the same way. The path a call writes to is sent as it is, because protected path policies match it. File content sent for the server's secret scan (`content`) is not masked, because that scan has to see it.
 
 The PostToolUse hook runs after execution completes. It updates the action record with the outcome (completed or failed) and a summary of the output (up to 500 characters). The hook sends structured `outcome_metadata` including `exit_code` and `error_type` when applicable. Errors are classified into four types: `timeout`, `permission`, `not_found`, and `runtime`. The posttool hook never blocks.
 
@@ -288,8 +320,9 @@ The same containment shape for a Postgres mutation (`docs/rfcs/2026-09-04-databa
 Rollout safety, in the order it matters:
 
 - **No `NEON_API_KEY`, no change.** The capability `allow_contained:db` is never advertised, so the server can never send the verdict and an eligible database act stays on `require_approval` — today's behavior, bit for bit.
-- **Non-Neon databases are never contained.** The target must resolve to an `ep-….neon.tech` host, from `DATABASE_URL` in the environment or `DATABASE_URL` in `<workspace>/.env.local` or `.env` (that one key, never logged, never uploaded).
-- **A command with an inline connection string stays on the approval rail.** The ledger's sensitive-data scan redacts a `postgres(ql)://user:pass@host` literal inside the recorded act, and Promote replays that act byte-for-byte — so such a command could be staged and then never replayed, and the hook declines the capability for it rather than offering an unpromotable card.
+- **Non-Neon databases are never contained.** The target must resolve to an `ep-….neon.tech` host, from `DATABASE_URL` in the environment or, only when that has none, `DATABASE_URL` in `<workspace>/.env.local` or `.env` (that one key, never logged, never uploaded).
+- **A command with an inline connection string stays on the approval rail.** The ledger's sensitive-data scan redacts a `postgres(ql)://user:pass@host` literal inside the recorded act, and Promote replays that act byte-for-byte — so such a command could be staged and then never replayed, and the hook declines the capability for it rather than offering an unpromotable card. The same goes for a command with any other masked secret, such as `PGPASSWORD=...`.
+- **A command that may reach another server stays on the approval rail.** A contained command runs without a person, so the hook reads the whole command first and stages only what it fully understands. It accepts `psql` and `pg_restore` without a server of their own, where the only variable is `$DATABASE_URL`, and `prisma` and `drizzle-kit` (alone or with `npx`, `bunx`, `pnpm exec` or `yarn exec`) when the current folder has its own `package.json`, their schema or config file there takes the address from `DATABASE_URL`, and no other address is in it, in the environment or in the project's `.env` files. A `drizzle.config` or `prisma.config` has to be in its usual plain form: imports, an optional `config()` of dotenv and one object of settings. `cd`, `set`, `echo`, `cat` and output filters such as `tail` may stand around them. A person decides about everything else, for example `psql -h prod`, `PGHOST=prod psql`, `psql "$PROD_URL"`, `source .env.production && psql`, or SQL that holds `\connect`, `\!`, `dblink`, another link to a server, or a statement that is put together while it runs (`EXECUTE`). SQL files are read for this, up to 1 MB each.
 - **Two kill switches.** `DASHCLAW_DB_CONTAINMENT=0` disables the database medium only; `DASHCLAW_CONTAINMENT=0` disables both media and treats any `allow_contained` verdict as an interrupt.
 - **Failure interrupts, never leaks.** A missing server ref, an unresolvable target or a failed Neon call exits 2 with the command unrun, so a contained effect never reaches production unstaged. Log lines name the branch host; a connection URL with its password is never printed, never written to hook state and never uploaded.
 - **Cleanup is expiry.** The branch carries an `expires_at` (`DASHCLAW_DB_CONTAINMENT_TTL_HOURS`, default 72) and Neon deletes it; Promote and Discard need no Neon key.

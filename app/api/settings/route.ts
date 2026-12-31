@@ -1,8 +1,10 @@
 import { NextResponse } from 'next/server';
 import { getSql } from '../../lib/db';
 import { getOrgId, getOrgRole, getUserId } from '../../lib/org';
+import { isHumanSession } from '../../lib/humanSession';
 import { logActivity } from '../../lib/audit';
-import { encrypt, decrypt } from '../../lib/encryption';
+import { encrypt } from '../../lib/encryption';
+import { readSettingValue } from '../../lib/setting-value';
 import {
   ensureSettingsTable,
   getSettings,
@@ -13,6 +15,8 @@ import {
   VALID_SETTING_KEYS,
   VALID_CATEGORIES
 } from '../../lib/repositories/settings.repository';
+import { settingNeedsPerson } from '../../lib/approval-channels/policy-change';
+import { ANSWER_ANY_KEYS } from '../../lib/approval-channels/policy-settings';
 import { invalidateGuardSettingsCache, invalidateGuardExternalVerdictCache } from '../../lib/guard/caches';
 
 // Guard-hot-path keys written through this generic route need eager cache
@@ -24,6 +28,13 @@ function maybeInvalidateGuardCaches(key: unknown, orgId: string): void {
     invalidateGuardSettingsCache(orgId);
     invalidateGuardExternalVerdictCache(orgId);
   }
+}
+
+function personRequired() {
+  return NextResponse.json({
+    error: 'Sign in to DashClaw as an admin to change what an approval channel may answer, or who answers there. An API key cannot do it.',
+    code: 'HUMAN_SESSION_REQUIRED',
+  }, { status: 403 });
 }
 
 export const dynamic = 'force-dynamic';
@@ -54,18 +65,19 @@ export async function GET(request: Request) {
     const canDecrypt = isApiKeyRequest && role === 'admin';
 
     const processed = settings.map((s: any) => {
+      // Read every encrypted row, also when the value will be masked: a saved
+      // value that no longer decrypts must not look like a working one.
+      const { value: plain, unreadable } = readSettingValue(orgId, s);
+      const hasValue = unreadable || !!plain;
       let val = s.value;
       const sensitive = s.encrypted || shouldAutoEncrypt(s.key, false);
       const shouldMask = !canDecrypt && (sensitive || role !== 'admin');
 
-      if (val !== undefined && val !== null) {
-        if (s.encrypted && canDecrypt) {
-          try {
-            val = decrypt(val, `${orgId}:${s.key}`);
-          } catch (err) {
-            console.error('[SETTINGS] Decryption failed for key:', s.key);
-            val = '[DECRYPTION_FAILED]';
-          }
+      if (unreadable) {
+        val = null;
+      } else if (val !== undefined && val !== null) {
+        if (s.encrypted && (canDecrypt || !hasValue)) {
+          val = plain;
         } else if (shouldMask) {
           val = maskValue(val);
         }
@@ -74,7 +86,8 @@ export async function GET(request: Request) {
       return {
         ...s,
         value: val,
-        hasValue: !!s.value
+        hasValue,
+        unreadable
       };
     });
 
@@ -107,6 +120,18 @@ export async function POST(request: Request) {
     const body = await request.json();
     let { key, value, category = 'general', encrypted = false, agent_id = null } = body;
 
+    // Checked before the rules below read them: a list or an object is neither
+    // the org nor an agent, and what the database makes of one is a guess.
+    if (typeof key !== 'string' || (agent_id !== null && typeof agent_id !== 'string')) {
+      return NextResponse.json({ error: 'Invalid setting: key and agent_id must be text' }, { status: 400 });
+    }
+
+    // Letting a channel answer more is a person's decision, made in the product.
+    // An admin API key may be in an agent's hands, and it can only take away.
+    if (!agent_id && !isHumanSession(request) && await settingNeedsPerson(sql, orgId, key, value ?? null)) {
+      return personRequired();
+    }
+
     const shouldEncrypt = encrypted === true || encrypted === 'true';
 
     // SECURITY: Force encryption for sensitive keys if not already requested
@@ -133,7 +158,11 @@ export async function POST(request: Request) {
     logActivity({
       orgId, actorId: getUserId(request) || 'unknown', action: 'setting.updated',
       resourceType: 'setting', resourceId: key,
-      details: { category, agent_id: agent_id || null }, request,
+      details: {
+        category, agent_id: agent_id || null,
+        // Not a secret, and the audit trail should say which way it was turned.
+        ...(ANSWER_ANY_KEYS.includes(key) ? { value } : {}),
+      }, request,
     }, sql);
 
     return NextResponse.json({ success: true, key, agent_id });
@@ -160,6 +189,12 @@ export async function DELETE(request: Request) {
     const { searchParams } = new URL(request.url);
     const key = searchParams.get('key');
     const agentId = searchParams.get('agent_id');
+
+    // Clearing the account links also drops the check that each linked person
+    // is still an admin. Clearing a switch only takes away, so a key may.
+    if (!agentId && !isHumanSession(request) && await settingNeedsPerson(sql, orgId, key, undefined)) {
+      return personRequired();
+    }
 
     await deleteSetting(sql, orgId, key as string, agentId);
     maybeInvalidateGuardCaches(key, orgId);

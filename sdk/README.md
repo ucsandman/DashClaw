@@ -85,8 +85,8 @@ When a guard policy, a capability `requires_approval` flag, or any server-side
 rule triggers human review, the server responds to `createAction()` with
 `action.status === 'pending_approval'` and HTTP **202**. Your agent's job is to
 pause on `waitForApproval()` until an operator clicks **Approve** or **Deny** from the dashboard, the
-CLI, the mobile PWA, or — on instances with Telegram configured — an inline
-Telegram button.
+CLI, the mobile PWA, or an approval channel the instance has configured (Slack,
+Microsoft Teams, email, SMS, PagerDuty, Telegram, Discord).
 
 ### The rule every agent author needs to know
 
@@ -322,8 +322,11 @@ const res = await claw.guardedFetch(
 `runGoverned()`, `claimExecution()` or `submitPlan()`, `Authorization`/`Cookie`/`x-api-key`
 header values are stripped and `oc_live_*`/`sk-*`/`ghp_*`/`Bearer …` tokens and
 `password=`/`token=`/`secret=` values are masked in commands, scripts, statements,
-URLs and excerpts. In a command the mask ends where the value ends, so whoever
-reviews `deploy --token=abc;reboot` sees `deploy --token=[REDACTED];reboot`.
+URLs and excerpts. The mask ends where the value ends, so whoever reviews
+`deploy --token=abc;reboot` sees `deploy --token=[REDACTED];reboot`. A quoted value
+is masked whole: `--token="a;b"` becomes `--token="[REDACTED]"`. It stays visible
+when it may hold something that runs, such as `"$(reboot)"` or a string given to
+`eval` or `sh -c`.
 
 **One approval, one command.** When a value was masked, the client adds
 `act.fingerprint`: a digest of the original act, keyed with your API key. It is
@@ -627,7 +630,7 @@ The bundle from `GET /api/secrets/env` is merged into the child's environment in
 
 Config resolution order: env vars (`DASHCLAW_BASE_URL`, `DASHCLAW_API_KEY`, optional `DASHCLAW_AGENT_ID`) → `~/.dashclaw/config.json` (`600`, persisted after interactive prompt) → first-run prompt. `dashclaw logout` removes saved config.
 
-When an agent calls `waitForApproval()`, it prints the action ID and replay link to stdout. Approve from any terminal, the browser dashboard, the `/approve` mobile PWA, or — if the instance has Telegram configured — via an inline Telegram Approve/Reject button pushed to the admin chat — decisions sync over Redis SSE within ~1 second.
+When an agent calls `waitForApproval()`, it prints the action ID and replay link to stdout. Approve from any terminal, the browser dashboard, the `/approve` mobile PWA, or an approval channel the instance has configured (Slack, Microsoft Teams, email, SMS, PagerDuty, Telegram, Discord). Decisions sync over Redis SSE within ~1 second.
 
 ## Self-Host Doctor (`npm run doctor`)
 

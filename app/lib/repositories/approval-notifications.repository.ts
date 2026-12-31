@@ -41,6 +41,27 @@ export async function listOpenApprovalNotifications(
   return rows as unknown as ApprovalNotificationRow[];
 }
 
+/**
+ * Whether DashClaw itself delivered this message for this action. Rewritten
+ * messages count: what happens to a late press is up to the action's status.
+ */
+export async function isDeliveredApprovalMessage(
+  sql: SqlTag,
+  input: { orgId: string; actionId: string; channel: string; messageId: string; channelRef: string },
+): Promise<boolean> {
+  if (!input.messageId || !input.channelRef) return false;
+  const rows = await sql`
+    SELECT 1 FROM approval_notifications
+    WHERE org_id = ${input.orgId}
+      AND action_id = ${input.actionId}
+      AND channel = ${input.channel}
+      AND message_id = ${input.messageId}
+      AND channel_ref = ${input.channelRef}
+    LIMIT 1
+  `;
+  return rows.length > 0;
+}
+
 /** Stamp the notifications successfully cleared by a resolution fan-out. */
 export async function markApprovalNotificationsCleared(
   sql: SqlTag,

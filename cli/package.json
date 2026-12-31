@@ -1,6 +1,6 @@
 {
   "name": "@dashclaw/cli",
-  "version": "0.13.4",
+  "version": "0.13.6",
   "description": "Install DashClaw runtime integrations, manage approvals, and diagnose your instance.",
   "type": "module",
   "keywords": [
@@ -24,10 +24,10 @@
     "README.md"
   ],
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=18.13.0"
   },
   "scripts": {
-    "test": "node --test test/**/*.test.js"
+    "test": "node --test"
   },
   "dependencies": {
     "dashclaw": "^2.2.1",

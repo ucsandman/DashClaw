@@ -246,6 +246,8 @@ interface RecordApprovalData {
   errorMessage: string | null;
   decision: string;
   userId: string;
+  /** Full identity for the "nobody approves their own request" check, when `userId` is a masked form of it. */
+  separationId?: string;
   safeReasoning?: string;
   [field: string]: unknown;
 }
@@ -260,6 +262,7 @@ export async function recordApproval(
   // edge; a newStatus the table does not allow there throws before any SQL.
   assertTransition('pending_approval', data.newStatus, 'user');
   const { newStatus, errorMessage, decision, userId } = data;
+  const separationId = data.separationId || userId;
   // safeReasoning is optional; an approval without reasoning must bind '' —
   // the self-host postgres.js driver rejects undefined params outright
   // (UNDEFINED_VALUE), while Neon's HTTP driver silently tolerates them.
@@ -272,7 +275,7 @@ export async function recordApproval(
       SELECT action_id, org_id, approval_expires_at, created_at
       FROM action_records
       WHERE action_id = ${actionId} AND org_id = ${orgId} AND status = 'pending_approval'
-        AND (${userId} = 'operator' OR ${userId} = 'trial:' || org_id OR created_by IS DISTINCT FROM ${userId})
+        AND (${userId} = 'operator' OR ${userId} = 'trial:' || org_id OR created_by IS DISTINCT FROM ${separationId})
       FOR UPDATE OF action_records
     ), decision_clock AS MATERIALIZED (
       SELECT candidate.*, clock_timestamp() AS decided_at FROM candidate

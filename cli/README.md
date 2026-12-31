@@ -8,6 +8,8 @@ Terminal client for [DashClaw](https://dashclaw.io) — approve agent actions an
 npm install -g @dashclaw/cli
 ```
 
+Needs Node 18.13 or later. `dashclaw up` also runs the DashClaw app, which needs Node 20.9 or later.
+
 ## Configure
 
 The CLI resolves config in this order:

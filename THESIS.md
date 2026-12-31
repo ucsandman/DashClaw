@@ -263,6 +263,53 @@ PreToolUse entry as `unprovable` → `broken`, and a fully stripped hook set
 as `stale` within 24h, surfaced as a posture finding — so falsifier #6 holds
 for the tamper case the review raised.
 
+## Owner amendment — 2026-12-29: a separate paid evidence pack
+
+**Adopted by Wes (owner), full authority.** Ruling given on 2026-12-29 in answer
+to a direct question, before any work started.
+
+**The question.** `docs/monetization-plan.md` names compliance and security
+stakeholders as "the budget holder". "For whom" above says "Not compliance
+officers", and the 2026-09-04 amendment kept "the compliance buyer and the
+framework wrappers" outside it. A proposed evidence pack sits on that
+contradiction: the decision ledger mapped control by control to AIUC-1, SOC 2,
+the EU AI Act logging and oversight duties and ISO/IEC 42001, with scheduled
+exports, a coverage report and an offline verifier.
+
+**The ruling: allowed, as a separate product, and the team still pays.**
+
+1. **Separate product, separate repository.** The evidence pack may be built
+   and sold. It lives in its own private repository
+   (`ucsandman/dashclaw-evidence-pack`), imports nothing from `app/`, and adds
+   nothing to the surface budget of this one.
+2. **The customer does not change.** The buyer is still the team that runs
+   coding agents, the "For whom" of this thesis. An auditor, insurance broker or
+   underwriter is the reader of the pack: they receive a bundle, verify it
+   offline and decide whether to accept it. They are never the customer. "Not
+   compliance officers" stands as written.
+3. **The core is untouched.** The homepage, the free promise and the rejected
+   framings (SOC 2, compliance team, enterprise compliance) stay as they are.
+
+**Maintainer's reading of what follows from the ruling** (not part of the
+owner's words; correct it if wrong):
+
+- The 2026-09-04 sentence still holds for the buyer. It is narrowed for the
+  wrappers only: framework mappings may exist, outside this repository.
+- The "budget holder" line in `docs/monetization-plan.md` is read through this
+  ruling: the team pays, because its auditor or insurer asks for proof.
+- `docs/decisions/2026-08-09-hosted-paid-tier.md` still binds: no safety
+  feature becomes paid only. The pack sells sealing, mapping and reporting of
+  evidence the free ledger already holds, and the offline verifier is free to
+  whoever receives a bundle.
+
+**A fact the pack must not paper over.** The work for this ruling found that the
+decision ledger is not signed or hash chained at source. Only non fabrication
+receipts and per action evidence bundles carry an Ed25519 signature; the
+workspace export is unsigned JSON, and an admin can change or hard delete rows.
+The pack therefore seals and chains the ledger at collection time and says so in
+every report. Whether the core should seal its own ledger (a free integrity
+feature on the loop) is an open question for the owner and is not decided here.
+
 ## Falsification — what would prove this thesis wrong
 
 Criteria that fire **without** strangers (the last eight eras prove stranger
@@ -320,7 +367,7 @@ source of truth for the gate, live in `contracts/surface-budget.json`:
 
 | Surface | Ceiling | Counted from |
 |---|---|---|
-| Active API routes | 137 | `app/api/**/route.{js,ts,tsx}` (must export ≥1 HTTP method) |
+| Active API routes | 140 | `app/api/**/route.{js,ts,tsx}` (must export ≥1 HTTP method) |
 | App pages | 58 | `app/**/page.{js,jsx,ts,tsx}` |
 | MCP tools | 17 | `mcp-server/src/tools.ts` |
 | MCP resources | 3 | `mcp-server/src/resources.ts` |
@@ -338,6 +385,35 @@ Raising any ceiling requires amending this section **and**
 recorded, deliberate act that falsifier #3 (Regrowth) watches for.
 
 **Amendment log:**
+- **2026-12-29: API routes 137 to 140 (approval channels).** An approval
+  request now reaches the owner where they already are (Slack, Microsoft
+  Teams, email, SMS, PagerDuty, web push on the phone app) and can be answered
+  there. Three routes carry it. `POST /api/approval-channels/[channel]` is one
+  dynamic inbound endpoint for every provider callback and for signed links,
+  in place of one route per provider; a callback must pass the provider's
+  signature check, the approver allowlist, a replay claim and a single use
+  target claim before it reaches the same resolver the dashboard uses.
+  Every channel follows the 5.41 rule by default: the message is a bounded
+  summary, and only a request that can be judged safely there is answered
+  there, by a linked DashClaw admin who did not create it. A signed in admin
+  can switch one channel to answer any request. An API key can only switch it
+  back.
+  `GET` and `POST /api/approval-channels` give an admin per channel readiness,
+  the approvers and the admins they can be linked to, the phones that get
+  notifications, and a "send test approval" action, which is what
+  `/integrations` renders so that setup is a click. `GET`, `POST` and
+  `DELETE /api/push/subscriptions` let a signed in admin register their own
+  browser for web push, and remove any phone in the workspace, for one that was
+  lost or whose owner has left.
+  This is delivery of a governance decision to a human and the human's answer
+  coming back. It gives agents no tool and no messaging capability, so it
+  stays inside the boundary this document draws. Without it the hero surface
+  only works for an owner who happens to be looking at the dashboard, Telegram
+  or Discord. Zero new pages (`/approve?link=` is a mode of the existing
+  page), zero new policy types, zero new SDK methods, zero new MCP tools, zero
+  new CLI commands. Two new tables (`approval_channel_tokens`,
+  `push_subscriptions`). Written by the implementing agent and approved by
+  the owner on 2026-12-30.
 - **2026-12-29: App pages 56 to 58 (`/stops`, `/stops/[slug]`).** A public
   index of dangerous command classes and one page per class, for developers who
   run coding agents unattended and search for the command that just hurt them.

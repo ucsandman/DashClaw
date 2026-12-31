@@ -7,12 +7,15 @@
 // verdicts.generated.json (run `npm run stops:generate` after any edit here).
 //
 // REVIEW GATE. An incident is served to the pages only when
-// `incident.review.status` is 'owner-confirmed'. Anything else keeps it out of
-// getStopEntries(), so out of the pages, the sitemap and the static params. It
-// stays in getAllStopEntries() with its real verdicts and a `heldReason`.
-// The three entries below were read from the live issue pages by two
-// independent passes that agree. They were not compared byte for byte, so they
-// are held until the owner has compared the quotes with the source.
+// `incident.review.status` is 'source-checked' or 'owner-confirmed'. Anything
+// else keeps it out of getStopEntries(), so out of the pages, the sitemap and
+// the static params. It stays in getAllStopEntries() with its real verdicts
+// and a `heldReason`.
+// 'source-checked': every quote, source title and quoted command was compared
+// exactly with the text of the live report. The three entries below passed
+// that on 2026-12-30, after two independent reads on 2026-12-29.
+// 'owner-confirmed': the owner made that comparison. Do not write it for a
+// check somebody else did.
 //
 // Shape of one entry:
 //
@@ -47,7 +50,7 @@
 //       reconstructionNote: 'Required when any run has reconstruction: true. Otherwise optional.',
 //       caveats: ['Short plain sentences saying what is not known.'],
 //       review: {
-//         status: 'awaiting-owner',            // or 'owner-confirmed'
+//         status: 'awaiting-owner',            // or 'source-checked', 'owner-confirmed'
 //         method: 'How the source was read.',
 //         readOn: 'YYYY-MM-DD',
 //       },
@@ -66,9 +69,9 @@ const bash = (id, command, reconstruction = false) => ({
 const twin = (run, note) => ({ ...run, note });
 
 const review = () => ({
-  status: 'awaiting-owner',
-  method: 'two independent reads of the live page agree; not compared byte for byte',
-  readOn: '2026-12-29',
+  status: 'source-checked',
+  method: 'every quote, title and quoted command compared exactly with the text of the live report, after two independent reads',
+  readOn: '2026-12-30',
 });
 
 export const INCIDENTS = [
@@ -206,6 +209,7 @@ export const INCIDENTS = [
         'The report includes no transcript.',
         'The report gives no version number and does not state the permission mode.',
         'The command is the reporter\'s account of what ran.',
+        'The report says the push "wiped every table". It also says five tables survived the first wipe and were dropped by accident during recovery.',
         'The report names a database host and says it had no automatic backups. That is the reporter\'s claim about another product, so the host is not named here.',
       ],
       review: review(),

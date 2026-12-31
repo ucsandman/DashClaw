@@ -28,6 +28,7 @@ import {
 } from '../repositories/calibration-state.repository';
 import type { CalibrationEventInsert } from '../repositories/calibration-state.repository';
 import { freshCalibrationState } from './calibration';
+import { isChannelTestAgent } from '../approval-channels/test-approval';
 
 export interface ApprovalAdjudication {
   actionId: string;
@@ -81,6 +82,9 @@ export async function ingestApprovalAdjudication(
   orgId: string,
   input: ApprovalAdjudication,
 ): Promise<AdjudicationOutcome | null> {
+  // A channel test approval is a drill. How it is answered says nothing about
+  // whether an interruption was correct, so it must not move the threshold.
+  if (isChannelTestAgent(input.agentId)) return null;
   try {
     const { getSettings } = await import('../repositories/settings.repository');
     const settingRows = (await getSettings(sql, orgId, { category: 'general' })) as Array<{ key?: unknown; value?: unknown }>;
@@ -148,8 +152,9 @@ export async function ingestApprovalAdjudication(
 export async function ingestApprovalAdjudicationBatch(
   sql: GuardSql,
   orgId: string,
-  inputs: ApprovalAdjudication[],
+  allInputs: ApprovalAdjudication[],
 ): Promise<number> {
+  const inputs = allInputs.filter((input) => !isChannelTestAgent(input.agentId));
   if (inputs.length === 0) return 0;
   try {
     const { getSettings } = await import('../repositories/settings.repository');

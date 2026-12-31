@@ -114,3 +114,20 @@ describe('toIso', () => {
     expect(toIso('2026-06-10 06:00:00+02:00')).toBe('2026-06-10 06:00:00+02:00');
   });
 });
+
+describe('groupWarnDecisions counts calls a grant on the shape would not cover', () => {
+  const row = (writePaths: string[]) => ({
+    ...warn('apply', 'docs/notes.md', '2026-06-10T01:00:00Z'),
+    context: JSON.stringify({ target: 'docs/notes.md', write_paths: writePaths }),
+  });
+
+  it('counts only the calls that also touch something else', () => {
+    const [group] = groupWarnDecisions([row(['docs/notes.md']), row(['docs/notes.md', 'app/auth.ts'])], {});
+    expect(group).toMatchObject({ count: 2, uncovered_count: 1 });
+  });
+
+  it('is 0 for a group with no target, which cannot be granted at all', () => {
+    const [group] = groupWarnDecisions([{ ...warn('api', '', '2026-06-10T01:00:00Z'), context: '{}' }], {});
+    expect(group).toMatchObject({ count: 1, uncovered_count: 0 });
+  });
+});

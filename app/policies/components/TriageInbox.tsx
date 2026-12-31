@@ -217,6 +217,7 @@ function describe(item: InboxItem): Descriptor {
           evidence: [
             <><b>{p.evidence.fired}&times;</b> in {p.evidence.window_hours}h</>,
             <>budget <b>{p.evidence.budget}</b></>,
+            <>denied asks not counted</>,
             p.auto_demoted
               ? <>now <b>warning only</b></>
               : <><b>still interrupting</b> (ungrantable)</>,
@@ -238,8 +239,8 @@ function describe(item: InboxItem): Descriptor {
     }
     case 'misfire': {
       const m = item.misfire;
-      // The rows carry no adjudication outcome by design (the operator who is
-      // drowning is the one who stops clicking), so volume alone is the line.
+      // Volume alone is the line (the operator who is drowning is the one who
+      // stops clicking). A hold you denied did its job and is not in the count.
       const resolved = m.approvals + m.denials;
       return {
         tagClass: styles.ktLoose,
@@ -252,7 +253,7 @@ function describe(item: InboxItem): Descriptor {
         ),
         evidence: resolved > 0
           ? [<><b>{m.approvals}</b> approvals</>, <><b>{m.denials}</b> denials</>]
-          : [<><b>{m.count}</b> holds</>],
+          : [<><b>{m.count}</b> holds</>, <>denied asks not counted</>],
       };
     }
     case 'calibration': {
@@ -372,7 +373,11 @@ function InboxRow({
   // A warn group is grantable only when its shape carries a target. Most Bash
   // groups don't: the hook forwards `target` only for a shell redirection or a
   // script-then-execute hit, so the common case reaches this row unscoped.
-  const grantable = item.kind !== 'warn' || shapeIsGrantable(item.group.shape.target_prefix);
+  const scoped = item.kind !== 'warn' || shapeIsGrantable(item.group.shape.target_prefix);
+  // A grant covers a call only when it covers everything the call touches. When
+  // no call in the group qualifies, "Stop warning" would change nothing.
+  const uncovered = item.kind === 'warn' ? item.group.uncovered_count ?? 0 : 0;
+  const grantable = scoped && (item.kind !== 'warn' || uncovered < item.group.count);
 
   // ----- resolved: show the landed/dismissed strip + Undo -----
   let acts: ReactNode;
@@ -663,7 +668,23 @@ function InboxRow({
               everything else. Undo from the Short List &rarr; Details.
             </div>
           )}
-          {item.kind === 'warn' && !grantable && !resolution && (
+          {item.kind === 'warn' && scoped && uncovered > 0 && !resolution && (
+            <div className={styles.rowNote}>
+              {grantable ? (
+                <>
+                  {uncovered} of these {item.group.count} calls also touched something outside{' '}
+                  {code(item.group.shape.target_prefix ?? '')}. <b>Stop warning</b> covers only the other {item.group.count - uncovered}.
+                </>
+              ) : (
+                <>
+                  Every call here also touched something outside {code(item.group.shape.target_prefix ?? '')}, so a
+                  &ldquo;stop warning&rdquo; for it would not cover them.{' '}
+                  <b>Mark fine</b> hides this until it happens again; <b>Promote to Hold</b> makes it ask first.
+                </>
+              )}
+            </div>
+          )}
+          {item.kind === 'warn' && !scoped && !resolution && (
             <div className={styles.rowNote}>
               No target scope:{' '}
               {code(item.group.shape.action_type)}{' '}

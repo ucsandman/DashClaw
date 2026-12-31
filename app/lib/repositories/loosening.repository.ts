@@ -17,6 +17,7 @@
 
 import { invalidateGuardPolicyCache } from '../guard';
 import type { SqlTag } from '../types/db';
+import { decodeJsonColumns, toJsonbText } from '../jsonb';
 import {
   NOT_DEGRADED,
   SYNTHETIC_PARAMS,
@@ -104,11 +105,51 @@ export async function getInterruptOutcomesByPolicyAction(
 }
 
 /**
+ * SQL for "a person answered this ask with Deny", over a CTE that selects
+ * ASK_OUTCOME_COLUMNS. Both budget grains use it, so they cannot disagree
+ * about what a denial is (docs/DECISIONS.md, 2026-12-30).
+ *
+ * One ask can write more than one guard_decisions row: a caller that runs
+ * guard() and then creates the action is evaluated twice, and a repeat of an
+ * open request returns the action that is already waiting. Only one of those
+ * rows carries the action, so an unlinked row takes the answer its own agent
+ * got for the same goal. A row with its own action keeps its own answer: a
+ * request still waiting counts, whatever was said to an earlier one.
+ *
+ * Every mistake here must fall toward asking again, never toward relief.
+ */
+const askWasDenied = (row: string, cte: string): string => `(
+  ${row}.denied
+  OR (NOT ${row}.linked AND COALESCE(
+    (${row}.agent_id, ${row}.declared_goal) IN (
+      SELECT d.agent_id, d.declared_goal FROM ${cte} d
+      WHERE d.denied AND d.agent_id IS NOT NULL AND d.declared_goal IS NOT NULL
+    ), false))
+)`;
+
+/** The columns askWasDenied reads. LATERAL, so two actions never double a row. */
+const ASK_OUTCOME_COLUMNS = `gd.agent_id AS agent_id,
+              CASE WHEN gd.context LIKE '{%' THEN gd.context::jsonb->>'declared_goal' END AS declared_goal,
+              COALESCE(outcome.linked, false) AS linked,
+              COALESCE(outcome.denied, false) AS denied`;
+const ASK_OUTCOME_JOIN = `LEFT JOIN LATERAL (
+         SELECT true AS linked,
+                bool_or(ar.approved_by IS NULL
+                  AND ar.reasoning LIKE '%[HITL Decision: DENY%') AS denied
+         FROM action_records ar
+         WHERE ar.org_id = gd.org_id AND ar.guard_decision_id = gd.id
+         HAVING COUNT(*) > 0
+       ) outcome ON true`;
+
+/**
  * Interruption VOLUME per policy — the interruption-budget evidence.
  *
  * The critical difference from every other loosening query in this file: it
- * does NOT join action_records, because it does not care whether a human ever
- * resolved anything. That join is the defect this query exists to route around.
+ * never NEEDS a human to have resolved anything. An unanswered ask counts, and
+ * that is what this query exists for. It reads action_records for one thing
+ * only: an ask a person DENIED does not count. Denied is an answer, the
+ * opposite of a queue nobody can keep up with, and a rule must not relax
+ * because its interruptions were right.
  *
  * 2026-08-16 incident: the org took 1,759 require_approval decisions in seven
  * days and resolved effectively none of them, because the volume itself is
@@ -136,15 +177,13 @@ export async function getInterruptVolumeByPolicy(
   opts: { includeSynthetic?: boolean } = {},
 ): Promise<InterruptVolumeRow[]> {
   const rows = await sql.query(
-    `SELECT sub.policy_id AS policy_id,
-            COUNT(*)::int AS fired,
-            MIN(sub.fired_at)::text AS first_fired_at,
-            (array_agg(sub.decision_id ORDER BY sub.fired_at DESC))[1:5] AS example_decision_ids
-     FROM (
+    `WITH asks AS MATERIALIZED (
        SELECT gd.id AS decision_id,
-              jsonb_array_elements_text(gd.matched_policies::jsonb) AS policy_id,
-              gd.created_at::timestamptz AS fired_at
+              gd.matched_policies AS matched_policies,
+              gd.created_at::timestamptz AS fired_at,
+              ${ASK_OUTCOME_COLUMNS}
        FROM guard_decisions gd
+       ${ASK_OUTCOME_JOIN}
        WHERE gd.org_id = $1
          AND (
            gd.decision = 'require_approval'
@@ -157,6 +196,16 @@ export async function getInterruptVolumeByPolicy(
          AND gd.matched_policies LIKE '[%'
          AND ${NOT_DEGRADED}
          AND ${syntheticExclusionSql(3, 4, 5)}
+     )
+     SELECT sub.policy_id AS policy_id,
+            COUNT(*)::int AS fired,
+            MIN(sub.fired_at)::text AS first_fired_at,
+            (array_agg(sub.decision_id ORDER BY sub.fired_at DESC))[1:5] AS example_decision_ids
+     FROM (
+       SELECT a.decision_id, a.fired_at,
+              jsonb_array_elements_text(a.matched_policies::jsonb) AS policy_id
+       FROM asks a
+       WHERE NOT ${askWasDenied('a', 'asks')}
      ) sub
      JOIN guard_policies gp ON gp.id = sub.policy_id AND gp.org_id = $1
      WHERE sub.fired_at > GREATEST(
@@ -167,6 +216,14 @@ export async function getInterruptVolumeByPolicy(
     [orgId, hours, opts.includeSynthetic === true, ...SYNTHETIC_PARAMS],
   );
   return rows as unknown as InterruptVolumeRow[];
+}
+
+export interface RecentInterruptGoalRow {
+  declared_goal: string | null;
+  matched_policies: string | null;
+  created_at: string | null;
+  /** A person answered this ask with Deny. */
+  denied: boolean | null;
 }
 
 /**
@@ -190,41 +247,49 @@ export async function getInterruptVolumeByPolicy(
  * Also carries `matched_policies` + `created_at` for deriveMisfires, which
  * needs the SAME rows at (policy, shape) grain. Two extra columns on a query
  * that already runs beats a second scan of the same 24h slice.
+ *
+ * Denied asks come back flagged, not dropped, so each reader decides in plain
+ * code: both the shape budget and the misfire report skip them.
  */
 export async function getRecentInterruptGoals(
   sql: SqlTag,
   orgId: string,
   hours: number,
   opts: { includeSynthetic?: boolean; limit?: number } = {},
-): Promise<Array<{ declared_goal: string | null; matched_policies: string | null; created_at: string | null }>> {
+): Promise<RecentInterruptGoalRow[]> {
   const limit = Math.min(Math.max(opts.limit ?? 5000, 1), 20000);
   const rows = await sql.query(
-    `SELECT gd.context::jsonb->>'declared_goal' AS declared_goal,
-            gd.matched_policies AS matched_policies,
+    `WITH asks AS MATERIALIZED (
+       SELECT gd.matched_policies AS matched_policies,
+              gd.created_at::timestamptz AS fired_at,
+              ${ASK_OUTCOME_COLUMNS}
+       FROM guard_decisions gd
+       ${ASK_OUTCOME_JOIN}
+       WHERE gd.org_id = $1
+         AND (
+           gd.decision = 'require_approval'
+           OR gd.matched_policies LIKE '%builtin:shape_budget%'
+           OR gd.matched_policies LIKE '%builtin:calibration_relief%'
+         )
+         AND gd.created_at::timestamptz > NOW() - make_interval(hours => $2::int)
+         AND gd.context IS NOT NULL
+         AND gd.context LIKE '{%'
+         AND ${NOT_DEGRADED}
+         AND ${syntheticExclusionSql(3, 4, 5)}
+       ORDER BY gd.created_at DESC
+       LIMIT ${limit}
+     )
+     SELECT a.declared_goal AS declared_goal,
+            a.matched_policies AS matched_policies,
             -- ::text so the JS side gets a stable, sortable, parseable string
             -- (the driver hands back a Date object otherwise).
-            (gd.created_at::timestamptz)::text AS created_at
-     FROM guard_decisions gd
-     WHERE gd.org_id = $1
-       AND (
-         gd.decision = 'require_approval'
-         OR gd.matched_policies LIKE '%builtin:shape_budget%'
-         OR gd.matched_policies LIKE '%builtin:calibration_relief%'
-       )
-       AND gd.created_at::timestamptz > NOW() - make_interval(hours => $2::int)
-       AND gd.context IS NOT NULL
-       AND gd.context LIKE '{%'
-       AND ${NOT_DEGRADED}
-       AND ${syntheticExclusionSql(3, 4, 5)}
-     ORDER BY gd.created_at DESC
-     LIMIT ${limit}`,
+            a.fired_at::text AS created_at,
+            ${askWasDenied('a', 'asks')} AS denied
+     FROM asks a
+     ORDER BY a.fired_at DESC`,
     [orgId, hours, opts.includeSynthetic === true, ...SYNTHETIC_PARAMS],
   );
-  return rows as unknown as Array<{
-    declared_goal: string | null;
-    matched_policies: string | null;
-    created_at: string | null;
-  }>;
+  return rows as unknown as RecentInterruptGoalRow[];
 }
 
 /**
@@ -310,6 +375,8 @@ export async function createPrecedentGrant(
   invalidateGuardPolicyCache(orgId);
 }
 
+const decodeDecision = (row: LooseningDecisionRow) => decodeJsonColumns(row, ['snapshot']);
+
 /** All decision rows for the org, newest judgment first. */
 export async function getLooseningDecisions(
   sql: SqlTag,
@@ -321,7 +388,7 @@ export async function getLooseningDecisions(
      ORDER BY decided_at DESC`,
     [orgId],
   );
-  return rows as unknown as LooseningDecisionRow[];
+  return (rows as unknown as LooseningDecisionRow[]).map(decodeDecision);
 }
 
 /** Record (or overwrite) the human's judgment on a proposal. */
@@ -334,7 +401,7 @@ export async function upsertLooseningDecision(
     `INSERT INTO loosening_proposal_decisions
        (org_id, proposal_id, rule, decision, action_type, policy_id,
         snapshot, reason, decided_by)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+     VALUES ($1, $2, $3, $4, $5, $6, $7::text::jsonb, $8, $9)
      ON CONFLICT (org_id, proposal_id) DO UPDATE SET
        rule = EXCLUDED.rule,
        decision = EXCLUDED.decision,
@@ -352,12 +419,12 @@ export async function upsertLooseningDecision(
       input.decision,
       input.actionType,
       input.policyId,
-      input.snapshot == null ? null : JSON.stringify(input.snapshot),
+      toJsonbText(input.snapshot),
       input.reason,
       input.decidedBy,
     ],
   );
-  return (rows as unknown as LooseningDecisionRow[])[0];
+  return (rows as unknown as LooseningDecisionRow[]).map(decodeDecision)[0];
 }
 
 /** Undo — removes the judgment entirely (a relaxation a prior ratify applied
@@ -373,7 +440,7 @@ export async function deleteLooseningDecision(
      RETURNING *`,
     [orgId, proposalId],
   );
-  return (rows as unknown as LooseningDecisionRow[])[0] ?? null;
+  return (rows as unknown as LooseningDecisionRow[]).map(decodeDecision)[0] ?? null;
 }
 
 /** Full policy row for ratify's server-side rebuild (org-scoped). */

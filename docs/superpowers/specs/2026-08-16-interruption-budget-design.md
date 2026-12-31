@@ -3,6 +3,9 @@
 Adopted 2026-08-16, by Wes's direction ("implement all 3 and we'll see if it helps
 and what can be removed, kept, promoted or made stronger").
 
+Amended 2026-12-30: an ask a person denied no longer counts, at either grain. See
+[the decision log](../../DECISIONS.md).
+
 This supersedes nothing. It is the recon the
 [2026-08-11 calibration decision](2026-08-11-approval-calibration-decision.md)
 asked for when it wrote its own falsifier:

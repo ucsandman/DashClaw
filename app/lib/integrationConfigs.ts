@@ -169,7 +169,22 @@ export const INTEGRATION_CONFIGS: Record<string, IntegrationConfig> = {
       { key: 'SLACK_APP_TOKEN', label: 'App Token', type: 'password', required: false },
       { key: 'SLACK_WEBHOOK_URL', label: 'Webhook URL (for alerts)', type: 'password', required: false },
       { key: 'SLACK_CHANNEL_ID', label: 'Alert Channel ID', type: 'text', required: false },
-      { key: 'DASHCLAW_ALERTS_SLACK', label: 'Enable governance alerts', type: 'toggle', required: false }
+      { key: 'DASHCLAW_ALERTS_SLACK', label: 'Enable governance alerts', type: 'toggle', required: false },
+      // Approval channel (the Signing Secret above is what verifies a button click)
+      { key: 'SLACK_APPROVAL_CHANNEL_ID', label: 'Approval channel ID', type: 'text', required: false, placeholder: 'C0123456789' },
+      { key: 'SLACK_APPROVER_USER_IDS', label: 'Approver member IDs (comma separated)', type: 'text', required: false, placeholder: 'U0123ABCD, U0456EFGH' },
+      { key: 'SLACK_TEAM_ID', label: 'Workspace (team) ID', type: 'text', required: false, placeholder: 'T0123456789' }
+    ]
+  },
+  teams: {
+    name: 'Microsoft Teams',
+    category: 'Communication',
+    description: 'Approval cards in each approver\'s personal chat',
+    fields: [
+      { key: 'TEAMS_APP_ID', label: 'Bot app ID (Microsoft App ID)', type: 'text', required: true },
+      { key: 'TEAMS_APP_PASSWORD', label: 'Bot app password (client secret)', type: 'password', required: true },
+      { key: 'TEAMS_TENANT_ID', label: 'Tenant ID', type: 'text', required: true },
+      { key: 'TEAMS_APPROVER_AAD_IDS', label: 'Approver Entra object IDs (comma separated)', type: 'text', required: true }
     ]
   },
   twilio: {
@@ -179,7 +194,18 @@ export const INTEGRATION_CONFIGS: Record<string, IntegrationConfig> = {
     fields: [
       { key: 'TWILIO_ACCOUNT_SID', label: 'Account SID', type: 'text', required: true },
       { key: 'TWILIO_AUTH_TOKEN', label: 'Auth Token', type: 'password', required: true },
-      { key: 'TWILIO_PHONE_NUMBER', label: 'Phone Number', type: 'text', required: false }
+      { key: 'TWILIO_PHONE_NUMBER', label: 'Phone Number', type: 'text', required: false },
+      { key: 'SMS_APPROVER_NUMBERS', label: 'Approver phone numbers (comma separated)', type: 'text', required: false, placeholder: '+15551230000, +15551230001' }
+    ]
+  },
+  pagerduty: {
+    name: 'PagerDuty',
+    category: 'Communication',
+    description: 'Approval incidents, answered by an incident note',
+    fields: [
+      { key: 'PAGERDUTY_ROUTING_KEY', label: 'Events API v2 routing key', type: 'password', required: true },
+      { key: 'PAGERDUTY_WEBHOOK_SECRET', label: 'Webhook signing secret', type: 'password', required: true },
+      { key: 'PAGERDUTY_APPROVER_USER_IDS', label: 'Approver user IDs (comma separated)', type: 'text', required: true, placeholder: 'PABC123, PDEF456' }
     ]
   },
   resend: {
@@ -189,7 +215,10 @@ export const INTEGRATION_CONFIGS: Record<string, IntegrationConfig> = {
     fields: [
       { key: 'RESEND_API_KEY', label: 'API Key', type: 'password', required: true },
       { key: 'DASHCLAW_ALERT_EMAIL', label: 'Alert recipient email', type: 'email', required: false },
-      { key: 'DASHCLAW_ALERTS_EMAIL', label: 'Enable governance alerts', type: 'toggle', required: false }
+      { key: 'DASHCLAW_ALERTS_EMAIL', label: 'Enable governance alerts', type: 'toggle', required: false },
+      // Approval email. The same two settings appear under SendGrid: either provider can carry it.
+      { key: 'APPROVAL_EMAIL_TO', label: 'Approver emails (comma separated)', type: 'text', required: false, placeholder: 'ana@example.com, sam@example.com' },
+      { key: 'APPROVAL_EMAIL_FROM', label: 'Approval sender address', type: 'text', required: false, placeholder: 'DashClaw <approvals@example.com>' }
     ]
   },
   sendgrid: {
@@ -200,7 +229,10 @@ export const INTEGRATION_CONFIGS: Record<string, IntegrationConfig> = {
       { key: 'SENDGRID_API_KEY', label: 'API Key', type: 'password', required: true },
       { key: 'SENDGRID_DEFAULT_TO', label: 'Alert recipient email', type: 'email', required: false },
       { key: 'SENDGRID_FROM_EMAIL', label: 'Sender email', type: 'email', required: false },
-      { key: 'DASHCLAW_ALERTS_EMAIL', label: 'Enable governance alerts', type: 'toggle', required: false }
+      { key: 'DASHCLAW_ALERTS_EMAIL', label: 'Enable governance alerts', type: 'toggle', required: false },
+      // Approval email. The same two settings appear under Resend: either provider can carry it.
+      { key: 'APPROVAL_EMAIL_TO', label: 'Approver emails (comma separated)', type: 'text', required: false, placeholder: 'ana@example.com, sam@example.com' },
+      { key: 'APPROVAL_EMAIL_FROM', label: 'Approval sender address', type: 'text', required: false, placeholder: 'DashClaw <approvals@example.com>' }
     ]
   },
 

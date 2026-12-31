@@ -24,13 +24,17 @@ Working from a repo checkout instead, `npm run hooks:install` does the same wiri
 
 ## Enforce by default; observe is the opt-out
 
-A **fresh** install starts in **enforce mode** with the catastrophe pack live: `block` halts the tool mechanically and `require_approval` holds it until you approve (dashboard, CLI, phone, or Telegram — see [Operating DashClaw](../operations.md#approvals)), then the paused tool call resumes the moment you approve. A **re-install always preserves the existing mode** and approval timeout — it never clobbers a choice you made.
+A **fresh** install starts in **enforce mode** with the catastrophe pack live: `block` halts the tool mechanically and `require_approval` holds it until you approve (dashboard, CLI, phone, or a configured approval channel; see [Operating DashClaw](../operations.md#approvals)), then the paused tool call resumes the moment you approve. A **re-install always preserves the existing mode** and approval timeout. It never clobbers a choice you made.
 
 Two ways to step down to observe (log everything, hold nothing): pass `--observe` at install, or edit `~/.dashclaw/claude-hooks/.env` after:
 
 ```bash
 DASHCLAW_HOOK_MODE=observe
 ```
+
+On Windows the file is `%USERPROFILE%\.dashclaw\claude-hooks\.env`. In PowerShell, open it with `notepad "$HOME\.dashclaw\claude-hooks\.env"`.
+
+**A project's own `.env` cannot do this.** An agent can write to that file, so the hook ignores a line there that would loosen the guard, says so in the terminal and names the file above. A stricter value in a project file still counts. The full rule: [hook configuration](../../hooks/README.md#configuration).
 
 The hook's approval wait window is `DASHCLAW_APPROVAL_TIMEOUT` (seconds). The global default is 30, but fresh installs write **120** so a first-time human has time to find `/approvals` before the hold times out.
 
