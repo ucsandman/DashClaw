@@ -101,32 +101,6 @@ function scrubQuotedValues(text) {
   return out + text.slice(last);
 }
 
-// In these languages a backtick opens a plain string. In shell, Ruby, PHP, Perl, a
-// Makefile or a CI file it runs a command, so any other file keeps it visible.
-const BACKTICK_STRING_FILE_RE = /\.(?:[cm]?[jt]sx?|go|vue|svelte|astro|html?)$/i;
-// The backtick may also close a string, or stand in a comment, a regex or markup, and
-// then code follows it. So only a value made of the characters of a key or token
-// counts: code needs a space, a bracket, a quote or a semicolon to do anything.
-const BACKTICK_VALUE_RE = /((?:password|token|secret)[ \t]*=[ \t]*)`[a-z0-9_][a-z0-9_.+/=~-]*`/gi;
-// What may stand before the key: no quote, slash or other backtick, or a // comment.
-const BACKTICK_LEAD_RE = /^(?:[ \t]*\/\/[^"'`]*|[^"'`/]*)$/;
-
-/**
- * Mask backtick strings in source code. In `run('token=...')` the backtick belongs
- * to a shell command, and an excerpt may start in the middle of one, so its first
- * line stays as it is.
- */
-function scrubBacktickValues(text) {
-  let continued = false;
-  return text.split('\n').map((line, at) => {
-    const skip = continued || at === 0;
-    continued = /\\\r?$/.test(line);
-    if (skip) return line;
-    return line.replace(BACKTICK_VALUE_RE, (match, key, index) =>
-      (BACKTICK_LEAD_RE.test(line.slice(0, index)) ? `${key}\`[REDACTED]\`` : match));
-  }).join('\n');
-}
-
 // In a settings file `password= x` is a setting, while a shell runs x. A shell can
 // source .env and .conf files, so those keep the rule for other text.
 const SETTINGS_FILE_RE = /\.(ini|cfg|properties|toml)$/i;
@@ -206,10 +180,7 @@ function scrubAct(act) {
     }
   }
   if (clone.file && typeof clone.file === 'object' && typeof clone.file.content_excerpt === 'string') {
-    const { path } = clone.file;
-    const text = scrubSettings(clone.file.content_excerpt, path);
-    clone.file.content_excerpt = scrubActText(
-      BACKTICK_STRING_FILE_RE.test(path) ? scrubBacktickValues(text) : text);
+    clone.file.content_excerpt = scrubActText(scrubSettings(clone.file.content_excerpt, clone.file.path));
   }
   return clone;
 }

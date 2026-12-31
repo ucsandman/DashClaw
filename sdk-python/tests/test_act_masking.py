@@ -102,23 +102,13 @@ class ActMaskingTests(unittest.TestCase):
                 with self.subTest(name, text=text):
                     self.assertEqual(mask(text), text)
 
-    def test_a_backtick_string_in_source_code_is_masked_and_no_command(self):
+    def test_a_value_in_backticks_stays_visible_in_every_file(self):
         rows = VECTORS["backticks"]
-
-        def mask(path, text):
-            return scrub_act({"kind": "file", "file": {"path": path, "content_excerpt": text}})["file"]["content_excerpt"]
-
-        for path in rows["strings"]:
-            for row in rows["masked"]:
-                with self.subTest(path, text=row["text"]):
-                    self.assertEqual(mask(path, row["text"]), row["masked"])
+        for path in rows["files"] + [None, 7]:
             for text in rows["visible"]:
                 with self.subTest(path, text=text):
-                    self.assertEqual(mask(path, text), text)
-        for path in rows["commands"] + [None, 7]:
-            for row in rows["masked"]:
-                with self.subTest(path, text=row["text"]):
-                    self.assertEqual(mask(path, row["text"]), row["text"])
+                    act = scrub_act({"kind": "file", "file": {"path": path, "content_excerpt": text}})
+                    self.assertEqual(act["file"]["content_excerpt"], text)
 
     def test_a_value_apart_from_its_key_in_a_settings_file_is_masked_and_no_command(self):
         rows = VECTORS["settings"]

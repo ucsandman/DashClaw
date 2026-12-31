@@ -102,20 +102,11 @@
     { "text": "https://x.example.com/?token=abc&page=2", "masked": "https://x.example.com/?token=[REDACTED]&page=2" }
   ],
   "backticks": {
-    "about": "The content_excerpt of a file act, in the SDKs. strings: files where a backtick opens a plain string. commands: files where it may run something, so the masked rows stay as they are. visible: code that no file may hide.",
-    "strings": ["a.js", "src/a.mjs", "a.cjs", "C:\\w\\a.TS", "a.tsx", "a.d.ts", "main.go", "a.vue", "a.html", "a.htm"],
-    "commands": ["a.sh", "a.rb", "a.php", "a.pl", "a.py", "Makefile", "Dockerfile", ".github/workflows/ci.yml", "a.js.sh", "js", ""],
-    "masked": [
-      { "text": "\nconst token = `aB3_.+/=~-x`;", "masked": "\nconst token = `[REDACTED]`;" },
-      { "text": "\nexport let password=`aB3_.+/=~-x`", "masked": "\nexport let password=`[REDACTED]`" },
-      { "text": "\npassword=`aB3_.+/=~-x`", "masked": "\npassword=`[REDACTED]`" },
-      { "text": "\nconst accessToken: string = 1; secret = `aB3_.+/=~-x`;", "masked": "\nconst accessToken: string = 1; secret = `[REDACTED]`;" },
-      { "text": "\n\ttoken = `aB3_.+/=~-x`", "masked": "\n\ttoken = `[REDACTED]`" },
-      { "text": "/* it's */\nconst token = `aB3_.+/=~-x`;\nrun('ls');", "masked": "/* it's */\nconst token = `[REDACTED]`;\nrun('ls');" },
-      { "text": "\n// const token = `aB3_.+/=~-x`;", "masked": "\n// const token = `[REDACTED]`;" },
-      { "text": "\nfoo(a, { token = `aB3_.+/=~-x` })", "masked": "\nfoo(a, { token = `[REDACTED]` })" }
-    ],
+    "about": "The content_excerpt of a file act, in the SDKs. A value in backticks stays visible in every file: a shell runs it, and in source code the backtick may close a string, so what follows it is code.",
+    "files": ["a.js", "src/a.mjs", "a.cjs", "C:\\w\\a.TS", "a.tsx", "a.d.ts", "main.go", "a.vue", "a.html", "a.htm", "a.sh", "a.rb", "a.php", "a.pl", "a.py", "Makefile", "Dockerfile", ".github/workflows/ci.yml", "a.js.sh", "js", ""],
     "visible": [
+      "\nconst token = `aB3_.+/=~-x`;",
+      "\nexport let password=`aB3_.+/=~-x`",
       "run('token=`reboot`')",
       "run(\"token=`reboot`\")",
       "run('a \\\ntoken=`reboot`')",
@@ -148,7 +139,9 @@
       "\ntoken = `a$b`",
       "\ntoken = `abc,def`",
       "\ntoken = `abc:def`",
-      "\ntoken = `abc@def`"
+      "\ntoken = `abc@def`",
+      "\nq=f`\ntoken=`in-reboot`z`",
+      "\nq=f`\ntoken=`as-1+reboot`z`"
     ]
   },
   "settings": {

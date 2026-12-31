@@ -150,35 +150,6 @@ def _scrub_quoted_values(text):
     return "".join(out) + text[last:]
 
 
-# In these languages a backtick opens a plain string. In shell, Ruby, PHP, Perl, a
-# Makefile or a CI file it runs a command, so any other file keeps it visible.
-_BACKTICK_STRING_FILE_PATTERN = re.compile(r"\.(?:[cm]?[jt]sx?|go|vue|svelte|astro|html?)\Z", re.IGNORECASE)
-# The backtick may also close a string, or stand in a comment, a regex or markup, and
-# then code follows it. So only a value made of the characters of a key or token
-# counts: code needs a space, a bracket, a quote or a semicolon to do anything.
-_SCRUB_BACKTICK_PATTERN = re.compile(
-    r"((?:password|token|secret)[ \t]*=[ \t]*)`[a-z0-9_][a-z0-9_.+/=~-]*`", re.IGNORECASE | re.ASCII)
-# What may stand before the key: no quote, slash or other backtick, or a // comment.
-_BACKTICK_LEAD_PATTERN = re.compile(r"(?:[ \t]*//[^\"'`]*|[^\"'`/]*)\Z")
-
-
-def _scrub_backtick_values(text):
-    """Mask backtick strings in source code. In `run('token=...')` the backtick
-    belongs to a shell command, and an excerpt may start in the middle of one, so
-    its first line stays as it is.
-    Node parity: sdk/dashclaw.js scrubBacktickValues."""
-    def mask(match):
-        lead = _BACKTICK_LEAD_PATTERN.match(match.string[:match.start()])
-        return match.group(1) + "`[REDACTED]`" if lead else match.group(0)
-
-    lines, continued = [], False
-    for at, line in enumerate(text.split("\n")):
-        skip = continued or at == 0
-        continued = line.endswith(("\\", "\\\r"))
-        lines.append(line if skip else _SCRUB_BACKTICK_PATTERN.sub(mask, line))
-    return "\n".join(lines)
-
-
 # In a settings file `password= x` is a setting, while a shell runs x. A shell can
 # source .env and .conf files, so those keep the rule for other text.
 _SETTINGS_FILE_PATTERN = re.compile(r"\.(ini|cfg|properties|toml)\Z", re.IGNORECASE)
@@ -300,10 +271,7 @@ def scrub_act(act):
             request["headers"] = _scrub_act_headers(request["headers"])
     file_payload = clone.get("file")
     if isinstance(file_payload, dict) and isinstance(file_payload.get("content_excerpt"), str):
-        path = str(file_payload.get("path"))
-        content = _scrub_settings(file_payload["content_excerpt"], path)
-        if _BACKTICK_STRING_FILE_PATTERN.search(path):
-            content = _scrub_backtick_values(content)
+        content = _scrub_settings(file_payload["content_excerpt"], str(file_payload.get("path")))
         file_payload["content_excerpt"] = _scrub_act_text(content)
     return clone
 
