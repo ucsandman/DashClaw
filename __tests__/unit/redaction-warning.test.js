@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { buildApprovalPreview } from '@/lib/plain-language/approval-preview';
+import { MASKED_COMMAND_WARNING, maskSecrets } from '@/lib/plain-language/mask-secrets';
 import { redactAny, scanSensitiveData } from '@/lib/security.js';
 
 // What the person who approves a command sees of it. The commands below are
@@ -89,6 +90,168 @@ describe('a redaction mark that may hide a command', () => {
     const seen = reviewerSees(command);
     expect(seen).toMatch(/\[REDACTED:\w+\]/);
     expect(seen).not.toMatch(new RegExp(`may_hide|${FAKE_PASSWORD}|${FILLER}`));
+  });
+});
+
+describe('a hidden value that runs by its name', () => {
+  const review = (command) => buildApprovalPreview({
+    action_id: 'act_1', context: { act: { kind: 'shell', command, fingerprint: `hmac-sha256:${'a'.repeat(64)}` } },
+  });
+
+  it.each([
+    'token="rm -rf /srv/data"; $token',
+    "secret='./evil.sh' && bash $secret",
+    'alias token=reboot',
+    'alias token=reboot; token',
+    'set token=reboot&& %token%',
+    '$token = "reboot"; iex $token',
+    '$env:TOKEN="reboot"; iex $env:TOKEN',
+    // The client masked the value before it was sent, so only the name is left.
+    'token="[REDACTED]"; $token',
+    'token=[REDACTED]; $token',
+    'MY_TOKEN=[REDACTED]; $MY_TOKEN',
+    'alias deploy_token=[REDACTED]',
+    "bash -c $'true\\nTOKEN=[REDACTED]\\n$TOKEN'",
+    'X=AKIAABCDEFGHIJKLMNOP; $X',
+    'alias -g token=reboot',
+    'alias a=b token=reboot',
+    // The mark hides the name too.
+    '$api_key = "Restart-Computer"; & $api_key',
+    '$[REDACTED:api_key_generic]; & $api_key',
+    '$api_key = "Restart-Computer"; iex $api_key',
+    // A use that this check does not know counts as running.
+    'token=[REDACTED]; nice -n 5 $token',
+    'token=[REDACTED]; sudo -u root "$token"',
+    'token=[REDACTED]; ssh host $token',
+    'token=[REDACTED]; docker exec app $token',
+    'token=[REDACTED]; git -c core.pager=$token log',
+    'token=[REDACTED]; git config alias.x "!$token"',
+    'token=[REDACTED]; PAGER=$token man ls',
+    'token=[REDACTED]; ./$token',
+    'token=[REDACTED]; X=1 ${token}',
+    'token=[REDACTED]; x=Bearer $token',
+    'token=[REDACTED]; sudo -p password: $token',
+    'token=[REDACTED]; echo $token | sh',
+    'token=[REDACTED]; echo "$token" > run.sh; bash run.sh',
+    'token=[REDACTED]; bash -c "$token"',
+    'token=[REDACTED]; bash -c "cd /tmp && $token"',
+    'token=[REDACTED]; $token = x',
+    'token=[REDACTED]; x=$token; y=$x; $y',
+    'token = "[REDACTED]"\nos.system(token)',
+    `token=[REDACTED]; curl ${'a '.repeat(300)}$token`,
+    // A bare argument, or a value that a program runs.
+    'token="delete ns prod"; kubectl $token',
+    'token=[REDACTED]; terraform $token',
+    'token=[REDACTED]; git $token',
+    'token=[REDACTED]; psql -c "$token"',
+    'token=[REDACTED]; docker run --entrypoint=$token app',
+    'token=[REDACTED]; git -c alias.st="$token" st',
+    'token=[REDACTED]; git -c credential.helper="$token" fetch',
+    'token=[REDACTED]; alias ll="$token"; ll',
+    'token=[REDACTED]; GIT_ASKPASS=$token git fetch',
+    'alias api_key=unattended-upgrade; api_key',
+    // Text that is passed on.
+    'token=[REDACTED]; echo "$token" | sudo -E bash -',
+    'token=[REDACTED]; echo "$token" | ssh host bash',
+    'token=[REDACTED]; echo "$token" | docker exec -i app sh',
+    'token=[REDACTED]; echo "$token" | env bash',
+    'token=[REDACTED]; echo "$token" | crontab -',
+    'token=[REDACTED]; echo "$token" | tee run.sh; sh run.sh',
+    'token=[REDACTED]; echo "$token" | tee /tmp/run; chmod +x /tmp/run; /tmp/run',
+    'token=[REDACTED]; { echo "$token"; } > run; chmod +x run; ./run',
+    'token=[REDACTED]; $(echo $token)',
+    'token=[REDACTED]; `echo $token`',
+    'token=[REDACTED]; sh -c "$(echo $token)"',
+    'token=[REDACTED]; source <(echo "$token")',
+    'export token=[REDACTED]; source <(printenv token)',
+    `export token=[REDACTED]; node -e "require('child_process').execFileSync(process.env.token)"`,
+    'token = "[REDACTED]"\nsubprocess.getoutput(token)',
+    `export token=[REDACTED]; ruby -e 'system ENV["token"]'`,
+    `token=[REDACTED]; printf '%s' "$token" > /dev/shm/run.sh; sh /dev/shm/run.sh`,
+    'token=[REDACTED]; echo "$token" >& run.sh',
+    'token=[REDACTED]; perl -e x=$token',
+    'token=[REDACTED]; sh -c "$(cd $(dirname x); echo $token)"',
+    'token=[REDACTED]; n=token; ${!n}',
+    'token=[REDACTED]; declare -n r=token; $r',
+  ])('is marked, and the review warns: %s', (command) => {
+    const { evidence, consequences } = review(command);
+    expect(evidence[0].text).toMatch(/_may_hide_a_command\]/);
+    expect(evidence[0].text).not.toMatch(/rm -rf|evil|reboot/);
+    expect(consequences).toContain(MASKED_COMMAND_WARNING);
+    // The page masks text that the server masked before.
+    expect(maskSecrets(evidence[0].text)).toBe(evidence[0].text);
+  });
+
+  it.each([
+    'deploy --token abc123def',
+    'deploy --token=[REDACTED]',
+    'deploy --token=[REDACTED] --token-type jwt',
+    'export API_KEY=abc123 && npm publish',
+    'TOKEN=[REDACTED] npm publish',
+    'curl -H "Authorization: Bearer [REDACTED]" https://x.example.com',
+    'export TOKEN=abc123def; curl -H "Authorization: Bearer $TOKEN" https://x.example.com',
+    'TOKEN=[REDACTED]\ncurl -sS -H "Authorization: token ${TOKEN}" https://x.example.com | jq .name',
+    `bash -lc 'TOKEN=[REDACTED]; curl -H "Authorization: Bearer $TOKEN" https://x.example.com'`,
+    '$env:TOKEN="abc123def"; curl.exe -H "Authorization: Bearer $env:TOKEN" https://x.example.com',
+    '$token = "abc123def"; $r = Invoke-RestMethod https://x.example.com -Headers @{ Authorization = "Bearer $token" }',
+    'curl -d token=abc123def https://x.example.com/oauth/token',
+    'PGPASSWORD=[REDACTED] psql -h a; PGPASSWORD=[REDACTED] psql -h b',
+    'export DB_PASSWORD=abc123def; psql "postgres://app:$DB_PASSWORD@db/app"',
+    'token = "abc123def"\nlogin(token)',
+    'TOKEN=[REDACTED]; if [ -z "$TOKEN" ]; then exit 1; fi; echo "$TOKEN" | docker login -u me --password-stdin',
+    'TOKEN=[REDACTED]; docker run -e TOKEN=$TOKEN app',
+    'TOKEN=[REDACTED]; npm run deploy -- --token $TOKEN',
+    'TOKEN=[REDACTED]; git clone https://x:$TOKEN@github.com/a/b',
+    'TOKEN=[REDACTED]; export GH_TOKEN=$TOKEN; gh release list',
+    'set TOKEN=[REDACTED]&& curl -H "X-Token: %TOKEN%" https://x.example.com',
+    'api_key=abcdefghijklmnop1234; curl "https://x.example.com/?api_key=$api_key"',
+    'TOKEN=[REDACTED]; curl "https://api.example.com/bot$TOKEN/sendMessage" -d text=hi',
+    'TOKEN=[REDACTED]; curl -u "me:$TOKEN" https://x.example.com',
+    'TOKEN=[REDACTED]; curl -H "X-Custom: $TOKEN" https://x.example.com',
+    `TOKEN=[REDACTED]; curl https://x.example.com -d "{\\"user\\":\\"a\\",\\"token\\":\\"$TOKEN\\"}"`,
+    'DB_PASSWORD=[REDACTED]; PGPASSWORD=$DB_PASSWORD psql -h db -c "select 1"',
+    'DB_PASSWORD=[REDACTED]; mysql -u root -p"$DB_PASSWORD" -e "select 1"',
+    'TOKEN=[REDACTED]; docker login -u me -p $TOKEN',
+    'TOKEN=[REDACTED]; kubectl create secret generic app --from-literal=token=$TOKEN',
+    'TOKEN=[REDACTED]; echo "has a token: $TOKEN"',
+    'TOKEN=[REDACTED]; echo "has a token: $TOKEN" >&2',
+    'TOKEN=[REDACTED]; sudo docker run -e TOKEN=$TOKEN app',
+    'if (-not $env:TOKEN) { $env:TOKEN = "abc123def" }',
+  ])('is not claimed for an ordinary secret: %s', (command) => {
+    const { evidence, consequences } = review(command);
+    expect(evidence[0].text).toMatch(/\[REDACTED/);
+    expect(evidence[0].text).not.toMatch(/may_hide/);
+    expect(consequences).not.toContain(MASKED_COMMAND_WARNING);
+  });
+
+  it('is warned about when only the description has it', () => {
+    const { intent, consequences } = buildApprovalPreview({ action_id: 'act_1', declared_goal: 'Run token="reboot -f"; $token' });
+    expect(intent).toBe('Run [REDACTED:credential_may_hide_a_command]; $token');
+    expect(consequences).toContain(MASKED_COMMAND_WARNING);
+  });
+
+  it('stays hidden when it is very long', () => {
+    const long = `deploy admin:${'x1'.repeat(3000)}@db.example.com`;
+    expect(maskSecrets(long)).toBe('deploy [REDACTED:bare_userinfo]db.example.com');
+  });
+
+  it('is found quickly in long hostile text', () => {
+    // An earlier version of this check took seconds, growing with the square of the length.
+    const texts = [
+      `$${'a'.repeat(16000)}.token="x"`, '$a '.repeat(5000), 'token=[REDACTED]; $token '.repeat(640), 'a=$b '.repeat(3200),
+      '$a = '.repeat(3200), ';a:'.repeat(5300), `${'mailto:;a'.repeat(1700)}@h.example.com`, 'a:b1@h.co '.repeat(1600), `curl ${'x'.repeat(390)}$token `.repeat(40), `| ${' '.repeat(7000)}python${' '.repeat(7000)}x`, 'a=b '.repeat(4000),
+    ];
+    for (const text of texts) {
+      const start = performance.now();
+      maskSecrets(text);
+      expect(performance.now() - start, text.slice(0, 30)).toBeLessThan(1000);
+    }
+  });
+
+  it('is warned about once when the client did not say what it hid', () => {
+    const { consequences } = buildApprovalPreview({ action_id: 'act_1', context: { act: { kind: 'shell', command: 'token=[REDACTED]; $token' } } });
+    expect(consequences).toHaveLength(1);
+    expect(consequences[0]).toMatch(/Update the client/);
   });
 });
 

@@ -1574,7 +1574,11 @@ class DashClaw:
         return hashlib.sha256(ordered.encode("utf-8")).hexdigest()
 
     def submit_plan(self, declared_goal, steps, ttl_minutes=None):
-        """Submit a preflight plan for operator review; steps are dry-run server-side."""
+        """Submit a preflight plan for operator review; steps are dry-run server-side.
+
+        The server takes a ``declared_goal`` of up to 8000 characters, and per step a
+        ``step_goal`` of up to 2000 characters and an ``act`` of up to 16 KB.
+        """
         # Hash parity with run_governed/guard: scrub each step's act the same
         # way before it leaves the client, so the server-side
         # act_content_hash binds to what an operator actually reviewed.
