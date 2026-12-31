@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import DashClawLogo from '../components/DashClawLogo';
 import { useRealtime } from '../hooks/useRealtime';
+import { useCoalescedRefresh } from '../lib/useCoalescedRefresh';
 import { useEffectiveRole } from '../hooks/useEffectiveRole';
 import { isDemoMode } from '../lib/isDemoMode';
 import { EntityLink } from '../components/context-menu/EntityLink';
@@ -238,9 +239,11 @@ function ApproveQueue() {
   }, []);
 
   // Re-fetch on realtime action events, and after a dropped connection is back.
+  // Also while hidden: the installed app shows the count on its icon.
+  const refreshPending = useCoalescedRefresh(fetchPending, { whileHidden: true });
   useRealtime((event, payload) => {
     if (event === 'action.created' || event === 'action.updated' || (event === 'sse.open' && payload?.reconnected)) {
-      fetchPending();
+      refreshPending();
     }
   });
 
