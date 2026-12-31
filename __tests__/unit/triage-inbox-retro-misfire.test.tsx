@@ -172,12 +172,19 @@ describe('TriageInbox — queue order', () => {
     const { container } = render(<TriageInbox onChanged={() => {}} />);
     await screen.findByText(/was held by/);
 
-    const order = Array.from(container.querySelectorAll('button[aria-expanded]'))
-      .map((b) => b.getAttribute('aria-label') ?? '')
-      .filter((l) => l.startsWith('Collapse'))
-      .map((l) => l.replace(/^Collapse /, '').replace(/ \(\d+\)$/, ''));
+    const order = Array.from(container.querySelectorAll('button[aria-expanded][aria-describedby]'))
+      .map((b) => (b.getAttribute('aria-label') ?? '').replace(/ \(\d+\)$/, ''));
 
-    expect(order).toEqual(['Misfires', 'Loosen', 'Calibration', 'Warn groups', 'Tuning', 'Tighten']);
+    // Scoring feedback comes after enforcement: it is not about the operator's
+    // own guard at all.
+    expect(order).toEqual([
+      'Asked too often',
+      'Rules you could relax',
+      'Repeated warnings',
+      'Rules that ask too early',
+      'Rules you could add',
+      'Risk score feedback',
+    ]);
   });
 
   it('counts misfires in the pending total it reports up', async () => {
@@ -245,13 +252,20 @@ describe('TriageInbox — retrospective warn verdicts', () => {
     );
   });
 
-  it('reports the running verdict count and refuses undo — adjudications are append-only', async () => {
+  it('says the answer was saved and offers no undo, because adjudications are append-only', async () => {
     render(<TriageInbox onChanged={() => {}} />);
     fireEvent.click(await screen.findByRole('button', { name: /^Yes/ }));
 
-    await screen.findByText(/Recorded — 12 verdicts so far/);
-    const undo = screen.getByRole('button', { name: /Undo/i }) as HTMLButtonElement;
-    expect(undo.disabled).toBe(true);
+    await screen.findByText('Saved for automatic tuning. This can\u2019t be undone.');
+    expect(screen.queryByRole('button', { name: /Undo/i })).toBeNull();
+  });
+
+  it('says so when automatic tuning did not take the answer', async () => {
+    postVerdict.mockResolvedValue({ ok: true, adjudicated: false, labeled_total: null });
+    render(<TriageInbox onChanged={() => {}} />);
+    fireEvent.click(await screen.findByRole('button', { name: /^No/ }));
+
+    await screen.findByText(/your answer was not saved for automatic tuning/);
   });
 
   it('surfaces a full Short List as the row error instead of a silent no-op', async () => {
@@ -261,22 +275,25 @@ describe('TriageInbox — retrospective warn verdicts', () => {
 
     render(<TriageInbox onChanged={() => {}} />);
     await screen.findByText(/Would you have wanted these stopped\?/);
-    fireEvent.click(screen.getByRole('button', { name: /More verdicts/i }));
-    fireEvent.click(screen.getByRole('menuitem', { name: /Promote to Hold/ }));
-    fireEvent.click(screen.getByRole('button', { name: /Confirm: promote to Hold/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^More choices/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Always ask me first/ }));
+    expect(postVerdict).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /^Confirm: always ask me first/ }));
 
     expect(
       await screen.findByText('The Short List is full (10 of 10). Remove one line to add this one.'),
     ).toBeTruthy();
   });
 
-  it('keeps the enforcement verbs as secondary actions with their new names', async () => {
+  it('keeps the verbs that touch a rule behind More choices', async () => {
     render(<TriageInbox onChanged={() => {}} />);
     await screen.findByText(/Would you have wanted these stopped\?/);
 
-    expect(screen.getByRole('button', { name: /^Stop warning/ })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /More verdicts/i }));
-    expect(screen.getByRole('menuitem', { name: /Promote to Hold/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Allow for 30 days/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Always ask me first/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^More choices/ }));
+    expect(screen.getByRole('button', { name: /^Allow for 30 days/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Always ask me first/ })).toBeTruthy();
   });
 });
 
@@ -294,9 +311,7 @@ describe('TriageInbox — misfire queue', () => {
       .map((d) => (d.textContent ?? '').replace(/[“”]/g, '"'))
       .filter((t) => t.startsWith('"git log" was held by'))
       .pop();
-    expect(lead).toBe('"git log" was held by Secret-file writes 3 times in 24h.');
-    // No adjudication outcome on these rows by design: volume alone is the line.
-    expect(screen.getByText(/holds/).textContent).toContain('3 holds');
+    expect(lead).toBe('"git log" was held by Secret-file writes 3 times in 24 hours');
   });
 
   it('writes a shape-scoped exception on that one line after arm + confirm', async () => {
@@ -349,15 +364,17 @@ describe('TriageInbox — misfire queue', () => {
     render(<TriageInbox onChanged={() => {}} />);
     fireEvent.click(await screen.findByRole('button', { name: /Keep asking/ }));
 
-    await screen.findByText(/Muted for 24h/);
+    await screen.findByText('Hidden here for 24 hours. No rule changed.');
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('explains the blast radius before the click', async () => {
+  it('explains the blast radius before the second click', async () => {
     render(<TriageInbox onChanged={() => {}} />);
-    fireEvent.click(await screen.findByRole('button', { name: /^Why\?/ }));
-    expect(
-      screen.getByText(/A shape-scoped exception on this one line\./),
-    ).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: /Stop asking about "git log"/ }));
+    const confirm = screen.getByRole('button', { name: /^Confirm: stop asking/ });
+    const effect = document.getElementById(confirm.getAttribute('aria-describedby') ?? '');
+    expect(effect?.textContent).toBe(
+      '"Secret-file writes" skips this one command from now on. It keeps working for everything else.',
+    );
   });
 });
