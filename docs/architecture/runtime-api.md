@@ -209,7 +209,7 @@ Two staging media, each with its own basis and its own capability string:
 |---|---|---|---|
 | `file` | `Edit`/`Write`/`MultiEdit` file mutations | git worktree | `allow_contained` |
 | `shell_file_ops` | a shell act the evidence classifier grades as a clean, non-network `apply` operation (no flags, not a `git push`/`pull`/`fetch`) | git worktree | `allow_contained` |
-| `db_branch` | a `sql` act, or a shell act the classifier flags `database` carrying no other effect flag (`ddl` and `whereless` are NOT disqualifying — they are what containment is for) | ephemeral Neon branch of the target database | `allow_contained:db` |
+| `db_branch` | a `sql` act, or a shell act the classifier flags `database` carrying no other effect flag (`ddl` and `whereless` are NOT disqualifying — they are what containment is for; `indirect_client`, a client inside `bash -c`, a loop or `$( )`, is) | ephemeral Neon branch of the target database | `allow_contained:db` |
 
 The server has **no git-repository check and no Neon-account check at all**. Both requirements are enforced entirely **client-side, by the hook**: staging happens in a git worktree or a database branch, so outside a git repository — or with no `NEON_API_KEY`, or against a non-Neon host, or for a command that may reach another server than the branch — the hook simply never advertises the capability for that call and the verdict lands as `require_approval` (RFC [2026-09-04](../rfcs/2026-09-04-database-containment.md)). HTTP calls, payments, message sends, and deploys are never eligible server-side.
 
