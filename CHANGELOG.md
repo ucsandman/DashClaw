@@ -27,6 +27,15 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 - **Surface budget.** API routes 137 to 140 for the approval channels, recorded with its reason in the THESIS.md amendment log.
 - Not yet verified: the channels, the strict rule and the switch are proven against local emulators only, not against the live providers. The physical iPhone path through SideTap has not been run.
 
+### Changed
+
+- **"Needs your call" on `/policies` says what each button does before you click.** The list could show dozens of rows with names such as "Queue vector" and "Promote to Hold", and nothing said which of them touch your guard. No route or stored value changed.
+  - It says at the top that you can leave it alone. One group is open at a time, with three rows, and "Show 10 more" adds ten.
+  - A line under the buttons says what they change. "What do these do?" opens a table for the group: what each button does, whether it changes your guard, and whether you can undo it. Both work with a keyboard, by touch and with a screen reader.
+  - New names: "Queue vector" is **Flag as low risk** or **Flag as high risk**, "Mark fine" is **Hide until next time**, "Stop warning" is **Allow for 30 days**, "Promote to Hold" and "Create rule" are **Always ask me first**, "Ratify" is **Apply change**, "Relax" is **Stop asking**, **Turn rule off** or **Allow for 30 days**, depending on what it does, and "Mark all reviewed" is **Clear all up to now**.
+  - The two buttons of a repeated warning that change a rule are under "More choices", so the ones on the row never touch your guard.
+  - Risk score feedback, the former "Calibration" rows, is the last group, closed, and not in the number beside the title. Its answers only help people who work on the scoring code. The rows show what the agent did instead of a generated name.
+
 ### Security
 
 - **A message on a channel that answers any request shows what was recorded, not only what the agent says.** An approval covers the recorded command, so the message starts with it, and the agent's description follows, labelled. A message that leaves something out says so, and a phone notification then offers Review instead of a one tap Approve. A request with a masked secret, or one that DashClaw stored differently from what the approval covers, is answered in DashClaw. The phone approval page shows the recorded command as well.
@@ -37,6 +46,8 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 
 ### Fixed
 
+- **Three claims in "Needs your call" on `/policies` were wrong.** It said "Every action is undoable", but a Yes or No, a hidden warning and an applied threshold are not. After you relaxed or added a rule from a suggestion, "Undo" only brought back the suggestion while the rule change stayed. It is called "Reopen suggestion" now, and the row says that the rule stays.
+- **Hiding all repeated warnings at once keeps them hidden.** The page sent one request per row at the same time, and they overwrote each other's result, so rows could return after a reload. It sends them one after another now.
 - **Redis no longer runs out of connections on Vercel.** Each server kept separate Redis connections for live updates, rate limits and marketing events, plus one per open live stream, and never closed them. A paused server kept them too, so they added up over busy periods and deployments until Redis answered "max number of clients reached" and live updates were missed. A server now uses one connection for all of that work and one for all of its streams, and closes both within seconds of its last use, before it is paused. A live stream also releases its connection when the tab closes, and ends itself before Vercel's 300 second limit instead of being killed with a timeout error.
 - **`dashclaw up --update` failed on Linux while DashClaw was running.** macOS runs the same code. The updater stopped only the `npx` process it had started, and the Next server below it kept the port. The new version could not start, and the old one stayed in place. With the embedded database the failure could also take Postgres down, and then the guard blocked every call. The updater now stops the whole process tree, as it already did on Windows. `dashclaw down` had the same fault: it said the server was stopped while it kept running. CLI 0.13.6.
 - **An update replaced the secrets in `.env.local`.** Every version is installed in its own folder, and the updater did not bring the settings file along. Setup then made a new `ENCRYPTION_KEY`, so settings saved with the old one could no longer be read, and a new dashboard password. Lines you had added yourself were left behind. The updater now copies the file to the new folder, also when an interrupted update is resumed. If an earlier update already lost them, the old file is still in the folder of the previous version, by default under `~/.dashclaw/app/`.
