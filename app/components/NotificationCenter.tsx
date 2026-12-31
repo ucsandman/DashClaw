@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Bell, AlertTriangle, CheckCircle2, Info, XCircle, Check, Ban } from 'lucide-react';
 import { useRealtime } from '../hooks/useRealtime';
 import { useEffectiveRole } from '../hooks/useEffectiveRole';
+import { maskSecrets } from '../lib/plain-language/mask-secrets';
 
 interface NotificationItem {
   id: number;
@@ -41,7 +42,9 @@ export default function NotificationCenter() {
       const res = await fetch('/api/actions?status=pending_approval&limit=20', { cache: 'no-store' });
       if (!res.ok) return;
       const data = await res.json();
-      setPendingApprovals(Array.isArray(data.actions) ? data.actions : []);
+      // The bell shows and reads out the agent's description, never a secret in it.
+      setPendingApprovals(Array.isArray(data.actions) ? data.actions.map((a: PendingApproval) => (
+        { ...a, declared_goal: maskSecrets(a.declared_goal || '') })) : []);
     } catch {
       // Non-fatal — the bell just won't show pending approvals this cycle.
     }
@@ -131,7 +134,7 @@ export default function NotificationCenter() {
       const action = payload?.action || payload;
       if (action?.status === 'pending_approval') {
         const agentName = action.agent_name || action.agent_id || 'An agent';
-        const goal = action.declared_goal || action.action_type || 'action';
+        const goal = maskSecrets(action.declared_goal || '') || action.action_type || 'action';
         addNotification('warning', `${agentName} needs approval: ${goal}`, 'Approval required');
       }
     }

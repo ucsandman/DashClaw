@@ -326,7 +326,12 @@ URLs and excerpts. The mask ends where the value ends, so whoever reviews
 `deploy --token=abc;reboot` sees `deploy --token=[REDACTED];reboot`. A quoted value
 is masked whole: `--token="a;b"` becomes `--token="[REDACTED]"`. It stays visible
 when it may hold something that runs, such as `"$(reboot)"` or a string given to
-`eval` or `sh -c`.
+`eval` or `sh -c`. A value in backticks stays visible in every file.
+In an `.ini`, `.cfg`, `.properties` or `.toml` file a setting such as
+`password= "value"` is masked too. In any other file, `.env` and `.conf` included, a
+shell may run what follows the space, so it stays visible.
+Send whole lines in `content_excerpt`: text that may start in the middle of a line, or
+that may be code, stays visible too.
 
 **One approval, one command.** When a value was masked, the client adds
 `act.fingerprint`: a digest of the original act, keyed with your API key. It is
@@ -413,7 +418,7 @@ Terminal outcome reporting is one-shot and immutable once non-pending. This is s
 - `getSessionEvents(sessionId)` -- Fetch the event stream for a session.
 
 ### Plans (preflight authorization)
-- `submitPlan(plan)` -- `POST /api/plans`. Submit an ordered plan of steps for operator review; each step is dry-run through the guard pipeline server-side. Approved steps become scoped, expiring, single-use grants. A matching guard evaluation does not consume a grant; the atomic execution claim does. `plan`: `{ declared_goal, ttl_minutes?, steps: [{ action_type, step_goal, act? }] }`.
+- `submitPlan(plan)` -- `POST /api/plans`. Submit an ordered plan of steps for operator review (`declared_goal` up to 8,000 characters, each `step_goal` up to 2,000, each `act` up to 16 KB); each step is dry-run through the guard pipeline server-side. Approved steps become scoped, expiring, single-use grants. A matching guard evaluation does not consume a grant; the atomic execution claim does. `plan`: `{ declared_goal, ttl_minutes?, steps: [{ action_type, step_goal, act? }] }`.
 - `getPlan(planId)` -- `GET /api/plans/:planId`. Plan detail with per-step grant status.
 - `listPlans(opts?)` -- `GET /api/plans`. List plans. `opts`: `{ status?, agent_id?, limit? }`.
 - `resolvePlan(planId, verdict, opts?)` -- `POST /api/plans/:planId`. Operator verdict (admin credential required). `verdict`: `'approve' | 'deny' | 'revoke'`; `opts`: `{ step_overrides? }`.
