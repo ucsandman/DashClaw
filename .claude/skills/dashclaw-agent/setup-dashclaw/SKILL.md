@@ -134,7 +134,7 @@ DashClaw provides pre/post tool hooks for Claude Code that create a policy-enfor
 ### How It Works
 
 ```
-Claude Code Tool Call (Bash/Edit/Write/MultiEdit)
+Claude Code Tool Call (Bash/PowerShell/Edit/Write/MultiEdit)
         ↓
 [PreToolUse: dashclaw_pretool.py]
    → Classify action (type, risk, systems)
@@ -183,7 +183,7 @@ The `dashclaw_agent_intel/` module is required — `dashclaw_pretool.py` imports
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash|Edit|Write|MultiEdit",
+        "matcher": "Bash|PowerShell|Edit|Write|MultiEdit",
         "hooks": [
           {
             "type": "command",
@@ -195,7 +195,7 @@ The `dashclaw_agent_intel/` module is required — `dashclaw_pretool.py` imports
     ],
     "PostToolUse": [
       {
-        "matcher": "Bash|Edit|Write|MultiEdit",
+        "matcher": "Bash|PowerShell|Edit|Write|MultiEdit",
         "hooks": [
           {
             "type": "command",

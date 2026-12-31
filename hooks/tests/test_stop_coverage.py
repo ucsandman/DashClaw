@@ -241,6 +241,37 @@ class TestStopCoverageReport(unittest.TestCase):
         self.assertEqual(body["recorded"], 2)
         self.assertIn("agent_id", body)
 
+    def test_powershell_calls_count_like_bash_calls(self):
+        """On Windows the shell calls of a turn can all be PowerShell. A
+        recorded one and a missed one both have to show in the report."""
+        session_id = "sess-cov-powershell"
+        transcript = _write_transcript([
+            {"type": "user", "uuid": "u1", "message": {"role": "user", "content": "go"}},
+            {
+                "type": "assistant",
+                "uuid": "a1",
+                "message": {
+                    "model": "claude-opus-4-6",
+                    "content": [
+                        _tool_use_block("tu-ps-1", "PowerShell"),
+                        _tool_use_block("tu-ps-2", "PowerShell"),
+                    ],
+                },
+            },
+        ])
+        self.addCleanup(_safe_remove, transcript)
+        self.addCleanup(_safe_remove, _cursor_path(session_id))
+        _write_session_tool_map(session_id, [("tu-ps-1", "act-A")])
+        self.addCleanup(_safe_remove, _session_tool_map_path(session_id))
+
+        code, _, err = _run_hook(
+            {"session_id": session_id, "transcript_path": transcript},
+            self._env(),
+        )
+        self.assertEqual(code, 0, msg=err)
+        body = self._coverage_posts()[0]["body"]
+        self.assertEqual((body["expected"], body["recorded"]), (2, 1))
+
     def test_no_governed_tool_use_sends_no_report(self):
         """A turn with zero governed tool_use blocks (or none at all) must
         not POST /api/coverage — the quiet path stays quiet."""

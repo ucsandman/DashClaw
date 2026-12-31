@@ -134,7 +134,7 @@ export function hookBlocks(python = 'python') {
   return {
     PreToolUse: [
       {
-        matcher: 'Agent|Task|Workflow|Bash|Edit|Write|MultiEdit|mcp__.*',
+        matcher: 'Agent|Task|Workflow|Bash|PowerShell|Edit|Write|MultiEdit|mcp__.*',
         hooks: [
           {
             type: 'command',
@@ -150,7 +150,7 @@ export function hookBlocks(python = 'python') {
     ],
     PostToolUse: [
       {
-        matcher: 'Agent|Task|Workflow|Bash|Edit|Write|MultiEdit|mcp__.*',
+        matcher: 'Agent|Task|Workflow|Bash|PowerShell|Edit|Write|MultiEdit|mcp__.*',
         hooks: [
           {
             type: 'command',
@@ -298,7 +298,7 @@ export function mergeGlobalStopHook(settings, repoRoot, { remove = false, python
 export function globalGovernanceBlocks(repoRoot, python = 'python') {
   // --agent-id: see globalStopCommand — per-harness identity via argv.
   const cmd = (name) => `${python} "${toPosixPath(join(repoRoot, 'hooks', name))}" --agent-id claude-code`;
-  const matcher = 'Agent|Task|Workflow|Bash|Edit|Write|MultiEdit|mcp__.*';
+  const matcher = 'Agent|Task|Workflow|Bash|PowerShell|Edit|Write|MultiEdit|mcp__.*';
   return {
     PreToolUse: [{ matcher, hooks: [{ type: 'command', command: cmd('dashclaw_pretool.py'), timeout: 3660 }] }],
     PostToolUse: [{ matcher, hooks: [{ type: 'command', command: cmd('dashclaw_posttool.py') }] }],

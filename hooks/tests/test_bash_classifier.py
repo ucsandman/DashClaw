@@ -62,6 +62,25 @@ class TestPowerShellClassification(unittest.TestCase):
         r = classify_bash("git push origin main; Start-Sleep 90")
         self.assertEqual(r["intent"], "write")
 
+    def test_format_volume_is_destructive_and_other_format_cmdlets_are_not(self):
+        r = classify_bash("Format-Volume -DriveLetter D -FileSystem NTFS")
+        self.assertEqual(r["intent"], "destructive")
+        self.assertFalse(r["reversible"])
+        self.assertEqual(classify_bash("Format-Table Name, Length")["intent"], "readonly")
+
+    def test_everyday_powershell_shapes(self):
+        for command, intent in (
+            ("Get-ChildItem -Recurse -Filter *.py", "readonly"),
+            ("Get-ChildItem | Where-Object { $_.Length -gt 1MB } | Select-Object -First 5", "readonly"),
+            ("$env:NODE_ENV = 'test'; npm test", "package_management"),
+            ("npm run build; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }", "package_management"),
+            ("Set-Location C:\\Projects\\App; git status", "write"),
+            ("rm -Recurse -Force C:\\Users\\dev", "destructive"),
+            ("git push --force origin main", "destructive"),
+            ("Stop-Process -Name node -Force", "process_management"),
+        ):
+            self.assertEqual(classify_bash(command)["intent"], intent, command)
+
     def test_start_process_still_process_management(self):
         r = classify_bash("Start-Process notepad.exe")
         self.assertEqual(r["intent"], "process_management")
