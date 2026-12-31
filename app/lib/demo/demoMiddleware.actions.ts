@@ -1,5 +1,6 @@
 import { getHomepageDemoActions } from '../homepageDemoActions';
 import { describeAction } from '../plain-language';
+import { FLEET_WINDOW_DAYS, isWithinDays } from '../agent-fleet';
 import { buildDemoSessionList, buildDemoSessionActions } from './demoMiddleware.sessions';
 
 // Demo fixtures are dynamically-shaped demo data assembled fresh per request.
@@ -184,7 +185,7 @@ export const demoTestEval: AnyRecord = {
 // real GET /api/agents, which lists distinct agents from action_records). The
 // shared agent-filter picker fetches this on every demo page; without it the
 // demo dispatch 403s and every sandbox page logs a console error.
-export function demoAgents(fixtures: DemoFixtures) {
+export function demoAgents(fixtures: DemoFixtures, url?: URL) {
   const map = new Map<string, AnyRecord>();
   const allActions = [demoTestAction, ...fixtures.actions];
   for (const a of allActions) {
@@ -195,7 +196,28 @@ export function demoAgents(fixtures: DemoFixtures) {
     map.set(a.agent_id, prev);
   }
   const agents = Array.from(map.values()).sort((a, b) => (b.last_active || '').localeCompare(a.last_active || ''));
-  return { agents, lastUpdated: new Date().toISOString() };
+  if (url?.searchParams.get('include') !== 'activity') return { agents, lastUpdated: new Date().toISOString() };
+
+  // Same shape as the live route (GET /api/agents?include=activity).
+  const withActivity = agents.map((agent) => {
+    const recent = allActions
+      .filter((a) => a.agent_id === agent.agent_id && isWithinDays(a.timestamp_start, FLEET_WINDOW_DAYS))
+      .sort((a, b) => (b.timestamp_start || '').localeCompare(a.timestamp_start || ''));
+    const count = (status: string) => recent.filter((a) => a.status === status).length;
+    return {
+      ...agent,
+      activity: recent.length === 0 ? null : {
+        total: recent.length,
+        completed: count('completed'),
+        failed: count('failed'),
+        blocked: count('blocked'),
+        unknown: count('unknown'),
+        waiting: count('pending_approval'),
+        last_goal: recent[0]?.declared_goal ?? null,
+      },
+    };
+  });
+  return { agents: withActivity, activity_days: FLEET_WINDOW_DAYS, lastUpdated: new Date().toISOString() };
 }
 
 export function demoListActions(fixtures: DemoFixtures, url: URL) {
@@ -214,6 +236,9 @@ export function demoListActions(fixtures: DemoFixtures, url: URL) {
 
   if (agentId) items = items.filter(a => a.agent_id === agentId);
   if (status) items = items.filter(a => a.status === status);
+  // The same rolling window as the live route: 1 to 365 days, anything else is ignored.
+  const days = parseInt(sp.get('days') || '', 10);
+  if (days >= 1 && days <= 365) items = items.filter(a => isWithinDays(a.timestamp_start, days));
   if (actionType) items = items.filter(a => a.action_type === actionType);
   // Same allowlist semantics as the real route (parseListActionsFilters): a
   // valid value filters, an invalid one is ignored. Before this filter
@@ -236,6 +261,7 @@ export function demoListActions(fixtures: DemoFixtures, url: URL) {
     failed: statsSource.filter(a => a.status === 'failed').length,
     unknown: statsSource.filter(a => a.status === 'unknown').length,
     running: statsSource.filter(a => a.status === 'running').length,
+    blocked: statsSource.filter(a => a.status === 'blocked').length,
     high_risk: statsSource.filter(a => (parseInt(a.risk_score, 10) || 0) >= 70).length,
     avg_risk: statsSource.length ? (statsSource.reduce((s, a) => s + (parseInt(a.risk_score, 10) || 0), 0) / statsSource.length) : 0,
     total_cost: statsSource.reduce((s, a) => s + (parseFloat(a.cost_estimate) || 0), 0),

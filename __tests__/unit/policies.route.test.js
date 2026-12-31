@@ -41,6 +41,35 @@ describe('/api/policies', () => {
       expect(data.policies).toEqual(policies);
     });
 
+    it('with agent_id, lists what the guard applies: a sub agent inherits from its parent', async () => {
+      mockSql.mockResolvedValueOnce([
+        { id: 'gp_all', policy_type: 'rate_limit', agent_ids: null },
+        { id: 'gp_parent', policy_type: 'require_approval', agent_ids: '["atlas"]' },
+        { id: 'gp_other', policy_type: 'require_approval', agent_ids: '["harbor"]' },
+        { id: 'gp_deny', policy_type: 'hard_deny', agent_ids: '["harbor"]' },
+      ]);
+      const res = await GET(makeRequest('http://localhost/api/policies?agent_id=atlas%3Aexplore', { headers: { 'x-org-id': 'org_1' } }));
+      const data = await res.json();
+      expect(data.policies.map((p) => p.id)).toEqual(['gp_all', 'gp_parent', 'gp_deny']);
+      expect(data).not.toHaveProperty('stops');
+      expect(mockSql.query).not.toHaveBeenCalled();
+    });
+
+    it('with include=stops, adds the stops per policy, and null when only they fail', async () => {
+      const url = 'http://localhost/api/policies?agent_id=atlas&include=stops';
+      mockSql.mockResolvedValue([{ id: 'gp_1', policy_type: 'rate_limit', agent_ids: null }]);
+      mockSql.query.mockResolvedValueOnce([{ policy_id: 'gp_1', cnt: 2 }]);
+      const ok = await (await GET(makeRequest(url, { headers: { 'x-org-id': 'org_1' } }))).json();
+      expect(ok).toMatchObject({ stops: { gp_1: 2 }, stops_days: 7 });
+
+      mockSql.query.mockRejectedValueOnce(new Error('db fail'));
+      const res = await GET(makeRequest(url, { headers: { 'x-org-id': 'org_1' } }));
+      expect(res.status).toBe(200);
+      const partial = await res.json();
+      expect(partial.stops).toBeNull();
+      expect(partial.policies).toHaveLength(1);
+    });
+
     it('returns 500 on error', async () => {
       mockSql.mockRejectedValueOnce(new Error('db fail'));
       const res = await GET(makeRequest('http://localhost/api/policies', { headers: { 'x-org-id': 'org_1' } }));

@@ -156,7 +156,7 @@ export default function SessionDetailPage() {
       <PageLayout
         title="Loading..."
         subtitle={sessionId}
-        breadcrumbs={['Observe', 'Sessions', sessionId]}
+        breadcrumbs={['Agents', 'Sessions', sessionId]}
       >
         <div className="space-y-4">
           <Skeleton className="h-24 w-full rounded-lg" />
@@ -172,7 +172,7 @@ export default function SessionDetailPage() {
       <PageLayout
         title="Session Not Found"
         subtitle={sessionId}
-        breadcrumbs={['Observe', 'Sessions', sessionId]}
+        breadcrumbs={['Agents', 'Sessions', sessionId]}
       >
         <div className="text-center py-12">
           <div className="text-sm text-secondary">This session does not exist or you don&apos;t have access.</div>
@@ -188,7 +188,7 @@ export default function SessionDetailPage() {
     <PageLayout
       title={session.agent_id}
       subtitle={session.id}
-      breadcrumbs={['Observe', 'Sessions', session.agent_id]}
+      breadcrumbs={['Agents', 'Sessions', session.agent_id]}
       maturity="beta"
       actions={
         <div className="flex items-center gap-2">

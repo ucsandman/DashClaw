@@ -389,7 +389,7 @@ export default function IdentitiesPage() {
       <PageLayout agentFilter={false}
         title="Agent Identities"
         subtitle="Manage agent pairings and approved identities"
-        breadcrumbs={['Dashboard', 'Agent Identities']}
+        breadcrumbs={['Agents', 'Identities']}
       >
         <div className="flex items-center justify-center py-20">
           <div className="text-sm text-tertiary">Loading identities...</div>
@@ -403,7 +403,7 @@ export default function IdentitiesPage() {
       <PageLayout agentFilter={false}
         title="Agent Identities"
         subtitle="Manage agent pairings and approved identities"
-        breadcrumbs={['Dashboard', 'Agent Identities']}
+        breadcrumbs={['Agents', 'Identities']}
         maturity="stable"
       >
         <Card hover={false}>
@@ -423,7 +423,7 @@ export default function IdentitiesPage() {
     <PageLayout agentFilter={false}
       title="Agent Identities"
       subtitle="Manage agent pairings and approved identities"
-      breadcrumbs={['Dashboard', 'Agent Identities']}
+      breadcrumbs={['Agents', 'Identities']}
       maturity="stable"
       actions={<BulkActionBar count={selection.count} actions={BULK_ACTIONS} onClear={selection.clear} />}
     >

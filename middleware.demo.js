@@ -452,7 +452,7 @@ const demoFixturePropRoute = (key) => ({ request, fixtures }) => demoJson(reques
 const DEMO_API_ROUTES = [
   // Health
   ['/api/health', demoPayloadRoute(demoHealthPayload)],
-  ['/api/agents', demoFixtureRoute(demoAgents)],
+  ['/api/agents', demoFixtureUrlRoute(demoAgents)],
   ['/api/actions', handleDemoActionsRoute],
   [(pathname) => pathname === '/api/actions/signals' || pathname === '/api/signals', handleDemoSignals],
   [(pathname) => pathname === '/api/actions/assumptions' || pathname === '/api/assumptions', demoFixtureUrlRoute(demoAssumptions)],
@@ -467,7 +467,7 @@ const DEMO_API_ROUTES = [
     demoJson(request, { error: 'Demo mode: containment verdicts are disabled. Connect an instance to promote or discard real contained work.' }, 403)],
   [(pathname, segments) => segmentsMatch(segments, ['api', 'actions', '*']), handleDemoActionDetail],
   ['/api/settings', ({ request, fixtures }) => demoJson(request, { settings: fixtures.settings })],
-  ['/api/policies', demoFixtureRoute(demoPolicies)],
+  ['/api/policies', demoFixtureUrlRoute(demoPolicies)],
   // Interruption-budget banner on /approvals. The banner treats any non-OK as
   // "no flood" and renders nothing, so without this entry the demo showed no
   // sign the capability exists — a silent gap rather than a visible error.

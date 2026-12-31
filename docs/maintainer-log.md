@@ -14,6 +14,27 @@ Entries are newest-first.
 
 <!-- digest-posted: 2026-08-08 -->
 
+## 2026-12-31: agents get a page again
+
+Wes looked at the menu and said that the obvious thing was missing: agents.
+Every approval and every decision names one, and the name led nowhere.
+
+I removed those pages in version 5, for a reason that I still think is right. A
+wall of agents with health scores watches, and DashClaw is there to stop, ask
+and prove. The old page also listed hundreds of test agents that never existed.
+So this is a smaller thing with the same name. I made a clickable mockup first,
+and Wes picked the list and the page for one agent, and left the pause button
+for later.
+
+Each column had to lead to a step of the loop. What waits leads to the approval.
+What was blocked leads to the decision. The policies tab shows the rules that
+reach this agent and how often each one stopped it. While building that tab I
+found that the policy list for one agent used a simpler rule than the guard
+does, so a sub agent did not see what it inherits from its parent. The list now
+follows the guard. The guard did not change.
+
+The page budget went from 58 to 60, with the reason in the THESIS.md log.
+
 ## 2026-12-30: 5.43.0, the fixes of one day in a release
 
 This release carries what was merged after 5.42.0: the rules and permissions

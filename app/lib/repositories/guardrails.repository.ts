@@ -224,6 +224,36 @@ export async function getDecisionCountsByPolicy(
 }
 
 /**
+ * How often each policy matched when the guard blocked one agent's action or
+ * held it for approval, over the last `days` days. One stop can match several
+ * policies and counts once for each, so these do not add up to a total.
+ */
+export async function getPolicyStopsForAgent(
+  sql: SqlClient,
+  orgId: string,
+  agentId: string,
+  days: number
+): Promise<Record<string, number>> {
+  const rows = await sql.query(
+    `SELECT sub.policy_id AS policy_id, COUNT(*)::int AS cnt
+     FROM (
+       SELECT DISTINCT id, jsonb_array_elements_text(matched_policies::jsonb) AS policy_id
+       FROM guard_decisions
+       WHERE org_id = $1
+         AND agent_id = $2
+         AND decision IN ('block', 'require_approval')
+         AND created_at::timestamptz > NOW() - make_interval(days => $3::int)
+         AND matched_policies LIKE '[%'
+     ) sub
+     GROUP BY sub.policy_id`,
+    [orgId, agentId, days]
+  );
+  return Object.fromEntries(
+    (rows as Array<{ policy_id: string; cnt: number | string }>).map((r) => [r.policy_id, Number(r.cnt) || 0])
+  );
+}
+
+/**
  * Org-wide decision OUTCOME counts over the last `days` days, by nominal decision.
  * `allow` is derived (total − warn − require_approval − block) and floored at 0.
  * Read-only; no schema change.

@@ -368,7 +368,7 @@ source of truth for the gate, live in `contracts/surface-budget.json`:
 | Surface | Ceiling | Counted from |
 |---|---|---|
 | Active API routes | 140 | `app/api/**/route.{js,ts,tsx}` (must export ≥1 HTTP method) |
-| App pages | 58 | `app/**/page.{js,jsx,ts,tsx}` |
+| App pages | 60 | `app/**/page.{js,jsx,ts,tsx}` |
 | MCP tools | 17 | `mcp-server/src/tools.ts` |
 | MCP resources | 3 | `mcp-server/src/resources.ts` |
 | Node SDK methods | 42 | `sdk/dashclaw.js` (`scripts/count-sdk-methods.mjs`) |
@@ -376,7 +376,7 @@ source of truth for the gate, live in `contracts/surface-budget.json`:
 | CLI commands | 15 | `cli/bin/dashclaw.js` (`COMMAND_HANDLERS`) |
 | Guard policy types | 22 | `app/lib/guard/policy.ts` (`KNOWN_POLICY_TYPES`) |
 
-(This table mirrors `contracts/surface-budget.json` as of 2026-12-29; it had
+(This table mirrors `contracts/surface-budget.json` as of 2026-12-31; it had
 drifted from the JSON across several amendments — the JSON is the machine
 source of truth, the amendment log below is the history.)
 
@@ -385,6 +385,24 @@ Raising any ceiling requires amending this section **and**
 recorded, deliberate act that falsifier #3 (Regrowth) watches for.
 
 **Amendment log:**
+- **2026-12-31: App pages 58 to 60 (`/fleet`, `/fleet/[agentId]`).** The list
+  of agents and one page per agent, under a new "Agents" group in the menu.
+  An approval, a decision and a policy each name an agent, and until now the
+  name led nowhere: to see what one agent did, what stopped it and which rules
+  reach it, a person had to filter three pages by hand. Version 5 cut the old
+  fleet pages because a dashboard of agents observes and does not enforce, and
+  that reason still stands. So every column here leads to a step of the loop:
+  what waits leads to the approval, what was blocked leads to the decision, the
+  policies tab lists the rules that reach this agent and how often each one
+  stopped it, and the identity tab says whether it is paired. There is no
+  health score, no chart and no ranking. Test agents are hidden unless asked
+  for, and agents with nothing in 30 days are folded away, because the old page
+  drowned in agents that did not exist. `/agents` stays the public setup page.
+  Zero new API routes (`GET /api/agents` and `GET /api/policies` each gain an
+  opt in `include`), zero new tables, zero new policy types, zero new SDK
+  methods, zero new MCP tools, zero new CLI commands. Requested by the owner,
+  who chose it from a clickable mockup on 2026-12-31. Written by the
+  implementing agent.
 - **2026-12-29: API routes 137 to 140 (approval channels).** An approval
   request now reaches the owner where they already are (Slack, Microsoft
   Teams, email, SMS, PagerDuty, web push on the phone app) and can be answered
