@@ -688,7 +688,7 @@ cp -r public/downloads/dashclaw-governance ~/.claude/skills/
                 under-report below its own floor) → <code className="text-xs">predictive</code> (history-based
                 adjustment from the agent&apos;s failure rate and velocity) → <code className="text-xs">final</code>.
                 The breakdown is persisted with the decision and rendered as the <em>How the risk score was set</em>{' '}
-                panel on the decision page, and as one line on the replay page.
+                panel on the decision page, and in a sentence or two on the replay page.
               </p>
             </div>
             <div id="risk-calibration" className="scroll-mt-20 mt-6 p-4 rounded-xl bg-surface-secondary border border-border">
