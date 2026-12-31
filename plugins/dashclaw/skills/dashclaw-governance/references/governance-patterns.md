@@ -49,13 +49,13 @@ Step 3: Wait for the decision
 Step 4: Handle the result. The response shape is { approved, denied, expired?, action, timed_out }.
   - approved == true → repeat the exact dashclaw_invoke. Its atomic execution
                        claim consumes the approval before the external effect.
-  - timed_out == true → operator never responded inside the configured timeout
+  - timed_out == true → nobody answered inside the configured timeout
                         (default 300s; override with timeout_seconds).
-                        Re-request or stop with an explicit log.
+                        The request stays open for 7 days: wait on the same
+                        action_id again later, or stop with an explicit log.
   - denied == true → operator denied. Read denial_reason, then stop.
-  - expired == true → the server expired the approval (your wait window +
-                       retry grace passed). It can no longer be approved —
-                       re-request if the action is still wanted.
+  - expired == true → nobody answered for 7 days. The request can no longer
+                       be approved. Ask again if the action is still wanted.
   - approved == false otherwise → action moved to a non-completed terminal
                                    state. Read denial_reason and action.status, then stop.
 

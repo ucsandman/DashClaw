@@ -51,7 +51,7 @@ export async function recordSentApprovalNotification(
 
 function resolvedText(decision: string): string {
   if (decision === 'expire') {
-    return '⌛ Expired. The requesting agent stopped waiting for this decision. No action needed here.';
+    return '⌛ Expired. Nobody answered in time. No action needed here.';
   }
   if (decision === 'allow') return 'Approved in DashClaw.';
   if (decision === 'deny') return 'Denied in DashClaw.';

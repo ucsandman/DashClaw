@@ -206,7 +206,8 @@ export async function createActionRecord(sql: SqlClient, payload: CreateActionPa
   const pending = actionStatus === 'pending_approval';
   const durable = pending && payload.durableApprovalWindow !== undefined;
   const approvalExpiresAt = pending
-    ? computeApprovalExpiry(payload.data?.approval_wait_seconds, Date.now(), payload.durableApprovalWindow)
+    ? computeApprovalExpiry(payload.data?.approval_wait_seconds, Date.now(), payload.durableApprovalWindow,
+      payload.data?.enforcement_mode === 'observe' || payload.data?.self_test === true)
     : null;
   // Closure provenance (drizzle/0048): a row born terminal is a 'direct' close.
   const closeSource = NON_TERMINAL_CREATE_STATUSES.has(actionStatus) ? null : 'direct';

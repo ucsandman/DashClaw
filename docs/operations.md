@@ -37,8 +37,8 @@ Every row from Slack down is strict by default: it can answer only a low risk di
 
 What keeps the queue honest:
 
-- **Expiry.** Approvals are only approvable while approving can still release something. Overdue rows flip to `expired` and render in a distinct non-approvable section; acting on one returns `410 Gone`.
-- **Late-approval authority.** For a protocol-1 caller, an identical retry within 15 minutes can select the approval without consuming it. The execution claim then rechecks current policy, the authenticated principal, action type, exact goal, and null-safe act hash before atomically consuming that authority with one attempt. Expired approvals return `410 Gone`; the actor who created an action cannot approve it, except for the explicit single-operator `operator` root exemption.
+- **Expiry.** An unanswered request stays open for 7 days. Overdue rows flip to `expired` and render in a distinct non-approvable section; acting on one returns `410 Gone`.
+- **Late-approval authority.** For a protocol-1 caller, an identical retry can select the approval without consuming it, for 24 hours after the approval when it is bound to a recorded act (a shell act also has to come from the same folder) and for 15 minutes otherwise. The execution claim then rechecks current policy, the authenticated principal, action type, exact goal, and null-safe act hash before atomically consuming that authority with one attempt. Expired approvals return `410 Gone`; the actor who created an action cannot approve it, except for the explicit single-operator `operator` root exemption.
 - **Flood control.** When one policy (or the fleet) exceeds its interruption budget, per-action pings collapse into one flood banner with pause-rule and bulk-resolve controls. Nothing is ever auto-approved.
 
 ## The ledger: decisions, replay, signals

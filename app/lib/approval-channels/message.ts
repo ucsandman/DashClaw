@@ -242,7 +242,7 @@ export function decisionForStatus(status: unknown): 'allow' | 'deny' | 'expire' 
 /** One line for a message that has been answered somewhere. */
 export function resolvedText(decision: string, resolvedBy: string): string {
   if (decision === 'expire') {
-    return 'Expired. The requesting agent stopped waiting for this decision. No action needed here.';
+    return 'Expired. Nobody answered in time. No action needed here.';
   }
   if (decision !== 'allow' && decision !== 'deny') return 'This approval is closed. View the outcome in DashClaw.';
   const verb = decision === 'allow' ? 'Approved' : 'Denied';
@@ -255,7 +255,7 @@ export function outcomeText(outcome: { status: string; decision?: string; curren
     case 'resolved':
       return outcome.decision === 'allow' ? 'Approved. The agent may proceed.' : 'Denied. The agent was stopped.';
     case 'expired':
-      return 'This approval expired: the agent stopped waiting. Nothing was changed.';
+      return 'This approval expired before you answered. Nothing was changed.';
     case 'already_resolved':
       return `Already resolved (${outcome.current || 'answered elsewhere'}). Nothing was changed.`;
     case 'duplicate':

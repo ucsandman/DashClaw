@@ -39,7 +39,20 @@ describe('findOpenApprovalRequest', () => {
     await findOpenApprovalRequest(sql, 'org_1', ASK);
 
     expect(sql.taggedCalls).toHaveLength(1);
-    expect(sql.taggedCalls[0].values).toEqual(['org_1', 'agt_1', 'outreach_send', 'Send the follow-up email', 'hash_1', 'key_1']);
+    expect(sql.taggedCalls[0].values.slice(0, 6)).toEqual(['org_1', 'agt_1', 'outreach_send', 'Send the follow-up email', 'hash_1', 'key_1']);
+    // No folder rule and no session limit unless the caller names them.
+    expect(sql.taggedCalls[0].values.slice(6)).toEqual([true, null, null, null]);
+  });
+
+  it('binds the folder and the session when the caller names them', async () => {
+    const sql = createSqlMock();
+
+    await findOpenApprovalRequest(sql, 'org_1', { ...ASK, folder: '/repo/a', sessionId: 'sess_1' });
+    await findOpenApprovalRequest(sql, 'org_1', { ...ASK, folder: null });
+
+    expect(sql.taggedCalls[0].values.slice(6)).toEqual([false, '/repo/a', 'sess_1', 'sess_1']);
+    // A command that names no folder only matches a request that names none.
+    expect(sql.taggedCalls[1].values.slice(6)).toEqual([false, null, null, null]);
   });
 
   it('only matches a request that is still pending and has not expired', async () => {
@@ -57,7 +70,7 @@ describe('findOpenApprovalRequest', () => {
 
     await findOpenApprovalRequest(sql, 'org_1', { ...ASK, actContentHash: null, createdBy: null });
 
-    expect(sql.taggedCalls[0].values.slice(4)).toEqual([null, null]);
+    expect(sql.taggedCalls[0].values.slice(4, 6)).toEqual([null, null]);
     expect(sql.taggedCalls[0].text.replace(/\s+/g, ' ')).toMatch(/act_content_hash IS NOT DISTINCT FROM \?.*created_by IS NOT DISTINCT FROM \?/);
   });
 

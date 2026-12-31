@@ -143,11 +143,11 @@ scrubbed act.
   `300_000` = 5 minutes).
 
 **Approval expiry.** `guard()` and `createAction()` declare a
-`approval_wait_seconds: 300` window by default (pass your own value in the
-context/action to override). If the decision is `require_approval`, the
-pending row expires server-side once that window plus a 15-minute retry grace
-passes — approving a dead request would release nothing, so the server
-refuses with `410 APPROVAL_EXPIRED` instead. If an operator approves before
+`approval_wait_seconds: 300` poll window by default (pass your own value in the
+context/action to override). If the decision is `require_approval`, a current
+server keeps the request open for 7 days, whatever that window is. Older servers
+expire it once the window plus 15 minutes passes. Approving an expired request
+is refused with `410 APPROVAL_EXPIRED`. If an operator approves before
 expiry but after your wait timed out, a later identical call can match the
 operator-approval grant during a fresh policy evaluation. Evaluation does not
 consume the grant. `runGoverned()` consumes it only when the server atomically

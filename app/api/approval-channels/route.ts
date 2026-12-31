@@ -457,6 +457,8 @@ export async function POST(request: Request) {
       // relief to anything riskier than 0.
       risk_score: 0,
       reversible: true,
+      // Nothing waits on the answer, so an unanswered test expires within the hour.
+      self_test: true,
     }, {
       decision: 'require_approval',
       risk_score: 0,

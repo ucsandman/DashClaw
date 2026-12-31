@@ -221,9 +221,10 @@ pending = claw.get_pending_approvals(limit=25)
 | `get_pending_approvals(limit=20, offset=0)` | Get actions pending human approval |
 
 **Approval expiry.** `guard()` and `create_action()` declare an
-`approval_wait_seconds=300` window by default (pass your own value to
-override). A pending approval expires server-side once that window plus a
-15-minute retry grace passes: the row flips to `status="expired"`,
+`approval_wait_seconds=300` poll window by default (pass your own value to
+override). A current server keeps the request open for 7 days, whatever that
+window is. Older servers expire it once the window plus 15 minutes passes. Then
+the row flips to `status="expired"`,
 `wait_for_approval()` raises `ApprovalDeniedError` with `decision="expired"`,
 and approving the dead request returns `410 APPROVAL_EXPIRED` instead of a
 fake success. If an operator approves before expiry but after your wait timed

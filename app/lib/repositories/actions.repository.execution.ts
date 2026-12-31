@@ -1,5 +1,6 @@
 import type { SqlTag } from '../types/db';
 import { DURABLE_APPROVAL_PROTOCOL } from '../guard/durable-approval';
+import { approvalUseWindowSql, BOUND_APPROVAL_USE_MINUTES, UNBOUND_APPROVAL_USE_MINUTES } from '../guard/approval-window';
 
 export class ExecutionPolicyChangedError extends Error {
   constructor() {
@@ -78,18 +79,19 @@ export async function claimActionExecution(sql: SqlTag, input: {
           AND a.approved_at <= a.approval_expires_at
         ))
         AND (a.approved_by IS NULL OR a.approved_by = '' OR (
-          a.approval_grant_used_at IS NULL AND a.approved_at > NOW() - interval '15 minutes'
+          a.approval_grant_used_at IS NULL AND a.approved_at + ${approvalUseWindowSql('a')} > NOW()
         ))
         AND d.decision IN ('allow', 'warn', 'allow_contained')
         AND (d.decision <> 'allow_contained' OR (a.containment_status = 'contained'
           AND a.containment_ref = d.context::jsonb -> '_execution_containment' ->> 'ref'))
       FOR UPDATE OF a
     ), candidate AS MATERIALIZED (
-      SELECT * FROM locked_candidate
-      WHERE NULLIF(approved_by, '') IS NULL OR approved_at > clock_timestamp() - interval '15 minutes'
+      SELECT * FROM locked_candidate held
+      WHERE NULLIF(held.approved_by, '') IS NULL OR held.approved_at + ${approvalUseWindowSql('held')} > clock_timestamp()
     ), locked_operator_source AS MATERIALIZED (
-      SELECT source.org_id, source.action_id AS source_id, c.action_id AS target_id, source.approved_at,
-        CASE WHEN NULLIF(c.approved_by, '') IS NOT NULL THEN c.approved_at END AS target_approval_at
+      SELECT source.org_id, source.action_id AS source_id, c.action_id AS target_id,
+        source.approved_at + ${approvalUseWindowSql('source')} AS usable_until,
+        CASE WHEN NULLIF(c.approved_by, '') IS NOT NULL THEN c.approved_at + ${approvalUseWindowSql('c')} END AS target_usable_until
       FROM candidate c JOIN action_records source ON source.org_id = c.org_id
       WHERE c.authority ->> 'kind' = 'operator' AND source.action_id = c.authority ->> 'id'
         AND source.action_id <> c.action_id
@@ -106,7 +108,7 @@ export async function claimActionExecution(sql: SqlTag, input: {
         AND source.act_content_hash IS NOT DISTINCT FROM c.act_content_hash
         AND source.status = 'running' AND source.outcome_status = 'pending'
         AND NULLIF(source.approved_by, '') IS NOT NULL
-        AND source.approved_at > NOW() - interval '15 minutes'
+        AND source.approved_at + ${approvalUseWindowSql('source')} > NOW()
         AND source.approval_grant_used_at IS NULL AND source.execution_claimed_at IS NULL
         AND NOT EXISTS (
           SELECT 1 FROM guard_decisions original
@@ -127,12 +129,12 @@ export async function claimActionExecution(sql: SqlTag, input: {
       UPDATE action_records source SET approval_grant_used_at = clock_timestamp()
       FROM locked_operator_source locked
       WHERE source.org_id = locked.org_id AND source.action_id = locked.source_id
-        AND locked.approved_at > clock_timestamp() - interval '15 minutes'
-        AND (locked.target_approval_at IS NULL OR locked.target_approval_at > clock_timestamp() - interval '15 minutes')
+        AND locked.usable_until > clock_timestamp()
+        AND (locked.target_usable_until IS NULL OR locked.target_usable_until > clock_timestamp())
       RETURNING locked.target_id AS action_id
     ), locked_plan_authority AS MATERIALIZED (
       SELECT s.step_id, s.org_id, c.action_id, p.expires_at,
-        CASE WHEN NULLIF(c.approved_by, '') IS NOT NULL THEN c.approved_at END AS target_approval_at
+        CASE WHEN NULLIF(c.approved_by, '') IS NOT NULL THEN c.approved_at + ${approvalUseWindowSql('c')} END AS target_usable_until
       FROM candidate c, plan_authorizations p
       JOIN plan_authorization_steps s ON s.org_id = p.org_id AND s.plan_id = p.plan_id
       WHERE c.authority ->> 'kind' = 'plan' AND s.step_id = c.authority ->> 'id'
@@ -146,12 +148,12 @@ export async function claimActionExecution(sql: SqlTag, input: {
       UPDATE plan_authorization_steps s SET grant_used_at = clock_timestamp(), matched_action_id = locked.action_id
       FROM locked_plan_authority locked
       WHERE s.org_id = locked.org_id AND s.step_id = locked.step_id AND locked.expires_at > clock_timestamp()
-        AND (locked.target_approval_at IS NULL OR locked.target_approval_at > clock_timestamp() - interval '15 minutes')
+        AND (locked.target_usable_until IS NULL OR locked.target_usable_until > clock_timestamp())
       RETURNING locked.action_id
     ), scoped_policy AS MATERIALIZED (
       SELECT c.action_id, c.org_id, c.agent_id, c.decision_task_id, p.rules::jsonb AS rule,
         (p.rules::jsonb ->> 'expires_at')::timestamptz AS expires_at,
-        CASE WHEN NULLIF(c.approved_by, '') IS NOT NULL THEN c.approved_at END AS target_approval_at
+        CASE WHEN NULLIF(c.approved_by, '') IS NOT NULL THEN c.approved_at + ${approvalUseWindowSql('c')} END AS target_usable_until
       FROM candidate c JOIN guard_policies p ON p.id = c.authority ->> 'id' AND p.org_id = c.org_id
       WHERE c.authority ->> 'kind' = 'scoped_policy' AND p.policy_type = 'allow_grant' AND p.active = 1 AND $8::boolean
         AND p.rules::jsonb ->> 'principal_id' = c.created_by
@@ -161,7 +163,7 @@ export async function claimActionExecution(sql: SqlTag, input: {
         AND (p.rules::jsonb ->> 'expires_at')::timestamptz > NOW()
       FOR SHARE OF p
     ), scoped_task AS MATERIALIZED (
-      SELECT p.action_id, p.expires_at, p.target_approval_at FROM scoped_policy p
+      SELECT p.action_id, p.expires_at, p.target_usable_until FROM scoped_policy p
       JOIN team_tasks t ON t.id = p.rule -> 'task' ->> 'id' AND t.org_id = p.org_id
       WHERE p.rule ->> 'mode' = 'task' AND p.decision_task_id = t.id
         AND t.lead_agent = p.agent_id AND t.status IN ('in_progress', 'awaiting_approval')
@@ -181,9 +183,9 @@ export async function claimActionExecution(sql: SqlTag, input: {
         OR EXISTS (SELECT 1 FROM plan_authority p WHERE p.action_id = c.action_id)
         OR EXISTS (SELECT 1 FROM scoped_policy p WHERE p.action_id = c.action_id
           AND p.rule ->> 'mode' = 'duration' AND p.expires_at > clock_timestamp()
-          AND (p.target_approval_at IS NULL OR p.target_approval_at > clock_timestamp() - interval '15 minutes'))
+          AND (p.target_usable_until IS NULL OR p.target_usable_until > clock_timestamp()))
         OR EXISTS (SELECT 1 FROM scoped_task t WHERE t.action_id = c.action_id AND t.expires_at > clock_timestamp()
-          AND (t.target_approval_at IS NULL OR t.target_approval_at > clock_timestamp() - interval '15 minutes')))
+          AND (t.target_usable_until IS NULL OR t.target_usable_until > clock_timestamp())))
     RETURNING a.action_id, a.execution_attempt_id, a.execution_claimed_at
     )
     SELECT *, false AS policy_snapshot_changed FROM claimed
@@ -210,7 +212,9 @@ export async function getExecutionCandidate(sql: SqlTag, input: {
       AND (a.execution_protocol = 1 OR (
         a.execution_protocol = ${DURABLE_APPROVAL_PROTOCOL} AND d.decision = 'require_approval'
         AND NULLIF(a.approved_by, '') IS NOT NULL AND a.approved_at <= a.approval_expires_at
-        AND a.approved_at > NOW() - interval '15 minutes' AND a.approval_grant_used_at IS NULL
+        AND a.approved_at > NOW() - make_interval(mins => CASE WHEN a.act_content_hash IS NOT NULL
+          THEN ${BOUND_APPROVAL_USE_MINUTES}::int ELSE ${UNBOUND_APPROVAL_USE_MINUTES}::int END)
+        AND a.approval_grant_used_at IS NULL
       ))
       AND a.status = 'running' AND a.outcome_status = 'pending'
       AND d.decision <> 'block'

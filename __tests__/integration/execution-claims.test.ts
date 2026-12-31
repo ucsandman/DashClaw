@@ -129,9 +129,9 @@ describe.runIf(SHOULD_RUN)('execution claims against PostgreSQL', () => {
     });
   }
 
-  async function approve(fixture: ActionFixture) {
+  async function approve(fixture: ActionFixture, minutesAgo = 0) {
     await scopedDb!`
-      UPDATE action_records SET approved_by = 'operator', approved_at = NOW()
+      UPDATE action_records SET approved_by = 'operator', approved_at = NOW() - make_interval(mins => ${minutesAgo}::int)
       WHERE action_id = ${fixture.actionId}
     `;
   }
@@ -309,6 +309,64 @@ describe.runIf(SHOULD_RUN)('execution claims against PostgreSQL', () => {
     } finally {
       await scopedDb!.unsafe('ALTER TABLE action_records DROP CONSTRAINT IF EXISTS reject_failed_attempt');
     }
+  });
+
+  it('lets a late agent use an approval of one exact act for a day, and any other for 15 minutes', async () => {
+    const claimSelf = async (minutesAgo: number, options: ActionOptions = {}) => {
+      const action = await recordAction('late_self', { authority: 'self', ...options });
+      await approve(action, minutesAgo);
+      return claim(action);
+    };
+    expect(await claimSelf(23 * 60)).not.toBeNull();
+    expect(await claimSelf(24 * 60 + 1)).toBeNull();
+    expect(await claimSelf(16, { actionType: 'containment_promote' })).toBeNull();
+
+    const unbound = await recordAction('late_unbound', { authority: 'self' });
+    await approve(unbound, 16);
+    await scopedDb!`UPDATE action_records SET act_content_hash = NULL WHERE action_id = ${unbound.actionId}`;
+    await scopedDb!`
+      UPDATE guard_decisions SET context = (context::jsonb - '_execution_act_content_hash')::text WHERE id = ${unbound.decisionId}
+    `;
+    expect(await claim(unbound, { actHash: null })).toBeNull();
+    await approve(unbound, 14);
+    expect(await claim(unbound, { actHash: null })).not.toBeNull();
+
+    const source = await recordAction('late_source', { decision: 'require_approval' });
+    await approve(source, 23 * 60);
+    const authority = { kind: 'operator' as const, id: source.actionId };
+    expect(await claim(await recordAction('late_retry', { authority }))).not.toBeNull();
+    expect(await claim(await recordAction('late_retry_again', { authority }))).toBeNull();
+  });
+
+  it('selects a late approval of a shell command only for a retry in the same folder', async () => {
+    const act = { kind: 'shell', command: 'npm run deploy' };
+    const intent = { declaredGoal: 'late folder fixture', actHash: computeActContentHash(act)! };
+    const source = await recordAction('late_folder', { ...intent, decision: 'require_approval' });
+    await scopedDb!`
+      UPDATE guard_decisions SET context = (context::jsonb || '{"cwd":"/repo/a"}'::jsonb)::text WHERE id = ${source.decisionId}
+    `;
+    const select = async (cwd: string | undefined, actionId?: string) => {
+      const acc = newAccumulator();
+      acc.highestDecision = 'require_approval';
+      await applyOperatorApprovalGrant({
+        orgId: source.orgId, sql: scopedDb as unknown as GuardSql,
+        context: {
+          ...(actionId && { action_id: actionId }), agent_id: source.agentId, action_type: source.actionType,
+          declared_goal: source.declaredGoal, act, ...(cwd && { cwd }),
+          _execution_principal_id: source.principalId, client_capabilities: ['execution_claims'],
+        },
+      }, acc);
+      return acc.executionAuthorization?.id;
+    };
+
+    await approve(source, 60);
+    expect(await select('/repo/a')).toBe(source.actionId);
+    expect(await select('/repo/b')).toBeUndefined();
+    expect(await select(undefined)).toBeUndefined();
+    // The approved request itself needs no folder check.
+    expect(await select(undefined, source.actionId)).toBe(source.actionId);
+    await approve(source, 24 * 60 + 1);
+    expect(await select('/repo/a')).toBeUndefined();
   });
 
   it('keeps a source approval bound to its reviewed row after restrictive policy is removed', async () => {

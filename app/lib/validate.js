@@ -61,8 +61,8 @@ const ACTION_RECORD_SCHEMA = {
   tokens_out:           { type: 'integer', min: 0 },
   model:                { type: 'string', maxLength: 128 },
   // Approvals lifecycle (drizzle/0039): how long the client will poll for an
-  // approval decision, declared at request time. The server stamps
-  // approval_expires_at = now + this + retry grace on pending_approval rows.
+  // approval decision, declared at request time. It is not how long the request
+  // stays open: that is APPROVAL_HOLD_SECONDS (guard/approval-window.ts).
   approval_wait_seconds: { type: 'integer', min: 5, max: 86400 },
   // Idempotency — agent-supplied key. If a row already exists for
   // (org_id, idempotency_key), the create call returns that row instead
@@ -332,8 +332,7 @@ const GUARD_INPUT_SCHEMA = {
   // instead of writing (and flood/signal-counting) a second one.
   idempotency_key: { type: 'string', maxLength: 256 },
   // Approvals lifecycle (drizzle/0039): the client's approval poll window,
-  // declared at request time so a require_approval row recorded via
-  // ?record=true gets a truthful approval_expires_at stamp.
+  // declared at request time. The request itself stays open for days.
   approval_wait_seconds: { type: 'integer', min: 5, max: 86400 },
   // Evidence-first: the actual act the server classifies (shell/http/sql/file).
   // The generic object check runs here; validateGuardInput deep-validates the

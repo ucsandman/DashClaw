@@ -3,6 +3,7 @@ import { decodeStoredJson, toJsonbText } from '../jsonb';
 import { ACTION_TERMINAL_STATES, assertTransition, effectiveOutcome } from '../action-lifecycle';
 import { boundedIdText, type Row, type SqlClient } from './actions.repository.shared';
 import { DURABLE_APPROVAL_PROTOCOL } from '../guard/durable-approval';
+import { BOUND_APPROVAL_USE_MINUTES, UNBOUND_APPROVAL_USE_MINUTES } from '../guard/approval-window';
 
 interface UpdateActionOutcomeOptions {
   gateStatus?: string | null;
@@ -469,14 +470,19 @@ export async function setActionOutcome(
  * `lost_confirmation` after the timeout, generating spurious signals and
  * misleading the dashboard. Treats legacy terminal status as a proxy for
  * "outcome was implicitly confirmed via the legacy path." Genuinely orphan
- * actions (status='running' / 'pending' / 'pending_approval' / null) still
- * sweep as intended.
+ * actions (status='running' / 'pending' / null) still sweep as intended.
+ *
+ * Approvals: a request that waits for a person, or that ran out of time, never
+ * started, so it has no outcome to lose. An approved action is timed from the
+ * approval and not from its creation, which can be days earlier, and gets the
+ * time its approval may still be used (guard/approval-window.ts) until an
+ * agent picks it up. The timeout then runs from the pickup.
  *
  * Lifecycle reconciliation (zombie-running fix): a swept row whose lifecycle
  * status is still 'running' / 'pending' / NULL ALSO flips to status='unknown'
  * — the ledger must stop implying work is in flight when no outcome was ever
- * confirmed. 'pending_approval' is deliberately NOT flipped here: the
- * approvals expiry sweep owns that lifecycle (approval_expires_at). A late
+ * confirmed. The approvals expiry sweep owns 'pending_approval'
+ * (approval_expires_at). A late
  * agent PATCH still lands (updateOutcome overwrites status), so a genuinely
  * slow action self-heals to completed/failed. A second backfill UPDATE
  * reconciles every row already stuck at status='running' with a terminal
@@ -506,9 +512,16 @@ export async function sweepLostOutcomesForOrg(
         updated_at      = CURRENT_TIMESTAMP
     WHERE org_id = ${orgId}
       AND outcome_status = 'pending'
-      AND CASE WHEN execution_protocol = ${DURABLE_APPROVAL_PROTOCOL} THEN execution_claimed_at ELSE created_at END
-          < NOW() - make_interval(mins => ${minutes})
-      AND (status IS NULL OR status NOT IN ('completed', 'failed', 'cancelled', 'blocked'))
+      AND CASE
+            WHEN execution_protocol = ${DURABLE_APPROVAL_PROTOCOL} THEN execution_claimed_at
+            WHEN COALESCE(approved_by, '') = '' THEN created_at
+            WHEN execution_claimed_at IS NOT NULL OR approval_grant_used_at IS NOT NULL
+              THEN GREATEST(approved_at, execution_claimed_at, approval_grant_used_at)
+            ELSE GREATEST(created_at, approved_at) + make_interval(mins => CASE
+              WHEN execution_protocol = 1 AND act_content_hash IS NULL
+              THEN ${UNBOUND_APPROVAL_USE_MINUTES}::int ELSE ${BOUND_APPROVAL_USE_MINUTES}::int END)
+          END < NOW() - make_interval(mins => ${minutes})
+      AND (status IS NULL OR status NOT IN ('completed', 'failed', 'cancelled', 'blocked', 'pending_approval', 'expired'))
     RETURNING action_id, agent_id, agent_name, action_type, declared_goal, created_at, outcome_at
   `;
   // Backfill: rows whose outcome is already terminal but whose lifecycle still

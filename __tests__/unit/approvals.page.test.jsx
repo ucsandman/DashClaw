@@ -303,7 +303,7 @@ describe('ApprovalsPage — session resolution', () => {
     // Section is explanatory and non-approvable: badge + copy, no buttons.
     // Both the section header and the row badge say "Expired".
     expect(screen.getAllByText('Expired').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText(/approving them\s+would release nothing/i)).toBeTruthy();
+    expect(screen.getByText(/ran out of time before anyone answered/i)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /allow/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /deny/i })).toBeNull();
   });
