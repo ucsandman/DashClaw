@@ -51,12 +51,6 @@ text = "DashClaw maintains this benchmark and is ranked on it. That is why nothi
 # ---- owner only below this line (shown with --owner) ----
 
 [[need]]
-title = "Merge the pull request"
-ask = "Review and merge the pull request that adds the guardrank folder."
-detail = "A stranger who clones the repository gets the main branch, so nobody outside can rerun a score or submit a guard before the merge. Merging also makes DashClaw's low rank public."
-blocks = "Outsiders finding and submitting"
-
-[[need]]
 title = "Decide the name and the home"
 ask = "Pick a name and where the public ranking lives."
 detail = "Working name is GuardRank. The name is free on npm, PyPI and GitHub as of today. The site is built as a separate static site because the product is at its page ceiling (55 of 55 in contracts/surface-budget.json) and adding pages under app/ needs a THESIS.md amendment. A neutral address also helps rivals trust it. Options: GitHub Pages from this repository, a subdomain of the DashClaw site, or its own domain."
