@@ -89,37 +89,54 @@ def scrub_quoted_values(text):
     return "".join(out) + text[last:]
 
 
-# Files in which a backtick only makes a string. In a shell, Ruby, PHP or Perl
-# file it runs a command, so an unknown file counts as one that runs it.
-_BACKTICK_IS_STRING = re.compile(r"\.(?:[cm]?[jt]sx?|go|vue|svelte|astro|html?)$", re.IGNORECASE)
-_BACKTICK_VALUE = re.compile(
-    r"((?:password|token|secret)\s*=[ \t]*(?:\r?\n[+\- ]?[ \t]*)?`)(?:[^\s&\"';|`$\\]|\$(?!\{)|\\.)+",
-    re.IGNORECASE)
-_SOURCE_MARK = re.compile(r"\\.|[\"'`\n]")
+# In these languages a backtick opens a plain string. In shell, Ruby, PHP, Perl, a
+# Makefile or a CI file it runs a command, so any other file keeps it visible.
+_BACKTICK_STRING_FILE_PATTERN = re.compile(r"\.(?:[cm]?[jt]sx?|go|vue|svelte|astro)\Z", re.IGNORECASE)
+# After a closing backtick comes an operator, a bracket, a space or a keyword. Such
+# a value is code between two strings and stays visible, as does one with `${`.
+_SCRUB_BACKTICK_PATTERN = re.compile(
+    r"((?:password|token|secret)[ \t]*=[ \t]*)`(?!(?:as|in|instanceof|satisfies)\b|[-\s()\[\]},;.?:&|=<>+*/%^!])"
+    r"(?:[^`\\$\r\n]|\\(?![`\r\n])|\$(?!\{))+`", re.IGNORECASE)
 
 
-def backtick_is_string(path):
-    return bool(_BACKTICK_IS_STRING.search(path))
+def _scrub_backtick_values(text):
+    """Mask backtick strings in source code. In `run('token=...')` the backtick
+    belongs to a shell command, so nothing is masked after a quote on the same line.
+    SDK parity: sdk-python/dashclaw/client.py _scrub_backtick_values."""
+    lines, continued = [], False
+    for line in text.split("\n"):
+        skip, continued = continued, line.endswith(("\\", "\\\r"))
+        if not skip:
+            quote = re.search("[\"']", line)
+            line = _SCRUB_BACKTICK_PATTERN.sub(
+                lambda m, end=quote.start() if quote else len(line):
+                m.group(1) + "`[REDACTED]`" if m.start() < end else m.group(0), line)
+        lines.append(line)
+    return "\n".join(lines)
 
 
-def scrub_backtick_values(text):
-    """Mask secret values in backticks, for text where a backtick only makes a string.
-    `exec("token=`reboot`")` holds a shell command, so what stands inside a string
-    is left to the rule for other text. Quotes are read line by line, because a
-    comment may hold a lone apostrophe."""
-    state = {"at": 0, "quote": ""}
+# Settings files that no shell reads: `password= abc` and a value on the next,
+# indented line are values there. A .env or .conf file can be sourced, where
+# `password= reboot` runs reboot, so those keep the rule for text that may run.
+_SETTINGS_FILE_PATTERN = re.compile(r"\.(?:ini|cfg|properties|toml)\Z", re.IGNORECASE)
 
-    def mask(match):
-        for mark in _SOURCE_MARK.finditer(text, state["at"], match.start()):
-            char = mark.group()
-            if char == "\n" or char == state["quote"]:
-                state["quote"] = ""
-            elif len(char) == 1 and not state["quote"]:
-                state["quote"] = char
-        state["at"] = match.start()
-        return match.group(0) if state["quote"] else match.group(1) + "[REDACTED]"
 
-    return _BACKTICK_VALUE.sub(mask, text)
+def _scrub_settings_values(text, line_start):
+    """Mask setting values. A key counts only at the start of a line: an indented
+    line can belong to a list of commands, as in tox.ini."""
+    return re.sub(
+        r"(?mi)^(" + line_start + r"[\w.\-]*(?:password|token|secret)[ \t]*=[ \t]*(?:\\?\r?\n" + line_start
+        + r"[ \t]+)?)(?!\$\(|`|>)[^\s&\"';|]+", r"\1[REDACTED]", text)
+
+
+def scrub_file_values(text, path, line_start=""):
+    """Mask the secret values that only the kind of file tells apart from a command.
+    `line_start` is a pattern for what stands before each line, as in a diff."""
+    if _BACKTICK_STRING_FILE_PATTERN.search(path):
+        return _scrub_backtick_values(text)
+    if _SETTINGS_FILE_PATTERN.search(path):
+        return _scrub_settings_values(text, line_start)
+    return text
 
 
 def _mask_bearer(match):

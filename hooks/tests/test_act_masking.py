@@ -48,7 +48,7 @@ class ActMaskingTests(unittest.TestCase):
             "written file": lambda text: self.hook._build_act(
                 "Write", {"file_path": "/w/a.sh", "content": text})["file"]["content_excerpt"],
             "outcome": lambda text: self.posttool._extract_outcome({"output": text})[1],
-            "contained diff": self.posttool._scrub_act_text,
+            "contained diff": self.posttool._scrub_diff,
         }
         for name, mask in masks.items():
             for row in VECTORS["quoted"]:
@@ -73,56 +73,80 @@ class ActMaskingTests(unittest.TestCase):
                 with self.subTest(name, text=row["text"]):
                     self.assertEqual(mask(row["text"]), row["masked"])
 
-    # In these languages a backtick only makes a string.
-    IN_SOURCE = [
-        ("const token = `Zx9;Zx9`;", "const token = `[REDACTED];Zx9`;"),
-        ("const password=`hunter2`", "const password=`[REDACTED]`"),
-        ("const token =\n  `hunter2`;\nreboot()", "const token =\n  `[REDACTED]`;\nreboot()"),
-        ("// don't\nconst token = `hunter2`", "// don't\nconst token = `[REDACTED]`"),
-        ("const a = `it's`, token = `hunter2`", "const a = `it's`, token = `[REDACTED]`"),
-        ("token = `ab\\`cd`; reboot()", "token = `[REDACTED]`; reboot()"),
-        # What runs stays visible: code in a template, and a shell command in a string.
-        ("token = `ab${reboot()}`", "token = `[REDACTED]${reboot()}`"),
-        ("token = `${reboot()}`", "token = `${reboot()}`"),
-        ("exec(\"token=`reboot`\")", "exec(\"token=`reboot`\")"),
-        ("const token =\n  reboot()", "const token =\n  reboot()"),
-        ("exec('token= reboot')", "exec('token= reboot')"),
-        ("get(`/?token=`+reboot())", "get(`/?token=`+reboot())"),
-        ("items.map(token => reboot())", "items.map(token => reboot())"),
-    ]
+    def written(self, path, text):
+        return self.hook._build_act("Write", {"file_path": path, "content": text})["file"]["content_excerpt"]
 
-    def test_a_backtick_value_is_masked_where_it_is_only_a_string(self):
-        def written(path):
-            return lambda text: self.hook._build_act(
-                "Write", {"file_path": path, "content": text})["file"]["content_excerpt"]
-        for name in ("a.js", "a.jsx", "a.mjs", "a.cjs", "a.ts", "a.tsx", "a.mts", "a.go", "A.VUE", "a.svelte"):
-            for text, masked in self.IN_SOURCE:
-                with self.subTest(name, text=text):
-                    self.assertEqual(written("/w/" + name)(text), masked)
-        for name in ("a.sh", "a.rb", "a.php", "a.pl", "a.yml", "Dockerfile", "Makefile", "run", "a.js.sh", "js"):
-            with self.subTest(name):
-                self.assertEqual(written("/w/" + name)("token=`reboot`"), "token=`reboot`")
+    def in_a_diff(self, path, text):
+        head = "diff --git a/{0} b/{0}\n--- a/{0}\n+++ b/{0}\n@@ -1 +1 @@\n".format(path)
+        masked = self.posttool._scrub_diff(head + "".join("+" + line for line in text.splitlines(True)))
+        self.assertTrue(masked.startswith(head))
+        return "".join(line[1:] for line in masked[len(head):].splitlines(True))
+
+    def test_a_backtick_string_is_masked_in_source_files_only(self):
+        cases = VECTORS["backticks"]
+        for mask in (self.written, self.in_a_diff):
+            for path in cases["strings"]:
+                for row in cases["masked"]:
+                    with self.subTest(mask.__name__, path=path, text=row["text"]):
+                        self.assertEqual(mask(path, row["text"]), row["masked"])
+                for text in cases["visible"]:
+                    with self.subTest(mask.__name__, path=path, text=text):
+                        self.assertEqual(mask(path, text), text)
+            for path in filter(None, cases["commands"]):
+                for row in cases["masked"]:
+                    with self.subTest(mask.__name__, path=path, text=row["text"]):
+                        self.assertEqual(mask(path, row["text"]), row["text"])
+
+    def test_a_value_after_a_space_is_masked_in_settings_files_only(self):
+        rows = [
+            ("password= hunter2", "password= [REDACTED]"),
+            ("user=bob\ndb.password= hunter2\nport=1", "user=bob\ndb.password= [REDACTED]\nport=1"),
+            ("db.password=\n  hunter2", "db.password=\n  [REDACTED]"),
+            ("db.password=\\\n  hunter2", "db.password=[REDACTED]\n  [REDACTED]"),
+        ]
+        visible = [
+            "password=\nuser=bob",
+            "[testenv]\ncommands =\n    token= reboot",
+            "command = /bin/sh -c 'token= reboot'",
+            "token= $(reboot)",
+            "token= `reboot`",
+        ]
+        for mask in (self.written, self.in_a_diff):
+            for path in ("db.ini", "setup.cfg", "db.properties", "A.TOML"):
+                for text, masked in rows:
+                    with self.subTest(mask.__name__, path=path, text=text):
+                        self.assertEqual(mask(path, text), masked)
+                for text in visible:
+                    with self.subTest(mask.__name__, path=path, text=text):
+                        self.assertEqual(mask(path, text), text)
+            # A shell can source these, and there `password= reboot` runs reboot.
+            for path in (".env", ".env.local", "app.conf", "run.sh", "Makefile", "ini", "a.ini.sh"):
+                for text, _ in rows[:3]:
+                    with self.subTest(mask.__name__, path=path, text=text):
+                        self.assertEqual(mask(path, text), text)
 
     def test_a_diff_is_masked_file_by_file(self):
-        def part(name, *lines):
-            return "diff --git a/{0} b/{0}\n--- a/{0}\n+++ b/{0}\n@@ -1 +1 @@\n".format(name) + "".join(
-                "+" + line + "\n" for line in lines)
-        def diff(value):
-            return (part("run.sh", "token=`reboot`") + part("src/a.ts", "const token = `" + value + "`;", "const secret =", "  `" + value + "`;")
-                    + part("b.sh", "token=`reboot`", "TOKEN=abc;reboot"))
-        self.assertEqual(self.posttool._scrub_diff(diff("hunter2")),
-                         diff("[REDACTED]").replace("TOKEN=abc", "TOKEN=[REDACTED]"))
-        quoted = 'diff --git "a/\\303\\251.js" "b/\\303\\251.js"\n+token = `{}`\n'
-        self.assertEqual(self.posttool._scrub_diff(quoted.format("hunter2")), quoted.format("[REDACTED]"))
+        def diff(script, value):
+            return "".join("diff --git {0} {1}\n+{2}\n".format(*part) for part in [
+                ("a/run.sh", "b/run.sh", "token=`reboot`"),
+                ("a/old.sh", "b/new.ts", "token = `" + value + "`;"),
+                ('"a/\\303\\251.js"', '"b/\\303\\251.js"', "token = `" + value + "`;"),
+                ("a/db.ini", "b/db.ini", "password= " + value),
+                ("a/b.sh", "b/b.sh", script)])
+        self.assertEqual(self.posttool._scrub_diff(diff("password= reboot;TOKEN=abc;reboot", "hunter2")),
+                         diff("password= reboot;TOKEN=[REDACTED];reboot", "[REDACTED]"))
 
     def test_output_and_a_schema_diff_run_nothing(self):
         for mask in (lambda text: self.posttool._tool_output_tail({"stdout": text}), self.posttool._capped_schema_diff):
-            self.assertEqual(mask("token=`hunter2`\ntoken=abc;next"), "token=`[REDACTED]`\ntoken=[REDACTED];next")
+            for text in ("token=`hunter2`", "password= hunter2", "password =\n  hunter2", "token=>hunter2"):
+                with self.subTest(text):
+                    self.assertNotIn("hunter2", mask(text))
+            self.assertEqual(mask("token=abc;next|last"), "token=[REDACTED];next|last")
 
     def test_masking_a_long_line_is_quick(self):
         text = "x='a';token=`hunter2`;" * 60000
         started = time.monotonic()
-        self.assertNotIn("hunter2", self.posttool._scrub_diff("diff --git a/a.js b/a.js\n+" + text))
+        self.assertNotIn("hunter2", self.posttool._scrub_diff("diff --git a/a.js b/a.js\n+" + text.replace("'", "")))
         self.assertLess(time.monotonic() - started, 10)
 
     def test_a_command_with_a_secret_is_never_staged_on_a_database_branch(self):

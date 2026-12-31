@@ -28,8 +28,7 @@ from datetime import datetime, timezone
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from dashclaw_agent_intel.http_client import request_with_retry, encode_json_body
 from dashclaw_agent_intel.stop_state import contained_turn_path as _contained_turn_path
-from dashclaw_agent_intel.command_mask import (
-    backtick_is_string, scrub_backtick_values, scrub_command_text, scrub_quoted_values)
+from dashclaw_agent_intel.command_mask import scrub_command_text, scrub_file_values, scrub_quoted_values
 from dashclaw_agent_intel.command_parser import parse_command as _parse_command
 from dashclaw_agent_intel.written_paths_ledger import record_written_paths as _ledger_record
 
@@ -522,9 +521,11 @@ _ACT_SCRUB_PATTERNS = [
 # __tests__/fixtures/act-masking-vectors.json.
 _ACT_SCRUB_KV = re.compile(
     r"(password|token|secret)(?:=|[ \t]+=[ \t]*)(?!\$\(|`|>)[^\s&\"';|]+", re.IGNORECASE)
+# What a command printed, and a schema diff, run nothing: any start of a value counts.
+_OUTPUT_SCRUB_KV = re.compile(r"(password|token|secret)\s*=\s*[^\s&\"';|]+", re.IGNORECASE)
 
 
-def _scrub_act_text(text):
+def _scrub_act_text(text, key_value=_ACT_SCRUB_KV):
     """Mask secret-looking substrings before the text leaves the machine.
 
     One INTENTIONAL divergence from pretool's mirror (the comment above
@@ -538,7 +539,7 @@ def _scrub_act_text(text):
     text = scrub_quoted_values(text)
     for pattern, replacement in _ACT_SCRUB_PATTERNS:
         text = pattern.sub(replacement, text)
-    text = _ACT_SCRUB_KV.sub(lambda m: m.group(1) + "=[REDACTED]", text)
+    text = key_value.sub(lambda m: m.group(1) + "=[REDACTED]", text)
     if dashclaw_db_containment is not None:
         text = dashclaw_db_containment.scrub_db_credentials(text)
     return text
@@ -548,8 +549,7 @@ def _scrub_diff(diff):
     """Mask a git diff. Each file in it follows the rule for its own language."""
     parts = re.split(r"(?m)^(?=diff --git )", diff or "")
     return _scrub_act_text("".join(
-        scrub_backtick_values(part) if backtick_is_string(part.split("\n", 1)[0].rstrip("\r\"")) else part
-        for part in parts))
+        scrub_file_values(part, part.split("\n", 1)[0].rstrip("\r\""), r"[+\- ]") for part in parts))
 
 
 def _scrub_statement(statement):
@@ -684,7 +684,7 @@ def _tool_output_tail(tool_response, cap_bytes=_STDOUT_TAIL_BYTES):
         text = str(tool_response["error"])
     if not text:
         return ""
-    raw = _scrub_act_text(scrub_backtick_values(text)).encode("utf-8")[-cap_bytes:]
+    raw = _scrub_act_text(text, _OUTPUT_SCRUB_KV).encode("utf-8")[-cap_bytes:]
     return raw.decode("utf-8", "replace")
 
 
@@ -699,7 +699,7 @@ def _capped_schema_diff(diff):
     never reach the operator."""
     if not diff:
         return ""
-    scrubbed = _scrub_act_text(scrub_backtick_values(diff))
+    scrubbed = _scrub_act_text(diff, _OUTPUT_SCRUB_KV)
     cap = _containment_diff_cap_bytes()
     raw = scrubbed.encode("utf-8")
     if len(raw) <= cap:

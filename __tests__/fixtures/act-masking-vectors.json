@@ -100,5 +100,32 @@
     { "text": "token=$(reboot)", "masked": "token=$(reboot)" },
     { "text": "token=`reboot`", "masked": "token=`reboot`" },
     { "text": "https://x.example.com/?token=abc&page=2", "masked": "https://x.example.com/?token=[REDACTED]&page=2" }
-  ]
+  ],
+  "backticks": {
+    "about": "The content_excerpt of a file act, in the SDKs. strings: files where a backtick opens a plain string. commands: files where it may run something, so the masked rows stay as they are. visible: code that no file may hide.",
+    "strings": ["a.js", "src/a.mjs", "a.cjs", "C:\\w\\a.TS", "a.tsx", "a.d.ts", "main.go", "a.vue"],
+    "commands": ["a.sh", "a.rb", "a.php", "a.pl", "a.py", "Makefile", "Dockerfile", ".github/workflows/ci.yml", "a.js.sh", "js", ""],
+    "masked": [
+      { "text": "const token = `abc;def's`;", "masked": "const token = `[REDACTED]`;" },
+      { "text": "password=`abc;def's`", "masked": "password=`[REDACTED]`" },
+      { "text": "const accessToken: string = 1; secret = `abc;def's`;", "masked": "const accessToken: string = 1; secret = `[REDACTED]`;" },
+      { "text": "\ttoken = `abc;def's`", "masked": "\ttoken = `[REDACTED]`" },
+      { "text": "/* it's */\nconst token = `abc;def's`;\nrun('ls');", "masked": "/* it's */\nconst token = `[REDACTED]`;\nrun('ls');" },
+      { "text": "run(`x`); token = `abc;def's`;", "masked": "run(`x`); token = `[REDACTED]`;" },
+      { "text": "token = `a$b\\d`", "masked": "token = `[REDACTED]`" }
+    ],
+    "visible": [
+      "run('token=`reboot`')",
+      "run(\"token=`reboot`\")",
+      "run('a \\\ntoken=`reboot`')",
+      "run(`token=`+reboot()+`x`)",
+      "run(`token=`);reboot();run(`x`)",
+      "run(`token=`,reboot(),`x`)",
+      "run(`token=`\n, `x`)",
+      "x=`token=`in reboot()+`x`",
+      "token = `${reboot()}`",
+      "token = `abc${reboot()}`",
+      "token = `a\\`;reboot();x = `b`"
+    ]
+  }
 }
