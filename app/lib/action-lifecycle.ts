@@ -90,6 +90,41 @@ export const ACTION_STATES_REFUSING_OUTCOME = [
   'expired',
 ] as const satisfies readonly ActionState[];
 
+/**
+ * The outcome a record is created with. A record logged as already completed or
+ * failed has reported its outcome, so it must not wait for a second report that
+ * never comes. Blocked and cancelled actions never ran, so they have no
+ * execution outcome and keep the column default.
+ */
+export function outcomeAtCreate(status: string): 'completed' | 'failed' | 'pending' {
+  return status === 'completed' || status === 'failed' ? status : 'pending';
+}
+
+/**
+ * The outcome to report for a stored row. Rows logged as already completed
+ * before outcomeAtCreate existed still store 'pending'; a completed action has
+ * a completed outcome. 'failed' is not derived the same way, because a denied
+ * approval is stored as failed and never ran. EFFECTIVE_OUTCOME_SQL in
+ * actions.repository.list.ts is the same rule for the outcome filter.
+ */
+export function effectiveOutcome<T>(status: unknown, outcome: T): T | 'completed' {
+  return outcome === 'pending' && status === 'completed' ? 'completed' : outcome;
+}
+
+/**
+ * The outcome to show beside the status, or null when there is none to show. An
+ * action in a final state is not waiting for anything, so it never shows
+ * 'pending'.
+ */
+export function visibleOutcome(
+  status: string | null | undefined,
+  outcome: string | null | undefined,
+): string | null {
+  const effective = effectiveOutcome(status, outcome);
+  if (effective === 'pending' && isActionState(status) && ACTION_TERMINAL_STATES.includes(status)) return null;
+  return effective || null;
+}
+
 export const ACTION_STATE_LABELS: Readonly<Record<ActionState, string>> = {
   pending_approval: 'Awaiting approval',
   running: 'Running',

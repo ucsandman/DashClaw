@@ -70,6 +70,17 @@ const BUCKET_LABELS: Record<CalibrationBucketKey, string> = {
   b90_plus: '90 and up',
 };
 
+/** Shown where an action carries no stated confidence. */
+export const CONFIDENCE_NOT_STATED = 'Not stated';
+
+/**
+ * How a page shows a stored confidence. 50 is the column default, so it reads as
+ * not stated, the same rule the scoring query applies. A stated 0 stays 0%.
+ */
+export function confidenceLabel(value: number | string | null | undefined): string {
+  return value == null || Number(value) === 50 ? CONFIDENCE_NOT_STATED : `${value}%`;
+}
+
 /** Postgres numerics arrive as strings over some drivers; null/undefined mean zero. */
 function num(value: unknown): number {
   const parsed = Number(value);

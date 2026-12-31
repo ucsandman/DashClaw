@@ -108,6 +108,18 @@ setting the lifecycle `status`. That path implicitly sets a still-pending
 outcome to `completed` or `failed`. This keeps legacy records internally
 consistent, but it does not retroactively add an atomic execution claim.
 
+A record can also be created already finished, for example with
+`dashclaw_record` and status `completed`. `POST /api/actions` with status
+`completed` or `failed` stores that outcome and its time at once, so a later
+outcome report gets the usual conflict. `outcome_at` is the time the record was
+logged. If the client gave no start, `timestamp_end` is that time too.
+`duration_ms` is never derived. Blocked and cancelled actions never ran, so
+their outcome stays `pending`, and the dashboard shows only their status.
+
+Rows created already completed before this rule still store `pending`. The
+action list, the action read, and `GET /api/actions/:actionId/outcome` report
+them as `completed`, with no `outcome_at` or `elapsed_ms`.
+
 Protocol rollout is explicit:
 
 - A current server advertises `execution_claim_required: true` and
