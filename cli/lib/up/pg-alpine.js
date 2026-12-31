@@ -41,13 +41,15 @@ function runApk(args, { spawn = nodeSpawn } = {}) {
 }
 
 /**
- * Starts the program of the private folder with the libraries of that folder.
+ * Starts the program of the private folder with the libraries and the language
+ * data (ICU) of that folder.
  * The path is worked out at every start, because as root the folder is copied
  * to a place another account can read.
  */
 const launcher = (folder, name) => `#!/bin/sh
 here=$(cd "$(dirname "$0")/.." && pwd)
 export LD_LIBRARY_PATH="$here/usr/lib:$here/lib"
+for data in "$here"/usr/share/icu/*/; do export ICU_DATA="$data"; done
 exec "$here/usr/libexec/${folder}/${name}" "$@"
 `;
 

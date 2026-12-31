@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -19,10 +19,11 @@ function fakeApk(asked, { folders = ['postgresql17'], ownLib = false, release = 
       const bin = path.join(root, 'usr', 'libexec', folder);
       fs.mkdirSync(bin, { recursive: true });
       for (const name of ['initdb', 'pg_ctl', 'postgres']) {
-        fs.writeFileSync(path.join(bin, name), `#!/bin/sh\necho "${folder} ${name} $LD_LIBRARY_PATH $*"\n`, { mode: 0o755 });
+        fs.writeFileSync(path.join(bin, name), `#!/bin/sh\necho "${folder} ${name} $LD_LIBRARY_PATH $*"\necho "$ICU_DATA" >&2\n`, { mode: 0o755 });
       }
     }
     fs.mkdirSync(path.join(root, 'usr', 'lib'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'usr', 'share', 'icu', '78.1'), { recursive: true });
     fs.mkdirSync(path.join(root, 'dev'));
     if (ownLib) fs.mkdirSync(path.join(root, 'lib'));
     else fs.symlinkSync('usr/lib', path.join(root, 'lib'));
@@ -58,10 +59,9 @@ describe('Postgres on Alpine', { skip: process.platform === 'win32' }, () => {
     const { initdb } = await loadAlpineBinaries({ baseDir, logger, root: true, apk: fakeApk(asked, { folders: ['postgresql9', 'postgresql16'], ownLib: true }) });
     assert.ok(!asked[0].includes('--no-chown'), 'apk 3 refuses it from root');
     const native = path.join(baseDir, 'postgres', 'alpine', 'native');
-    assert.equal(
-      execFileSync(initdb, ['--one', 'two words'], { encoding: 'utf8' }).trim(),
-      `postgresql16 initdb ${native}/usr/lib:${native}/lib --one two words`,
-    );
+    const ran = spawnSync(initdb, ['--one', 'two words'], { encoding: 'utf8' });
+    assert.equal(ran.stdout.trim(), `postgresql16 initdb ${native}/usr/lib:${native}/lib --one two words`);
+    assert.equal(ran.stderr.trim(), `${native}/usr/share/icu/78.1/`);
   });
 
   test('an update stays with the major version of the data, and a failed one changes nothing', async () => {
