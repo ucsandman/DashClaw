@@ -96,7 +96,6 @@ Lowering a verdict on a client's report is a change to the trust model, where cl
 - When a person approves the call in DashClaw, or on `allow` or `warn` while Claude Code is in `bypassPermissions` mode, and the effect was fully observed: rewrites the tool input (the same `updatedInput` seam containment uses) to a command that applies the kept snapshot and replays the output. If any file it would touch changed since the preview, it refuses with exit 3 and the agent can try again.
 - In every other Claude Code permission mode an ordinary allow is not rewritten. The rewrite needs `permissionDecision: "allow"`, which skips Claude Code's own permission prompt, and a preview must not remove a question that DashClaw did not ask. `applies_snapshot` is false there, so the server does not lower a verdict either, even with the opt-in policy on.
 - On `block`, a denial or a timeout: discards the snapshot.
-- `DASHCLAW_EFFECT_PREVIEW_STRICT=1` (off by default) also asks about any lasting change the command text does not name: an edit to a file nothing else has a copy of, a deletion, or anything outside the project. It only raises. On the helper commands it stopped about 15% of the safe ones.
 - Off with `DASHCLAW_EFFECT_PREVIEW=0`. Time limit `DASHCLAW_PREVIEW_TIMEOUT` seconds (default 10). A command that hit the limit is not previewed again for a day.
 
 ## Human surface (HUMAN-EXPERIENCE.md)

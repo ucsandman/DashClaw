@@ -281,7 +281,6 @@ $env:DASHCLAW_HOOK_MODE = "observe"; claude
 | `DASHCLAW_CONTAINMENT_DIFF_CAP_BYTES` | No | `1500000` | Byte cap on the staged-diff text uploaded as an artifact after a contained mutation (keeps a single artifact under the `/api/artifacts` request-body cap). |
 | `DASHCLAW_EFFECT_PREVIEW` | No | `1` | Only from the environment or the installer's own file. Effect preview switch. `0` turns it off: no command is run in a snapshot and no `observed_effect` is sent. See "Effect preview" below. |
 | `DASHCLAW_EFFECT_PREVIEW_APPLY` | No | `1` | `1` (default) applies the kept snapshot when a fully observed command is let through, so the command does not run a second time (Claude Code only). `0` keeps the preview as evidence only and the original command runs as usual. |
-| `DASHCLAW_EFFECT_PREVIEW_STRICT` | No | `0` | `1` also asks about lasting changes the command text does not name: edits to files nothing else has a copy of, deletions, and anything outside the project. Raises only; never lets more through. |
 | `DASHCLAW_PREVIEW_TIMEOUT` | No | `10` | Seconds a command may run inside the preview. A command still running at the limit is stopped, reported as not fully observed, and not previewed again for a day. |
 | `NEON_API_KEY` | No | unset | Only from the environment or the installer's own file. Enables database containment (basis `db_branch`). Without it the hook never advertises `allow_contained:db`, so an eligible database act lands on `require_approval` exactly as it does today. |
 | `NEON_PROJECT_ID` | No | unset | Only from the environment or the installer's own file. Optional: skips the project walk that resolves your `ep-…` endpoint to its project. |
@@ -335,7 +334,6 @@ Three switches:
 |---|---|---|
 | `DASHCLAW_EFFECT_PREVIEW` | `1` | `0` turns effect preview off entirely. |
 | `DASHCLAW_EFFECT_PREVIEW_APPLY` | `1` | `0` stops the hook applying the snapshot; the preview is still sent as evidence and the original command runs. |
-| `DASHCLAW_EFFECT_PREVIEW_STRICT` | `0` | `1` asks about any lasting change the command text does not name, at the cost of more questions. |
 | `DASHCLAW_PREVIEW_TIMEOUT` | `10` | Time limit in seconds for the run inside the preview. |
 
 To turn it off, set `DASHCLAW_EFFECT_PREVIEW=0` in the environment that starts your agent, or in the `.env` next to the installed hook script. The preview settings are not taken from a project's `.env`: an agent can write that file, and must not be able to turn the preview off.

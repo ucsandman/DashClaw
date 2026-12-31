@@ -226,7 +226,6 @@ const FIXED_WORDING: Record<string, (n: number) => string> = {
   git_removed: () => "Deleted the project's git history",
   git_stash_lost: () => 'Threw away set aside git work',
   git_discard: () => 'Threw away uncommitted changes',
-  unexpected_change: (n) => `Changed ${n === 1 ? '1 file' : `${n} files`} the command does not make clear`,
   unsaved_edit: (n) => `Changed ${n === 1 ? '1 file' : `${n} files`} with no other copy`,
   data_thinned: () => 'Changed data with no other copy',
   values_overwritten: () => 'Changed data with no other copy',
