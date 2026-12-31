@@ -17,6 +17,7 @@ import { isDemoMode } from '../lib/isDemoMode';
 import { parseJsonArray as safeJsonArray } from '../lib/parseJson';
 import { useEffectiveRole } from '../hooks/useEffectiveRole';
 import { useRealtime } from '../hooks/useRealtime';
+import { useCoalescedRefresh } from '../lib/useCoalescedRefresh';
 import { useAgentFilter } from '../lib/AgentFilterContext';
 import { useSelection } from '../lib/useSelection';
 import { useSelectAllHotkey } from '../lib/useSelectAllHotkey';
@@ -92,6 +93,11 @@ function Banner({ icon: Icon, tone, title, children, onDismiss }: BannerProps) {
   );
 }
 
+// A background read that fails is retried within seconds, so it is not yet news.
+// Past this age the list may be wrong, and the page has to say so. Between two
+// 10s polls, so that the third miss in a row, at 30s, always counts.
+const QUEUE_STALE_AFTER_MS = 25000;
+
 export default function ApprovalsPage() {
   const { agentId } = useAgentFilter();
   const [pendingActions, setPendingActions] = useState<any[]>([]);
@@ -108,6 +114,7 @@ export default function ApprovalsPage() {
   const [loading, setLoading] = useState(true);
   const [queueError, setQueueError] = useState<string | null>(null);
   const [lastSuccessfulRefresh, setLastSuccessfulRefresh] = useState<string | null>(null);
+  const lastSuccessAt = useRef(-Infinity);
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [linkedApproval, setLinkedApproval] = useState<string | null>(null);
   const focusedApproval = useRef<string | null>(null);
@@ -141,6 +148,7 @@ export default function ApprovalsPage() {
       setPendingOverflow(Math.max(0, (Number(json.total) || 0) - (json.actions || []).length));
       setQueueError(null);
       setLastSuccessfulRefresh(new Date().toLocaleTimeString());
+      lastSuccessAt.current = Date.now();
       // Fetched AFTER the pending list on purpose: that request runs the
       // server's lazy expiry sweep, so rows it just flipped show up here.
       const expiredRes = await fetch(`/api/actions?status=expired&limit=20${agentQs}`, { cache: 'no-store' });
@@ -151,7 +159,8 @@ export default function ApprovalsPage() {
     } catch (error) {
       // The list stays as-is and the user can retry with the refresh button
       console.warn('Failed to fetch pending actions:', error);
-      setQueueError('Approval queue unavailable');
+      const stillFresh = Date.now() - lastSuccessAt.current < QUEUE_STALE_AFTER_MS;
+      if (!opts?.silent || !stillFresh) setQueueError('Approval queue unavailable');
     } finally {
       setLoading(false);
     }
@@ -160,8 +169,8 @@ export default function ApprovalsPage() {
   // expand=details returns each plan already in the { plan, steps, deviations }
   // shape (batched server-side — see GET /api/plans), so the page needs zero
   // further per-plan calls.
-  const fetchPlanList = useCallback(async (status: string) => {
-    const res = await fetch(`/api/plans?status=${status}&limit=20&expand=details`, { cache: 'no-store' });
+  const fetchPlanList = useCallback(async (status: string, limit: number) => {
+    const res = await fetch(`/api/plans?status=${status}&limit=${limit}&expand=details`, { cache: 'no-store' });
     if (!res.ok) return [];
     const data = await res.json();
     return data.plans ?? [];
@@ -171,17 +180,15 @@ export default function ApprovalsPage() {
   // partially_approved, denied) for the "Live plans" surface.
   const fetchPendingPlans = useCallback(async () => {
     try {
-      const [pendingDetailed, approved, partiallyApproved, denied, previewing] = await Promise.all([
-        fetchPlanList('pending'),
-        fetchPlanList('approved'),
-        fetchPlanList('partially_approved'),
-        fetchPlanList('denied'),
+      const [pendingDetailed, liveDetailed] = await Promise.all([
+        // Read on its own so that no number of live plans can push a plan
+        // that waits for review past the limit.
+        fetchPlanList('pending', 20),
         // V4: a plan stuck previewing (still dry-running steps, or orphaned
         // by a preview failure the route couldn't fully clean up) must stay
         // visible and revokable, not disappear until it reaches 'pending'.
-        fetchPlanList('previewing'),
+        fetchPlanList('approved,partially_approved,denied,previewing', 80),
       ]);
-      const liveDetailed = [...approved, ...partiallyApproved, ...denied, ...previewing];
       setPendingPlans(pendingDetailed);
       // Dead plans (expires_at already in the past — e.g. a lifted denial or
       // an unrevoked plan that simply timed out) age out of the Live plans
@@ -229,6 +236,13 @@ export default function ApprovalsPage() {
     }
   }, []);
 
+  // Every background refresh, from the poll or from an event, goes through one gate.
+  const refreshLive = useCoalescedRefresh(useCallback(() => {
+    fetchPending({ silent: true });
+    fetchPendingPlans();
+    fetchAwaitingContainment();
+  }, [fetchPending, fetchPendingPlans, fetchAwaitingContainment]));
+
   useEffect(() => {
     fetchPending();
     fetchPendingPlans();
@@ -236,13 +250,9 @@ export default function ApprovalsPage() {
     // Grants are not polled: they only change when someone on this page mints
     // or revokes one, and both paths refetch explicitly.
     fetchGrants();
-    const interval = setInterval(() => {
-      fetchPending({ silent: true });
-      fetchPendingPlans();
-      fetchAwaitingContainment();
-    }, 10000); // Fallback poll
+    const interval = setInterval(refreshLive, 10000); // Fallback poll
     return () => clearInterval(interval);
-  }, [fetchPending, fetchPendingPlans, fetchAwaitingContainment, fetchGrants]);
+  }, [fetchPending, fetchPendingPlans, fetchAwaitingContainment, fetchGrants, refreshLive]);
 
   useEffect(() => {
     const readHash = () => {
@@ -282,17 +292,11 @@ export default function ApprovalsPage() {
     return () => { cancelled = true; };
   }, [grantingId, grantMode, grantPreviewId, grantTtl]);
 
-  // Realtime: clear instantly when an approval is resolved anywhere (another
-  // channel, /approve) rather than waiting up to 10s for the poll.
-  // Plan lists don't change on guard.decision.created — only fetchPending
-  // needs that event; fetchPendingPlans only reacts to action create/update.
+  // Realtime: clear when an approval is resolved anywhere (another channel,
+  // /approve) rather than waiting up to 10s for the poll.
   useRealtime((event) => {
     if (event === 'action.created' || event === 'action.updated' || event === 'guard.decision.created') {
-      fetchPending({ silent: true });
-    }
-    if (event === 'action.created' || event === 'action.updated') {
-      fetchPendingPlans();
-      fetchAwaitingContainment();
+      refreshLive();
     }
   });
 

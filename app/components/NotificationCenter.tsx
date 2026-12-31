@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Bell, AlertTriangle, CheckCircle2, Info, XCircle, Check, Ban } from 'lucide-react';
 import { useRealtime } from '../hooks/useRealtime';
 import { useEffectiveRole } from '../hooks/useEffectiveRole';
+import { useCoalescedRefresh } from '../lib/useCoalescedRefresh';
 import { maskSecrets } from '../lib/plain-language/mask-secrets';
 
 interface NotificationItem {
@@ -51,6 +52,7 @@ export default function NotificationCenter() {
   }, []);
 
   useEffect(() => { fetchPending(); }, [fetchPending]);
+  const refreshPending = useCoalescedRefresh(fetchPending);
 
   const decide = useCallback(async (actionId: string, decision: 'allow' | 'deny') => {
     setDecidingId(actionId);
@@ -157,9 +159,9 @@ export default function NotificationCenter() {
     // Keep the pending-approvals list + badge fresh as actions arrive or resolve,
     // and after a dropped connection is back.
     if (event === 'action.created' || event === 'action.updated' || (event === 'sse.open' && payload?.reconnected)) {
-      fetchPending();
+      refreshPending();
     }
-  }, [addNotification, fetchPending]));
+  }, [addNotification, refreshPending]));
 
   const markAllRead = () => {
     setNotifications(prev => prev.map(n => ({ ...n, read: true })));

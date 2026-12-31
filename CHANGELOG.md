@@ -33,6 +33,11 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 - **Surface budget.** API routes 137 to 140 for the approval channels, recorded with its reason in the THESIS.md amendment log.
 - Not yet verified: the channels, the strict rule and the switch are proven against local emulators only, not against the live providers. The physical iPhone path through SideTap has not been run.
 
+### Fixed
+
+- **The "Approval queue unavailable" banner no longer flashes on a busy instance.** The dashboard was running into its own rate limit. Every tool call an agent made caused several refreshes of the Approvals page, the bell and the phone approval page, so a busy minute sent over 600 requests to a path that allows 100. Refreshes of one surface are now at least 6 seconds apart, and the first one after a quiet spell still happens at once. The Approvals page and the bell ask for nothing while their tab is in the background, and refresh when you come back to it. The banner now appears when a refresh you asked for fails, or when the queue has not been read for 30 seconds.
+- `GET /api/plans?status=` takes a comma list, such as `approved,denied`. The Approvals page uses it to ask twice for its plans instead of five times.
+
 ### Changed
 
 - **`GET /api/policies?agent_id=<id>` lists what the guard applies to that agent.** It compared the agent's ID with the policy's list and nothing else. A sub agent now also gets its parent agent's policies, and a policy type that applies to every agent without a verified identity is listed for each of them. Only this list changes. What the guard enforces is the same as before.

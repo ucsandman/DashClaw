@@ -497,8 +497,9 @@ const DEMO_API_ROUTES = [
       return demoJson(request, { error: 'Demo mode: plan submission is disabled. Connect an instance to submit real plans.' }, 403);
     }
     const params = new URL(request.url).searchParams;
-    const status = params.get('status');
-    const plans = demoPlans(fixtures).filter((p) => !status || p.status === status);
+    // A comma list matches any of them, like the real route.
+    const statuses = (params.get('status') || '').split(',').filter(Boolean);
+    const plans = demoPlans(fixtures).filter((p) => !statuses.length || statuses.includes(p.status));
     // ?expand=details mirrors the real route: each plan in the detail shape
     // ({ plan, steps, deviations }) so /approvals needs no per-plan call.
     if (params.get('expand') === 'details') {
