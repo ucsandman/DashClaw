@@ -474,6 +474,20 @@ class TestPretoolIntegration(unittest.TestCase):
         body = [r for r in self.log.get_all() if r["path"] == "/api/guard"][0]["body"]
         self.assertEqual(body["act"], {"kind": "shell", "command": "Get-ChildItem"})
 
+    def test_powershell_block_stops_the_call(self):
+        self.log.guard_response = {"decision": "block", "reasons": ["Held by policy"]}
+        code, _, err = _run_hook(
+            {"tool_name": "PowerShell",
+             "tool_input": {"command": "Remove-Item -Recurse -Force C:\\Users\\dev"},
+             "tool_use_id": "tu-ps-block"},
+            self._env(),
+        )
+        self.assertEqual(code, 2)
+        self.assertIn("Held by policy", err)
+        body = [r for r in self.log.get_all() if r["path"] == "/api/guard"][0]["body"]
+        self.assertTrue(body["declared_goal"].startswith("PowerShell: Remove-Item"))
+        self.assertGreaterEqual(body["risk_score"], 70)
+
     def test_bash_act_command_capped_at_8192(self):
         """A command longer than 8192 chars is truncated in the act payload."""
         long_command = "echo " + ("a" * 9000)

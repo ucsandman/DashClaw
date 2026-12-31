@@ -329,7 +329,7 @@ pip install dashclaw`}</CodeBlock>
                 </div>
                 <p className="text-sm text-text-secondary leading-relaxed mb-4">
                   Two Python files dropped into{' '}
-                  <code className="font-mono text-text-primary">.claude/hooks/</code>. Governs Bash, Edit, Write, MultiEdit, sub-agent spawns, and MCP tool calls (mcp__*) such as Gmail/Stripe/Calendar sends. Safe to ship even without DashClaw configured.
+                  <code className="font-mono text-text-primary">.claude/hooks/</code>. Governs Bash, PowerShell, Edit, Write, MultiEdit, sub-agent spawns, and MCP tool calls (mcp__*) such as Gmail/Stripe/Calendar sends. Safe to ship even without DashClaw configured.
                 </p>
                 <div className="mt-auto">
                   <CodeBlock>{`cp hooks/dashclaw_*.py .claude/hooks/`}</CodeBlock>
@@ -608,7 +608,7 @@ dashclaw doctor`}</CodeBlock>
                 {
                   href: '/guides/claude-code',
                   title: 'Claude Code',
-                  desc: 'Govern Bash, Edit, Write, MultiEdit, sub-agent spawns, and MCP tool calls (mcp__*) via PreToolUse hooks. Zero SDK code required.',
+                  desc: 'Govern Bash, PowerShell, Edit, Write, MultiEdit, sub-agent spawns, and MCP tool calls (mcp__*) via PreToolUse hooks. Zero SDK code required.',
                 },
                 {
                   href: '/guides/codex',

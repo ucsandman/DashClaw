@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, it, expect } from 'vitest';
 import {
   isManagedHookCommand,
@@ -176,6 +177,36 @@ describe('install-hooks python interpreter selection (Linux python3 fix)', () =>
   it('matches the Workflow tool so dynamic-workflow fan-outs are governed (v4.3)', () => {
     expect(hookBlocks().PreToolUse[0].matcher).toContain('Workflow');
     expect(hookBlocks().PostToolUse[0].matcher).toContain('Workflow');
+  });
+
+  it('covers both shell tools in every shipped matcher, before and after the call', () => {
+    const read = (file) => JSON.parse(readFileSync(resolve(process.cwd(), file), 'utf8')).hooks;
+    const shipped = {
+      'project install': hookBlocks(),
+      'global install': globalGovernanceBlocks('/repo'),
+      'hooks/settings.json': read('hooks/settings.json'),
+      'plugin hooks.json': read('plugins/dashclaw/hooks/hooks.json'),
+    };
+    for (const [name, blocks] of Object.entries(shipped)) {
+      for (const event of ['PreToolUse', 'PostToolUse']) {
+        const tools = blocks[event][0].matcher.split('|');
+        expect(tools, `${name} ${event}`).toEqual(expect.arrayContaining(['Bash', 'PowerShell']));
+      }
+    }
+  });
+
+  it('a re-install gives an older matcher the PowerShell tool and leaves other hooks alone', () => {
+    const old = globalGovernanceBlocks('/repo');
+    for (const event of ['PreToolUse', 'PostToolUse']) {
+      old[event][0].matcher = 'Agent|Task|Workflow|Bash|Edit|Write|MultiEdit|mcp__.*';
+    }
+    const own = { matcher: 'Bash', hooks: [{ type: 'command', command: 'python my_check.py' }] };
+    const merged = mergeGlobalGovernanceHooks({ hooks: { ...old, PreToolUse: [own, ...old.PreToolUse] } }, '/repo');
+    expect(merged.hooks.PreToolUse).toHaveLength(2);
+    expect(merged.hooks.PreToolUse[0]).toEqual(own);
+    expect(merged.hooks.PreToolUse[1].matcher).toContain('PowerShell');
+    expect(merged.hooks.PostToolUse).toHaveLength(1);
+    expect(merged.hooks.PostToolUse[0].matcher).toContain('PowerShell');
   });
 
   it('bakes the chosen interpreter into every hook command when one is passed', () => {

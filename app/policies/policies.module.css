@@ -70,12 +70,6 @@
 .btnGhost { background: transparent; }
 .btnSm { height: 27px; padding: 0 9px; font-size: 12px; }
 .btnIcon { width: 28px; height: 28px; padding: 0; justify-content: center; }
-.btnSuccess {
-  color: var(--color-success);
-  border-color: color-mix(in srgb, var(--color-success) 25%, transparent);
-  background: var(--color-success-subtle);
-}
-.btnSuccess:hover:not(:disabled) { border-color: var(--color-success); color: var(--color-success); }
 .btnDanger:hover:not(:disabled) { border-color: var(--color-error); color: var(--color-error); }
 
 /* ---------- top action row ---------- */
@@ -229,38 +223,35 @@
 .inbox .card:last-child { border-radius: 0 0 var(--radius) var(--radius); border-bottom: 1px solid var(--color-border); }
 .inbox .card:only-child { border-radius: var(--radius); }
 .inboxItem { display: flex; align-items: flex-start; gap: 14px; padding: 14px 16px; }
-.inboxKind { flex: none; width: 108px; padding-top: 2px; }
-.kindTag {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-family: var(--mono);
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  padding: 3px 7px;
-  border-radius: 5px;
-  border: 1px solid var(--color-border);
-  color: var(--color-text-tertiary);
-  background: var(--color-bg-tertiary);
-}
-.ktWarn { color: var(--color-warning); border-color: var(--color-warning-subtle); background: var(--color-warning-subtle); }
-.ktTight { color: var(--color-error); border-color: var(--color-error-subtle); background: var(--color-error-subtle); }
-.ktLoose { color: var(--color-info); border-color: var(--color-info-subtle); background: var(--color-info-subtle); }
-.ktTune { color: var(--color-brand); border-color: var(--color-border-active); background: var(--color-brand-subtle); }
-.ktCal { color: var(--color-text-secondary); }
 
 .inboxBody { flex: 1; min-width: 0; }
-.inboxBody .lead { font-size: 13.5px; color: var(--color-text-primary); line-height: 1.5; }
+.inboxBody .lead { font-size: 13.5px; color: var(--color-text-primary); line-height: 1.5; overflow-wrap: anywhere; }
 .inboxBody .evidence { color: var(--color-text-tertiary); font-size: 12px; margin-top: 5px; display: flex; gap: 14px; flex-wrap: wrap; align-items: center; }
 .inboxBody .evidence b { color: var(--color-text-secondary); font-weight: 500; }
-.inboxActs { display: flex; align-items: center; gap: 7px; flex: none; padding-top: 1px; flex-wrap: wrap; justify-content: flex-end; }
-/* A warn row carries two decisions at once: the retrospective verdict (free,
-   one click) and the enforcement verbs (consequential). Stacking them keeps the
-   free one on top without letting it look like the same act. */
-.retroStack { display: flex; flex-direction: column; align-items: flex-end; gap: 7px; }
-.retroAsk { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; justify-content: flex-end; }
+.inboxActs { display: flex; align-items: center; gap: 7px; flex: none; max-width: 420px; padding-top: 1px; flex-wrap: wrap; justify-content: flex-end; }
+/* Each row of buttons sits directly on the line that says what it does. A warn
+   row stacks two: the retrospective verdict, and hiding the row. */
+.actStack { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.actRow { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; justify-content: flex-end; }
+.actCaption { color: var(--color-text-tertiary); font-size: 12px; line-height: 1.45; text-align: right; }
+.actCaption + .actRow { margin-top: 6px; }
 .retroQ { color: var(--color-text-secondary); font-size: 12px; }
+.landed { color: var(--color-text-secondary); font-size: 12px; }
+.armedEffect { color: var(--color-warning); font-size: 12px; line-height: 1.5; margin-top: 8px; max-width: 70ch; }
+/* The choices that touch a rule, opened inline: a floating menu would be cut
+   off by the group's rounded edge, and has no room for the sentences. */
+.choices { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--color-border); max-width: 70ch; }
+.choice { display: flex; align-items: flex-start; gap: 10px; color: var(--color-text-secondary); font-size: 12px; line-height: 1.5; }
+.choice .btn { flex: none; }
+.choice > span { padding-top: 4px; min-width: 0; overflow-wrap: anywhere; }
+.choiceNote { margin: 0; color: var(--color-text-tertiary); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+/* "What do these do?" */
+.actHelp { padding: 4px 14px 12px; color: var(--color-text-secondary); font-size: 12px; line-height: 1.5; }
+.actHelp table { width: 100%; border-collapse: collapse; }
+.actHelp th, .actHelp td { text-align: left; vertical-align: top; padding: 7px 14px 7px 0; border-top: 1px solid var(--color-border); }
+.actHelp thead th { border-top: none; color: var(--color-text-tertiary); font-weight: 500; white-space: nowrap; }
+.actHelp tbody th { color: var(--color-text-primary); font-weight: 600; white-space: nowrap; }
+.actHelp p { margin: 8px 0 0; color: var(--color-text-tertiary); }
 .inboxReason { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
 .inboxReason input {
   flex: 1;
@@ -276,17 +267,6 @@
 }
 .inboxReason input:focus { border-color: var(--color-border-active); }
 .rowError { color: var(--color-error); font-size: 12px; margin-top: 8px; }
-/* A constraint, not a failure: why a verdict is absent from this row. Muted so
-   it reads as explanation rather than as the red text the operator used to get
-   only AFTER clicking a button that could never work. */
-.rowNote {
-  color: var(--color-text-secondary);
-  font-size: 12px;
-  line-height: 1.5;
-  margin-top: 8px;
-  max-width: 70ch;
-}
-.rowNote b { color: var(--color-text-primary); font-weight: 600; }
 
 /* inline code chip shared across inbox + ledger */
 .code {
@@ -299,17 +279,6 @@
   border: 1px solid var(--color-border);
 }
 
-.verbFoot {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 10px;
-  padding: 10px 2px 2px;
-  color: var(--color-text-tertiary);
-  font-size: 12px;
-}
-.verbFoot b { color: var(--color-text-secondary); font-weight: 500; }
-
 /* collapsible / capped inbox sections (one per kind) */
 .inboxSection {
   margin-bottom: 12px;
@@ -318,7 +287,7 @@
   overflow: hidden;
   background: var(--color-bg-secondary);
 }
-.sectionHead { display: flex; align-items: center; gap: 8px; padding: 10px 14px; }
+.sectionHead { display: flex; align-items: center; gap: 8px; padding: 10px 14px; flex-wrap: wrap; }
 .headBtn {
   display: flex;
   align-items: center;
@@ -335,12 +304,14 @@
 .headBtn:focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; border-radius: 4px; }
 .chev { color: var(--color-text-tertiary); flex: none; transition: transform 0.15s; }
 .chev.collapsed { transform: rotate(-90deg); }
+.sIcon { color: var(--color-text-tertiary); flex: none; }
+.sText { display: flex; align-items: baseline; gap: 4px 9px; flex-wrap: wrap; min-width: 0; }
 .sLabel { font-size: 13px; font-weight: 600; color: var(--color-text-primary); }
 .sCount { font-family: var(--mono); font-size: 11px; color: var(--color-text-tertiary); }
 .sectionRows { border-top: 1px solid var(--color-border); }
 .sectionRows > .card { border: none; border-top: 1px solid var(--color-border); border-radius: 0; background: transparent; }
 .sectionRows > .card:first-child { border-top: none; }
-.showMoreRow { display: flex; justify-content: center; padding: 8px; border-top: 1px solid var(--color-border); }
+.showMoreRow { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; padding: 8px; border-top: 1px solid var(--color-border); }
 .bulkReason { display: flex; align-items: center; gap: 8px; padding: 0 14px 10px; }
 .bulkReason input {
   flex: 1;
@@ -601,7 +572,6 @@
 }
 .splitBtnMenu button:hover,
 .splitBtnMenu a:hover { background: var(--color-bg-tertiary); color: var(--color-text-primary); }
-.caretBtn { padding: 0 6px; }
 
 /* modal shell for authoring / import / generate / test */
 .modalBackdrop {
@@ -658,8 +628,18 @@
   .posture { grid-template-columns: 1fr; }
   .shieldGrid { grid-template-columns: 1fr; }
   .glossary { grid-template-columns: 1fr; }
-  .inboxKind { width: auto; }
   .inboxItem { flex-wrap: wrap; }
+  .inboxBody { flex-basis: 100%; }
+  .inboxActs { flex: 1 1 100%; max-width: none; }
+  .inboxActs, .actRow { justify-content: flex-start; }
+  .actStack { align-items: flex-start; }
+  .actCaption { text-align: left; }
+  .headBtn { flex-basis: 100%; }
+  .choice { flex-direction: column; gap: 4px; }
+  .actHelp thead { display: none; }
+  .actHelp tr { display: block; padding: 8px 0; border-top: 1px solid var(--color-border); }
+  .actHelp th, .actHelp td { display: block; padding: 0; border: none; }
+  .actHelp td[data-label]::before { content: attr(data-label) " "; color: var(--color-text-tertiary); }
 }
 
 /* ---------- approval pause ----------

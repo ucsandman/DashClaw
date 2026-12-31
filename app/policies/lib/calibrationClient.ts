@@ -54,8 +54,8 @@ export interface CalibrationProposal {
  * them, so any surface listing proposals must show it.
  */
 export const CALIBRATION_RULE_LABEL: Record<CalibrationProposal['rule'], string> = {
-  over_scored_benign: 'scored high for benign evidence',
-  under_scored_danger: 'scored low for risky evidence',
+  over_scored_benign: 'score looks too high',
+  under_scored_danger: 'score looks too low',
   repeated_approvals: 'you keep approving this',
 };
 

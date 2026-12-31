@@ -1,15 +1,21 @@
 'use client';
 
 // Unified "Needs your call" triage inbox for the redesigned /policies page.
-// Merges five previously-separate decision queues — warn-group verdicts, tuning,
-// tightening, loosening, and calibration — into one list with one decision
-// grammar. Each queue keeps its own server semantics (see the *Client modules);
-// this component only unifies the surface. Nothing changes until a human clicks.
+// Merges the separate decision queues (warn-group verdicts, tuning, tightening,
+// loosening, misfires and calibration) into one list with one decision grammar.
+// Each queue keeps its own server semantics (see the *Client modules); this
+// component only unifies the surface. Nothing changes until a human clicks.
+//
+// The list has to be readable by someone who has never seen the code, so: one
+// group open at a time, a few rows per group, a line under the buttons on what
+// they do, and the full table behind "What do these do?". The words live in
+// ../lib/triageCopy.
 
 import {
   useState,
   useEffect,
   useCallback,
+  useId,
   useRef,
   type ReactNode,
 } from 'react';
@@ -23,25 +29,25 @@ import {
   Gauge,
   ChevronDown,
   BellOff,
+  EyeOff,
+  HelpCircle,
 } from 'lucide-react';
 import styles from '../policies.module.css';
 import ApprovalFloodBanner from '../../components/ApprovalFloodBanner';
 import { Skeleton } from '../../components/ui/Skeleton';
-import { shapeIsGrantable } from '../../lib/policy-shapes';
+import { shapeIsGrantable, GRANT_DEFAULT_MAX_RISK, GRANT_DEFAULT_TTL_DAYS } from '../../lib/policy-shapes';
 import { fetchReview, postVerdict, type WarnGroup } from '../lib/contractClient';
 import {
   fetchProposals,
   dismissProposal,
   undismissProposal,
   acceptProposal,
-  type TuningProposal,
 } from '../lib/proposalsClient';
 import {
   fetchTighteningProposals,
   ratifyTighteningProposal,
   dismissTighteningProposal,
   undoTighteningDecision,
-  type TighteningProposal,
 } from '../lib/tighteningClient';
 import {
   fetchLooseningProposals,
@@ -50,7 +56,6 @@ import {
   undoLooseningDecision,
   isPrecedent,
   isBudget,
-  type AnyLooseningProposal,
 } from '../lib/looseningClient';
 import {
   fetchCalibrationProposals,
@@ -66,8 +71,15 @@ import {
   muteMisfire,
   unmuteMisfire,
   isMisfireMuted,
-  type Misfire,
 } from '../lib/misfireClient';
+import {
+  SECTION_COPY,
+  WARN_VERBS,
+  primaryCopy,
+  sectionHelp,
+  type InboxItem,
+  type InboxKind,
+} from '../lib/triageCopy';
 
 interface TriageInboxProps {
   /** Called after ANY action that alters policies/decisions so the parent
@@ -77,25 +89,14 @@ interface TriageInboxProps {
   onCount?: (pending: number) => void;
 }
 
-// One item per row; discriminated by kind. Keys are prefixed so ids never
-// collide across queues.
-type InboxItem =
-  | { kind: 'warn'; key: string; group: WarnGroup }
-  | { kind: 'tuning'; key: string; proposal: TuningProposal }
-  | { kind: 'tighten'; key: string; proposal: TighteningProposal }
-  | { kind: 'loosen'; key: string; proposal: AnyLooseningProposal }
-  | { kind: 'calibration'; key: string; proposal: CalibrationProposal }
-  // Pinned first: one command shape held three times in 24h by ONE Short List
-  // line. A report, not a proposal — the exit is a shape-scoped exception.
-  | { kind: 'misfire'; key: string; misfire: Misfire };
-
 // Once a user acts, the resolution is the source of truth for that row — it
 // survives a background parent refetch (only our own load() resets it).
 type Resolution =
   | { type: 'gone' } // warn "fine": cleared review state, no rule, row removed
-  // `undoNote` says why the strip has no Undo — a resolved row that simply
-  // drops the verb reads as a bug; one that says "append-only" reads as law.
-  | { type: 'strip'; node: ReactNode; undo?: () => Promise<void>; undoNote?: string };
+  // `undoLabel` names an undo that only reopens the suggestion: the server
+  // keeps the rule change of a ratified tightening or loosening, so calling
+  // that button "Undo" would promise something it does not do.
+  | { type: 'strip'; node: ReactNode; undo?: () => Promise<void>; undoLabel?: string };
 
 function relativeTime(iso: string): string {
   const ms = Date.now() - new Date(iso).getTime();
@@ -118,35 +119,38 @@ function errMsg(e: unknown): string {
 
 const code = (v: ReactNode) => <code className={styles.code}>{v}</code>;
 
+/** The undo of a ratified tightening or loosening: the rule change stays. */
+const REOPEN = 'Reopen suggestion';
+
 // ---------------------------------------------------------------------------
-// Per-kind descriptor: tag, icon, plain-English lead, and evidence facts.
+// What a row says: one plain sentence, then the facts behind it.
 // ---------------------------------------------------------------------------
 
 interface Descriptor {
-  tagClass: string | undefined;
-  Icon: typeof TriangleAlert;
-  label: string;
   lead: ReactNode;
+  /** The row in a few words, for the accessible name of its buttons. */
+  name: string;
   evidence: ReactNode[];
+}
+
+/** What the agent did, in its own words; the generated slug only as fallback. */
+function calibrationSubject(p: CalibrationProposal): string {
+  const seen = p.representative?.command_shape || p.representative?.declared_goal;
+  return truncate(seen || p.suggested_name || 'An action whose risk score looks wrong', 120);
 }
 
 function describe(item: InboxItem): Descriptor {
   switch (item.kind) {
     case 'warn': {
       const { shape, count, latest_at, sample_goal } = item.group;
-      const evidence: ReactNode[] = [
-        <>Fired <b>{count}&times;</b> recently</>,
-        <>last <b>{relativeTime(latest_at)}</b></>,
-      ];
-      if (sample_goal) evidence.push(<>sample: {truncate(sample_goal, 60)}</>);
+      const evidence: ReactNode[] = [<>last <b>{relativeTime(latest_at)}</b></>];
+      if (sample_goal) evidence.push(<>for example: {truncate(sample_goal, 90)}</>);
       return {
-        tagClass: styles.ktWarn,
-        Icon: TriangleAlert,
-        label: 'Warn group',
+        name: shape.label,
         lead: (
           <>
-            Agents keep tripping the warn on {code(shape.action_type)}
-            {shape.target_prefix ? <> under {code(shape.target_prefix)}</> : null}.
+            <b>{count}</b> {code(shape.action_type)} {count === 1 ? 'action' : 'actions'}
+            {shape.target_prefix ? <> on {code(shape.target_prefix)}</> : null} got a warning
           </>
         ),
         evidence,
@@ -154,34 +158,29 @@ function describe(item: InboxItem): Descriptor {
     }
     case 'tuning': {
       const p = item.proposal;
-      const { fired, approvals, override_rate } = p.evidence;
-      const evidence: ReactNode[] = [
-        <>Interrupted <b>{fired.require_approval}&times;</b></>,
-        <><b>{approvals.approved}</b> approved / <b>{approvals.denied}</b> denied</>,
-      ];
-      if (override_rate != null) {
-        evidence.push(<>override <b>{Math.round(override_rate * 100)}%</b></>);
-      }
+      const { fired, approvals } = p.evidence;
+      const next = Number(p.patch?.rules?.threshold);
+      const lead = Number.isFinite(next)
+        ? `Let "${p.policy_name}" ask only from risk ${next} on`
+        : p.title || p.summary;
       return {
-        tagClass: styles.ktTune,
-        Icon: SlidersHorizontal,
-        label: 'Tuning',
-        lead: p.title || p.summary,
-        evidence,
+        name: lead,
+        lead,
+        evidence: [
+          <>asked you <b>{fired.require_approval}&times;</b></>,
+          <>you approved <b>{approvals.approved}</b>, denied <b>{approvals.denied}</b></>,
+        ],
       };
     }
     case 'tighten': {
       const p = item.proposal;
-      const { observed_count, risk_max } = p.evidence;
+      const lead = `No rule asks you about ${p.risk_level} risk "${p.action_type}" actions`;
       return {
-        tagClass: styles.ktTight,
-        Icon: ShieldPlus,
-        label: 'Tighten',
-        lead: p.title,
+        name: lead,
+        lead,
         evidence: [
-          <>observed <b>{observed_count}&times;</b></>,
-          <>peak risk <b>{risk_max}</b></>,
-          <>risk <b>{p.risk_level}</b></>,
+          <>ran <b>{p.evidence.observed_count}&times;</b></>,
+          <>highest risk <b>{p.evidence.risk_max}</b></>,
         ],
       };
     }
@@ -193,48 +192,37 @@ function describe(item: InboxItem): Descriptor {
       // from one frantic session, and the operator should see it.
       if (isPrecedent(p)) {
         return {
-          tagClass: styles.ktLoose,
-          Icon: ShieldMinus,
-          label: 'Loosen',
+          name: p.title,
           lead: p.title,
           evidence: [
-            <>you approved <b>{p.evidence.approved}&times;</b></>,
-            <>across <b>{p.evidence.distinct_days}</b> days</>,
+            <>you approved it <b>{p.evidence.approved}&times;</b> on <b>{p.evidence.distinct_days}</b> days</>,
             <>never denied</>,
-            <>expires in <b>{p.ttl_days}d</b></>,
           ],
         };
       }
-      // An interruption-budget report has NO approval evidence by design — the
+      // An interruption-budget report has NO approval evidence by design: the
       // whole point is that it fires when nobody resolved anything. Showing an
       // override rate here would be showing a rate over zero samples.
       if (isBudget(p)) {
+        const lead = `"${p.policy_name}" asks more often than anyone can answer`;
         return {
-          tagClass: styles.ktLoose,
-          Icon: ShieldMinus,
-          label: 'Loosen',
-          lead: p.title,
+          name: lead,
+          lead,
           evidence: [
-            <><b>{p.evidence.fired}&times;</b> in {p.evidence.window_hours}h</>,
-            <>budget <b>{p.evidence.budget}</b></>,
-            <>denied asks not counted</>,
+            <>asked <b>{p.evidence.fired}&times;</b> in {p.evidence.window_hours} hours, not counting the ones you denied</>,
             p.auto_demoted
-              ? <>now <b>warning only</b></>
-              : <><b>still interrupting</b> (ungrantable)</>,
+              ? <>only warns <b>for now</b>, that ends by itself</>
+              : <><b>still asking</b></>,
           ],
         };
       }
-      const { approvals, override_rate } = p.evidence;
+      const { approvals } = p.evidence;
       const resolved = approvals.approved + approvals.denied;
+      const lead = `"${p.policy_name}" keeps asking about ${p.action_type ? `"${p.action_type}" actions` : 'things'} you approve`;
       return {
-        tagClass: styles.ktLoose,
-        Icon: ShieldMinus,
-        label: 'Loosen',
-        lead: p.title,
-        evidence: [
-          <><b>{approvals.approved}</b>/<b>{resolved}</b> approved</>,
-          <>override <b>{Math.round(override_rate * 100)}%</b></>,
-        ],
+        name: lead,
+        lead,
+        evidence: [<>you approved <b>{approvals.approved}</b> of <b>{resolved}</b></>],
       };
     }
     case 'misfire': {
@@ -243,17 +231,15 @@ function describe(item: InboxItem): Descriptor {
       // stops clicking). A hold you denied did its job and is not in the count.
       const resolved = m.approvals + m.denials;
       return {
-        tagClass: styles.ktLoose,
-        Icon: BellOff,
-        label: 'Misfire',
+        name: `"${m.shape_key}" on ${m.policy_name}`,
         lead: (
           <>
-            &ldquo;{m.shape_key}&rdquo; was held by {m.policy_name} {m.count} times in {m.window_hours}h.
+            &ldquo;{m.shape_key}&rdquo; was held by {m.policy_name} {m.count} times in {m.window_hours} hours
           </>
         ),
         evidence: resolved > 0
-          ? [<><b>{m.approvals}</b> approvals</>, <><b>{m.denials}</b> denials</>]
-          : [<><b>{m.count}</b> holds</>, <>denied asks not counted</>],
+          ? [<>you approved <b>{m.approvals}</b>, denied <b>{m.denials}</b></>]
+          : [<>not counting the ones you denied</>],
       };
     }
     case 'calibration': {
@@ -264,65 +250,21 @@ function describe(item: InboxItem): Descriptor {
       // rule the operator gets two identical rows and no way to tell them apart.
       const ruleLabel = CALIBRATION_RULE_LABEL[p.rule];
       if (ruleLabel) evidence.push(<>{ruleLabel}</>);
-      if (p.count != null) evidence.push(<><b>{p.count}&times;</b> events</>);
       if (p.risk_min != null && p.risk_max != null) {
         evidence.push(
-          <>risk <b>{p.risk_min === p.risk_max ? p.risk_min : `${p.risk_min}–${p.risk_max}`}</b></>,
+          <>scored <b>{p.risk_min === p.risk_max ? p.risk_min : `${p.risk_min} to ${p.risk_max}`}</b></>,
         );
       }
-      evidence.push(<span className={styles.mono}>opens in Tuning</span>);
-      return {
-        tagClass: styles.ktCal,
-        Icon: Gauge,
-        label: 'Calibration',
-        lead: p.suggested_name || 'Risk scorer looks miscalibrated on this shape.',
-        evidence,
-      };
+      if (p.count != null) evidence.push(<>seen <b>{p.count}&times;</b></>);
+      const subject = calibrationSubject(p);
+      return { name: subject, lead: subject, evidence };
     }
   }
 }
 
-// The consequence spelled out at the armed step (second click).
-function armedConsequence(item: InboxItem): string {
-  switch (item.kind) {
-    case 'warn':
-      return `Adds a Short List line that holds ${item.group.shape.action_type} for your approval`;
-    case 'misfire':
-      return `Stops this one shape on "${item.misfire.policy_name}" — the line keeps enforcing everything else`;
-    case 'tuning':
-      return `Applies now to "${item.proposal.policy_name}"`;
-    case 'tighten':
-      return `Creates a require-approval rule for ${item.proposal.action_type}`;
-    case 'loosen':
-      // The effect line must state the SCOPE, not just the act. A precedent
-      // creates standing authority, so say what it covers and for how long.
-      if (isPrecedent(item.proposal)) {
-        return `Creates a ${item.proposal.ttl_days}-day grant for this exact kind of action — nothing else`;
-      }
-      // Budget ratify is PERMANENT deactivation, not the guard's temporary
-      // downgrade. Saying "relaxes" here would understate it.
-      if (isBudget(item.proposal)) {
-        return `Turns "${item.proposal.policy_name}" off for good — the automatic downgrade is only temporary`;
-      }
-      return `Relaxes "${item.proposal.policy_name}" now`;
-    case 'calibration':
-      return 'Queues a golden vector for the maintainer to forge';
-  }
-}
-
-// Primary verb (default) and its armed confirm label.
-const PRIMARY: Record<InboxItem['kind'], { verb: string; confirm: string }> = {
-  warn: { verb: 'Stop warning', confirm: 'Confirm: promote to Hold' }, // warn primary handled by split button
-  misfire: { verb: 'Stop asking', confirm: 'Confirm: stop asking' },
-  tuning: { verb: 'Ratify', confirm: 'Confirm: apply' },
-  tighten: { verb: 'Create rule', confirm: 'Confirm: create rule' },
-  loosen: { verb: 'Relax', confirm: 'Confirm: relax' },
-  calibration: { verb: 'Queue vector', confirm: 'Confirm: queue vector' },
-};
-
 // ---------------------------------------------------------------------------
-// Row — renders the three parts (kind, body, acts) plus every interactive
-// state (armed / dismissing / resolved-strip). Local state is UI-only; the
+// Row: the sentence and its facts, the buttons with a line under them, and every
+// interactive state (more choices / armed / dismissing / resolved-strip). Local state is UI-only; the
 // resolution + async live in the parent so optimism survives a refetch.
 // ---------------------------------------------------------------------------
 
@@ -352,77 +294,51 @@ function InboxRow({
   onUndo,
 }: RowProps) {
   const [armed, setArmed] = useState(false);
-  const [whyOpen, setWhyOpen] = useState(false);
   const [dismissing, setDismissing] = useState(false);
   const [reason, setReason] = useState('');
-  const [menuOpen, setMenuOpen] = useState(false);
-  const splitRef = useRef<HTMLDivElement>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
 
   const d = describe(item);
-  const primary = PRIMARY[item.kind];
-  const leadLabel = typeof d.lead === 'string' ? d.lead : d.label;
-  // The new verbs repeat once per row, so their labels have to name the row:
-  // "Yes" five times over is five identical buttons to a screen reader.
-  const rowName =
-    item.kind === 'warn'
-      ? item.group.shape.label
-      : item.kind === 'misfire'
-        ? `"${item.misfire.shape_key}" on ${item.misfire.policy_name}`
-        : leadLabel;
-  const whyId = `triage-why-${item.key}`;
-  // A warn group is grantable only when its shape carries a target. Most Bash
-  // groups don't: the hook forwards `target` only for a shell redirection or a
-  // script-then-execute hit, so the common case reaches this row unscoped.
-  const scoped = item.kind !== 'warn' || shapeIsGrantable(item.group.shape.target_prefix);
-  // A grant covers a call only when it covers everything the call touches. When
-  // no call in the group qualifies, "Stop warning" would change nothing.
-  const uncovered = item.kind === 'warn' ? item.group.uncovered_count ?? 0 : 0;
-  const grantable = scoped && (item.kind !== 'warn' || uncovered < item.group.count);
+  const primary = primaryCopy(item);
+  // Ids tie each button to the line that explains it. The key holds characters
+  // an id may not, so React makes them.
+  const uid = useId();
+  const captionId = `${uid}-caption`;
+  const hideId = `${uid}-hide`;
+  const effectId = `${uid}-effect`;
+  const moreId = `${uid}-more`;
+  const allowId = `${uid}-allow`;
 
-  // ----- resolved: show the landed/dismissed strip + Undo -----
   let acts: ReactNode;
   let expansion: ReactNode = null;
 
   if (resolution?.type === 'strip') {
     acts = (
       <>
-        <span style={{ color: 'var(--color-text-secondary)', fontSize: '12px' }}>{resolution.node}</span>
-        {resolution.undo ? (
+        <span role="status" className={styles.landed}>{resolution.node}</span>
+        {resolution.undo && (
           <button
             type="button"
             disabled={busy}
             onClick={() => onUndo(item, resolution.undo!)}
-            aria-label={`Undo for ${leadLabel}`}
+            aria-label={`${resolution.undoLabel ?? 'Undo'}: ${d.name}`}
             className={`${styles.btn} ${styles.btnSm} ${styles.btnGhost}`}
           >
             <RotateCcw size={13} aria-hidden="true" />
-            Undo
+            {resolution.undoLabel ?? 'Undo'}
           </button>
-        ) : resolution.undoNote ? (
-          <button
-            type="button"
-            disabled
-            title={resolution.undoNote}
-            aria-label={`Undo unavailable for ${leadLabel} — ${resolution.undoNote}`}
-            className={`${styles.btn} ${styles.btnSm} ${styles.btnGhost}`}
-          >
-            <RotateCcw size={13} aria-hidden="true" />
-            Undo
-          </button>
-        ) : null}
+        )}
       </>
     );
   } else if (armed) {
-    // Second-click confirm for the consequential primary.
-    expansion = (
-      <div style={{ color: 'var(--color-warning)', fontSize: '12px', marginTop: '8px' }}>
-        {armedConsequence(item)}
-      </div>
-    );
+    // Second-click confirm for the consequential primary. Cancel takes the
+    // focus: the button that armed the row is gone, and Enter must not confirm.
+    expansion = <div id={effectId} className={styles.armedEffect}>{primary.effect}</div>;
     acts = (
       <>
         <button
           type="button"
+          autoFocus
           onClick={() => setArmed(false)}
           className={`${styles.btn} ${styles.btnSm} ${styles.btnGhost}`}
         >
@@ -436,7 +352,8 @@ function InboxRow({
             if (item.kind === 'warn') onWarnPrimary(item, 'tighten');
             else onPrimary(item);
           }}
-          aria-label={`${primary.confirm} for ${leadLabel}`}
+          aria-label={`${primary.confirm}, ${d.name}`}
+          aria-describedby={effectId}
           className={`${styles.btn} ${styles.btnSm} ${styles.btnPrimary}`}
         >
           {primary.confirm}
@@ -446,16 +363,13 @@ function InboxRow({
   } else if (dismissing) {
     expansion = (
       <div className={styles.inboxReason}>
-        <label htmlFor={`triage-reason-${item.key}`} className={styles.mono} style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>
-          Reason for dismissing {leadLabel}
-        </label>
         <input
-          id={`triage-reason-${item.key}`}
           type="text"
+          autoFocus
           value={reason}
           onChange={(e) => setReason(e.target.value)}
-          placeholder="Reason (required)"
-          aria-label={`Reason for dismissing ${leadLabel}`}
+          placeholder="Why? (required, saved with the suggestion)"
+          aria-label={`Reason for dismissing ${d.name}`}
         />
       </div>
     );
@@ -480,180 +394,179 @@ function InboxRow({
             setReason('');
             onDismiss(item, trimmed);
           }}
-          aria-label={`Confirm dismiss for ${leadLabel}`}
+          aria-label={`Confirm: dismiss, ${d.name}`}
           className={`${styles.btn} ${styles.btnSm} ${styles.btnPrimary}`}
         >
-          Confirm
-        </button>
-      </>
-    );
-  } else if (item.kind === 'misfire') {
-    // Report, not proposal: one consequential verb (two-click), one that costs
-    // nothing, and the blast radius on demand. No reason box — "keep asking"
-    // means the interruption was RIGHT, which needs no justification.
-    acts = (
-      <>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => setArmed(true)}
-          aria-label={`Stop asking about ${rowName}`}
-          className={`${styles.btn} ${styles.btnSm} ${styles.btnPrimary}`}
-        >
-          <BellOff size={13} aria-hidden="true" />
-          Stop asking about &quot;{item.misfire.shape_key}&quot;
-        </button>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => onDismiss(item, 'keep asking')}
-          aria-label={`Keep asking about ${rowName}`}
-          className={`${styles.btn} ${styles.btnSm} ${styles.btnGhost}`}
-        >
-          Keep asking
-        </button>
-        <button
-          type="button"
-          onClick={() => setWhyOpen((v) => !v)}
-          aria-expanded={whyOpen}
-          aria-controls={whyId}
-          aria-label={`Why? Effect of stopping ${rowName}`}
-          className={`${styles.btn} ${styles.btnSm} ${styles.btnGhost}`}
-        >
-          Why?
+          Confirm: dismiss
         </button>
       </>
     );
   } else if (item.kind === 'warn') {
-    // Three verbs kept compact via a split button: the primary, with a caret
-    // menu for the rest. WHICH verb leads depends on whether the shape can be
-    // granted at all — an unscoped shape has no target to grant, and offering
-    // "Always allow" on one is offering a guaranteed 400 (see grantable above).
+    // The buttons on the row itself never touch a rule. The two that do sit
+    // under More choices, each beside the sentence that says so.
     acts = (
-      <div className={styles.retroStack}>
-        {/* The retrospective pair leads: it is the only verdict that costs the
-            agent nothing, and the only one a quiet posture can ever earn. */}
-        <div className={styles.retroAsk}>
+      <div className={styles.actStack}>
+        <div className={styles.actRow}>
           <span className={styles.retroQ}>Would you have wanted these stopped?</span>
           <button
             type="button"
             disabled={busy}
             onClick={() => onRetro(item, 'retro_stop')}
-            aria-label={`Yes — ${rowName} should have been stopped`}
+            aria-label={`Yes, ${d.name} should have been stopped`}
+            aria-describedby={captionId}
             className={`${styles.btn} ${styles.btnSm}`}
           >
-            Yes
+            {WARN_VERBS.yes}
           </button>
           <button
             type="button"
             disabled={busy}
             onClick={() => onRetro(item, 'retro_fine')}
-            aria-label={`No — ${rowName} was fine`}
+            aria-label={`No, ${d.name} was fine`}
+            aria-describedby={captionId}
             className={`${styles.btn} ${styles.btnSm}`}
           >
-            No
+            {WARN_VERBS.no}
           </button>
         </div>
-        <div
-          className={styles.splitBtn}
-          ref={splitRef}
-        onBlur={(e) => {
-          if (!splitRef.current?.contains(e.relatedTarget as Node)) setMenuOpen(false);
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') setMenuOpen(false);
-        }}
-      >
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => (grantable ? onWarnPrimary(item, 'always_allow') : onFine(item))}
-          aria-label={`${grantable ? 'Stop warning' : 'Mark fine'} ${leadLabel}`}
-          className={`${styles.btn} ${styles.btnSm} ${styles.btnSuccess}`}
-        >
-          <Check size={13} aria-hidden="true" />
-          {grantable ? 'Stop warning' : 'Mark fine'}
-        </button>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => setMenuOpen((v) => !v)}
-          aria-label="More verdicts"
-          aria-haspopup="menu"
-          aria-expanded={menuOpen}
-          className={`${styles.btn} ${styles.btnSm} ${styles.btnSuccess} ${styles.caretBtn}`}
-        >
-          <ChevronDown size={13} aria-hidden="true" />
-        </button>
-        {menuOpen && (
-          <div className={styles.splitBtnMenu} role="menu">
-            {grantable && (
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setMenuOpen(false);
-                  onFine(item);
-                }}
-              >
-                <Check size={13} aria-hidden="true" />
-                Mark fine
-              </button>
-            )}
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setMenuOpen(false);
-                setArmed(true);
-              }}
-            >
-              <ShieldPlus size={13} aria-hidden="true" />
-              Promote to Hold&hellip;
-            </button>
-          </div>
-        )}
+        <div id={captionId} className={styles.actCaption}>
+          Teaches automatic tuning. No rule changes. Can&rsquo;t be undone.
         </div>
-      </div>
-    );
-  } else {
-    // Proposal default: Dismiss (ghost danger, left) + primary (right).
-    const canPrimary = item.kind !== 'tuning' || !!item.proposal.patch?.rules;
-    acts = (
-      <>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => setDismissing(true)}
-          aria-label={`Dismiss ${leadLabel}`}
-          className={`${styles.btn} ${styles.btnSm} ${styles.btnGhost} ${styles.btnDanger}`}
-        >
-          Dismiss&hellip;
-        </button>
-        {canPrimary && (
+        <div className={styles.actRow}>
           <button
             type="button"
             disabled={busy}
-            onClick={() => setArmed(true)}
-            aria-label={`${primary.verb} for ${leadLabel}`}
-            className={`${styles.btn} ${styles.btnSm} ${styles.btnPrimary}`}
+            onClick={() => onFine(item)}
+            aria-label={`${WARN_VERBS.hide}: ${d.name}`}
+            aria-describedby={hideId}
+            className={`${styles.btn} ${styles.btnSm}`}
           >
-            {primary.verb}
+            <EyeOff size={13} aria-hidden="true" />
+            {WARN_VERBS.hide}
           </button>
-        )}
-      </>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => setMoreOpen((v) => !v)}
+            aria-label={`More choices for ${d.name}`}
+            aria-expanded={moreOpen}
+            aria-controls={moreId}
+            className={`${styles.btn} ${styles.btnSm} ${styles.btnGhost}`}
+          >
+            More choices
+            <ChevronDown size={13} className={`${styles.chev} ${moreOpen ? '' : styles.collapsed}`} aria-hidden="true" />
+          </button>
+        </div>
+        <div id={hideId} className={styles.actCaption}>
+          No rule changes. Comes back if it happens again.
+        </div>
+      </div>
+    );
+    if (moreOpen) {
+      const { action_type, target_prefix } = item.group.shape;
+      // A warn group is grantable only when its shape carries a target. Most
+      // Bash groups don't: the hook forwards `target` only for a shell
+      // redirection or a script-then-execute hit.
+      const scoped = shapeIsGrantable(target_prefix);
+      // A grant covers a call only when it covers everything the call touches.
+      // When no call in the group qualifies, a grant would change nothing.
+      const uncovered = item.group.uncovered_count ?? 0;
+      const covered = item.group.count - uncovered;
+      expansion = (
+        <div id={moreId} className={styles.choices}>
+          {scoped && covered > 0 ? (
+            <div className={styles.choice}>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => onWarnPrimary(item, 'always_allow')}
+                aria-label={`${WARN_VERBS.allow}: ${d.name}`}
+                aria-describedby={allowId}
+                className={`${styles.btn} ${styles.btnSm}`}
+              >
+                <Check size={13} aria-hidden="true" />
+                {WARN_VERBS.allow}
+              </button>
+              <span id={allowId}>
+                Stops warnings and approval requests for {code(action_type)} on {code(target_prefix)} below
+                risk {GRANT_DEFAULT_MAX_RISK}, right away. Can be undone.
+                {uncovered > 0 && (
+                  <> Covers {covered} of these {item.group.count}: the rest also touched something else.</>
+                )}
+              </span>
+            </div>
+          ) : (
+            <p className={styles.choiceNote}>
+              {scoped ? (
+                <>There is no Allow button here. Every one of these also touched something outside {code(target_prefix)}, so it would cover none of them.</>
+              ) : (
+                <>There is no Allow button here. These actions name no file or host, so it would let every {code(action_type)} action through.</>
+              )}
+            </p>
+          )}
+          <div className={styles.choice}>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setMoreOpen(false);
+                setArmed(true);
+              }}
+              aria-label={`${primary.verb}: ${d.name}`}
+              aria-describedby={effectId}
+              className={`${styles.btn} ${styles.btnSm}`}
+            >
+              <ShieldPlus size={13} aria-hidden="true" />
+              {primary.verb}&hellip;
+            </button>
+            <span id={effectId}>{primary.effect} {primary.caption}</span>
+          </div>
+        </div>
+      );
+    }
+  } else {
+    // Reports and proposals: the harmless way out on the left, the button that
+    // changes something on the right behind its second click, one line below.
+    // No reason box on a misfire: "keep asking" means the interruption was
+    // RIGHT, which needs no justification.
+    const isMisfire = item.kind === 'misfire';
+    const canPrimary = item.kind !== 'tuning' || !!item.proposal.patch?.rules;
+    // Orange is for what needs the operator. Scoring feedback never does.
+    const primaryClass = item.kind === 'calibration' ? '' : styles.btnPrimary;
+    acts = (
+      <div className={styles.actStack}>
+        <div className={styles.actRow}>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => (isMisfire ? onDismiss(item, 'keep asking') : setDismissing(true))}
+            aria-label={`${isMisfire ? 'Keep asking' : 'Dismiss'}: ${d.name}`}
+            aria-describedby={captionId}
+            className={`${styles.btn} ${styles.btnSm} ${styles.btnGhost}`}
+          >
+            {isMisfire ? 'Keep asking' : <>Dismiss&hellip;</>}
+          </button>
+          {canPrimary && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setArmed(true)}
+              aria-label={isMisfire ? `${primary.verb} on ${item.misfire.policy_name}` : `${primary.verb}: ${d.name}`}
+              aria-describedby={captionId}
+              className={`${styles.btn} ${styles.btnSm} ${primaryClass}`}
+            >
+              {primary.verb}&hellip;
+            </button>
+          )}
+        </div>
+        <div id={captionId} className={styles.actCaption}>{primary.caption}</div>
+      </div>
     );
   }
 
   return (
     <div className={styles.card}>
       <div className={styles.inboxItem}>
-        <div className={styles.inboxKind}>
-          <span className={`${styles.kindTag} ${d.tagClass}`}>
-            <d.Icon size={12} aria-hidden="true" />
-            {d.label}
-          </span>
-        </div>
         <div className={styles.inboxBody}>
           <div className={styles.lead}>{d.lead}</div>
           <div className={styles.evidence}>
@@ -662,38 +575,7 @@ function InboxRow({
             ))}
           </div>
           {expansion}
-          {item.kind === 'misfire' && whyOpen && !resolution && (
-            <div id={whyId} className={styles.rowNote}>
-              A shape-scoped exception on this one line. The line keeps enforcing
-              everything else. Undo from the Short List &rarr; Details.
-            </div>
-          )}
-          {item.kind === 'warn' && scoped && uncovered > 0 && !resolution && (
-            <div className={styles.rowNote}>
-              {grantable ? (
-                <>
-                  {uncovered} of these {item.group.count} calls also touched something outside{' '}
-                  {code(item.group.shape.target_prefix ?? '')}. <b>Stop warning</b> covers only the other {item.group.count - uncovered}.
-                </>
-              ) : (
-                <>
-                  Every call here also touched something outside {code(item.group.shape.target_prefix ?? '')}, so a
-                  &ldquo;stop warning&rdquo; for it would not cover them.{' '}
-                  <b>Mark fine</b> hides this until it happens again; <b>Promote to Hold</b> makes it ask first.
-                </>
-              )}
-            </div>
-          )}
-          {item.kind === 'warn' && !scoped && !resolution && (
-            <div className={styles.rowNote}>
-              No target scope:{' '}
-              {code(item.group.shape.action_type)}{' '}
-              actions here name no file or host. A &ldquo;stop warning&rdquo; would cover every{' '}
-              {item.group.shape.action_type} action and switch off any approval rule for it.{' '}
-              <b>Mark fine</b> hides this until it happens again; <b>Promote to Hold</b> makes it ask first.
-            </div>
-          )}
-          {error && <div className={styles.rowError}>{error}</div>}
+          {error && <div role="alert" className={styles.rowError}>{error}</div>}
         </div>
         <div className={styles.inboxActs}>{acts}</div>
       </div>
@@ -702,29 +584,29 @@ function InboxRow({
 }
 
 // ---------------------------------------------------------------------------
-// Section — groups one kind into a collapsible, capped, bulk-clearable block.
-// On a live instance a single queue can be dozens of items; grouping + a cap
-// keeps the page short, and "Dismiss all" / "Mark all fine" clears the noise.
+// Section: one kind of row as a collapsible, capped, bulk-clearable block. On a
+// live instance a single queue can be dozens of items, so a page that opens
+// every group asks for eighty decisions at once and gets none.
 // ---------------------------------------------------------------------------
 
-const SECTION_META: Array<{
-  kind: InboxItem['kind'];
-  label: string;
-  Icon: typeof TriangleAlert;
-  tagClass: string | undefined;
-}> = [
+const SECTION_META: Array<{ kind: InboxKind; Icon: typeof TriangleAlert }> = [
   // Friction-removing first, enforcement last. A page that opens with "here is
   // more enforcement you could add" is a page people close. Misfires are pinned
   // above everything: they are the interruptions happening right now.
-  { kind: 'misfire', label: 'Misfires', Icon: BellOff, tagClass: styles.ktLoose },
-  { kind: 'loosen', label: 'Loosen', Icon: ShieldMinus, tagClass: styles.ktLoose },
-  { kind: 'calibration', label: 'Calibration', Icon: Gauge, tagClass: styles.ktCal },
-  { kind: 'warn', label: 'Warn groups', Icon: TriangleAlert, tagClass: styles.ktWarn },
-  { kind: 'tuning', label: 'Tuning', Icon: SlidersHorizontal, tagClass: styles.ktTune },
-  { kind: 'tighten', label: 'Tighten', Icon: ShieldPlus, tagClass: styles.ktTight },
+  { kind: 'misfire', Icon: BellOff },
+  { kind: 'loosen', Icon: ShieldMinus },
+  { kind: 'warn', Icon: TriangleAlert },
+  { kind: 'tuning', Icon: SlidersHorizontal },
+  { kind: 'tighten', Icon: ShieldPlus },
+  // Below everything that concerns the operator's own guard, never opened by
+  // default and not in the count: only someone who edits the scoring code can
+  // act on the answers.
+  { kind: 'calibration', Icon: Gauge },
 ];
 
-const SECTION_CAP = 4;
+/** Rows a group shows at first, and how many more each click adds. */
+const SECTION_CAP = 3;
+const SECTION_PAGE = 10;
 
 type RowHandlers = Pick<RowProps, 'onFine' | 'onWarnPrimary' | 'onRetro' | 'onPrimary' | 'onDismiss' | 'onUndo'>;
 
@@ -732,37 +614,46 @@ interface SectionProps {
   meta: (typeof SECTION_META)[number];
   items: InboxItem[];
   pendingCount: number;
+  defaultOpen: boolean;
   resolutions: Record<string, Resolution>;
   busy: Record<string, boolean>;
   errors: Record<string, string>;
   handlers: RowHandlers;
   onFineAll: (items: InboxItem[]) => void;
   onDismissAll: (items: InboxItem[], reason: string) => void;
+  onClearWarnings: () => void;
 }
 
 function InboxSection({
   meta,
   items,
   pendingCount,
+  defaultOpen,
   resolutions,
   busy,
   errors,
   handlers,
   onFineAll,
   onDismissAll,
+  onClearWarnings,
 }: SectionProps) {
-  const [collapsed, setCollapsed] = useState(false);
-  const [showAll, setShowAll] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [limit, setLimit] = useState(SECTION_CAP);
   const [bulkReason, setBulkReason] = useState<string | null>(null); // null = idle
   const [confirmFine, setConfirmFine] = useState(false);
 
-  const { Icon, label, tagClass } = meta;
-  const isWarn = meta.kind === 'warn';
+  const { Icon, kind } = meta;
+  const { label, about } = SECTION_COPY[kind];
+  const uid = useId();
+  const aboutId = `${uid}-about`;
+  const helpId = `${uid}-help`;
+  const isWarn = kind === 'warn';
   // Muting is per-shape judgment; a "mute all" button is how a report queue
   // becomes decorative.
-  const bulkable = meta.kind !== 'misfire';
+  const bulkable = kind !== 'misfire';
   const unresolved = items.filter((i) => !resolutions[i.key]);
-  const shown = showAll ? items : items.slice(0, SECTION_CAP);
+  const shown = items.slice(0, limit);
   const hiddenCount = items.length - shown.length;
 
   return (
@@ -771,23 +662,39 @@ function InboxSection({
         <button
           type="button"
           className={styles.headBtn}
-          onClick={() => setCollapsed((v) => !v)}
-          aria-expanded={!collapsed}
-          aria-label={`${collapsed ? 'Expand' : 'Collapse'} ${label} (${pendingCount})`}
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+          aria-label={`${label} (${pendingCount})`}
+          aria-describedby={aboutId}
         >
-          <ChevronDown size={15} className={`${styles.chev} ${collapsed ? styles.collapsed : ''}`} aria-hidden="true" />
-          <span className={`${styles.kindTag} ${tagClass}`}>
-            <Icon size={12} aria-hidden="true" />
-            {label}
+          <ChevronDown size={15} className={`${styles.chev} ${open ? '' : styles.collapsed}`} aria-hidden="true" />
+          <Icon size={14} className={styles.sIcon} aria-hidden="true" />
+          <span className={styles.sText}>
+            <span className={styles.sLabel}>{label}</span>
+            <span className={styles.sCount}>{pendingCount}</span>
+            <span id={aboutId} className={styles.secHelp}>{about}</span>
           </span>
-          <span className={styles.sCount}>{pendingCount}</span>
         </button>
 
-        {unresolved.length > 0 && bulkable &&
+        {open && (
+          <button
+            type="button"
+            className={`${styles.btn} ${styles.btnSm} ${styles.btnGhost}`}
+            onClick={() => setHelpOpen((v) => !v)}
+            aria-expanded={helpOpen}
+            aria-controls={helpId}
+            aria-label={`What do these do? ${label}`}
+          >
+            <HelpCircle size={13} aria-hidden="true" />
+            What do these do?
+          </button>
+        )}
+
+        {open && unresolved.length > 0 && bulkable &&
           (isWarn ? (
             confirmFine ? (
               <>
-                <button type="button" className={`${styles.btn} ${styles.btnSm} ${styles.btnGhost}`} onClick={() => setConfirmFine(false)}>
+                <button type="button" autoFocus className={`${styles.btn} ${styles.btnSm} ${styles.btnGhost}`} onClick={() => setConfirmFine(false)}>
                   Cancel
                 </button>
                 <button
@@ -798,33 +705,60 @@ function InboxSection({
                     onFineAll(unresolved);
                   }}
                 >
-                  Confirm: mark {unresolved.length} fine
+                  Confirm: hide all {unresolved.length}
                 </button>
               </>
             ) : (
               <button type="button" className={`${styles.btn} ${styles.btnSm} ${styles.btnGhost}`} onClick={() => setConfirmFine(true)}>
-                Mark all fine
+                Hide all {unresolved.length}&hellip;
               </button>
             )
           ) : (
             <button
               type="button"
-              className={`${styles.btn} ${styles.btnSm} ${styles.btnGhost} ${styles.btnDanger}`}
+              className={`${styles.btn} ${styles.btnSm} ${styles.btnGhost}`}
               onClick={() => setBulkReason((r) => (r == null ? '' : null))}
             >
-              Dismiss all {unresolved.length}
+              Dismiss all {unresolved.length}&hellip;
             </button>
           ))}
       </div>
 
-      {!collapsed && !isWarn && bulkReason != null && unresolved.length > 0 && (
+      {open && helpOpen && (
+        <div id={helpId} className={styles.actHelp}>
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Button</th>
+                <th scope="col">What it does</th>
+                <th scope="col">Changes your guard?</th>
+                <th scope="col">Can you undo it?</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sectionHelp(kind, items).map((row) => (
+                <tr key={row.button}>
+                  <th scope="row">{row.button}</th>
+                  <td>{row.does}</td>
+                  <td data-label="Changes your guard?">{row.changesGuard}</td>
+                  <td data-label="Can you undo it?">{row.undo}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p>Undo stays in the row until you reload the page.</p>
+        </div>
+      )}
+
+      {open && !isWarn && bulkReason != null && unresolved.length > 0 && (
         <div className={styles.bulkReason}>
           <input
             type="text"
+            autoFocus
             value={bulkReason}
             onChange={(e) => setBulkReason(e.target.value)}
-            placeholder={`Reason to dismiss all ${unresolved.length} (required)`}
-            aria-label={`Reason to dismiss all ${label}`}
+            placeholder={`Why dismiss all ${unresolved.length}? (required)`}
+            aria-label={`Reason to dismiss all: ${label}`}
           />
           <button type="button" className={`${styles.btn} ${styles.btnSm} ${styles.btnGhost}`} onClick={() => setBulkReason(null)}>
             Cancel
@@ -839,12 +773,12 @@ function InboxSection({
               onDismissAll(unresolved, r);
             }}
           >
-            Dismiss {unresolved.length}
+            Confirm: dismiss {unresolved.length}
           </button>
         </div>
       )}
 
-      {!collapsed && (
+      {open && (
         <div className={styles.sectionRows}>
           {shown.map((item) => (
             <InboxRow
@@ -856,19 +790,25 @@ function InboxSection({
               {...handlers}
             />
           ))}
-          {hiddenCount > 0 ? (
+          {(hiddenCount > 0 || limit > SECTION_CAP || isWarn) && (
             <div className={styles.showMoreRow}>
-              <button type="button" className={`${styles.btn} ${styles.btnSm} ${styles.btnGhost}`} onClick={() => setShowAll(true)}>
-                Show {hiddenCount} more
-              </button>
+              {hiddenCount > 0 && (
+                <button type="button" className={`${styles.btn} ${styles.btnSm} ${styles.btnGhost}`} onClick={() => setLimit((n) => n + SECTION_PAGE)}>
+                  Show {Math.min(SECTION_PAGE, hiddenCount)} more of {hiddenCount}
+                </button>
+              )}
+              {limit > SECTION_CAP && items.length > SECTION_CAP && (
+                <button type="button" className={`${styles.btn} ${styles.btnSm} ${styles.btnGhost}`} onClick={() => setLimit(SECTION_CAP)}>
+                  Show less
+                </button>
+              )}
+              {isWarn && (
+                <button type="button" className={`${styles.btn} ${styles.btnSm} ${styles.btnGhost}`} onClick={onClearWarnings}>
+                  Clear all up to now
+                </button>
+              )}
             </div>
-          ) : showAll && items.length > SECTION_CAP ? (
-            <div className={styles.showMoreRow}>
-              <button type="button" className={`${styles.btn} ${styles.btnSm} ${styles.btnGhost}`} onClick={() => setShowAll(false)}>
-                Show less
-              </button>
-            </div>
-          ) : null}
+          )}
         </div>
       )}
     </div>
@@ -903,7 +843,7 @@ export default function TriageInbox({ onChanged, onCount }: TriageInboxProps) {
 
     if (rev.status === 'fulfilled') {
       for (const g of rev.value.groups) next.push({ kind: 'warn', key: `warn:${g.shape.key}`, group: g });
-    } else failedQueues.push('warn groups');
+    } else failedQueues.push(SECTION_COPY.warn.label);
 
     if (tun.status === 'fulfilled') {
       // No active policies at all — nothing to tune (parity with the old feed).
@@ -912,13 +852,13 @@ export default function TriageInbox({ onChanged, onCount }: TriageInboxProps) {
           if (p.severity === 'actionable') next.push({ kind: 'tuning', key: `tune:${p.id}`, proposal: p });
         }
       }
-    } else failedQueues.push('tuning');
+    } else failedQueues.push(SECTION_COPY.tuning.label);
 
     if (tig.status === 'fulfilled') {
       for (const p of tig.value.proposals) {
         if (p.status === 'pending') next.push({ kind: 'tighten', key: `tight:${p.id}`, proposal: p });
       }
-    } else failedQueues.push('tightening');
+    } else failedQueues.push(SECTION_COPY.tighten.label);
 
     if (loo.status === 'fulfilled') {
       for (const p of loo.value.proposals) {
@@ -929,13 +869,13 @@ export default function TriageInbox({ onChanged, onCount }: TriageInboxProps) {
         if (isMisfireMuted(m.policy_id, m.shape_key)) continue;
         next.push({ kind: 'misfire', key: `misfire:${m.policy_id}:${m.shape_key}`, misfire: m });
       }
-    } else failedQueues.push('loosening');
+    } else failedQueues.push(SECTION_COPY.loosen.label);
 
     if (cal.status === 'fulfilled') {
       for (const p of cal.value.proposals) {
         if (p.status === 'pending') next.push({ kind: 'calibration', key: `cal:${p.candidate_id}`, proposal: p });
       }
-    } else failedQueues.push('calibration');
+    } else failedQueues.push(SECTION_COPY.calibration.label);
 
     setItems(next);
     setFailed(failedQueues);
@@ -996,17 +936,18 @@ export default function TriageInbox({ onChanged, onCount }: TriageInboxProps) {
   }
 
   // warn "fine": optimistic remove, no rule created, revert on error.
-  const handleFine = useCallback((item: InboxItem) => {
+  const handleFine = useCallback(async (item: InboxItem): Promise<void> => {
     if (item.kind !== 'warn') return;
     const { key } = item;
     clearErr(key);
     resolve(key, { type: 'gone' });
-    postVerdict('fine', warnShape(item.group))
-      .then(() => onChanged())
-      .catch((e) => {
-        unresolve(key);
-        setErr(key, errMsg(e));
-      });
+    try {
+      await postVerdict('fine', warnShape(item.group));
+      onChanged();
+    } catch (e) {
+      unresolve(key);
+      setErr(key, errMsg(e));
+    }
   }, [onChanged]);
 
   // warn "always allow" / "tighten": create a rule, land a strip + Undo (delete).
@@ -1014,13 +955,14 @@ export default function TriageInbox({ onChanged, onCount }: TriageInboxProps) {
     (item: InboxItem, verdict: 'always_allow' | 'tighten') => {
       if (item.kind !== 'warn') return;
       const { key } = item;
-      const label = item.group.shape.label;
       clearErr(key);
       setBusyKey(key, true);
       postVerdict(verdict, warnShape(item.group), verdict === 'tighten' ? { short_list: true } : undefined)
         .then((res) => {
           const pid = res.policy?.id ?? null;
-          const node = verdict === 'always_allow' ? `Stopped warning: ${label}` : `Promoted to Hold: ${label}`;
+          const node = verdict === 'always_allow'
+            ? `Allowed for ${GRANT_DEFAULT_TTL_DAYS} days: ${item.group.shape.label}`
+            : primaryCopy(item).done;
           resolve(key, { type: 'strip', node, undo: pid ? () => deletePolicy(pid) : undefined });
           onChanged();
         })
@@ -1031,9 +973,9 @@ export default function TriageInbox({ onChanged, onCount }: TriageInboxProps) {
   );
 
   // Retrospective verdict: one click, no arm. It creates no rule and stops
-  // nothing — it labels a group the operator has already lived with, which is
+  // nothing: it labels a group the operator has already lived with, which is
   // the only calibration feedstock a quiet posture can produce. Append-only by
-  // contract (spec §2.5), so the strip carries no Undo and says why.
+  // contract (spec §2.5), so the strip carries no Undo and says so.
   const handleRetro = useCallback(
     (item: InboxItem, verdict: 'retro_fine' | 'retro_stop') => {
       if (item.kind !== 'warn') return;
@@ -1042,11 +984,13 @@ export default function TriageInbox({ onChanged, onCount }: TriageInboxProps) {
       setBusyKey(key, true);
       postVerdict(verdict, warnShape(item.group))
         .then((res) => {
-          const n = res.labeled_total;
+          // The server hides the row either way, but learning is best effort:
+          // say so when it did not take the answer.
           resolve(key, {
             type: 'strip',
-            node: n != null ? `Recorded — ${n} verdicts so far` : 'Recorded',
-            undoNote: 'Verdicts are append-only.',
+            node: res.adjudicated === false
+              ? 'Hidden, but your answer was not saved for automatic tuning.'
+              : 'Saved for automatic tuning. This can\u2019t be undone.',
           });
           onChanged();
         })
@@ -1062,34 +1006,30 @@ export default function TriageInbox({ onChanged, onCount }: TriageInboxProps) {
       const { key } = item;
       clearErr(key);
       setBusyKey(key, true);
-      let work: Promise<{ node: ReactNode; undo?: () => Promise<void> }>;
+      let work: Promise<{ undo?: () => Promise<void>; undoLabel?: string }>;
       switch (item.kind) {
         case 'tuning':
-          work = acceptProposal(item.proposal.policy_id, item.proposal.patch!.rules).then(() => ({
-            node: 'Applied',
-          }));
+          work = acceptProposal(item.proposal.policy_id, item.proposal.patch!.rules).then(() => ({}));
           break;
         case 'tighten':
           work = ratifyTighteningProposal(item.proposal).then(() => ({
-            node: 'Rule created',
             undo: () => undoTighteningDecision(item.proposal.id),
+            undoLabel: REOPEN,
           }));
           break;
         case 'loosen':
           work = ratifyLooseningProposal(item.proposal).then(() => ({
-            node: 'Relaxed',
             undo: () => undoLooseningDecision(item.proposal.id),
+            undoLabel: REOPEN,
           }));
           break;
         case 'misfire':
           work = addShapeException(item.misfire.policy_id, item.misfire.shape_key).then(() => ({
-            node: `Stopped asking about "${item.misfire.shape_key}"`,
             undo: () => removeShapeException(item.misfire.policy_id, item.misfire.shape_key),
           }));
           break;
         case 'calibration':
           work = ratifyProposal(item.proposal).then(() => ({
-            node: 'Queued for calibration',
             undo: () => undoCalibrationDecision(item.proposal.candidate_id),
           }));
           break;
@@ -1098,8 +1038,8 @@ export default function TriageInbox({ onChanged, onCount }: TriageInboxProps) {
           return;
       }
       work
-        .then(({ node, undo }) => {
-          resolve(key, { type: 'strip', node, undo });
+        .then(({ undo, undoLabel }) => {
+          resolve(key, { type: 'strip', node: primaryCopy(item).done, undo, undoLabel });
           onChanged();
         })
         .catch((e) => setErr(key, errMsg(e)))
@@ -1110,7 +1050,7 @@ export default function TriageInbox({ onChanged, onCount }: TriageInboxProps) {
 
   // proposal dismiss (with reason) — dispatched by kind, undoable.
   const handleDismiss = useCallback(
-    (item: InboxItem, reason: string) => {
+    async (item: InboxItem, reason: string): Promise<void> => {
       const { key } = item;
       clearErr(key);
       setBusyKey(key, true);
@@ -1147,13 +1087,19 @@ export default function TriageInbox({ onChanged, onCount }: TriageInboxProps) {
           setBusyKey(key, false);
           return;
       }
-      call
-        .then(() => {
-          resolve(key, { type: 'strip', node: item.kind === 'misfire' ? 'Muted for 24h' : 'Dismissed', undo });
-          onChanged();
-        })
-        .catch((e) => setErr(key, errMsg(e)))
-        .finally(() => setBusyKey(key, false));
+      try {
+        await call;
+        resolve(key, {
+          type: 'strip',
+          node: item.kind === 'misfire' ? 'Hidden here for 24 hours. No rule changed.' : 'Dismissed. No rule changed.',
+          undo,
+        });
+        onChanged();
+      } catch (e) {
+        setErr(key, errMsg(e));
+      } finally {
+        setBusyKey(key, false);
+      }
     },
     [onChanged],
   );
@@ -1175,13 +1121,18 @@ export default function TriageInbox({ onChanged, onCount }: TriageInboxProps) {
     [onChanged],
   );
 
-  // Bulk clear a whole section — reuses the per-item paths so optimism + undo
-  // still work on each row.
-  const handleFineAll = useCallback((its: InboxItem[]) => {
-    its.forEach((it) => handleFine(it));
+  // Bulk clear a whole section. Reuses the per-item paths so optimism + undo
+  // still work on each row. One request at a time: the server keeps these
+  // answers in one stored list that every request reads and writes back whole,
+  // so sending them together lets the last write drop the others, and the rows
+  // return on the next load.
+  const handleFineAll = useCallback(async (its: InboxItem[]) => {
+    its.forEach((it) => resolve(it.key, { type: 'gone' }));
+    for (const it of its) await handleFine(it);
   }, [handleFine]);
-  const handleDismissAll = useCallback((its: InboxItem[], reason: string) => {
-    its.forEach((it) => handleDismiss(it, reason));
+  const handleDismissAll = useCallback(async (its: InboxItem[], reason: string) => {
+    its.forEach((it) => setBusyKey(it.key, true));
+    for (const it of its) await handleDismiss(it, reason);
   }, [handleDismiss]);
 
   const handleMarkAll = useCallback(async () => {
@@ -1195,8 +1146,12 @@ export default function TriageInbox({ onChanged, onCount }: TriageInboxProps) {
     }
   }, [load, onChanged]);
 
-  const hasWarnGroups = items.some((it) => it.kind === 'warn');
   const visibleItems = items.filter((it) => resolutions[it.key]?.type !== 'gone');
+  // The number beside the title counts decisions about the operator's own
+  // guard. Scoring feedback is not one, so it only counts in its own group.
+  const ownPending = items.filter((it) => it.kind !== 'calibration' && !resolutions[it.key]).length;
+  // One group open at a time to start with: the first that has rows.
+  const firstKind = SECTION_META.find((m) => m.kind !== 'calibration' && visibleItems.some((it) => it.kind === m.kind))?.kind;
 
   // An empty queue renders nothing at all — no card, no "nothing waiting" box.
   // An empty to-do list still reads as homework, and on day 0 this section is
@@ -1221,20 +1176,11 @@ export default function TriageInbox({ onChanged, onCount }: TriageInboxProps) {
       <div className={styles.secHead}>
         <div className={styles.lhs}>
           <h2 id="triage-heading">Needs your call</h2>
-          <span className={`${styles.countPill}${pending > 0 ? ` ${styles.hot}` : ''}`}>{pending}</span>
+          {ownPending > 0 && <span className={styles.countPill}>{ownPending}</span>}
           <span className={styles.secHelp}>
-            Observed patterns become one decision, one click. Verdicts here cost your agent nothing.
+            You can leave this list alone. Your guard keeps working the way it does now.
           </span>
         </div>
-        <button
-          type="button"
-          disabled={!hasWarnGroups}
-          onClick={handleMarkAll}
-          className={`${styles.btn} ${styles.btnSm}`}
-        >
-          <Check size={14} aria-hidden="true" />
-          Mark all reviewed
-        </button>
       </div>
       {markAllError && <div className={styles.rowError}>{markAllError}</div>}
 
@@ -1270,6 +1216,7 @@ export default function TriageInbox({ onChanged, onCount }: TriageInboxProps) {
                   meta={meta}
                   items={kindItems}
                   pendingCount={pendingCount}
+                  defaultOpen={meta.kind === firstKind}
                   resolutions={resolutions}
                   busy={busy}
                   errors={errors}
@@ -1283,15 +1230,10 @@ export default function TriageInbox({ onChanged, onCount }: TriageInboxProps) {
                   }}
                   onFineAll={handleFineAll}
                   onDismissAll={handleDismissAll}
+                  onClearWarnings={handleMarkAll}
                 />
               );
             })}
-          </div>
-          <div className={styles.verbFoot}>
-            <RotateCcw size={12} aria-hidden="true" />
-            <span>
-              Every action is undoable. <b>Dismiss</b> (with a reason) clears an item without a rule.
-            </span>
           </div>
         </>
       )}

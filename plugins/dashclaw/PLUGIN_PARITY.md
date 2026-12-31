@@ -33,7 +33,7 @@ manifest, so it can't drift independently.
 ## Hooks
 
 The **Claude Code** manifest bundles the governance hooks (PreToolUse /
-PostToolUse / PostToolUseFailure / Stop guards over Bash, Edit, Write, MultiEdit, sub-agent spawns
+PostToolUse / PostToolUseFailure / Stop guards over Bash, PowerShell, Edit, Write, MultiEdit, sub-agent spawns
 (Agent/Task), and MCP tool calls (mcp__*)). They ship under
 `plugins/dashclaw/hooks/` — `hooks.json` (declared via the manifest's `hooks`
 field) plus the Python scripts and the `dashclaw_agent_intel/` module,

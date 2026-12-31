@@ -166,7 +166,7 @@ Boots Next.js, hits the critical routes, and reports which (if any) fail to resp
 
 ### Pretool not firing
 - Verify `.claude/settings.json` has PreToolUse hook configured
-- Check matcher pattern: `Bash|Edit|Write|MultiEdit`
+- Check matcher pattern: `Bash|PowerShell|Edit|Write|MultiEdit`
 - Verify Python is available: `python --version`
 - Check hook script path is correct relative to project root
 
