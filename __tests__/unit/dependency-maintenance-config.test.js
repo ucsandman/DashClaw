@@ -51,6 +51,15 @@ describe('dependabot.yml', () => {
       }
     }
   });
+  it('leaves runtime upgrades to a person', () => {
+    const held = (ecosystem, dir, name) => dependabot.updates
+      .find((u) => u['package-ecosystem'] === ecosystem && (u.directories ?? [u.directory]).includes(dir))
+      .ignore.find((r) => r['dependency-name'] === name)?.['update-types'];
+    expect(held('docker', '/guardrank', 'node')).toEqual(['version-update:semver-major']);
+    expect(held('docker', '/guardrank', 'python')).toEqual(['version-update:semver-major', 'version-update:semver-minor']);
+    expect(held('docker-compose', '/', 'postgres')).toEqual(['version-update:semver-major']);
+    expect(held('npm', '/cli', 'tar')).toEqual(['version-update:semver-major']);
+  });
   it('waits as long as the merge policy does, and uses no YAML aliases', () => {
     for (const u of dependabot.updates.filter((x) => x.cooldown)) {
       expect(u.cooldown['default-days']).toBeGreaterThanOrEqual(policy.minReleaseAgeDays);
