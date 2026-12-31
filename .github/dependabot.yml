@@ -116,6 +116,11 @@ updates:
         applies-to: security-updates
         patterns: ["*"]
         update-types: ["patch", "minor"]
+    ignore:
+      # tar 8 requires Node 22, and the CLI supports Node 18.13+ (engines).
+      # A tar security update still opens its own pull request.
+      - dependency-name: "tar"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "npm"
     directory: "/mcp-server"
@@ -262,6 +267,9 @@ updates:
       # The image must match the Node version CI tests.
       - dependency-name: "node"
         update-types: ["version-update:semver-major"]
+      # Python removes features in minor versions, so 3.12 to 3.13 is planned work.
+      - dependency-name: "python"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
 
   - package-ecosystem: "docker-compose"
     directory: "/"
