@@ -39,10 +39,14 @@ import {
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { git, releaseFiles } from '../release/lib/release-tree.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = resolve(HERE, '..', '..');
+
+// Loaded when something is packed, not before: a machine of the farm runs from a
+// checkout that holds scripts/farm and nothing else.
+let git;
+let releaseFiles;
 
 function run(cmd, args, opts = {}) {
   const res = spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, ...opts });
@@ -157,7 +161,8 @@ function takeBundle(out, bundle, version) {
  * @param {'source'|'prebuilt'} [opts.app]  prebuilt adds the server bundle
  * @param {string|null} [opts.bundle]       a bundle to use instead of building one
  */
-export function packCandidate(outDir, { tree = REPO_ROOT, app: appForm = 'source', bundle = null } = {}) {
+export async function packCandidate(outDir, { tree = REPO_ROOT, app: appForm = 'source', bundle = null } = {}) {
+  ({ git, releaseFiles } = await import('../release/lib/release-tree.mjs'));
   const root = resolve(tree);
   const out = resolve(outDir);
   mkdirSync(out, { recursive: true });
@@ -167,6 +172,8 @@ export function packCandidate(outDir, { tree = REPO_ROOT, app: appForm = 'source
     releaseCheckout(root, checkout);
     return packCheckout(root, checkout, out, { appForm, bundle });
   } finally {
+    // The link goes first: a delete that followed it would empty the real node_modules.
+    rmSync(join(checkout, 'node_modules'), { force: true });
     try { git(root, ['worktree', 'remove', '--force', checkout], { stdio: 'ignore' }); } catch { /* the folder goes below */ }
     rmSync(work, { recursive: true, force: true });
     try { git(root, ['worktree', 'prune'], { stdio: 'ignore' }); } catch { /* best effort */ }
@@ -214,7 +221,7 @@ function packCheckout(root, checkout, out, { appForm, bundle }) {
   return manifest;
 }
 
-function main() {
+async function main() {
   const argv = process.argv.slice(2);
   const flag = (name) => {
     const i = argv.indexOf(name);
@@ -226,9 +233,9 @@ function main() {
     console.error('usage: node scripts/farm/pack.mjs --out <dir> [--tree <dir>] [--app source|prebuilt] [--bundle <file>]');
     process.exit(2);
   }
-  const manifest = packCandidate(out, { tree: flag('--tree') || REPO_ROOT, app, bundle: flag('--bundle') });
+  const manifest = await packCandidate(out, { tree: flag('--tree') || REPO_ROOT, app, bundle: flag('--bundle') });
   const brief = (p) => ({ name: p.name, version: p.version, bytes: p.bytes });
   console.log(JSON.stringify({ ...manifest, cli: brief(manifest.cli), sdk: brief(manifest.sdk), openclaw: brief(manifest.openclaw) }, null, 2));
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) main();
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) await main();

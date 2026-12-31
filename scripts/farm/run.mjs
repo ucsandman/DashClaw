@@ -488,7 +488,7 @@ async function main() {
     if (!packDir) {
       packDir = join(args.out, 'pack');
       console.log(`[farm] packing the working tree into ${packDir}${args.app === 'prebuilt' && !args.bundle ? ' and building the prebuilt bundle (about a minute)' : ''}`);
-      packCandidate(packDir, { app: args.app, bundle: args.bundle });
+      await packCandidate(packDir, { app: args.app, bundle: args.bundle });
     }
     // Containers reach the host on the bridge gateway (Linux) or through
     // Docker Desktop's host.docker.internal, so the registry cannot bind
