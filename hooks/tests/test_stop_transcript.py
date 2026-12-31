@@ -106,8 +106,8 @@ class TestUsage(unittest.TestCase):
 
 class TestGovernedTools(unittest.TestCase):
     def test_governed_matcher_matches_harness_set(self):
-        for name in ("Agent", "Task", "Workflow", "Bash", "Edit", "Write",
-                     "MultiEdit", "Skill", "mcp__dashclaw__guard"):
+        for name in ("Agent", "Task", "Workflow", "Bash", "PowerShell", "Edit",
+                     "Write", "MultiEdit", "Skill", "mcp__dashclaw__guard"):
             self.assertTrue(st.is_governed_tool_name(name), name)
 
     def test_governed_matcher_rejects_read_tools(self):

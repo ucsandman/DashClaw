@@ -24,6 +24,7 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 - Answering anywhere, or expiry, updates the other channels' messages where the provider allows it and kills their links and reply codes. When a reminder left two Slack or Teams messages for one request, answering either one takes the buttons off the other.
 - New routes `/api/approval-channels/[channel]`, `/api/approval-channels` and `/api/push/subscriptions`, and tables `approval_channel_tokens` and `push_subscriptions` (`drizzle/0083_approval_channels.sql`; run `npm run db:migrate`).
 - A mobile acceptance harness with provider emulators (`npm run test:mobile`, `npm run channels:demo`), and a suite of forged and replayed callbacks that must never answer a request (`scripts/mobile-acceptance/redteam/run.mjs`).
+- **The Claude Code hooks cover the PowerShell tool.** Claude Code has a separate PowerShell tool, which it prefers on Windows, and the installers registered the hooks for Bash only. Both shell tools are now registered in every installer and in the plugin: the command is checked before it runs, waits for an approval when a rule asks for one, and is recorded with its outcome. The coverage count of a session includes both. `Format-Volume` is graded as destructive. **Run your installer again, or update the plugin, to get this.** An installation keeps the tool list it was installed with, and a script update alone does not change it. If only the scripts are new, the coverage report shows PowerShell calls as not recorded.
 - **Surface budget.** API routes 137 to 140 for the approval channels, recorded with its reason in the THESIS.md amendment log.
 - Not yet verified: the channels, the strict rule and the switch are proven against local emulators only, not against the live providers. The physical iPhone path through SideTap has not been run.
 
@@ -46,6 +47,7 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 
 ### Fixed
 
+- **`dashclaw install claude` from a checkout copies every hook file.** It left out `dashclaw_db_containment.py`, so an older copy stayed beside the new hooks. The download from an instance always had it.
 - **An action logged as already finished no longer shows "Pending" beside "Completed".** `POST /api/actions` with status `completed` or `failed`, which is what `dashclaw_record` sends for finished work, stored the status but left the outcome open, with no time. Both are now stored when the record is created. If the agent gave no start time, the end is the time it was logged. The duration stays empty unless the agent states it.
   - Existing records need no migration. A completed one now reads as completed on `/decisions`, on the session page, in the outcome filter and in the API. An action that was blocked, cancelled or denied shows its status without "Pending".
   - Such a record now counts in Predicted vs actual when it states a confidence. Before, it was left out. Records logged before this fix stay out.

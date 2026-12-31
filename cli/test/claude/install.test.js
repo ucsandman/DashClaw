@@ -128,6 +128,8 @@ describe('installClaude', () => {
       .find((e) => e.hooks[0].command.includes('dashclaw_scope_sync.py'));
     assert.ok(scopeSync, 'managed SessionStart scope_sync entry present');
     assert.match(scopeSync.hooks[0].command, /dashclaw_scope_sync\.py" --agent-id "my-agent"$/);
+    // The pretool and posttool import this one, so it is copied with them.
+    assert.ok(fs.existsSync(path.join(result.hooksDir, 'dashclaw_db_containment.py')));
   });
 
   it('fresh install writes enforce + 120s timeout; --observe opts back to observe', async () => {
@@ -307,6 +309,14 @@ describe('buildHookEntries / buildHookEnv', () => {
     const entries = buildHookEntries('/tmp/hooks', 'python3');
     assert.match(entries.PreToolUse[0].matcher, /Workflow/);
     assert.match(entries.PostToolUse[0].matcher, /Workflow/);
+  });
+
+  it('covers both shell tools, before and after the call', () => {
+    const entries = buildHookEntries('/tmp/hooks', 'python3');
+    for (const event of ['PreToolUse', 'PostToolUse']) {
+      const tools = entries[event][0].matcher.split('|');
+      assert.ok(tools.includes('Bash') && tools.includes('PowerShell'), event);
+    }
   });
 
   it('hook env keeps the observe param default (backward compat for direct callers) and writes a 120s timeout', () => {

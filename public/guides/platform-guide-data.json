@@ -7379,7 +7379,7 @@
           "kind": "plugin",
           "status": "stable",
           "statusEvidence": "Docstring labeled 'PreToolUse Hook v2 for Claude Code'; evaluates 40+ tool calls via the dashclaw_agent_intel classifier; wired in hooks.json with a 3660s timeout (the field is seconds; a ms-scale value overflows the harness timer and cancels the hook, failing open - fixed v4.72.1) so the hook's own 3600s approval wait always resolves first.",
-          "interface": "hooks.json PreToolUse, matcher `Agent|Task|Bash|Edit|Write|MultiEdit|Skill|mcp__.*`, invoked via `node run_hook.cjs dashclaw_pretool.py`",
+          "interface": "hooks.json PreToolUse, matcher `Agent|Task|Bash|PowerShell|Edit|Write|MultiEdit|Skill|mcp__.*`, invoked via `node run_hook.cjs dashclaw_pretool.py`",
           "purpose": "Guards every governed tool call against DashClaw policy: calls guard(), blocks (exit 2) on `block`, waits on `require_approval`, and records the opened action_id for the Stop hook to close out.",
           "envVars": [
             "DASHCLAW_DISABLE_DOTENV",
@@ -7405,7 +7405,7 @@
           "kind": "plugin",
           "status": "stable",
           "statusEvidence": "Docstring labeled 'PostToolUse Hook v2 for Claude Code'; v2 explicitly adds richer outcome reporting (500-char summaries, structured outcome_metadata, error classification) over a documented v1.",
-          "interface": "hooks.json PostToolUse, matcher `Agent|Task|Bash|Edit|Write|MultiEdit|mcp__.*`, invoked via `node run_hook.cjs dashclaw_posttool.py`",
+          "interface": "hooks.json PostToolUse, matcher `Agent|Task|Bash|PowerShell|Edit|Write|MultiEdit|mcp__.*`, invoked via `node run_hook.cjs dashclaw_posttool.py`",
           "purpose": "Records the outcome of the action opened by dashclaw_pretool.py — exit_code, error_type classification (timeout/permission/not_found/runtime), and output summary.",
           "envVars": [
             "DASHCLAW_DISABLE_DOTENV",

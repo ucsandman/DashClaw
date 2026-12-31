@@ -28,7 +28,7 @@ export default async function ClaudeCodeGuidePage() {
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Agent|Task|Bash|Edit|Write|MultiEdit|mcp__.*",
+        "matcher": "Agent|Task|Bash|PowerShell|Edit|Write|MultiEdit|mcp__.*",
         "hooks": [
           {
             "type": "command",
@@ -40,7 +40,7 @@ export default async function ClaudeCodeGuidePage() {
     ],
     "PostToolUse": [
       {
-        "matcher": "Agent|Task|Bash|Edit|Write|MultiEdit|mcp__.*",
+        "matcher": "Agent|Task|Bash|PowerShell|Edit|Write|MultiEdit|mcp__.*",
         "hooks": [
           {
             "type": "command",
@@ -169,7 +169,7 @@ DASHCLAW_REQUIRE_EXECUTION_CLAIMS=1`,
       number: 6,
       title: 'Run Claude Code and trigger a tool call',
       summary:
-        'Ask Claude Code to do anything that uses Bash, Edit, Write, or MultiEdit, or an MCP tool. The hook evaluates current policy, records one action, waits when approval is required, then claims the exact action and principal before releasing the host tool. Approval is consumed at the claim. Ordinary dashclaw_guard and dashclaw_record MCP calls remain cooperative.',
+        'Ask Claude Code to do anything that uses Bash, PowerShell, Edit, Write, or MultiEdit, or an MCP tool. The hook evaluates current policy, records one action, waits when approval is required, then claims the exact action and principal before releasing the host tool. Approval is consumed at the claim. Ordinary dashclaw_guard and dashclaw_record MCP calls remain cooperative.',
       codeTitle: 'Example prompt',
       codeBody: 'Create a file called hello.txt with the contents "Hello from a governed agent"',
       note: 'Watch the terminal: you should see [DashClaw] messages as the hook evaluates the action. During a server-first upgrade, an absent claim advertisement keeps the legacy flow; a partial or invalid advertisement blocks. The strict flag rejects servers that omit protocol 1.',

@@ -1,6 +1,6 @@
 # Governing Claude Code
 
-The highest-leverage integration: DashClaw hooks intercept every consequential Claude Code tool call — `Bash`, `Edit`, `Write`, `MultiEdit`, sub-agent spawns, and every `mcp__*` tool — with semantic classification, risk scoring, and per-turn token capture. No SDK calls in your agent code, no repo clone.
+The highest-leverage integration: DashClaw hooks intercept every consequential Claude Code tool call — `Bash`, `PowerShell`, `Edit`, `Write`, `MultiEdit`, sub-agent spawns, and every `mcp__*` tool — with semantic classification, risk scoring, and per-turn token capture. No SDK calls in your agent code, no repo clone.
 
 This is a **mechanical** enforcement surface: in enforce mode, a `block` decision halts the tool before it runs (`PreToolUse` exit 2), and an unreachable DashClaw instance fails closed. See the [enforcement boundary](../architecture/enforcement-boundary.md).
 
