@@ -28,7 +28,8 @@ from datetime import datetime, timezone
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from dashclaw_agent_intel.http_client import request_with_retry, encode_json_body
 from dashclaw_agent_intel.stop_state import contained_turn_path as _contained_turn_path
-from dashclaw_agent_intel.command_mask import scrub_command_text, scrub_file_values, scrub_quoted_values
+from dashclaw_agent_intel.command_mask import (
+    ENV_FILE, mask_env_value, mask_text_value, scrub_command_text, scrub_file_values, scrub_quoted_values)
 from dashclaw_agent_intel.command_parser import parse_command as _parse_command
 from dashclaw_agent_intel.written_paths_ledger import record_written_paths as _ledger_record
 
@@ -200,8 +201,8 @@ def _extract_outcome(tool_response):
     if not error_val and tool_response.get("isError"):
         error_val = output_val or "MCP tool returned isError"
     # Mask before the cut below: a failure often quotes the command.
-    output_val = scrub_command_text(output_val)
-    error_val = scrub_command_text(str(error_val)) if error_val else None
+    output_val = scrub_command_text(output_val, True)
+    error_val = scrub_command_text(str(error_val), True) if error_val else None
 
     metadata = {}
 
@@ -525,7 +526,7 @@ _ACT_SCRUB_KV = re.compile(
 _OUTPUT_SCRUB_KV = re.compile(r"(password|token|secret)\s*=\s*[^\s&\"';|]+", re.IGNORECASE)
 
 
-def _scrub_act_text(text, key_value=_ACT_SCRUB_KV):
+def _scrub_act_text(text, key_value=_ACT_SCRUB_KV, mask=r"\1=[REDACTED]"):
     """Mask secret-looking substrings before the text leaves the machine.
 
     One INTENTIONAL divergence from pretool's mirror (the comment above
@@ -533,13 +534,16 @@ def _scrub_act_text(text, key_value=_ACT_SCRUB_KV):
     and NOT in pretool. Promotion replays the action's original recorded act
     byte-for-byte (RFC 2026-09-04), so a password redacted at record time
     would be replayed as "[REDACTED]" against production. Redaction belongs
-    only on the copy a human reads."""
+    only on the copy a human reads.
+
+    `mask` is what replaces a `token=value`. The default always masks the value. For
+    changed files see _scrub_diff."""
     if not text:
         return text
     text = scrub_quoted_values(text)
     for pattern, replacement in _ACT_SCRUB_PATTERNS:
         text = pattern.sub(replacement, text)
-    text = key_value.sub(lambda m: m.group(1) + "=[REDACTED]", text)
+    text = key_value.sub(mask, text)
     if dashclaw_db_containment is not None:
         text = dashclaw_db_containment.scrub_db_credentials(text)
     return text
@@ -576,8 +580,12 @@ def _scrub_diff_part(part):
 
 
 def _scrub_diff(diff):
-    """Mask a git diff, file by file."""
-    return _scrub_act_text("".join(map(_scrub_diff_part, re.split(r"(?m)^(?=diff --git )", diff or ""))))
+    """Mask a git diff, file by file. A call such as `token = wipe(disk)` stays visible."""
+    out = []
+    for part in re.split(r"(?m)^(?=diff --git )", diff or ""):
+        is_env = ENV_FILE.search(part.split("\n", 1)[0].rstrip("\r\""))
+        out.append(_scrub_act_text(_scrub_diff_part(part), mask=mask_env_value if is_env else mask_text_value))
+    return "".join(out)
 
 
 def _scrub_statement(statement):

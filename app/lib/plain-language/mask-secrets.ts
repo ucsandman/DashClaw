@@ -12,6 +12,10 @@ const SENSITIVE_KEY = /^(?:authorization|proxy[-_]authorization|cookie|set[-_]co
 // A bare value ends at a shell operator and never starts on the next line, and a
 // bare word given to a $variable is a PowerShell command, so what runs stays visible.
 const INLINE_CREDENTIAL = /(\$[\w:.{[\]]*)?(?:\b(password|passwd|token|secret|api[_-]?key)(?:=|[ \t]+=[ \t]*)|--(?:password|passwd|token|secret|api[_-]?key|authorization)[ \t]+)(?:\[REDACTED(?::[^\]]*)?\]|"[^"\n]*"|'[^'\n]*'|([^\s&'"\];|<>()`$]+))/gi;
+// What follows a name that is called: `wipe(disk)`, `wipe<Disk>(disk)`, `(token = wipe)()`,
+// `list[0](disk)` and, with blanks around the `=` as in code, `token = wipe (disk)`.
+// `password=abc (staging)` is a note next to a password. The same rule as the clients.
+const CALLED = /(?:<[^()`\r\n]{0,200}>|[)\]]+)?([ \t]*)\(/y;
 // `x=Bearer reboot` runs reboot: the same rule as the clients.
 const BEARER = /(Authorization["']?[ \t]*:[ \t]*["']?)?Bearer[ \t]+(\[REDACTED(?::[^\]]*)?\]|"[^"\n]*"|'[^'\n]*'|[^\s&'"\];|<>()`$]+)/gi;
 const STORED_BEARER = /(Authorization:[ \t]+)?\[REDACTED:bearer_token\]/gi;
@@ -30,6 +34,13 @@ function maskBearer(match: string, header: string | undefined, value: string): s
   return token ? `${header ?? ''}${redactionMarker('credential', match, !plainHeader || undefined)}` : match;
 }
 
+/** `token = wipe(disk)` runs wipe, so a reviewer has to see it. `--token abc (x)` runs nothing. */
+function isCall(match: string, bare: string | undefined, all: string, offset: number): boolean {
+  CALLED.lastIndex = offset + match.length;
+  const call = bare && !match.startsWith('--') && !match.endsWith('\\') ? CALLED.exec(all) : null;
+  return call !== null && (call[1] === '' || /^\w+[ \t]/.test(match));
+}
+
 /**
  * Text with its secrets masked, the way every reviewer sees it. `X=…; $X` and
  * `alias X=…` run a value by its name, so the mark for such a value says that
@@ -45,8 +56,15 @@ export function maskSecrets(value: string): string {
       header ? match : '[REDACTED:bearer_token_may_hide_a_command]')
     .replace(INLINE_CREDENTIAL, (match, variable: string | undefined, name: string | undefined, bare: string | undefined, offset: number, all: string) => {
       if (REDACTION_MARKER.test(match) || (variable && bare)) return match;
+      const mark = (hidden: string) =>
+        redactionMarker('credential', hidden, (name && all[offset - 1] !== '-' && runsByName(name, all, offset)) || undefined);
+      if (isCall(match, bare, all, offset)) {
+        // In `f(token=abc,x=wipe())` the part before the comma is no call.
+        const comma = match.lastIndexOf(',');
+        return comma < 0 ? match : mark(match.slice(0, comma)) + match.slice(comma);
+      }
       // The `$` of the variable itself runs nothing.
-      return redactionMarker('credential', match.slice(variable?.length ?? 0), (name && all[offset - 1] !== '-' && runsByName(name, all, offset)) || undefined);
+      return mark(match.slice(variable?.length ?? 0));
     })
     .replace(NAMED_MARK, (match, start: string, name: string, kind: string | undefined, offset: number, all: string) =>
       !kind?.endsWith('_may_hide_a_command') && runsByName(name, all, offset)
