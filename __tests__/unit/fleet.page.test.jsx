@@ -37,7 +37,7 @@ function serve(routes, role = 'admin') {
   });
 }
 
-beforeEach(() => { localStorage.clear(); vi.spyOn(console, 'error').mockImplementation(() => {}); });
+beforeEach(() => { localStorage.clear(); window.history.replaceState(null, '', '/'); vi.spyOn(console, 'error').mockImplementation(() => {}); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); setAgentId.mockClear(); });
 
 const names = () => screen.getAllByRole('listitem').map((li) => within(li).getByRole('link').getAttribute('data-entity-id'));
@@ -46,7 +46,7 @@ describe('the agent list', () => {
   it('lists agents A to Z with a sub agent under its parent, and folds the quiet ones away', async () => {
     serve({ '/api/agents': { agents: AGENTS, activity_days: 7 }, '/api/identities': { identities: [{ agent_id: 'atlas' }] } });
     render(<FleetPage />);
-    await screen.findByText('From parent');
+    await screen.findByText('From parent', { selector: 'span' });
     expect(names()).toEqual(['atlas', 'atlas:explore', 'harbor']);
     expect(screen.getByText('atlas:explore').closest('a').getAttribute('href')).toBe('/fleet/atlas%3Aexplore');
 
@@ -59,6 +59,55 @@ describe('the agent list', () => {
     render(<FleetPage />);
     fireEvent.click(await screen.findByRole('button', { name: 'Waiting on you' }));
     expect(names()).toEqual(['atlas:explore']);
+  });
+
+  const filters = () => within(screen.getByRole('group', { name: 'Column filters' }));
+
+  it('sorts by any column, and turns the order around on a second click', async () => {
+    serve({ '/api/agents': { agents: AGENTS, activity_days: 7 }, '/api/identities': { identities: [{ agent_id: 'atlas' }] } });
+    render(<FleetPage />);
+    await screen.findByText('From parent', { selector: 'span' });
+    fireEvent.click(screen.getByRole('button', { name: 'Sort by Blocked' }));
+    expect(names()[0]).toBe('harbor');
+    fireEvent.click(screen.getByRole('button', { name: 'Sort by Last action' }));
+    // A sub agent keeps its own place in every order but the one by name.
+    expect(names()).toEqual(['harbor', 'atlas:explore', 'atlas']);
+    fireEvent.click(screen.getByRole('button', { name: /Sort by Last action, now descending/ }));
+    expect(names()).toEqual(['atlas', 'atlas:explore', 'harbor']);
+    for (const label of ['Agent', 'Actions', 'Success', 'Needs you', 'Identity']) {
+      expect(screen.getByRole('button', { name: new RegExp(`^Sort by ${label}`) }).disabled).toBe(false);
+    }
+  });
+
+  it('filters by a column, says how many match, and clears again', async () => {
+    serve({ '/api/agents': { agents: AGENTS, activity_days: 7 }, '/api/identities': { identities: [{ agent_id: 'atlas' }] } });
+    render(<FleetPage />);
+    await screen.findByText('From parent', { selector: 'span' });
+    fireEvent.change(filters().getByLabelText('Identity'), { target: { value: 'parent' } });
+    expect(names()).toEqual(['atlas:explore']);
+    expect(screen.getByText(/1 of 4 agents match/)).toBeTruthy();
+    fireEvent.change(filters().getByLabelText('Agent name or ID contains'), { target: { value: 'harbor' } });
+    // The filters stay on screen when nothing matches, or nobody could undo them.
+    expect(screen.getByText('No agent matches')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(names()).toEqual(['atlas', 'atlas:explore', 'harbor']);
+  });
+
+  it('keeps the view in the address, and opens with it again', async () => {
+    const routes = { '/api/agents': { agents: AGENTS, activity_days: 7 }, '/api/identities': { identities: [{ agent_id: 'atlas' }] } };
+    serve(routes);
+    const { unmount } = render(<FleetPage />);
+    await screen.findByText('From parent', { selector: 'span' });
+    fireEvent.click(screen.getByRole('button', { name: 'Not paired' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Sort by Actions' }));
+    expect(window.location.search).toBe('?identity=none&sort=-actions');
+    unmount();
+
+    serve(routes);
+    render(<FleetPage />);
+    await screen.findByText('Harbor');
+    await waitFor(() => expect(names()).toEqual(['harbor']));
+    expect(window.location.search).toBe('?identity=none&sort=-actions');
   });
 
   it('asks for test agents only when they are wanted', async () => {
@@ -74,7 +123,7 @@ describe('the agent list', () => {
     serve({ '/api/agents': { agents: AGENTS, activity_days: 7 } }, 'member');
     render(<FleetPage />);
     await screen.findByText('Harbor');
-    expect(screen.queryByText('Not paired')).toBeNull();
+    expect(screen.queryByText('Not paired', { selector: 'span' })).toBeNull();
     expect(calls).not.toContain('/api/identities');
   });
 
@@ -91,6 +140,7 @@ describe('the agent list', () => {
     await screen.findByText(/The counts did not load/);
     expect(screen.queryByText('No actions')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Blocked this week' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Sort by Blocked' }).disabled).toBe(true);
   });
 });
 
