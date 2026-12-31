@@ -587,8 +587,10 @@ function backupConfigOnce(configPath, knownKey = null) {
 }
 
 export const OPENCLAW_PLUGIN_SPEC = '@dashclaw/openclaw-plugin';
-// Must be on npm before a CLI that names it is published (release.yml checks).
-export const OPENCLAW_PLUGIN_VERSION = '1.6.9';
+// The oldest plugin this installer accepts when one is already there. A new
+// install takes npm's newest, as every guide does, so a fix in the plugin reaches
+// new users without a CLI release, and this never names a version npm lacks.
+export const OPENCLAW_PLUGIN_VERSION = '1.6.8';
 
 /**
  * `dashclaw install openclaw` orchestrator.
@@ -605,7 +607,7 @@ export async function installOpenclaw({
   writeConfig = false,
   openclawBinPath = null,
   workspace = null,
-  pluginVersion = OPENCLAW_PLUGIN_VERSION,
+  pluginVersion = null,
   verify = true,
   envPath = null,
   env = process.env,
@@ -669,10 +671,11 @@ export async function installOpenclaw({
   // 4. Plugin. Skipped when an equal-or-newer build is already installed:
   // re-running this installer is the documented remedy for a broken agent, and
   // an unconditional pinned install silently DOWNGRADES a user on a newer one.
-  const spec = `${OPENCLAW_PLUGIN_SPEC}@${pluginVersion}`;
+  const spec = pluginVersion ? `${OPENCLAW_PLUGIN_SPEC}@${pluginVersion}` : OPENCLAW_PLUGIN_SPEC;
+  const atLeast = pluginVersion || OPENCLAW_PLUGIN_VERSION;
   let resolvedPluginVersion = present;
-  if (present && isVersionAtLeast(present, pluginVersion)) {
-    logger.info(`${PLUGIN_ENTRY_KEY} ${present} already installed (>= ${pluginVersion}) — keeping it.`);
+  if (present && isVersionAtLeast(present, atLeast)) {
+    logger.info(`${PLUGIN_ENTRY_KEY} ${present} already installed (>= ${atLeast}) — keeping it.`);
   } else {
     const installed = await installPlugin({ run: exec, spec, interactive, logger });
     if (installed.needsConsent) throw new Error(manualPluginInstall(spec, bin));
@@ -680,6 +683,7 @@ export async function installOpenclaw({
       const said = [installed.stderr, installed.stdout].map((t) => String(t ?? '').trim()).filter(Boolean).join('\n');
       throw new Error(`openclaw plugins install npm:${spec} failed: ${redactKey(said, key)}`);
     }
+    // Null means npm's newest: which one that was is openclaw's to say.
     resolvedPluginVersion = pluginVersion;
   }
 

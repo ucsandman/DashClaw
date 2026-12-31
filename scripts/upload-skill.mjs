@@ -21,7 +21,7 @@ process.on('unhandledRejection', (reason) => {
 });
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const SKILL_DIR = resolve(__dirname, '..', 'public', 'downloads', 'dashclaw-governance');
+const SKILL_DIR = resolve(__dirname, '..', 'plugins', 'dashclaw', 'skills', 'dashclaw-governance');
 const API_BASE = 'https://api.anthropic.com/v1';
 const API_KEY = process.env.ANTHROPIC_API_KEY;
 

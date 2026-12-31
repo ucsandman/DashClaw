@@ -599,8 +599,7 @@ class DistributionTests(unittest.TestCase):
         for name in ("run_hook.cjs", os.path.join("dashclaw_agent_intel", "pretool_fallback.cjs")):
             with open(os.path.join(HOOKS_DIR, name), encoding="utf-8") as ours, \
                     open(os.path.join(PLUGIN_HOOKS, name), encoding="utf-8") as theirs:
-                self.assertEqual(ours.read(), theirs.read(), name + ": run `npm run bundles:refresh`, "
-                                 "and copy hooks/run_hook.cjs to plugins/dashclaw/hooks/ by hand")
+                self.assertEqual(ours.read(), theirs.read(), name + ": run `npm run derive`")
 
 
 if __name__ == "__main__":

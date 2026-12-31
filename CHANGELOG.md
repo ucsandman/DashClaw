@@ -1,5 +1,7 @@
 # DashClaw Changelog
 
+> From the first automated release on, release notes are generated from commit subjects and live on the [GitHub Releases page](https://github.com/ucsandman/DashClaw/releases). This file is kept as history. See [how releases work](docs/releases/how-releases-work.md).
+
 All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
@@ -27,6 +29,7 @@ Through 3.x the platform and the SDKs versioned independently, which is why olde
 
 ### Fixed
 
+- **`dashclaw install claude` and `dashclaw install openclaw` no longer stop at one slow answer.** Before it changes anything, the installer asks your DashClaw server whether it is up and whether the API key works. Each request waited 8 seconds, once, so a new server on a busy computer could miss it and the install stopped. A request that times out is now tried up to three times. A refused connection or a wrong key still fails at once. CLI 0.13.8.
 - **`dashclaw install openclaw` no longer reports "verification failed" on a healthy install.** One of its checks could lock OpenClaw's own database for a moment while another read it (seen with 2026.11.36). A failed check is now asked once more, alone.
 - **`dashclaw up` died when Docker was installed but not running.** `up --yes` chose Docker Postgres whenever `docker --version` worked, then failed at `docker run` with "failed to connect to the docker API". It now asks the daemon, says in one line why Docker was passed over, and uses embedded Postgres. A Docker that was picked automatically and still cannot start a container falls back the same way. A mode you chose with `--db`, or one a previous run saved, is never swapped.
 - **`dashclaw up` crashed when run as root on Linux.** Postgres will not run as root, and the embedded database was started as another account that could not reach its own binaries or data under `/root`: an unhandled `spawn initdb EACCES`. As root, `up` now runs the database as an account that already exists (`postgres`, else `nobody`), keeps what that account cannot reach under `/var/lib/dashclaw`, and `dashclaw down` stops it. CLI 0.13.3.

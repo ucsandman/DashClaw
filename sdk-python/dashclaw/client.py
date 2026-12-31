@@ -1107,7 +1107,7 @@ class DashClaw:
             reason           : str | None
             signals          : list[str]
             verification_status : 'verified' | 'unverified' | 'expired'
-                                | 'failed' | 'unknown_issuer'
+                                | 'failed' | 'unknown_issuer' | 'exp_too_far'
             agent_id         : str | None  (JWT sub when verified, else body value)
             agent_name       : str | None
             containment      : {"status": "contained", "basis": str} | None

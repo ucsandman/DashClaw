@@ -21,7 +21,8 @@ describe('packed Node SDK consumers', () => {
     for (const path of scratch) rmSync(path, { recursive: true, force: true });
   });
 
-  it('supports strict TypeScript plus ESM and CommonJS exports from the tarball', () => {
+  // The names that each entry gives are checked in sdk-types.test.js and scripts/release/install-check.mjs.
+  it('supports strict TypeScript and a CommonJS client from the tarball', () => {
     const dir = mkdtempSync(join(tmpdir(), 'dashclaw-sdk-consumer-'));
     scratch.push(dir);
     const packageJson = JSON.parse(readFileSync(resolve('sdk/package.json'), 'utf8'));
@@ -31,22 +32,14 @@ describe('packed Node SDK consumers', () => {
     writeFileSync(join(dir, 'package.json'), JSON.stringify({ private: true, type: 'module' }));
     runNode([npmCliPath(), 'install', '--ignore-scripts', '--no-package-lock', tarball], dir);
 
-    writeFileSync(join(dir, 'esm.mjs'), [
-      "import * as sdk from 'dashclaw';",
-      "const expected = ['DashClaw','ApprovalDeniedError','ApprovalPendingError','GuardBlockedError','OutcomeConfirmationError','ExecutionClaimError','scrubAct'];",
-      "for (const key of expected) if (typeof sdk[key] !== 'function') throw new Error(`missing ESM export ${key}`);",
-    ].join('\n'));
     writeFileSync(join(dir, 'cjs.cjs'), [
       "const sdk = require('dashclaw');",
-      "const expected = ['DashClaw','ApprovalDeniedError','ApprovalPendingError','GuardBlockedError','OutcomeConfirmationError','ExecutionClaimError','scrubAct'];",
-      "for (const key of expected) if (typeof sdk[key] !== 'function') throw new Error(`missing CJS export ${key}`);",
       "const clean = sdk.scrubAct({ kind: 'shell', command: 'echo token=oc_live_fixture' });",
       "if (clean.command !== 'echo token=[REDACTED]') throw new Error('CJS scrubAct differs from ESM contract');",
       "sdk.DashClaw.create({ baseUrl: 'https://example.test', apiKey: 'k', agentId: 'a' }).then((client) => {",
       "  if (typeof client.runGoverned !== 'function') throw new Error('CJS DashClaw bridge is not usable');",
       "});",
     ].join('\n'));
-    runNode(['esm.mjs'], dir);
     runNode(['cjs.cjs'], dir);
 
     writeFileSync(join(dir, 'consumer.ts'), [

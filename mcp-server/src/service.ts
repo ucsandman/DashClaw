@@ -1,7 +1,8 @@
 import type { Store } from "./storage.js";
 import { dashclawStatusReport } from "./dashclaw/evidence.js";
 import { resolveProject } from "./resolve.js";
-import type { ProviderId, Workspace } from "./types.js";
+import type { DashclawStatusReport } from "./dashclaw/types.js";
+import type { AuditLogEntry, ProviderId, Workspace } from "./types.js";
 import { PROVIDER_IDS } from "./types.js";
 import { newId, nowIso, DashclawError } from "./util.js";
 
@@ -51,7 +52,7 @@ function assertPositiveInteger(value: number | undefined, label: string): void {
 export function listAuditLog(
   store: Store,
   input: { project?: string; environment?: string; provider?: ProviderId; limit?: number } = {},
-) {
+): AuditLogEntry[] {
   assertPositiveInteger(input.limit, "limit");
   if (input.provider !== undefined) assertProviderId(input.provider);
   let projectSlug: string | undefined;
@@ -63,14 +64,14 @@ export function listAuditLog(
   });
 }
 
-export function dashclawStatus() {
+export function dashclawStatus(): Promise<DashclawStatusReport> {
   return dashclawStatusReport();
 }
 
 export function exportDashclawEvidence(
   store: Store,
   input: { project?: string; environment?: string; provider?: ProviderId; limit?: number } = {},
-) {
+): { schema: string; exportedAt: string; entries: AuditLogEntry[] } {
   const entries = listAuditLog(store, input).filter(
     (entry) => entry.dashclawDecisionId || entry.dashclawActionId || entry.dashclawError,
   );

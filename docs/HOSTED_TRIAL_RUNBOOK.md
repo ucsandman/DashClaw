@@ -8,7 +8,7 @@ doc-type: runbook
 
 This is the **flip checklist**: the final pass that takes the hosted trial from "code complete" to "a stranger can try DashClaw in two minutes". The infrastructure itself (Neon, Vercel, Cloudflare Turnstile, DNS, cleanup, every env var) is covered click-by-click in [`hosted-deployment-runbook.md`](./hosted-deployment-runbook.md) — do that first, then come back here.
 
-Code paths being flipped (shipped in the activation-funnel run, v4.7.10+): auto-seeded starter policies at provisioning, `dashclaw install claude --trial`, the visible first session (Stop-hook recap + metadata-only Code Sessions capture), and `dashclaw cost`.
+Code paths being flipped (shipped in the activation-funnel run, v4.7.10+): auto-seeded starter policies at provisioning, `dashclaw install claude --trial` and the visible first session (the recap of the Stop hook).
 
 **Credentials are referenced by NAME only. Never paste secret values into this file, commits, or chat.**
 
@@ -67,8 +67,7 @@ Expected: the browser opens `<hosted-host>/connect`; after signup, the key you p
 
 1. Start a Claude Code session and run any governed tool call (e.g. a Bash command).
 2. End the turn — the Stop hook prints `[DashClaw] Governed N action(s) this session — $X.XX … · <hosted-host>/decisions`.
-3. `dashclaw cost` prints the session's spend (it calls `/api/finops/spend`).
-4. The action appears in the trial workspace's Approvals.
+3. The action appears in the trial workspace's Approvals.
 
 The connect page gives a stranger the same install with the key already filled in: `npx -y @dashclaw/cli install claude --endpoint https://<hosted-host> --key <minted-key>`. `--trial` with no other setting opens `https://hosted.dashclaw.io`; set `DASHCLAW_HOSTED_URL` to rehearse against another host.
 

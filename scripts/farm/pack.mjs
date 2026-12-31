@@ -1,6 +1,10 @@
 #!/usr/bin/env node
 // Packs a working tree (committed or not) into the candidate artifacts the farm
-// installs on fresh machines. By default that is the tree this file is in:
+// installs on fresh machines. By default that is the tree this file is in.
+//
+// A checkout holds neither the derived files nor real version numbers, and a
+// release has both. So the tree is first turned into what the release workflow
+// would tag (scripts/release/derive.mjs --stamp), in a throwaway worktree:
 //
 //   <out>/cli.tgz            the @dashclaw/cli package (npm pack of cli/)
 //   <out>/sdk.tgz            the dashclaw package (npm pack of sdk/, holds the bare-name launcher)
@@ -19,19 +23,23 @@
 //   --app prebuilt   also builds the bundle with scripts/prebuilt/build.mjs, from
 //                    a clean export of this tree, so nothing is written to the
 //                    checkout. The export gets a copy of the checkout's
-//                    node_modules, or runs `npm ci` when there is none.
+//                    node_modules.
 //   --bundle <file>  use this bundle instead of building one. Its version must
 //                    match the tree.
 //
-// Needs git and tar on PATH (GNU tar or bsdtar). No npm dependencies.
+// Needs git and tar on PATH, the full git history (versions are counted from
+// it) and the packages of this repo installed (`npm ci`).
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
-  copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync,
+  copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync,
+  symlinkSync, writeFileSync,
 } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { git, releaseFiles } from '../release/lib/release-tree.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = resolve(HERE, '..', '..');
@@ -67,27 +75,39 @@ function npmPack(folder, out, name) {
   return target;
 }
 
+/** The checkout whose installed packages fit `root`: the same lock file, already installed. */
+function installedPackages(root) {
+  const lock = (dir) => sha256(join(dir, 'package-lock.json'));
+  const donor = [root, REPO_ROOT].find((dir) => existsSync(join(dir, 'node_modules', 'next', 'package.json')) && lock(dir) === lock(root));
+  if (!donor) throw new Error(`The packages of ${root} are not installed. Run \`npm ci\` there first.`);
+  return join(donor, 'node_modules');
+}
+
 /**
- * The app tarball mirrors https://codeload.github.com/<repo>/tar.gz/refs/tags/v<x>:
- * one top-level folder, every tracked file. Untracked files that are not
- * ignored are included too, so work that is not committed yet is still tested.
+ * Checks `root` out a second time, as it is on disk now, and makes it what the
+ * release workflow would tag: every derived file, and real versions. Changes
+ * that are not committed, and new files that git does not ignore, are included.
  */
-function packApp(root, out, version) {
-  const listing = run('git', ['ls-files', '-co', '--exclude-standard', '-z'], { cwd: root });
-  // A file deleted in the working tree is still listed by git; drop those.
-  const files = listing.split('\0').filter((f) => f && existsSync(join(root, f)));
-  const listPath = join(out, '.app-files.txt');
-  writeFileSync(listPath, files.join('\n') + '\n');
+function releaseCheckout(root, tree) {
+  git(root, ['worktree', 'add', '--detach', '--force', tree, 'HEAD'], { stdio: ['ignore', 'ignore', 'pipe'] });
+  const list = (...args) => git(root, [...args, '-z']).split('\0').filter(Boolean);
+  for (const file of [...list('diff', '--name-only', 'HEAD'), ...list('ls-files', '-o', '--exclude-standard')]) {
+    if (existsSync(join(root, file))) cpSync(join(root, file), join(tree, file), { verbatimSymlinks: true });
+    else rmSync(join(tree, file), { force: true });
+  }
+  git(tree, ['add', '-A']);
+  symlinkSync(installedPackages(root), join(tree, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
+  run(process.execPath, [join(tree, 'scripts/release/derive.mjs'), '--stamp', '--quiet'], { cwd: tree });
+  const files = releaseFiles(tree, readJson(join(tree, 'release.json')));
+  // Chunked so a long file list never exceeds the OS argument limit.
+  for (let i = 0; i < files.length; i += 200) git(tree, ['add', '-f', '--', ...files.slice(i, i + 200)]);
+}
+
+/** The app tarball, made the way GitHub makes the one of a tag: one top-level folder, every file of the commit. */
+function packApp(tree, out, version) {
   const target = join(out, 'app.tgz');
-  rmSync(target, { force: true });
-  const prefix = `DashClaw-${version}/`;
-  const isGnu = /GNU tar/.test(spawnSync('tar', ['--version'], { encoding: 'utf8' }).stdout || '');
-  const args = isGnu
-    ? ['-czf', target, '--transform', `s,^,${prefix},`, '-T', listPath]
-    : ['-czf', target, '-s', `,^,${prefix},`, '-T', listPath];
-  run('tar', args, { cwd: root });
-  rmSync(listPath, { force: true });
-  return { target, files: files.length };
+  git(tree, ['archive', '--format=tar.gz', `--prefix=DashClaw-${version}/`, '-o', target, git(tree, ['write-tree'])]);
+  return { target, files: git(tree, ['ls-files']).split('\n').length };
 }
 
 function sha256(path) {
@@ -105,16 +125,8 @@ function buildBundle(root, out, appTarball) {
   for (const dir of [tree, built]) rmSync(dir, { recursive: true, force: true });
   mkdirSync(tree, { recursive: true });
   run('tar', ['-xzf', appTarball, '-C', tree, '--strip-components=1']);
-  // Installed packages of a checkout with the same lockfile can be reused.
-  const lock = (dir) => (existsSync(join(dir, 'package-lock.json')) ? sha256(join(dir, 'package-lock.json')) : null);
-  const donor = [root, REPO_ROOT].find((dir) => existsSync(join(dir, 'node_modules', 'next', 'package.json')) && lock(dir) === lock(tree));
-  if (donor) {
-    // A real copy: a build must never write into the checkout through a link.
-    const modules = join(donor, 'node_modules');
-    cpSync(modules, join(tree, 'node_modules'), { recursive: true, verbatimSymlinks: true });
-  } else {
-    run('npm', ['ci', '--no-audit', '--no-fund'], { cwd: tree, shell: process.platform === 'win32' });
-  }
+  // A real copy: a build must never write into the checkout through a link.
+  cpSync(installedPackages(root), join(tree, 'node_modules'), { recursive: true, verbatimSymlinks: true });
   const log = run(process.execPath, [join(tree, 'scripts', 'prebuilt', 'build.mjs'), '--tree', tree, '--out', built], { cwd: tree });
   const made = readdirSync(built).filter((f) => f.endsWith('.tgz'));
   if (made.length !== 1) throw new Error(`scripts/prebuilt/build.mjs produced ${made.length} archives, expected 1: ${log.slice(-300)}`);
@@ -149,43 +161,48 @@ export function packCandidate(outDir, { tree = REPO_ROOT, app: appForm = 'source
   const root = resolve(tree);
   const out = resolve(outDir);
   mkdirSync(out, { recursive: true });
-  const cliPkg = readJson(join(root, 'cli', 'package.json'));
-  const sdkPkg = readJson(join(root, 'sdk', 'package.json'));
-  const openclawPkg = readJson(join(root, 'packages', 'openclaw-plugin', 'package.json'));
-  const appPkg = readJson(join(root, 'package.json'));
+  const work = mkdtempSync(join(tmpdir(), 'dashclaw-farm-pack-'));
+  const checkout = join(work, 'tree');
+  try {
+    releaseCheckout(root, checkout);
+    return packCheckout(root, checkout, out, { appForm, bundle });
+  } finally {
+    try { git(root, ['worktree', 'remove', '--force', checkout], { stdio: 'ignore' }); } catch { /* the folder goes below */ }
+    rmSync(work, { recursive: true, force: true });
+    try { git(root, ['worktree', 'prune'], { stdio: 'ignore' }); } catch { /* best effort */ }
+  }
+}
 
-  const cli = npmPack(join(root, 'cli'), out, 'cli.tgz');
-  const sdk = npmPack(join(root, 'sdk'), out, 'sdk.tgz');
-  const openclaw = npmPack(join(root, 'packages', 'openclaw-plugin'), out, 'openclaw.tgz');
-  const app = packApp(root, out, appPkg.version);
+function packCheckout(root, checkout, out, { appForm, bundle }) {
+  const cliPkg = readJson(join(checkout, 'cli', 'package.json'));
+  const sdkPkg = readJson(join(checkout, 'sdk', 'package.json'));
+  const openclawPkg = readJson(join(checkout, 'packages', 'openclaw-plugin', 'package.json'));
+  const { version } = readJson(join(checkout, 'package.json'));
+
+  const cli = npmPack(join(checkout, 'cli'), out, 'cli.tgz');
+  const sdk = npmPack(join(checkout, 'sdk'), out, 'sdk.tgz');
+  const openclaw = npmPack(join(checkout, 'packages', 'openclaw-plugin'), out, 'openclaw.tgz');
+  const app = packApp(checkout, out, version);
   let prebuilt = null;
   if (appForm === 'prebuilt') {
-    prebuilt = bundle ? takeBundle(out, resolve(bundle), appPkg.version) : buildBundle(root, out, app.target);
+    prebuilt = bundle ? takeBundle(out, resolve(bundle), version) : buildBundle(root, out, app.target);
   } else {
     // A bundle left from an earlier pack would not match these sources.
     rmSync(join(out, 'app-prebuilt.tgz'), { force: true });
   }
 
-  let revision = 'unknown';
-  let dirty = null;
-  try {
-    revision = run('git', ['rev-parse', 'HEAD'], { cwd: root }).trim();
-    dirty = run('git', ['status', '--porcelain'], { cwd: root }).trim().length > 0;
-  } catch {
-    // Not a git checkout: the manifest just says so.
-  }
   const manifest = {
     packedAt: new Date().toISOString(),
-    revision,
-    dirty,
+    revision: git(root, ['rev-parse', 'HEAD']),
+    dirty: git(root, ['status', '--porcelain']).length > 0,
     // The whole package.json travels with the tarball so the registry can build
     // a packument entry on a machine that only downloaded the artifacts.
     cli: { name: cliPkg.name, version: cliPkg.version, bytes: statSync(cli).size, packageJson: cliPkg },
     sdk: { name: sdkPkg.name, version: sdkPkg.version, bytes: statSync(sdk).size, packageJson: sdkPkg },
     openclaw: { name: openclawPkg.name, version: openclawPkg.version, bytes: statSync(openclaw).size, packageJson: openclawPkg },
-    app: { version: appPkg.version, bytes: statSync(app.target).size, files: app.files, sha256: sha256(app.target) },
+    app: { version, bytes: statSync(app.target).size, files: app.files, sha256: sha256(app.target) },
     prebuilt: prebuilt ? {
-      version: appPkg.version,
+      version,
       name: prebuilt.name,
       bytes: statSync(prebuilt.target).size,
       sha256: sha256(prebuilt.target),

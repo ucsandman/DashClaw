@@ -1,6 +1,6 @@
 """Tool surface recognizer for dashclaw-agent-intel.
 
-Catalogs 40+ agent tools with category, permission requirements,
+Catalogs agent tools with category, permission requirements,
 risk profiles, and governance flags.
 
 Uses only the Python standard library.
@@ -62,7 +62,7 @@ def _tool(
 
 
 # ---------------------------------------------------------------------------
-# Tool catalog (40+ tools)
+# Tool catalog
 # ---------------------------------------------------------------------------
 
 TOOL_CATALOG: dict[str, dict] = {

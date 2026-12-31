@@ -1,6 +1,7 @@
 {
   "name": "claude-code-review-agent",
   "version": "1.0.0",
+  "private": true,
   "description": "DashClaw: Claude-powered code review agent with terminal governance",
   "type": "module",
   "scripts": {

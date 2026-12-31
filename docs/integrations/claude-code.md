@@ -66,10 +66,9 @@ Then open `/decisions` on your instance: the evaluation should be the newest row
 
 ## What you get beyond guard/record
 
-- **Per-turn token and cost capture** — `dashclaw cost` prints your Claude Code spend from the terminal; `/analytics` prices the fleet.
+- **Per-turn token and cost capture** — the Stop hook adds the tokens of a turn to its actions; `/decisions` shows them with the cost.
 - **Coverage truth** — the Stop hook reports expected-vs-recorded tool-use counts per turn, rendered as a Coverage column on `/agents` with an explicit "no evidence" state. Silence never reads as health.
 - **Assumption alerts** — if an operator invalidates an assumption your agent recorded, the warning rides the next guard call and the pretool hook surfaces and acknowledges it.
-- **Code Sessions** — ingest transcripts (`dashclaw code ingest`), get spend pricing, optimizer signals, and an Optimal Files bundle applied via `dashclaw code apply`.
 
 ## The plugin alternative
 

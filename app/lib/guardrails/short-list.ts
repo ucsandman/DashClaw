@@ -58,7 +58,7 @@ const ESCALATE_ACTION_TYPES = new Set([
  * On import these install DORMANT (active = 0, rules untouched); a human
  * promotes them from /policies, which runs the PATCH cap check.
  */
-const NO_WATCH_TIER_TYPES = new Set([
+export const NO_WATCH_TIER_TYPES = new Set([
   'execution_profile',
   'hard_deny',
   'non_fabrication',

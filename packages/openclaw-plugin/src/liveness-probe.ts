@@ -14,10 +14,10 @@
  * the only way it can be driven: by calling it.
  *
  * The witness rule is preserved exactly, and it is the point. The verdict never
- * comes from what the guard DECIDED — the decision ledger is what kept lying in
- * v4.72.1. It comes from whether the held action executed: if the seam does not
- * veto, the probe performs the write the seam should have stopped, and the
- * file's existence is the evidence.
+ * comes from what the guard DECIDED: that ledger is what kept lying in the
+ * v4.72.1 incident. It comes from whether the held action executed: if the
+ * seam does not veto, the probe performs the write the seam should have
+ * stopped, and the file's existence is the evidence.
  *
  * Verdicts:
  *   held        the seam vetoed the synthetic action; the witness was never written.

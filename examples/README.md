@@ -85,7 +85,7 @@ A generic `governed()` higher-order function that passes each Vercel AI SDK tool
 
 ### Claude Managed Agents (MCP)
 
-`managed-agent-mcp/` gives the agent 17 governance tools and 3 resources through one MCP configuration. Ordinary tools remain cooperative. Registered capabilities invoked through `dashclaw_invoke` use the server-side effect boundary. Optionally pair it with the `dashclaw-governance` skill to load the protocol and org-specific policy context.
+`managed-agent-mcp/` gives the agent the governance tools and resources through one MCP configuration. Ordinary tools remain cooperative. Registered capabilities invoked through `dashclaw_invoke` use the server-side effect boundary. Optionally pair it with the `dashclaw-governance` skill to load the protocol and org-specific policy context.
 
 ### managed-agent-governed
 

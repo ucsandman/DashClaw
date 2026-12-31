@@ -234,6 +234,7 @@ re-verifiable receipt.
 ```javascript
 const decision = await claw.guard({
   action_type: 'message',
+  declared_goal: 'Tell the customer about the refund',
   content: 'Hi Jane — your refund of $1,500.00 will arrive by June 1, 2026.',
   sourceOfTruth: {
     allowedFacts: [
@@ -277,7 +278,7 @@ command line. Attach the path alone for a script on a sensitive path.
 ```javascript
 await claw.runGoverned(
   { kind: 'shell', command: 'vercel deploy --prod' },
-  { action_type: 'deploy', declared_goal: 'Ship release 2.13.4 to production', risk_score: 75 },
+  { action_type: 'deploy', declared_goal: 'Ship v2.4.0 to production', risk_score: 75 },
   async () => {
     return execSync('vercel deploy --prod');
   },
@@ -368,7 +369,7 @@ Both SDKs expose policy, action recording, approval, execution claims, and outco
 
 | | Node SDK | Python SDK |
 |---|---|---|
-| **Focus** | Curated agent governance surface (42 methods) | Agent governance + conveniences (62 methods) |
+| **Focus** | Curated agent governance surface | Agent governance + conveniences |
 | **Guard / actions / approvals** | ✅ | ✅ |
 | **Assumptions / signals** | ✅ | ✅ |
 | **Sessions / action graph** | ✅ | ✅ |
@@ -389,7 +390,7 @@ See the [SDK Parity Matrix](../docs/sdk-parity.md) for the domain-by-domain surf
 The v2 SDK exposes the stable governance runtime plus promoted execution domains in the canonical Node client:
 
 ### Core Runtime
-- `guard(context, { record = false } = {})` -- Policy evaluation ("Can I do X?"). Returns `risk_score` (server-computed), `agent_risk_score` (raw agent value), and `verification_status` (`verified` | `unverified` | `expired` | `failed` | `unknown_issuer`). Automatically includes `agent_name` from the constructor if not overridden in the call context. With `record: true`, also records the action and derives an idempotency key when none is supplied; evaluation-only calls do not derive one. Pass `authToken` in the constructor to enable JWKS-backed cryptographic attribution (Phase 2 — see `docs/agent-identity.md`).
+- `guard(context, { record = false } = {})` -- Policy evaluation ("Can I do X?"). Returns `risk_score` (server-computed), `agent_risk_score` (raw agent value), and `verification_status` (`verified` | `unverified` | `expired` | `failed` | `unknown_issuer` | `exp_too_far`). Automatically includes `agent_name` from the constructor if not overridden in the call context. With `record: true`, also records the action and derives an idempotency key when none is supplied; evaluation-only calls do not derive one. Pass `authToken` in the constructor to enable JWKS-backed cryptographic attribution (Phase 2 — see `docs/agent-identity.md`).
 - `createAction(action)` -- Lifecycle tracking ("I am doing X"). Accepts optional `idempotency_key`; on collision returns the existing row with `{ idempotent_replay: true }` instead of inserting a duplicate.
 - `updateOutcome(id, outcome)` -- Result recording ("X finished with Y"). `outcome` accepts `status`, `output_summary`, `side_effects`, `artifacts_created`, `error_message`, `duration_ms`, `tokens_in`, `tokens_out`, `model`, `cost_estimate`. When `tokens_in` / `tokens_out` are reported without an explicit `cost_estimate`, the server derives cost from `model` using the configured pricing table. Status changes follow the action lifecycle: from `running` an agent can move to `completed`, `failed` or `cancelled`; `pending`, `pending_approval`, `blocked`, or a status change on a row that is no longer `running`, throws with `err.status === 409` and `err.message === 'illegal_transition'`, and `err.decision` carries `current`, `requested` and `allowed`. Retrying the same request cannot succeed. A status equal to the stored one is a no-op. `output_summary`, `error_message`, `side_effects` and `artifacts_created` are written only while the action is `running`, so send them in the same call as the closing `status`; after the close only `tokens_in`, `tokens_out`, `cost_estimate`, `model` and `duration_ms` still apply. `model` is settable once per action: the first non-empty value is kept, a later one is ignored, and a cost derived from tokens is priced from the model the action keeps. `GET /api/actions/:id` and the PATCH response carry `allowed_next`.
 - `recordAssumption(assumption)` -- Integrity tracking ("I believe Z while doing X")
@@ -402,7 +403,7 @@ The v2 SDK exposes the stable governance runtime plus promoted execution domains
 
 ### Policies
 - `simulatePolicy({ policy_type, rules, days })` -- Side-effect-free dry-run of a proposed policy against recent historical actions before committing it (pairs with `guard()` for live enforcement). `policy_type` and `rules` are required; `days` is optional. Returns `{ summary: { total, matches, block, warn, require_approval, allow }, matches, sample_size, window_days }`. Persists nothing.
-- `createDelegationConstraint(rules, opts?)` -- Create a `delegation_constraint` policy: caps what a composed subagent (`parent:child` identity) may do — risk ceiling, action-type allow/block lists, path scope, spawn depth, optional verified-identity requirement. Thin wrapper over `POST /api/policies`. `opts` accepts `{ name?, agent_ids? }`. The sibling `role_constraint` type (v5.17.0, a named per-role authority bundle for top-level agents) has no dedicated wrapper by design — create it with the same `POST /api/policies` shape (`policy_type: 'role_constraint'`) or in the `/policies` UI.
+- `createDelegationConstraint(rules, opts?)` -- Create a `delegation_constraint` policy: caps what a composed subagent (`parent:child` identity) may do — risk ceiling, action-type allow/block lists, path scope, spawn depth, optional verified-identity requirement. Thin wrapper over `POST /api/policies`. `opts` accepts `{ name?, agent_ids? }`. The sibling `role_constraint` type (since v5.17.0, a named per-role authority bundle for top-level agents) has no dedicated wrapper by design — create it with the same `POST /api/policies` shape (`policy_type: 'role_constraint'`) or in the `/policies` UI.
 
 ### Durable Execution Finality
 Terminal outcome reporting is one-shot and immutable once non-pending. This is separate from `updateOutcome`, which remains the lifecycle-PATCH path. Outcome state supports reconciliation; it does not make external effects exactly once. Full spec: [`docs/architecture/durable-execution-finality.md`](../docs/architecture/durable-execution-finality.md). Detailed examples are in the [Action Outcome](#action-outcome-durable-execution-finality) subsection of Execution Studio below.
@@ -446,7 +447,7 @@ await runTheAgent();                                  // only now does a model g
 ```
 
 ### Containment Verdicts (RFC 2026-07-06)
-A provably file-scoped act can come back from `guard()` as `decision: 'allow_contained'` — the server lets it proceed but holds it for an operator promote/discard verdict, **only when the caller declared `client_capabilities: ['allow_contained']`** in the guard context. The SDK never adds that capability itself; `runGoverned()` only adds `execution_claims` while preserving caller-supplied capabilities. These two methods manage rows that reached `awaiting_promotion` through an opted-in caller or the dashboard.
+A provably file-scoped act can come back from `guard()` as `decision: 'allow_contained'` — the server lets it proceed but holds it for an operator promote/discard verdict, **only when the caller declared `client_capabilities: ['allow_contained']`** in the guard context. The SDK never adds that capability itself; `runGoverned()` only adds `execution_claims` while preserving caller-supplied capabilities. These methods manage rows that reached `awaiting_promotion` through an opted-in caller or the dashboard.
 - `resolveContainment(actionId, verdict)` -- `POST /api/actions/:id/containment`. Operator verdict on a contained action awaiting promotion (admin credential required). `verdict`: `'promote' | 'discard'`, validated client-side before the request is sent. Returns `{ action, promotion_action_id? }` — `promotion_action_id` is present only on `'promote'`.
 - `listContained(opts?)` -- `GET /api/actions?containment_status=...`. List actions by containment status. `opts`: `{ status = 'awaiting_promotion', limit? }`.
 
@@ -500,7 +501,7 @@ console.log(pairing.id); // pair_...
 ### Wait for Pairing Approval
 
 ```javascript
-const approved = await claw.waitForPairing(pairing.id, { timeout: 300 });
+const approved = await claw.waitForPairing(pairing.id, { timeout: 300000 });
 ```
 
 ### Get Pairing
@@ -630,16 +631,6 @@ dashclaw doctor --json          # CI/machine-readable
 dashclaw doctor --category database,config
 ```
 
-**Managed secrets (memory-only delivery):**
-
-```bash
-dashclaw env -- npm start            # run a command with delivery-enabled secrets injected
-dashclaw env --agent worker-1 -- node job.js
-dashclaw env                         # list secret NAMES + count only — values are never printed
-```
-
-The bundle from `GET /api/secrets/env` is merged into the child's environment in memory and never written to a file or echoed (there is deliberately no `--print`). If the fetch fails, the child is **not** run (fail-closed).
-
 Config resolution order: env vars (`DASHCLAW_BASE_URL`, `DASHCLAW_API_KEY`, optional `DASHCLAW_AGENT_ID`) → `~/.dashclaw/config.json` (`600`, persisted after interactive prompt) → first-run prompt. `dashclaw logout` removes saved config.
 
 When an agent calls `waitForApproval()`, it prints the action ID and replay link to stdout. Approve from any terminal, the browser dashboard, the `/approve` mobile PWA, or an approval channel the instance has configured (Slack, Microsoft Teams, email, SMS, PagerDuty, Telegram, Discord). Decisions sync over Redis SSE within ~1 second.
@@ -674,15 +665,15 @@ If your agent supports Model Context Protocol (Claude Code, Claude Desktop, Mana
 
 **Streamable HTTP transport** (same surface, served by your DashClaw instance at `POST /api/mcp`).
 
-**17 tools** in 5 groups:
+**Tools**, by group:
 
-- **Core governance (9):** `dashclaw_guard`, `dashclaw_record`, `dashclaw_invoke`, `dashclaw_capabilities_list`, `dashclaw_policies_list`, `dashclaw_wait_for_approval`, `dashclaw_session_start`, `dashclaw_session_end`, `dashclaw_session_retro` — per-session defensibility retro (clean/review/flagged posture).
-- **Retrospection (2):** `dashclaw_decisions_recent`, `dashclaw_assumption_record` — recent governed-action ledger; record an assumption an action rests on.
-- **Agent identity (1):** `dashclaw_pair`
-- **Team Tasks (3):** `dashclaw_task_create`, `dashclaw_task_event`, `dashclaw_task_update` — create a Team Task, append an inter-agent timeline event, update task status.
-- **Plans (2):** `dashclaw_plan_submit`, `dashclaw_plan_status` — submit a preflight plan for one-card operator review; poll its verdict.
+- **Core governance:** `dashclaw_guard`, `dashclaw_record`, `dashclaw_invoke`, `dashclaw_capabilities_list`, `dashclaw_policies_list`, `dashclaw_wait_for_approval`, `dashclaw_session_start`, `dashclaw_session_end`, `dashclaw_session_retro` — per-session defensibility retro (clean/review/flagged posture).
+- **Retrospection:** `dashclaw_decisions_recent`, `dashclaw_assumption_record` — recent governed-action ledger; record an assumption an action rests on.
+- **Agent identity:** `dashclaw_pair`
+- **Team Tasks:** `dashclaw_task_create`, `dashclaw_task_event`, `dashclaw_task_update` — create a Team Task, append an inter-agent timeline event, update task status.
+- **Plans:** `dashclaw_plan_submit`, `dashclaw_plan_status` — submit a preflight plan for one-card operator review; poll its verdict.
 
-**3 resources:** `dashclaw://policies`, `dashclaw://agent/{agent_id}/history`, `dashclaw://status`.
+**Resources:** `dashclaw://policies`, `dashclaw://agent/{agent_id}/history`, `dashclaw://status`.
 
 ## OpenClaw Plugin (`@dashclaw/openclaw-plugin`)
 
@@ -716,7 +707,7 @@ Set `DASHCLAW_BASE_URL`, `DASHCLAW_API_KEY`, and optionally `DASHCLAW_HOOK_MODE=
 
 ## Legacy SDK (v1)
 
-> **Removed in v5.0.0.** The `dashclaw/legacy` compatibility subpath (`import { DashClaw } from 'dashclaw/legacy'`) has been deleted. Its removal was announced with the v4.4.x deprecation notice; v5.0.0 is the SemVer major that honors it. Migrate to the canonical `dashclaw` client — the governance-core surface documented above.
+> **Removed in v5.0.0.** The `dashclaw/legacy` compatibility subpath (`import { DashClaw } from 'dashclaw/legacy'`) has been deleted. Its removal was announced with the v4.4.x deprecation notice, and the next SemVer major honored it. Migrate to the canonical `dashclaw` client — the governance-core surface documented above.
 
 ---
 
@@ -741,11 +732,11 @@ Every approved action carries an outcome state: `pending`, `completed`, `partial
 // Report success
 await claw.reportActionOutcome(actionId, {
   status: 'completed',
-  summary: 'Deployed dashclaw 2.13.4 to production'
+  summary: 'Deployed billing-api to production'
 });
 
 // Convenience wrappers
-await claw.reportActionSuccess(actionId, 'Deployed dashclaw 2.13.4');
+await claw.reportActionSuccess(actionId, 'Deployed billing-api');
 await claw.reportActionFailure(actionId, 'Downstream API returned 503');
 await claw.reportActionPartial(actionId, { step: 2, of: 5 });
 
@@ -795,7 +786,7 @@ const idempotency_key = claw.deriveIdempotencyKey({
   scope: 'prod-us-east',
   request_id: requestId, // your own attempt discriminator
 });
-await claw.createAction({ /* ... */, idempotency_key });
+await claw.createAction({ action_type: 'deploy', declared_goal: 'Deploy to production', idempotency_key });
 ```
 
 ### Artifacts

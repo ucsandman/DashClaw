@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
 const skill = readFileSync(
-  path.resolve('public/downloads/dashclaw-governance/SKILL.md'),
+  path.resolve('plugins/dashclaw/skills/dashclaw-governance/SKILL.md'),
   'utf8'
 );
 

@@ -166,7 +166,7 @@ const GATES = [
   {
     key: 'contracts',
     src: 'contracts',
-    cmd: 'npm run openapi:check, then npm run api:inventory:check, then npm run route-sql:check, then npm run version:check, then npm run docs:check (run each one separately and report EVERY failure, not just the first)',
+    cmd: 'npm run derive, then npm run derive:check, then npm run invariants (run each one separately and report EVERY failure, not just the first; invariants already lists every check that failed)',
   },
 ]
 GATES.forEach((g) => {

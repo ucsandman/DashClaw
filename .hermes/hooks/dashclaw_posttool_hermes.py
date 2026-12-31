@@ -16,6 +16,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+# The canonical script, as in dashclaw_pretool_hermes.py. The copy in
+# `.claude/hooks` is built, so a fresh checkout does not have it.
 REPO_ROOT = Path(__file__).resolve().parents[2]
 POSTTOOL_SCRIPT = REPO_ROOT / "hooks" / "dashclaw_posttool.py"
 

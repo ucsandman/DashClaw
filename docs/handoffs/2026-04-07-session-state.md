@@ -130,7 +130,7 @@ After that:
 ## Files That Matter Most For Next Session
 
 - [public-surface.json](../../contracts/sdk/public-surface.json)
-- [release-plan.json](../../contracts/sdk/release-plan.json)
+- `release-plan.json`
 - [check-sdk-surface.mjs](../../scripts/lib/contracts/check-sdk-surface.mjs)
 - [client.py](../../sdk-python/dashclaw/client.py)
 - [sdk-parity.md](../sdk-parity.md)

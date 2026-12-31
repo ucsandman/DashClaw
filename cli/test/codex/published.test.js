@@ -18,7 +18,7 @@ const temp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'dc-codex-pub-'));
 const silent = { info() {}, warn() {}, log() {} };
 const HOOKS = Object.fromEntries([
   'dashclaw_pretool.py', 'dashclaw_posttool.py', 'dashclaw_stop.py',
-  'enforcement_liveness_probe.py', 'dashclaw_scope_sync.py', 'run_hook.cjs',
+  'enforcement_liveness_probe.py', 'dashclaw_scope_sync.py', 'dashclaw_db_containment.py', 'run_hook.cjs',
 ].map((n) => [`hooks/${n}`, 'pass\n']));
 const bundle = makeZip(HOOKS);
 const fetchImpl = async (url) =>

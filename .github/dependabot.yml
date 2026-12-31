@@ -194,8 +194,11 @@ updates:
         patterns: ["*"]
         update-types: ["patch", "minor"]
 
+  # The release workflows pin actions to a commit; these updates move the pins.
   - package-ecosystem: "github-actions"
-    directory: "/"
+    directories:
+      - "/"
+      - "/.github/actions/verify-release"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 3

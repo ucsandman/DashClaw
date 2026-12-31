@@ -1,4 +1,5 @@
 // app/lib/doctor/format.mjs
+import { CATEGORY_LABELS, CATEGORY_ORDER } from './categories.mjs';
 
 const ESC = '\x1b[';
 const RESET = `${ESC}0m`;
@@ -17,21 +18,6 @@ function getNextAction(check) {
 function getLikelyCause(check) {
   return check.likelyCause || '';
 }
-
-const CATEGORY_LABELS = {
-  database: 'Database',
-  config: 'Configuration',
-  auth: 'Auth',
-  deployment: 'Deployment',
-  sdk: 'SDK',
-  governance: 'Governance',
-  shape: 'Shape (generated)',
-  drift: 'Drift',
-  'openclaw-plugin': 'OpenClaw Plugin',
-  hosted: 'Hosted',
-};
-
-const CATEGORY_ORDER = ['database', 'config', 'auth', 'deployment', 'sdk', 'governance', 'shape', 'drift', 'openclaw-plugin', 'hosted'];
 
 /**
  * Format the full doctor result for terminal or JSON output.

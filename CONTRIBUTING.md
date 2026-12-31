@@ -89,13 +89,11 @@ A PR is a proposed change to the repository. It lets CI run checks and lets main
     ```
 4.  **Run CI parity checks locally** before opening a PR:
     ```bash
-    npm run scripts:check-syntax
-    npm run docs:check
-    npm run openapi:check
-    npm run api:inventory:check
-    npm run route-sql:check
-    node scripts/check-doc-counts.mjs --strict
+    npm run derive && npm run derive:check   # derived files build, and none is tracked
+    npm run invariants                       # script syntax, docs links, route SQL, surface budget, version literals, contracts
+    node scripts/security-scan.js
     ```
+    Do not bump version numbers or commit derived files (`release.json` lists them). See [how releases work](docs/releases/how-releases-work.md).
 5.  Submit your PR with a clear description of the changes and the problem they solve.
 
 ### Dependabot PRs

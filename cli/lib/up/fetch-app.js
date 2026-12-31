@@ -11,9 +11,11 @@ import { proxyHint } from '../env-proxy.js';
 import { discard, saveArchive, unpackArchive } from './unpack.js';
 
 const REPO = 'ucsandman/DashClaw';
+// `stableBranch` in release.json: always at the newest release commit.
+const STABLE_BRANCH = 'stable';
 
-// A release that also publishes the SDKs is tagged `v5.40.4`; a platform only
-// release is tagged `platform-v5.40.7`. Both name the app version.
+// A release is tagged `v<version>`. Some older ones, which changed only the
+// platform, are tagged `platform-v<version>`. Both name the app version.
 const RELEASE_TAG = /^(?:platform-)?v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)$/;
 
 /**
@@ -122,9 +124,12 @@ async function openTarballOverride(source, fetchImpl) {
  * releases — the SDK packages republish only when SDK source changes, which
  * once froze fresh installs at platform 4.63.2 while main was at 4.66.0
  * (dropping, among others, the workspace-import route that trial graduation
- * depends on). npm latest stays as the fallback for GitHub API failures or
- * rate limits; either path is only trusted after a HEAD check confirms the
- * tag's tarball actually exists.
+ * depends on). When the GitHub API fails or is rate limited, the stamp file on
+ * the `stable` branch is read next (it names the platform version of the
+ * newest release), and npm latest stays as the last resort. The SDK on npm is
+ * numbered separately from the platform, so that last path can name an older
+ * platform. Every path is only trusted after a HEAD check confirms the tag's
+ * tarball actually exists.
  *
  * @param {typeof fetch} fetchImpl - injectable for tests
  * @param {{ error: (...args: any[]) => void }} logger
@@ -144,7 +149,21 @@ export async function resolveAppVersion(fetchImpl = fetch, logger = console, env
       if (head.ok) return version;
     }
   } catch {
-    // Network failure on the tarball check: fall through to the npm path below.
+    // Network/API failure — fall through to the next lookup.
+  }
+
+  // Second lookup, with no API rate limit: the `stable` branch always holds the
+  // newest release, and its stamp file names the platform version.
+  try {
+    const stamp = await fetchImpl(`https://raw.githubusercontent.com/${REPO}/${STABLE_BRANCH}/release/stamp.json`);
+    if (stamp.ok) {
+      const version = (await stamp.json())?.versions?.platform;
+      if (typeof version === 'string' && /^\d+\.\d+\.\d+$/.test(version)) {
+        if (await findTarballTag(version, fetchImpl)) return version;
+      }
+    }
+  } catch {
+    // Fall through to the npm path below.
   }
 
   let res;
@@ -166,6 +185,8 @@ export async function resolveAppVersion(fetchImpl = fetch, logger = console, env
   }
   const { version } = await res.json();
   if (!version) throw new Error('npm registry returned no version for dashclaw.');
+  // The version becomes part of a URL and a folder name, so it must be plain.
+  if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('npm registry returned a version for dashclaw that is not x.y.z.');
 
   if (!(await findTarballTag(version, fetchImpl))) {
     throw new Error(

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, X } from 'lucide-react';
 import type { PolicySummary, ShortListLine, PolicySuggestion } from '../../lib/policy-modes/summary';
+import { NO_WATCH_TIER_TYPES } from '../../lib/guardrails/short-list';
 import NeverFires from './NeverFires';
 import {
   patchPolicy,
@@ -40,14 +41,11 @@ const UNGRANTABLE_SENTENCE =
   'Ungrantable — no grant, approval pause, interruption budget, or automatic tuning can lift this.';
 
 /**
- * Types the packs install DORMANT: they can only ever interrupt, so switching
- * them on consumes a Short List slot. They are listed, off, until a human says
- * yes — enforcement is never turned on for you.
+ * Shown on an off rule whose type has no watch tier (NO_WATCH_TIER_TYPES). The
+ * packs install those types dormant: they can only ever interrupt, so switching
+ * one on consumes a Short List slot. They are listed, off, until a human says
+ * yes. Enforcement is never turned on for you.
  */
-const DORMANT_ON_INSTALL = new Set([
-  'role_constraint', 'delegation_constraint', 'assumption_hold', 'non_fabrication', 'webhook_check',
-]);
-
 const DORMANT_NOTE = 'Installed dormant — this rule can only interrupt. Turn it on to add it to the Short List.';
 
 const CAP_SENTENCE = 'The Short List is full (10 of 10). Remove one line to add this one.';
@@ -380,7 +378,7 @@ export default function ShortListSection({ summary, onChanged, onPickFromDecisio
                   <p className="mt-1.5 mb-0 text-[13px] leading-relaxed text-secondary">{line.scope}</p>
                   {line.scopeProblem ? <NeverFires problem={line.scopeProblem} /> : null}
 
-                  {!line.active && DORMANT_ON_INSTALL.has(line.policy_type) ? (
+                  {!line.active && NO_WATCH_TIER_TYPES.has(line.policy_type) ? (
                     <p className="mt-1 mb-0 text-xs text-tertiary">{DORMANT_NOTE}</p>
                   ) : null}
                   {line.policy_type === 'webhook_check' ? (

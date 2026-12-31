@@ -26,6 +26,7 @@ export type GuardPolicyType =
   | 'permission_escalation'
   | 'green_contract'
   | 'branch_freshness'
+  | 'agent_allowlist'
   | 'require_evidence'
   | 'delegation_constraint'
   | 'role_constraint'

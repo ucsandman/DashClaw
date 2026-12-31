@@ -1,6 +1,6 @@
 # @dashclaw/mcp-server
 
-MCP server for [DashClaw](https://github.com/ucsandman/DashClaw) governance. Exposes 17 governance tools, 2 stdio-only support tools, and 3 read-only resources over [Model Context Protocol](https://modelcontextprotocol.io/): evaluate policy, record evidence, invoke registered capabilities, wait for approvals, and read the decision ledger. Works with Claude Code, Claude Desktop, Claude Managed Agents, and any MCP-compatible client.
+MCP server for [DashClaw](https://github.com/ucsandman/DashClaw) governance. Exposes governance tools, stdio-only support tools, and read-only resources over [Model Context Protocol](https://modelcontextprotocol.io/): evaluate policy, record evidence, invoke registered capabilities, wait for approvals, and read the decision ledger. Works with Claude Code, Claude Desktop, Claude Managed Agents, and any MCP-compatible client.
 
 The governance tools register only when `DASHCLAW_URL` and `DASHCLAW_API_KEY` are both set; without them the server registers nothing and warns on stderr if exactly one is present.
 
@@ -72,7 +72,7 @@ in the UI — Claude's connector flow requires OAuth, not headers:
 2. Paste `https://<your-instance>/api/mcp`.
 3. Claude discovers `/.well-known/oauth-protected-resource`, registers via DCR,
    and opens your DashClaw login + a consent screen.
-4. Authorize → the 17 governance tools appear, scoped to your workspace.
+4. Authorize → the governance tools appear, scoped to your workspace.
 
 Works on Free/Pro/Max/Team/Enterprise (Free is capped at one custom connector).
 The legacy `x-api-key` path (Managed Agents) is unchanged.
@@ -83,11 +83,11 @@ To also load the DashClaw **skills** (governance protocol + platform intelligenc
 in the Claude app: Customize → Plugins → "+" → Add marketplace →
 `github: ucsandman/DashClaw`, then install the `dashclaw` plugin.
 
-## Tools (17 governance + 2 stdio support)
+## Tools
 
 Grouped by domain. See [`src/tools.ts`](./src/tools.ts) for the canonical definitions.
 
-**Core governance (9)** — the guard / record / invoke loop plus discovery and session lifecycle.
+**Core governance** — the guard / record / invoke loop plus discovery and session lifecycle.
 
 | Tool | Description |
 |---|---|
@@ -118,20 +118,20 @@ at that claim, not by the earlier guard evaluation. If execution finishes but
 the outcome cannot be recorded, the tool reports unknown execution state and
 does not describe a retry as safe. Reconcile the external system first.
 
-**Retrospection (2)** — record assumptions; recent governed-action ledger.
+**Retrospection** — record assumptions; recent governed-action ledger.
 
 | Tool | Description |
 |---|---|
 | `dashclaw_assumption_record` | Record an unverified assumption underpinning an action |
 | `dashclaw_decisions_recent` | Recent governed-action ledger |
 
-**Agent identity (1)** — operator-approved pairing of an unidentified agent to a registered identity.
+**Agent identity** — operator-approved pairing of an unidentified agent to a registered identity.
 
 | Tool | Description |
 |---|---|
 | `dashclaw_pair` | Enroll agent identity: keypair locally, public key to /api/pairings |
 
-**Team Tasks (3)** — create a Team Task, append an inter-agent timeline event, update task status.
+**Team Tasks** — create a Team Task, append an inter-agent timeline event, update task status.
 
 | Tool | Description |
 |---|---|
@@ -139,14 +139,14 @@ does not describe a retry as safe. Reconcile the external system first.
 | `dashclaw_task_event` | Append one event to a Team Task timeline (delegation, reply, status, approval_needed, result, error, done) |
 | `dashclaw_task_update` | Update a Team Task: status transitions and stored transport session ids |
 
-**Plans (2)** — submit a preflight plan for one-card operator review and poll its review state. Preview and review responses are evidence; the live action is re-evaluated and any grant is consumed only by its execution claim.
+**Plans** — submit a preflight plan for one-card operator review and poll its review state. Preview and review responses are evidence; the live action is re-evaluated and any grant is consumed only by its execution claim.
 
 | Tool | Description |
 |---|---|
 | `dashclaw_plan_submit` | Submit an ordered step list for preflight review; approved steps become scoped, expiring grants consumed only by an execution claim |
 | `dashclaw_plan_status` | Check a submitted plan's overall and per-step verdict |
 
-### DashClaw-gated stdio tools (2)
+### DashClaw-gated stdio tools
 
 Registered by [`src/tools/index.ts`](./src/tools/index.ts) on the local stdio
 server only, gated on the same `DASHCLAW_URL` + `DASHCLAW_API_KEY` credentials
@@ -157,7 +157,7 @@ as the governance set:
 | `dashclaw_status` | Check DashClaw gate configuration and reachability |
 | `export_dashclaw_evidence` | Export local audit entries carrying DashClaw guard/evidence metadata |
 
-## Resources (3)
+## Resources
 
 | URI | Description |
 |---|---|
@@ -228,18 +228,19 @@ An AI assistant that installs this server for you can follow
 [Apache-2.0](./LICENSE). This package incorporates code from an upstream
 Apache-2.0 project — see [`NOTICE`](./NOTICE) for the attribution.
 
+## Building from source
+
+`lib/` is compiled from `src/` and is not committed. `npm run derive` at the repo
+root builds it, and so does `npm run build` in this directory. `npm pack` and
+`npm publish` run the build first, so a tarball always carries a complete `lib/`.
+
+Exported functions need explicit parameter and return types. The typecheck
+enforces this (`isolatedDeclarations`), which keeps the compiled output the same
+whether or not this package's own dependencies are installed.
+
 ## Releasing
 
-After bumping `version` in `mcp-server/package.json`, run from the repo root:
-
-```bash
-npm run release:mcp
-```
-
-One command does everything, and re-running is always safe (already-published steps are skipped):
-
-1. Syncs `server.json` versions to `package.json` (commit the change if it edits the file).
-2. Publishes to npm — your browser opens for the security-key 2FA prompt.
-3. Publishes to the official MCP Registry via `mcp-publisher` — if the saved GitHub token expired, it re-runs the device-flow login (enter the printed code at github.com/login/device) and retries.
-
-Prereqs (one-time): `npm login`, and the official `mcp-publisher` binary from [modelcontextprotocol/registry releases](https://github.com/modelcontextprotocol/registry/releases) — **never** `npm i -g mcp-publisher`, that name is squatted by an unrelated package.
+There is no version to bump. `package.json` and `server.json` hold a placeholder
+on `main`. A merge that changes this package cuts a tagged release commit with
+the real version, and the `release-mcp-server` workflow publishes that version to
+npm and to the official MCP Registry.

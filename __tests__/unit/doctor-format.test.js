@@ -1,5 +1,6 @@
 // __tests__/unit/doctor-format.test.js
 import { describe, expect, it } from 'vitest';
+import { CATEGORY_ORDER } from '@/lib/doctor/categories.mjs';
 import { formatDoctorResult, formatFixResult, formatManualSummary } from '@/lib/doctor/format.mjs';
 
 const sample = {
@@ -26,6 +27,14 @@ describe('formatDoctorResult', () => {
     expect(output).toContain('Database');
     expect(output).toContain('Configuration');
     expect(output).toContain('Auth');
+  });
+
+  it('prints a check from every category the engine runs', () => {
+    const checks = CATEGORY_ORDER.map((category) => ({
+      id: category, category, status: 'pass', title: `check in ${category}`, message: 'OK', fix: null,
+    }));
+    const output = formatDoctorResult({ ...sample, checks }, { json: false });
+    for (const { title } of checks) expect(output).toContain(title);
   });
 
   it('includes summary line', () => {

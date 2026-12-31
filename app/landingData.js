@@ -5,6 +5,8 @@
  * a new export (an unrendered export here ships nothing).
  */
 
+import counts from './lib/derived/counts.json';
+
 export const frameworkQuickstarts = [
   {
     id: 'mcp',
@@ -24,7 +26,7 @@ export const frameworkQuickstarts = [
     }
   }
 }
-// 17 governance tools + 3 resources
+// ${counts.mcp.tools} governance tools + ${counts.mcp.resources} resources
 // No SDK. No code changes.`
   },
   {

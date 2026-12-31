@@ -39,7 +39,7 @@ matcher = "Bash|apply_patch|Edit|Write|MultiEdit"
 [[hooks.PreToolUse.hooks]]
 type = "command"
 command = "python /Users/<you>/.codex/hooks/dashclaw/dashclaw_pretool.py"
-timeoutSec = 3600
+timeout = 3600
 
 [[hooks.PostToolUse]]
 matcher = "Bash|apply_patch|Edit|Write|MultiEdit"
@@ -224,13 +224,6 @@ DashClaw's require_approval guard decisions are resolved through the pre-tool
 hook before the host tool runs. The hook waits for the operator and claims the
 exact action before releasing the tool. The dashclaw_wait_for_approval MCP tool
 is also available for cooperative agent-driven workflows.
-
-### Session transcripts
-Codex writes session rollouts to ~/.codex/sessions/rollout-<ts>-<uuid>.jsonl.
-Backfill them for analytics with:
-
-  dashclaw code ingest-codex --dry-run        # preview
-  dashclaw code ingest-codex                  # write to ~/.dashclaw/codex-sessions/
 
 ### Backing out
 Delete the managed block between the # >>> dashclaw start / # <<< dashclaw end

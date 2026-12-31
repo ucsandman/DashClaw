@@ -1,0 +1,149 @@
+# Builds the server bundle that lets `npx dashclaw up` start without installing
+# or building anything, and attaches it to the GitHub Release of a v* tag:
+#
+#   dashclaw-server-<version>.tgz          one file for Windows, macOS and Linux
+#   dashclaw-server-<version>.tgz.sha256   its checksum, which the CLI checks
+#
+# release-on-merge.yml starts it on the new tag, right after it created the
+# GitHub Release. To build a bundle that is missing: Actions, prebuilt-server,
+# Run workflow, and choose the v* tag instead of main. A bundle that a release
+# already has is never replaced. Until a release has one, `dashclaw up` builds
+# the server from source, which takes minutes instead of seconds.
+#
+# No job that installs or builds a package can write to the repository, and the
+# job that can write runs no code from it (workflow-duties.test.js).
+
+name: prebuilt-server
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prebuilt-server-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Release commit is reproducible
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          path: .trusted
+          persist-credentials: false
+      - uses: ./.trusted/.github/actions/verify-release
+        with:
+          units: platform
+
+  build:
+    name: Build the bundle and run it on Linux
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: dashclaw
+          POSTGRES_PASSWORD: dashclaw
+          POSTGRES_DB: dashclaw
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U dashclaw -d dashclaw"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      # The release commit holds every derived file and the real version numbers.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - name: Install
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Build the bundle
+        run: node scripts/prebuilt/build.mjs --out "$RUNNER_TEMP/prebuilt"
+      - name: Run the bundle against a fresh database
+        run: |
+          node scripts/prebuilt/smoke.mjs \
+            --bundle "$RUNNER_TEMP"/prebuilt/dashclaw-server-*.tgz \
+            --database-url postgresql://dashclaw:dashclaw@127.0.0.1:5432/dashclaw
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: prebuilt-server
+          path: |
+            ${{ runner.temp }}/prebuilt/dashclaw-server-*.tgz
+            ${{ runner.temp }}/prebuilt/dashclaw-server-*.tgz.sha256
+          if-no-files-found: error
+          retention-days: 7
+
+  # One bundle serves every platform, so prove it starts on the two it was not
+  # built on. No database here: setup must fail cleanly on the connection and
+  # the server must still serve its pages and static files.
+  smoke:
+    name: Start the bundle on ${{ matrix.os }}
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/prebuilt
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: prebuilt-server
+          path: prebuilt
+      - name: Start the bundle on this platform
+        shell: bash
+        run: node scripts/prebuilt/smoke.mjs --bundle prebuilt/dashclaw-server-*.tgz
+
+  attach:
+    name: Attach it to the GitHub Release
+    needs: [build, smoke]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # upload two files to the release of this tag
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: prebuilt-server
+          path: prebuilt
+      - name: Checksum matches the archive
+        working-directory: prebuilt
+        run: sha256sum --check dashclaw-server-*.tgz.sha256
+      - name: Attach the bundle
+        # Checksum first: the CLI looks for the archive, so by the time the
+        # archive is there its checksum already is. A checksum without its
+        # archive is what an interrupted run leaves, and may be replaced.
+        run: |
+          set -euo pipefail
+          if gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name' | grep -Eq '^dashclaw-server-.*\.tgz$'; then
+            echo "The release $GITHUB_REF_NAME already has its server bundle. Nothing was replaced."
+            exit 0
+          fi
+          gh release upload "$GITHUB_REF_NAME" prebuilt/dashclaw-server-*.tgz.sha256 --clobber
+          gh release upload "$GITHUB_REF_NAME" prebuilt/dashclaw-server-*.tgz

@@ -647,7 +647,7 @@ function standinAnswer(stdout) {
 function openclawApprovalCommands(output) {
   // eslint-disable-next-line no-control-regex
   const lines = output.replace(/\u001b\[[0-9;]*m/g, '').split(/\r?\n/).map((l) => l.trim());
-  const direct = lines.find((l) => /^openclaw plugins install npm:@dashclaw\/openclaw-plugin@[\w.-]+ --force --accept-capabilities$/.test(l));
+  const direct = lines.find((l) => /^openclaw plugins install npm:@dashclaw\/openclaw-plugin(@[\w.-]+)? --force --accept-capabilities$/.test(l));
   if (direct) return [direct];
   const pack = lines.find((l) => /^npm pack @dashclaw\/openclaw-plugin@[\w.-]+$/.test(l));
   const install = lines.find((l) => /^openclaw plugins install \.\/dashclaw-openclaw-plugin-[\w.-]+\.tgz --force --accept-capabilities$/.test(l));

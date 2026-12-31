@@ -3,6 +3,7 @@ import { getSql } from '../../lib/db';
 import { getOrgId, getOrgRole, getUserId } from '../../lib/org';
 import { logActivity } from '../../lib/audit';
 import { isValidWebhookUrl } from '../../lib/validate.js';
+import { WEBHOOK_EVENT_TYPES } from '../../lib/webhook-event-types';
 import {
   listWebhooksByOrg,
   insertWebhook,
@@ -14,11 +15,7 @@ import crypto from 'crypto';
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
-const VALID_EVENT_TYPES = [
-  'all', 'autonomy_spike', 'high_impact_low_oversight', 'repeated_failures',
-  'stale_loop', 'assumption_drift', 'stale_assumption', 'stale_running_action',
-  'approval_pending', 'approval_granted', 'approval_denied'
-];
+const VALID_EVENT_TYPES = WEBHOOK_EVENT_TYPES.map((event) => event.value);
 
 // GET /api/webhooks - List webhooks for org (all members)
 export async function GET(request: Request) {

@@ -47,7 +47,6 @@ import { parse as parseToml } from 'smol-toml';
 
 import { autoTrustHooks } from './trust.js';
 import {
-  HOOK_SHIM,
   NODE_GUARD_NOTE,
   buildHookEnv,
   downloadHooksBundle,
@@ -93,7 +92,11 @@ const HOOK_FILES = [
   // policy's blocked_tools into deny rules at session start (see
   // hooks/README.md). Wired the same way as the liveness probe above.
   'dashclaw_scope_sync.py',
-  HOOK_SHIM,
+  // Starts the others, and checks the call itself where Python is missing.
+  'run_hook.cjs',
+  // Not wired as a hook. The pretool and posttool scripts import it, and without
+  // it they skip database containment.
+  'dashclaw_db_containment.py',
 ];
 const HOOK_INTEL_DIR = 'dashclaw_agent_intel';
 
@@ -682,6 +685,13 @@ export async function installCodex({
 
   if (checkout && !existsSync(mcpServerPath)) {
     throw new Error(`MCP server entrypoint missing: ${mcpServerPath}`);
+  }
+  // The entrypoint imports lib/, which is built from src and not committed.
+  const mcpLibPath = checkout ? join(repoRoot, 'mcp-server', 'lib', 'index.js') : null;
+  if (checkout && !existsSync(mcpLibPath)) {
+    throw new Error(
+      `MCP server is not built: ${mcpLibPath} is missing. Run \`npm run derive\` in ${repoRoot}, then re-run the install.`,
+    );
   }
   if (checkout && includeNotify && !existsSync(dashclawCliPath)) {
     throw new Error(`dashclaw CLI not found at ${dashclawCliPath} — can't wire notify`);

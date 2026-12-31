@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import PublicNavbar from './components/PublicNavbar';
 import PublicFooter from './components/PublicFooter';
+import counts from './lib/derived/counts.json';
 import InlineCopyCommand from './components/InlineCopyCommand';
 import GuardPlayground from './components/GuardPlayground';
 import LiveDemo from './components/LiveDemo';
@@ -477,8 +478,8 @@ export default function LandingPage() {
               </h2>
               <p className="mt-3 text-text-secondary leading-relaxed">
                 Installers wire supported Claude Code, Codex, and Hermes hook
-                events. OpenClaw has a gateway plugin. The MCP server exposes
-                17 tools and 3 resources to MCP clients, which still need to call them
+                events. OpenClaw has a gateway plugin. The MCP server exposes{' '}
+                {counts.mcp.tools} tools and {counts.mcp.resources} resources to MCP clients, which still need to call them
                 and honor the result. Custom runtimes can use the Node or Python SDK.
               </p>
             </div>

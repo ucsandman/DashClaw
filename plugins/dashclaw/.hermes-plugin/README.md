@@ -114,5 +114,5 @@ All caches are session-scoped and harmless to delete.
 - `hermes_config_snippet.yaml` — shell-hook declarations appended to `~/.hermes/config.yaml`.
 - `../skills/` — shared skill directories (also used by Codex).
 - `../.mcp.json` — MCP server wiring (shared).
-- `../../.hermes/hooks/` — the eight Python hook adapters (project-local, gated by `HERMES_ENABLE_PROJECT_PLUGINS=true`).
-- `../../scripts/install-hermes-plugin.{ps1,sh}` — one-shot installer.
+- `../../../.hermes/hooks/` — the Python hook adapters (project-local, gated by `HERMES_ENABLE_PROJECT_PLUGINS=true`).
+- `../../../scripts/install-hermes-plugin.ps1` and `../../../scripts/install-hermes-plugin.sh` — one-shot installer.

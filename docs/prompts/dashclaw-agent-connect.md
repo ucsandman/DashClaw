@@ -106,16 +106,11 @@ High-level flow:
 3. User clicks approve (or bulk approves pending pairings in `/identities`).
 4. DashClaw stores the public key, and the agent's signed actions become `verified`.
 
-Node example (private JWK in memory).
-
-> **Important:** `createPairingFromPrivateJwk` and `waitForPairing` currently exist
-> **only** on the `dashclaw/legacy` surface — they are not yet on the canonical
-> `dashclaw` import. `dashclaw/legacy` is **deprecated** (removed in v5.0.0), so these
-> pairing methods must be promoted to the canonical SDK before then; until they are,
-> pairing flows require the legacy subpath:
+Node example (private JWK in memory). In Python, `create_pairing_from_private_jwk()` does the same in one call.
 
 ```js
-import { DashClaw } from 'dashclaw/legacy';
+import { createPublicKey } from 'node:crypto';
+import { DashClaw } from 'dashclaw';
 
 const claw = new DashClaw({
   baseUrl: process.env.DASHCLAW_BASE_URL,
@@ -123,8 +118,9 @@ const claw = new DashClaw({
   agentId: process.env.DASHCLAW_AGENT_ID,
 });
 
-// privateKeyJwk: the agent's RSA private key (JWK)
-const { pairing, pairing_url } = await claw.createPairingFromPrivateJwk(privateKeyJwk);
+// privateKeyJwk: the agent's RSA private key (JWK). Only its public half leaves the process.
+const publicKeyPem = String(createPublicKey({ key: privateKeyJwk, format: 'jwk' }).export({ type: 'spki', format: 'pem' }));
+const { pairing, pairing_url } = await claw.createPairing(publicKeyPem);
 console.log('Approve this agent:', pairing_url);
 await claw.waitForPairing(pairing.id);
 ```

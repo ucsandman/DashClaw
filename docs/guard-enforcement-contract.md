@@ -3,7 +3,7 @@
 > A trust spine that fails open isn't a trust spine. This document is the
 > canonical reference for how the guard behaves when things go wrong:
 > degradation, deadlines, unreachable instances, blind retries, and the org
-> kill switch. Shipped by the Organ 3 program (v4.20.0).
+> kill switch. Added in v4.20.0 by the Organ 3 program.
 
 The guard evaluation engine (`app/lib/guard.ts` `evaluateGuard`) is the single
 chokepoint every governed surface flows through — the Claude Code hooks, the
@@ -17,7 +17,7 @@ When the guard **cannot complete** an evaluation, it no longer defaults to
 
 | Priority | Source | Values |
 |---|---|---|
-| 1 | Per-policy override (`rules.on_timeout` for `webhook_check`, `rules.fallback` for `semantic_check`) | `allow` \| `block` \| `require_approval` |
+| 1 | Per-policy override (`rules.on_timeout` for `webhook_check`) | `allow` \| `block` \| `require_approval` |
 | 2 | `DASHCLAW_GUARD_FALLBACK` env var (global) | `allow` \| `block` \| `require_approval` |
 | 3 | Built-in default | **`require_approval`** (fail closed) |
 
@@ -26,10 +26,6 @@ Degradation sites covered:
 - **Webhook timeout/failure** (`webhook_check` policies): a failed or
   timed-out customer webhook resolves through the contract. `on_timeout:
   "require_approval"` is honored; the old implicit fail-open default is gone.
-- **Semantic LLM failure** (`semantic_check` policies): an LLM call that
-  returns nothing resolves through the contract. The *missing-key* behavior is
-  unchanged — no `GUARD_LLM_KEY`/`OPENAI_API_KEY` configured still yields
-  `require_approval` with an explanatory reason.
 - **Evaluation deadline exceeded** (below).
 
 `DASHCLAW_GUARD_FALLBACK=allow` is the self-hoster escape hatch that restores

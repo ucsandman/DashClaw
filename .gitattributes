@@ -1,33 +1,6 @@
-# Enforce LF line endings for generated artifacts to prevent cross-platform drift.
-docs/api-inventory.json text eol=lf
-docs/api-inventory.md text eol=lf
-docs/openapi/critical-stable.openapi.json text eol=lf
-
-# Hook sources are zipped verbatim into public/downloads/dashclaw-claude-code-hooks.zip
-# by scripts/refresh-bundles.mjs. A CRLF checkout makes every refresh rewrite the zip,
-# so the bundle flaps modified-but-unstaged and silently blocks pulls/pushes. Pin LF.
-hooks/**/*.py text eol=lf
-# Their mirrors in the plugin are compared with them byte for byte, and zipped too.
-plugins/dashclaw/hooks/**/*.py text eol=lf
-
-# >>> living-merge (managed: generated projections) >>>
-# Generated from scripts/living-merge/manifest.ts — do not edit by hand.
-# These paths are projections of source: never hand-merged, always regenerated.
-public/downloads/dashclaw-governance.zip merge=regenerate
-public/downloads/dashclaw-governance.zip.manifest merge=regenerate
-public/downloads/dashclaw-governance-plugin.zip merge=regenerate
-public/downloads/dashclaw-governance-plugin.zip.manifest merge=regenerate
-public/downloads/dashclaw-claude-code-hooks.zip merge=regenerate
-public/downloads/dashclaw-claude-code-hooks.zip.manifest merge=regenerate
-plugins/dashclaw/skills/dashclaw-governance/** merge=regenerate
-plugins/dashclaw/hooks/dashclaw_pretool.py merge=regenerate
-plugins/dashclaw/hooks/dashclaw_posttool.py merge=regenerate
-plugins/dashclaw/hooks/dashclaw_stop.py merge=regenerate
-plugins/dashclaw/hooks/enforcement_liveness_probe.py merge=regenerate
-plugins/dashclaw/hooks/dashclaw_scope_sync.py merge=regenerate
-plugins/dashclaw/hooks/dashclaw_agent_intel/** merge=regenerate
-docs/api-inventory.json merge=regenerate
-docs/api-inventory.md merge=regenerate
-docs/openapi/critical-stable.openapi.json merge=regenerate
-# <<< living-merge <<<
+# Everything under these two trees goes into a download zip byte for byte, and a
+# bundle must have the same bytes when built on Windows and on Linux. Check the
+# text files out with LF everywhere. text=auto leaves binary files (png) alone.
+hooks/** text=auto eol=lf
+plugins/dashclaw/** text=auto eol=lf
 .claude/workflows/*.js text eol=lf

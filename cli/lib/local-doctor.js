@@ -129,7 +129,7 @@ async function checkMcpLibStale(ctx) {
       libNewest === null
         ? 'mcp-server/lib is missing — the MCP server cannot serve current tools'
         : 'mcp-server/lib is older than mcp-server/src — served tools are stale',
-      { type: 'auto', description: 'Rebuild mcp-server (npm run build in mcp-server/)', action: 'rebuild_mcp_lib' },
+      { type: 'auto', description: 'Rebuild mcp-server/lib (npm run derive in the repo root)', action: 'rebuild_mcp_lib' },
     );
   }
   return check('local_mcp_lib_stale', 'local-repo', 'pass', 'Compiled mcp-server lib', 'lib is newer than src');
@@ -293,6 +293,10 @@ async function checkCliShimStale(ctx) {
   }
   if (result.notFound || result.code !== 0) {
     return check('local_cli_shim_stale', 'local-machine', 'pass', 'Global CLI shim', 'No global dashclaw shim on PATH');
+  }
+  // A source checkout without enough git history has no real version to compare.
+  if (ctx.cliVersion.endsWith('-dev')) {
+    return check('local_cli_shim_stale', 'local-machine', 'pass', 'Global CLI shim', 'This CLI runs from source with no release version, so the comparison was skipped');
   }
   const found = (result.stdout.match(/\d+\.\d+\.\d+/) || [])[0];
   if (!found) {
@@ -497,14 +501,21 @@ export async function runLocalChecks(ctx) {
 
 const LOCAL_FIX_HANDLERS = {
   rebuild_mcp_lib: async (ctx) => {
-    const result = await ctx.exec('npm', ['run', 'build'], {
-      cwd: join(ctx.repoRoot, 'mcp-server'),
+    // lib is a derived output. derive compiles it with the root TypeScript, so
+    // mcp-server/node_modules is not needed.
+    const result = await ctx.exec('npm', ['run', 'derive'], {
+      cwd: ctx.repoRoot,
       shell: ctx.platform === 'win32',
       timeout: 300_000,
     });
-    return result.code === 0
-      ? { applied: true, description: 'Rebuilt mcp-server/lib from src' }
-      : { applied: false, description: `mcp-server build failed: ${(result.stderr || result.stdout).slice(0, 200)}` };
+    if (result.code !== 0) {
+      return { applied: false, description: `npm run derive failed: ${(result.stderr || result.stdout).slice(0, 200)}` };
+    }
+    // Without TypeScript, derive keeps the existing lib and still exits 0.
+    if (/typescript is not installed/.test(`${result.stdout}${result.stderr}`)) {
+      return { applied: false, description: 'mcp-server/lib was not rebuilt because TypeScript is missing. Run npm ci in the repo root, then npm run derive' };
+    }
+    return { applied: true, description: 'Rebuilt mcp-server/lib from src (npm run derive)' };
   },
   restore_gitattributes: async (ctx) => {
     const result = await ctx.exec('git', ['checkout', '--', '.gitattributes'], { cwd: ctx.repoRoot });

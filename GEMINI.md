@@ -315,8 +315,8 @@ transparent in its governance model
 
 Behavioral rules (explain before acting, don't confirm the story I want, verify current model ids) live in the global `~/.gemini/GEMINI.md`. DashClaw-specific operational gates:
 
-- **Before reporting done, run and read:** `npm run lint`, `npm run typecheck`, `npx vitest run` (full suite), `npx next build`. CI also gates `contracts:check`, `openapi:check`, `api:inventory:check`, `route-sql:check`, `version:check`.
-- **Versions:** one shared version across `package.json`, `sdk/package.json`, `sdk-python/pyproject.toml`; bump with `npm run version:set <x.y.z>` — never hardcode (`version:check` fails the build).
+- **Before reporting done, run and read:** `npm run lint`, `npm run typecheck`, `npx vitest run` (full suite), `npx next build`. Before the tests, CI also gates the derived files (`npm run derive && npm run derive:check`), `npm run invariants` and `node scripts/security-scan.js`.
+- **Versions:** computed from git history (see `release.json`); manifests on `main` hold the placeholder `0.0.0-dev`. Never bump or hardcode one (`version:check` fails the build). See [how releases work](docs/releases/how-releases-work.md).
 - **No direct SQL in `app/api/**/route.js`** — use `app/lib/repositories/*.repository.js`.
 - **Model/provider drift:** update `app/lib/providers/providerRegistry.ts` and run `npm run pricing:refresh`; never hardcode model ids/prices; verify current ids.
 - **Design:** read `.impeccable.md` before any UI/copy change; never hardcode hex — use the tokens in `app/globals.css` and the Tailwind theme.

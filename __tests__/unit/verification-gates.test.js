@@ -8,7 +8,9 @@ describe('release verification gates', () => {
     const workflow = read('.github/workflows/ci.yml');
 
     expect(workflow).toContain('run: npm run typecheck');
-    expect(workflow).toContain('run: npm run scripts:check-syntax');
+    // Script syntax runs inside the one invariants runner now.
+    expect(workflow).toContain('run: npm run invariants');
+    expect(read('scripts/check-invariants.mjs')).toContain('scripts:check-syntax');
     expect(workflow).toContain('run: npm test --prefix cli');
     expect(workflow).toContain('run: npm test --prefix mcp-server');
     expect(workflow).toContain('run: npm run typecheck --prefix mcp-server');

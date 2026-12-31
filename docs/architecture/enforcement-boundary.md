@@ -116,7 +116,7 @@ The honest framing, everywhere the product speaks:
 - **Software can raise the cost of self-disable; it cannot remove the
   capability.** The shipped mitigation is a control-plane `protected_path`
   policy over the hook files and harness settings — `block`, stamped
-  `rules.ungrantable: true` so no standing grant can downgrade it (v5.8.0).
+  `rules.ungrantable: true` so no standing grant can downgrade it (since v5.8.0).
   That turns self-disable from a silent act into a blocked, logged one. It is
   still the governor guarding its own off switch, and the copy must say so.
 - **A real boundary requires a privilege the agent does not hold.** Run the
@@ -163,7 +163,7 @@ fire, or Desktop adds a tool-middleware API). Until then, proposals to "force
 Desktop through DashClaw" resolve to the two shipped paths: the cooperative
 connector + governance skill, or capability registration.
 
-## Evidence-graded intent (added v4.63.0, extends — does not supersede — the table)
+## Evidence-graded intent (added in v4.63.0, extends — does not supersede — the table)
 
 The table above is about the *execution* channel: can DashClaw stop the act.
 There is a second, orthogonal channel: the *intent* channel — is what guard

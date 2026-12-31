@@ -137,5 +137,6 @@ the active/inactive toggle to disable the ones you no longer want.
 | Plugin bundle (Claude/Codex/Hermes) | 2.16.0 | **3.0.0** |
 | CLI (`@dashclaw/cli`) | 0.7.6 | **0.8.0** |
 
-The platform and both SDKs share one version by design; the plugin bundle and CLI
-keep their own (enforced by `npm run version:sync:check`).
+At v5.0.0 the platform and both SDKs shared one version, and the plugin bundle and CLI
+kept their own. Since then every unit is numbered separately and its version is computed
+from history: see [How releases work](how-releases-work.md).

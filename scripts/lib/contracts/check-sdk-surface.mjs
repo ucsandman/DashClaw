@@ -8,16 +8,6 @@ async function readJson(rootDir, relativePath) {
   return JSON.parse(raw);
 }
 
-async function readPythonVersion(rootDir) {
-  const pyprojectPath = path.join(rootDir, 'sdk-python', 'pyproject.toml');
-  const raw = await fs.readFile(pyprojectPath, 'utf8');
-  const match = raw.match(/^version\s*=\s*"([^"]+)"/m);
-  if (!match) {
-    throw new Error('Could not determine Python SDK version from sdk-python/pyproject.toml');
-  }
-  return match[1];
-}
-
 async function readPythonMethods(rootDir) {
   const clientPath = path.join(rootDir, 'sdk-python', 'dashclaw', 'client.py');
   const raw = await fs.readFile(clientPath, 'utf8');
@@ -62,7 +52,6 @@ function discoverNodeMethods() {
 }
 
 export async function discoverSdkSurface(rootDir) {
-  const nodePackage = await readJson(rootDir, 'sdk/package.json');
   const publicSurface = await readJson(rootDir, 'contracts/sdk/public-surface.json');
   const pythonMethodList = await readPythonMethods(rootDir);
   const pythonDomains = getPythonDomains(publicSurface);
@@ -76,15 +65,12 @@ export async function discoverSdkSurface(rootDir) {
   return {
     nodeMethods: discoverNodeMethods(),
     pythonMethods,
-    nodeVersion: nodePackage.version,
-    pythonVersion: await readPythonVersion(rootDir),
   };
 }
 
 export async function checkSdkSurface(contracts, discoveredSurface = null) {
   const findings = [];
   const publicSurface = contracts.sdk['public-surface'];
-  const releasePlan = contracts.sdk['release-plan'];
   const discovered = discoveredSurface || await discoverSdkSurface(process.cwd());
 
   for (const method of publicSurface.node?.required_methods || []) {
@@ -100,7 +86,7 @@ export async function checkSdkSurface(contracts, discoveredSurface = null) {
     if (!(publicSurface.node?.required_methods || []).includes(method)) {
       findings.push({
         code: 'undeclared_node_sdk_method',
-        message: `Node SDK execution.capabilities exposes undeclared public method "${method}". Update contracts/sdk/public-surface.json and contracts/sdk/release-plan.json.`,
+        message: `Node SDK execution.capabilities exposes undeclared public method "${method}". Update contracts/sdk/public-surface.json.`,
       });
     }
   }
@@ -125,24 +111,10 @@ export async function checkSdkSurface(contracts, discoveredSurface = null) {
       if (!(domain?.required_methods || []).includes(method)) {
         findings.push({
           code: 'undeclared_python_sdk_method',
-          message: `Python SDK ${canonicalRoot} exposes undeclared public method "${method}". Update contracts/sdk/public-surface.json and contracts/sdk/release-plan.json.`,
+          message: `Python SDK ${canonicalRoot} exposes undeclared public method "${method}". Update contracts/sdk/public-surface.json.`,
         });
       }
     }
-  }
-
-  if (releasePlan.node?.current_version !== discovered.nodeVersion) {
-    findings.push({
-      code: 'node_release_plan_version_mismatch',
-      message: `Node SDK release plan version ${releasePlan.node?.current_version} does not match sdk/package.json version ${discovered.nodeVersion}`,
-    });
-  }
-
-  if (releasePlan.python?.current_version !== discovered.pythonVersion) {
-    findings.push({
-      code: 'python_release_plan_version_mismatch',
-      message: `Python SDK release plan version ${releasePlan.python?.current_version} does not match sdk-python/pyproject.toml version ${discovered.pythonVersion}`,
-    });
   }
 
   return {

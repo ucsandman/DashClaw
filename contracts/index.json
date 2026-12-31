@@ -19,7 +19,6 @@
     "runtime-migration": "contracts/setup/runtime-migration.json"
   },
   "sdk": {
-    "public-surface": "contracts/sdk/public-surface.json",
-    "release-plan": "contracts/sdk/release-plan.json"
+    "public-surface": "contracts/sdk/public-surface.json"
   }
 }

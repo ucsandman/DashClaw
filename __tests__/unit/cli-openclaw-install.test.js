@@ -681,6 +681,13 @@ describe('installOpenclaw', () => {
       envPath, run, preflightImpl: async () => {}, logger: { info() {}, warn() {} },
     });
     expect(calls).toContain('plugins install npm:@dashclaw/openclaw-plugin@1.6.2');
+
+    // Without a version: npm's newest, like the command in every guide.
+    await installOpenclaw({
+      baseUrl: 'https://dc.example.com', apiKey: 'k', agentId: 'a',
+      envPath, run, preflightImpl: async () => {}, logger: { info() {}, warn() {} },
+    });
+    expect(calls).toContain('plugins install npm:@dashclaw/openclaw-plugin');
   });
 
   it('fails verification when plugins enable exited 0 without enabling anything', async () => {

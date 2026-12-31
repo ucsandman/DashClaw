@@ -1,13 +1,19 @@
 /** @type {import('next').NextConfig} */
 
-// Single source of truth for displayed version strings. Each entry derives
-// from its package's authoritative manifest so a version bump never requires
-// hand-editing UI copy. NEVER hardcode versions in app/ — read from these.
+// Single source of truth for displayed version strings: the release resolver
+// (scripts/release/lib/versions.cjs), which reads release/stamp.json in a
+// release tree and computes from git history otherwise. NEVER hardcode versions
+// in app/, and never read one from a package manifest — read from these.
 // SDK install copy carries no version label on purpose: SDKs republish only on
 // SDK source change, so the repo manifest version routinely runs ahead of what
 // npm/PyPI actually serve (marketing-site truth audit, 2026-08-06).
 
 const { buildSecurityHeaderRules } = require('./app/lib/next-config-headers.cjs');
+// No manifest on main carries a real version. Every version shown or reported
+// by the app comes from this one resolver (release stamp, else git history).
+const { resolveVersions } = require('./scripts/release/lib/versions.cjs');
+
+const VERSIONS = resolveVersions(__dirname).versions;
 
 const nextConfig = {
   // `standalone` serves the Docker/self-host path. On Vercel it must be OFF:
@@ -23,10 +29,12 @@ const nextConfig = {
   // dev/build run.
   outputFileTracingRoot: __dirname,
   env: {
-    // Platform version — surfaced in the Sidebar build stamp.
-    NEXT_PUBLIC_DASHCLAW_VERSION: require('./package.json').version,
-    // Plugin bundle manifest version — surfaced in /downloads bundle description.
-    NEXT_PUBLIC_PLUGIN_MANIFEST_VERSION: require('./plugins/dashclaw/.claude-plugin/plugin.json').version,
+    // Platform version — surfaced in the Sidebar build stamp and /api/health.
+    NEXT_PUBLIC_DASHCLAW_VERSION: VERSIONS.platform,
+    // Plugin bundle version — surfaced in /downloads bundle description.
+    NEXT_PUBLIC_PLUGIN_MANIFEST_VERSION: VERSIONS.plugin,
+    // MCP server version — reported by the remote MCP endpoint (/api/mcp).
+    DASHCLAW_MCP_SERVER_VERSION: VERSIONS.mcp,
   },
   images: {
     remotePatterns: [

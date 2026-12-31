@@ -8,7 +8,7 @@ context from the stored literal with the real hook code and compares.
 
 If this fails after a change to the hook's classification, the pages would be
 showing a verdict the hook no longer leads to. Run `npm run stops:generate`,
-read the diff of the generated files, and commit it.
+read the diff of hook-contexts.generated.json, and commit it.
 """
 
 import json
@@ -20,7 +20,7 @@ import unittest
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 _HELPER = os.path.join(_REPO_ROOT, "scripts", "stops", "hook_contexts.py")
 _STORED = os.path.join(_REPO_ROOT, "app", "lib", "stops", "hook-contexts.generated.json")
-_REGENERATE = "Run `npm run stops:generate` and commit the result."
+_REGENERATE = "Run `npm run stops:generate` and commit hook-contexts.generated.json."
 
 
 def _load_stored():

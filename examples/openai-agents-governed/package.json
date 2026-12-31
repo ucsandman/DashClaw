@@ -1,6 +1,7 @@
 {
   "name": "openai-agents-governed",
   "version": "1.0.0",
+  "private": true,
   "description": "DashClaw + OpenAI Agents SDK: PII Cleanup Agent with Human-in-the-Loop",
   "type": "module",
   "scripts": {

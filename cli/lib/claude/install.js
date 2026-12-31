@@ -125,10 +125,29 @@ function requireRunnableHooks(python, hooksDir) {
 // Preflight
 // ---------------------------------------------------------------------------
 
+const PREFLIGHT_ATTEMPTS = 3;
+const PREFLIGHT_TIMEOUT_MS = 8000;
+
+/**
+ * GET with a second and third try when the instance is slow to answer. A new
+ * instance on a busy machine can miss one 8 second window and answer the next
+ * request at once. Only a timeout is tried again: a refused connection or an
+ * unknown host fails straight away, as before.
+ */
+async function fetchPatiently(fetchImpl, url, init = {}) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await fetchImpl(url, { ...init, signal: AbortSignal.timeout(PREFLIGHT_TIMEOUT_MS) });
+    } catch (err) {
+      if (err.name !== 'TimeoutError' || attempt >= PREFLIGHT_ATTEMPTS) throw err;
+    }
+  }
+}
+
 export async function preflight(endpoint, apiKey, { fetchImpl = fetch } = {}) {
   let health;
   try {
-    health = await fetchImpl(`${endpoint}/api/health`, { signal: AbortSignal.timeout(8000) });
+    health = await fetchPatiently(fetchImpl, `${endpoint}/api/health`);
   } catch (err) {
     throw new Error(
       `Could not reach ${endpoint}/api/health (${err.cause?.code || err.name}). ` +
@@ -139,9 +158,8 @@ export async function preflight(endpoint, apiKey, { fetchImpl = fetch } = {}) {
     throw new Error(`${endpoint}/api/health returned HTTP ${health.status} — the instance is unhealthy.`);
   }
 
-  const authed = await fetchImpl(`${endpoint}/api/actions?limit=1`, {
+  const authed = await fetchPatiently(fetchImpl, `${endpoint}/api/actions?limit=1`, {
     headers: { 'x-api-key': apiKey },
-    signal: AbortSignal.timeout(8000),
   }).catch((err) => {
     throw new Error(`Authenticated preflight to ${endpoint} failed (${err.name}).`);
   });
@@ -197,7 +215,10 @@ function copyHooksFromRepo(hooksSrc, hooksDst, { python }) {
 export async function downloadHooksBundle(endpoint, hooksDst, { python, fetchImpl = fetch }) {
   const res = await fetchImpl(`${endpoint}${HOOKS_BUNDLE_PATH}`, { signal: AbortSignal.timeout(30_000) });
   if (!res.ok) {
-    throw new Error(`Hook bundle download failed (HTTP ${res.status} from ${HOOKS_BUNDLE_PATH}).`);
+    const hint = res.status === 404
+      ? ' If this instance runs from a source checkout, run `npm run derive` in its repo root, then retry.'
+      : '';
+    throw new Error(`Hook bundle download failed (HTTP ${res.status} from ${HOOKS_BUNDLE_PATH}).${hint}`);
   }
   const buf = Buffer.from(await res.arrayBuffer());
   const workDir = mkdtempSync(join(tmpdir(), 'dashclaw-hooks-'));

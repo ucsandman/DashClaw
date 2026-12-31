@@ -70,6 +70,26 @@ function makeDeps(overrides = {}) {
 }
 
 describe('runUp — full pipeline', () => {
+  test('a source build keeps expecting the version it was built with', async () => {
+    const baseDir = tempBase();
+    const sourceDir = tempBase();
+    const setVersion = (version) =>
+      writeFileSync(join(sourceDir, 'package.json'), JSON.stringify({ version }));
+    setVersion('1.2.3');
+
+    const expected = [];
+    const { deps } = makeDeps({
+      waitForHealth: async ({ expectedVersion }) => { expected.push(expectedVersion); },
+    });
+    const args = { yes: true, db: 'embedded', noBrowser: true, sourceDir };
+
+    await runUp({ args, baseDir, deps });
+    setVersion('1.2.4'); // the checkout moves on, the build output does not
+    await runUp({ args, baseDir, deps });
+
+    assert.deepStrictEqual(expected, ['1.2.3', '1.2.3']);
+  });
+
   test('runs every step, checkpoints all six, connects, no browser', async () => {
     const baseDir = tempBase();
     const { deps, calls } = makeDeps();

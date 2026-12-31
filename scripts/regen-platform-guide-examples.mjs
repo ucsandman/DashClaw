@@ -1,24 +1,31 @@
 #!/usr/bin/env node
 /**
  * regen-platform-guide-examples.mjs — re-captures the platform guide's liveExamples
- * against a running local instance and rewrites public/guides/platform-guide-data.json.
+ * against a running local instance and rewrites app/guides/platform/guide-source.json.
  *
- * The guide's 421 catalog items (areas) are inventory-derived and gated by
- * check-platform-guide-drift.mjs; this script only refreshes the captured
- * request/response examples (http / mcp / sdkNode / sdkPython), meta.generatedAt,
- * and meta.counts. Run it when the drift check reports the captured examples are
- * stale (their /api/health version has fallen behind package.json).
+ * It only refreshes the captured request/response examples (http / mcp / sdkNode /
+ * sdkPython). The catalog (areas) is authored by hand and covered by
+ * __tests__/unit/platform-guide-coverage.test.js. Versions, counts and
+ * meta.generatedAt are filled in by scripts/release/steps/guide.mjs when
+ * `npm run derive` builds public/guides/platform-guide-data.json.
+ *
+ * With --check it writes nothing. It asks the running server the same questions
+ * and fails when a call or its sample code is not the one in the guide, or when an
+ * answer has another status or shape than the captured example. CI does
+ * this on every push, against the server it starts for the live smoke tests, so
+ * run this script without --check when that step says an example is out of date.
  *
  * Prereqs: a built instance running locally (npx next build && npx next start -p 3001)
- * and DASHCLAW_API_KEY in .env.local. Python 3 on PATH for the sdkPython examples
- * (skip with --skip-python).
+ * and DASHCLAW_API_KEY in the environment or in .env.local. Python 3 on PATH for
+ * the sdkPython examples (skip with --skip-python).
  *
- * Usage: node scripts/regen-platform-guide-examples.mjs [--base-url http://localhost:3001] [--skip-python]
+ * Usage: node scripts/regen-platform-guide-examples.mjs [--check] [--base-url http://localhost:3001] [--skip-python]
  */
 import { spawn } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { exampleDiff } from './lib/example-shape.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -28,9 +35,12 @@ const argVal = (flag, fallback) => {
 };
 const BASE = argVal('--base-url', 'http://localhost:3001');
 const SKIP_PY = args.includes('--skip-python');
+const CHECK = args.includes('--check');
 const TRUNC = 4000;
 const today = new Date().toISOString().slice(0, 10);
-const AGENT = 'guide-capture-agent';
+// A check may meet the same database again. A new agent each time keeps the server
+// from answering that it has seen these actions before.
+const AGENT = CHECK ? `guide-check-${Date.now()}` : 'guide-capture-agent';
 
 const sanitizeText = (s) => s
   .replace(/act_gd_[a-f0-9]{8,}/g, 'act_gd_<ID>')
@@ -64,12 +74,14 @@ const sanitizeResponse = (raw) => {
 };
 
 const env = {};
-for (const line of readFileSync(resolve(ROOT, '.env.local'), 'utf8').split(/\r?\n/)) {
+const envFile = resolve(ROOT, '.env.local');
+for (const line of existsSync(envFile) ? readFileSync(envFile, 'utf8').split(/\r?\n/) : []) {
   const m = line.match(/^([A-Z0-9_]+)=(.*)$/);
   if (m) env[m[1]] = m[2].replace(/^"|"$/g, '');
 }
+if (process.env.DASHCLAW_API_KEY) env.DASHCLAW_API_KEY = process.env.DASHCLAW_API_KEY;
 if (!env.DASHCLAW_API_KEY) {
-  console.error('DASHCLAW_API_KEY missing from .env.local');
+  console.error('DASHCLAW_API_KEY is missing from the environment and from .env.local');
   process.exit(1);
 }
 
@@ -133,11 +145,18 @@ async function captureHttp() {
 // ─── MCP examples (repo mcp-server driven over stdio) ───────────────────────
 async function captureMcp() {
   const child = spawn('node', [resolve(ROOT, 'mcp-server/bin/dashclaw-mcp.js')], {
-    env: { ...process.env, DASHCLAW_URL: BASE, DASHCLAW_API_KEY: env.DASHCLAW_API_KEY, DASHCLAW_AGENT_ID: 'claude-code' },
+    env: { ...process.env, DASHCLAW_URL: BASE, DASHCLAW_API_KEY: env.DASHCLAW_API_KEY, DASHCLAW_AGENT_ID: CHECK ? AGENT : 'claude-code' },
     stdio: ['pipe', 'pipe', 'pipe'],
   });
   let buf = '';
+  let stderr = '';
   const pending = new Map();
+  child.stderr.on('data', (d) => { stderr = (stderr + d).slice(-4000); });
+  // A server that cannot start says why, instead of leaving a timeout to guess from.
+  child.on('exit', (code) => {
+    for (const { fail } of pending.values()) fail(new Error(`the MCP server stopped with code ${code}\n${stderr}`));
+    pending.clear();
+  });
   child.stdout.on('data', (d) => {
     buf += d;
     let nl;
@@ -148,7 +167,7 @@ async function captureMcp() {
       try {
         const msg = JSON.parse(line);
         if (msg.id !== undefined && pending.has(msg.id)) {
-          pending.get(msg.id)(msg);
+          pending.get(msg.id).done(msg);
           pending.delete(msg.id);
         }
       } catch { /* non-JSON stdout line */ }
@@ -157,12 +176,12 @@ async function captureMcp() {
   let seq = 0;
   const rpc = (method, params) => new Promise((resolvePromise, reject) => {
     const id = ++seq;
-    pending.set(id, resolvePromise);
+    pending.set(id, { done: resolvePromise, fail: reject });
     child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n');
     setTimeout(() => {
       if (pending.has(id)) {
         pending.delete(id);
-        reject(new Error(`mcp rpc timeout: ${method}`));
+        reject(new Error(`mcp rpc timeout: ${method}\n${stderr}`));
       }
     }, 20000);
   });
@@ -173,8 +192,7 @@ async function captureMcp() {
   const sanitize = (s) => sanitizeText(s)
     .replace(new RegExp(BASE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'), 'https://<YOUR_INSTANCE>');
 
-  const version = JSON.parse(readFileSync(resolve(ROOT, 'package.json'), 'utf8')).version;
-  const verified = `live (local v${version} instance, ${today})`;
+  const verified = `live (local instance, ${today})`;
   const specs = [
     { id: 'mcp-status', tool: 'dashclaw_status', request: {} },
     { id: 'mcp-guard', tool: 'dashclaw_guard', request: { action_type: 'docs', declared_goal: 'Capture a real guard decision example for the DashClaw platform guide', risk_score: 20, tool_name: 'Write', reversible: true, target: 'app/guides/platform/page.tsx', act: { kind: 'file', file: { path: 'app/guides/platform/page.tsx', content_excerpt: 'Interactive platform guide page' } } } },
@@ -253,8 +271,9 @@ async function captureSdkNode() {
 
 function captureSdkPython() {
   return new Promise((resolvePromise, reject) => {
-    const child = spawn('python', [resolve(ROOT, 'scripts/regen-platform-guide-examples.py'), '--base-url', BASE], {
+    const child = spawn(process.platform === 'win32' ? 'python' : 'python3', [resolve(ROOT, 'scripts/regen-platform-guide-examples.py'), '--base-url', BASE, '--agent', AGENT], {
       stdio: ['ignore', 'pipe', 'inherit'],
+      env: { ...process.env, DASHCLAW_API_KEY: env.DASHCLAW_API_KEY },
     });
     let stdout = '';
     child.stdout.on('data', (d) => { stdout += d; });
@@ -279,29 +298,51 @@ if (!health) {
 }
 console.log(`capturing against ${BASE} (v${health.version})`);
 
-const [http, mcp, sdkNode, sdkPython] = [
+const captureAll = async () => [
   await captureHttp(),
   await captureMcp(),
   await captureSdkNode(),
   SKIP_PY ? [] : await captureSdkPython(),
 ];
+// The smoke tests before a check can use up this minute's requests.
+const [http, mcp, sdkNode, sdkPython] = await captureAll().catch(async (err) => {
+  if (!CHECK || !/429|rate limit/i.test(err.message)) throw err;
+  console.log('rate limited, trying once more in a minute');
+  await new Promise((r) => setTimeout(r, 61_000));
+  return captureAll();
+});
 if (SKIP_PY) console.log('sdkPython: SKIPPED (--skip-python) — existing entries kept');
 
-const datasetPath = resolve(ROOT, 'public/guides/platform-guide-data.json');
+const datasetPath = resolve(ROOT, 'app/guides/platform/guide-source.json');
 const dataset = JSON.parse(readFileSync(datasetPath, 'utf8'));
+
+if (CHECK) {
+  const live = { http, mcp, sdkNode, ...(SKIP_PY ? {} : { sdkPython }) };
+  const problems = [];
+  for (const [group, answers] of Object.entries(live)) {
+    const inGuide = new Map(dataset.liveExamples[group].map((e) => [e.id, e]));
+    for (const answer of answers) {
+      const example = inGuide.get(answer.id);
+      inGuide.delete(answer.id);
+      if (!example) problems.push(`${group} ${answer.id}: not in the guide`);
+      else for (const line of exampleDiff(example, answer)) problems.push(`${group} ${answer.id}: ${line}`);
+    }
+    for (const id of inGuide.keys()) problems.push(`${group} ${id}: in the guide, but this script does not capture it`);
+  }
+  if (problems.length) {
+    console.error(`\nThe platform guide shows examples that no longer match this server:\n  ${problems.join('\n  ')}`);
+    console.error('\nCapture them again: node scripts/regen-platform-guide-examples.mjs (against a local instance).');
+    process.exit(1);
+  }
+  console.log(`every captured example matches the running server (${Object.values(live).flat().length} checked)`);
+  process.exit(0);
+}
 const le = { http, mcp, sdkNode, sdkPython: SKIP_PY ? dataset.liveExamples.sdkPython : sdkPython };
 // the concrete local org id has no business in a published example
 dataset.liveExamples = JSON.parse(sanitizeText(JSON.stringify(le)));
-dataset.meta.generatedAt = today;
-
-const tally = { total: 0, stable: 0, beta: 0, experimental: 0, archived: 0, deprecated: 0 };
-for (const area of dataset.areas) {
-  for (const item of area.items) {
-    if (item.status in tally) tally[item.status] += 1;
-    tally.total += 1;
-  }
-}
-dataset.meta.counts = tally;
+// the health example always shows the version of the build that serves the guide
+const healthExample = dataset.liveExamples.http.find((e) => e.id === 'health');
+healthExample.response = healthExample.response.replace(/"version":"[^"]*"/, '"version":"{{versions.platform}}"');
 
 const out = JSON.stringify(dataset, null, 2) + '\n';
 // leak scan: 'ucsandman' (public GitHub/GHCR refs) is fine; a bare 'sandm' or a key/org id is not
@@ -317,5 +358,5 @@ if (leaks.length) {
 }
 
 writeFileSync(datasetPath, out);
-console.log(`leak scan clean; wrote ${datasetPath} (${out.length} bytes), counts ${JSON.stringify(tally)}`);
-console.log('Now run: node scripts/check-platform-guide-drift.mjs');
+console.log(`leak scan clean; wrote ${datasetPath} (${out.length} bytes)`);
+console.log('Now run: npm run derive && npx vitest run __tests__/unit/platform-guide-coverage.test.js');

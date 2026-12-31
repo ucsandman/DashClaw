@@ -37,7 +37,7 @@ import generated from './verdicts.generated.json';
 import { listCatalogEntries, isHeldForReview } from './catalog/entries.js';
 import { expandVerdicts, stopCandidates, compareCandidates, stopModeBeforeRecipe, isStop } from './choose.js';
 
-const REGENERATE = 'Run `npm run stops:generate` and commit the result.';
+const REGENERATE = 'Run `npm run stops:generate` and commit hook-contexts.generated.json.';
 const HELD_REASON = 'Waiting for the quotes to be compared with the source';
 
 // What a person does on the Policies page for each recorded step. The harness

@@ -1,6 +1,6 @@
 # DashClaw V1 Legacy SDK Reference
 
-> **Note:** This documents the v1 legacy SDK. For the v2 stable SDK (80 methods), see `sdk-reference.md`.
+> **Note:** This documents the v1 legacy SDK, which was removed in v5.0.0. For the current SDK, see `sdk-reference.md`.
 
 Complete reference for the DashClaw V1 Legacy SDK — 187 methods across 31 categories.
 

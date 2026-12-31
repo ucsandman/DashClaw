@@ -4,7 +4,6 @@ description: Contribute to the DashClaw codebase — architecture, scaffolding, 
 license: MIT
 metadata:
   author: ucsandman
-  version: "1.0.0"
   category: development
 ---
 
@@ -17,7 +16,7 @@ Guide for contributing to the DashClaw codebase. Covers architecture, adding new
 DashClaw is organized into 3 tiers:
 
 ### Tier 1: Core Runtime (`app/api/`)
-7 mandatory endpoints that define DashClaw's governance category:
+The mandatory endpoints that define DashClaw's governance category:
 
 | Route | Method | Purpose |
 |-------|--------|---------|
@@ -29,7 +28,7 @@ DashClaw is organized into 3 tiers:
 | `/api/policies` | GET, POST | Guard policy management |
 | `/api/health` | GET | System readiness |
 
-**The 7-route boundary is CI-enforced.** Adding a new core route requires justification.
+**The surface budget is CI-enforced** (`npm run surface:check`, ceilings in `contracts/surface-budget.json`). Adding a new route requires justification.
 
 ### Tier 2: Extensions (`app/(extensions)/`)
 Modular operational intelligence:
@@ -93,11 +92,11 @@ When adding a new feature to DashClaw:
 9. **Docs page** — Create dashboard page or update existing docs
 10. **Node README** — Add method to SDK README
 11. **Python README** — Add method to Python SDK README
-12. **Parity matrix** — Update `docs/sdk-parity.md` with new method counts
+12. **Parity matrix**: update the category status in `docs/sdk-parity.md` (no counts, they are derived)
 
 ## Legacy SDK Promotion
 
-The v1 SDK has 187 methods across 31 categories. When promoting to v2:
+The v1 SDK was removed in v5.0.0. When bringing one of its methods to v2:
 
 **High priority (core governance):**
 - `registerOpenLoop()` + `resolveOpenLoop()` — Decision integrity
@@ -128,20 +127,30 @@ Tests live alongside their modules or in `__tests__/` directories.
 
 ## CI Checks
 
-Three mandatory CI checks:
+Run the same checks CI runs before its build:
 
 ```bash
-# 1. Governance boundary — enforces 7-route API limit
-npm run governance:boundary:check
+# 1. Derived files build, and none is tracked by git
+npm run derive
+npm run derive:check
 
-# 2. OpenAPI contract — detects API drift
-npm run openapi:check
+# 2. Lint and types
+npm run lint
+npm run typecheck
 
-# 3. Tests
+# 3. Source invariants: script syntax, doc links, route SQL,
+#    surface budget, version literals, contracts
+npm run invariants
+
+# 4. Security scan
+node scripts/security-scan.js
+
+# 5. Tests
 npm run test -- --run
 ```
 
-All three must pass before merge.
+All of them must pass before merge. Do not bump a version or commit a derived
+file: see `docs/releases/how-releases-work.md`.
 
 ## Key Files for Contributors
 
@@ -152,7 +161,6 @@ All three must pass before merge.
 | `app/lib/guard.js` | Risk scoring engine |
 | `app/lib/signals.js` | Anomaly detection logic |
 | `sdk/dashclaw.js` | V2 SDK implementation |
-| `sdk/legacy/dashclaw-v1.js` | V1 SDK (187 methods) |
 | `schema/schema.js` | Database schema (Drizzle) |
 | `middleware.js` | Auth chain |
 | `docs/sdk-parity.md` | SDK method parity matrix |
@@ -163,5 +171,5 @@ All three must pass before merge.
 2. Understand the 3-tier boundary (core vs extension vs archived)
 3. Follow the 12-step scaffold if adding a new capability
 4. Match existing patterns (repository pattern, TEXT PKs, etc.)
-5. Run all three CI checks locally before committing
+5. Run the CI checks above locally before committing
 6. Keep SDK parity: if you add a Node method, add the Python equivalent

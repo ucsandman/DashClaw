@@ -18,6 +18,14 @@ describe('package scripts', () => {
 
   it('vercel buildCommand uses the same bundler as npm run build', () => {
     const vercel = JSON.parse(readFileSync(join(ROOT, 'vercel.json'), 'utf8'));
-    expect(vercel.buildCommand).toBe('node scripts/auto-migrate.mjs && next build');
+    // Vercel calls the build command directly, so npm's prebuild hook does not
+    // run there: the derived files are built explicitly first.
+    expect(vercel.buildCommand).toBe('node scripts/release/derive.mjs --quiet && node scripts/auto-migrate.mjs && next build');
+  });
+
+  it('builds the derived files before every dev start and build', () => {
+    const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
+    expect(pkg.scripts.predev).toBe('node scripts/release/derive.mjs --quiet');
+    expect(pkg.scripts.prebuild).toBe('node scripts/release/derive.mjs --quiet');
   });
 });

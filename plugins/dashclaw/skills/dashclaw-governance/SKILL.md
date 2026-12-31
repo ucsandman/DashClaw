@@ -89,7 +89,8 @@ a reason.
 > backstop behind it. The mechanical
 > half is the hook layer (Claude Code / Codex / Hermes in `enforce` mode) and
 > server-executed capabilities (`dashclaw_invoke`). Per-surface table:
-> `docs/architecture/enforcement-boundary.md`.
+> https://github.com/ucsandman/DashClaw/blob/main/docs/architecture/enforcement-boundary.md
+>
 > An approval returned through the cooperative tools is policy state, not an
 > atomic execution claim.
 

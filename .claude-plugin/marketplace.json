@@ -5,7 +5,12 @@
   "plugins": [
     {
       "name": "dashclaw",
-      "source": "dashclaw",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/ucsandman/DashClaw.git",
+        "path": "plugins/dashclaw",
+        "ref": "stable"
+      },
       "description": "DashClaw governance, integration, and platform intelligence: guard checks, approvals, and audit trails for your agents.",
       "category": "Developer Tools",
       "tags": ["governance", "mcp", "agent-safety", "approval"]

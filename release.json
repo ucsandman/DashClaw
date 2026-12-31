@@ -1,0 +1,154 @@
+{
+  "schema": 1,
+  "about": "The single source for every version and every derived file. Nothing listed under `derived` is committed on main: `npm run derive` builds it, and the release workflow commits it only on the stamped release commit that tags point at. See docs/releases/how-releases-work.md.",
+  "placeholder": "0.0.0-dev",
+  "stableBranch": "stable",
+  "units": {
+    "platform": {
+      "start": "5.45.0",
+      "tagPrefix": "v",
+      "handTagPrefixes": ["platform-v"],
+      "about": "The server. `dashclaw up` installs the tarball of the newest v tag. The three docs patterns under `exclude` leave out every folder but docs/prompts/, which the app serves, so a change there counts.",
+      "paths": ["**"],
+      "exclude": [
+        "docs/*",
+        "docs/[!p]*/**",
+        "docs/p[!r]*/**",
+        "*.md",
+        "__tests__/**",
+        "tests/**",
+        ".github/**",
+        ".claude/**",
+        ".agents/**",
+        ".hermes/**",
+        ".husky/**",
+        "marketing/**",
+        "media/**",
+        "brand/**",
+        "directories/**",
+        "examples/**",
+        "guardrank/**",
+        "release.json"
+      ],
+      "stamp": [
+        { "file": "package.json", "kind": "json", "keys": ["version"] },
+        { "file": "package-lock.json", "kind": "json", "keys": ["version", "packages..version"] }
+      ],
+      "publish": [{ "to": "github-release" }]
+    },
+    "sdk": {
+      "start": "5.45.0",
+      "tagPrefix": "sdk-v",
+      "about": "The Node and Python SDKs. They always carry the same version.",
+      "paths": ["sdk/**", "sdk-python/**"],
+      "exclude": ["sdk/test/**", "sdk/tests/**", "sdk-python/tests/**"],
+      "stamp": [
+        { "file": "sdk/package.json", "kind": "json", "keys": ["version"] },
+        { "file": "sdk-python/pyproject.toml", "kind": "toml-version", "pep440": true }
+      ],
+      "publish": [
+        { "to": "npm", "name": "dashclaw", "dir": "sdk" },
+        { "to": "pypi", "name": "dashclaw", "dir": "sdk-python" }
+      ]
+    },
+    "cli": {
+      "start": "0.14.0",
+      "tagPrefix": "cli-v",
+      "about": "The dashclaw command line tool.",
+      "paths": ["cli/**"],
+      "exclude": ["cli/test/**"],
+      "stamp": [
+        { "file": "cli/package.json", "kind": "json", "keys": ["version"] },
+        { "file": "cli/package-lock.json", "kind": "json", "keys": ["version", "packages..version"] }
+      ],
+      "publish": [{ "to": "npm", "name": "@dashclaw/cli", "dir": "cli" }]
+    },
+    "mcp": {
+      "start": "3.2.0",
+      "tagPrefix": "mcp-v",
+      "about": "The MCP server package, also listed on the MCP Registry.",
+      "paths": ["mcp-server/**", "scripts/release/steps/ts-lib.mjs"],
+      "exclude": ["mcp-server/test/**"],
+      "stamp": [
+        { "file": "mcp-server/package.json", "kind": "json", "keys": ["version"] },
+        { "file": "mcp-server/package-lock.json", "kind": "json", "keys": ["version", "packages..version"] },
+        { "file": "mcp-server/server.json", "kind": "json", "keys": ["version", "packages.*.version"] }
+      ],
+      "publish": [
+        { "to": "npm", "name": "@dashclaw/mcp-server", "dir": "mcp-server" },
+        { "to": "mcp-registry", "name": "io.github.ucsandman/dashclaw" }
+      ]
+    },
+    "plugin": {
+      "start": "3.7.0",
+      "tagPrefix": "plugin-v",
+      "about": "The plugin bundle for Claude Code, Codex and Hermes. The marketplace reads it from the stable branch.",
+      "paths": ["plugins/dashclaw/**", "hooks/**", ".hermes/hooks/**", "scripts/release/steps/mirrors.mjs", "scripts/release/lib/context.mjs"],
+      "exclude": ["hooks/tests/**"],
+      "stamp": [
+        { "file": "plugins/dashclaw/.claude-plugin/plugin.json", "kind": "json", "keys": ["version"] },
+        { "file": "plugins/dashclaw/.codex-plugin/plugin.json", "kind": "json", "keys": ["version"] },
+        { "file": "plugins/dashclaw/.hermes-plugin/plugin.yaml", "kind": "yaml-version" }
+      ],
+      "publish": [{ "to": "stable-branch" }]
+    },
+    "openclaw": {
+      "start": "1.7.0",
+      "tagPrefix": "openclaw-v",
+      "about": "The OpenClaw gateway plugin.",
+      "paths": ["packages/openclaw-plugin/**", "scripts/release/steps/ts-lib.mjs"],
+      "stamp": [
+        { "file": "packages/openclaw-plugin/package.json", "kind": "json", "keys": ["version"] },
+        { "file": "packages/openclaw-plugin/package-lock.json", "kind": "json", "keys": ["version", "packages..version"] },
+        { "file": "packages/openclaw-plugin/openclaw.plugin.json", "kind": "json", "keys": ["version"] }
+      ],
+      "publish": [{ "to": "npm", "name": "@dashclaw/openclaw-plugin", "dir": "packages/openclaw-plugin" }]
+    },
+    "demo": {
+      "start": "1.4.0",
+      "tagPrefix": "demo-v",
+      "about": "The launcher behind `npx dashclaw-demo`.",
+      "paths": ["packages/dashclaw-demo/**"],
+      "exclude": ["packages/dashclaw-demo/test/**"],
+      "stamp": [
+        { "file": "packages/dashclaw-demo/package.json", "kind": "json", "keys": ["version"] },
+        { "file": "packages/dashclaw-demo/package-lock.json", "kind": "json", "keys": ["version", "packages..version"] }
+      ],
+      "publish": [{ "to": "npm", "name": "dashclaw-demo", "dir": "packages/dashclaw-demo" }]
+    }
+  },
+  "derived": [
+    { "path": "release/stamp.json", "from": "git history and this file", "step": "stamp" },
+    { "path": "mcp-server/lib/**", "from": "mcp-server/src/", "step": "ts-lib" },
+    { "path": "packages/openclaw-plugin/dist/**", "from": "packages/openclaw-plugin/src/", "step": "ts-lib" },
+    { "path": "public/downloads/dashclaw-governance.zip", "from": "plugins/dashclaw/skills/dashclaw-governance/", "step": "bundles" },
+    { "path": "public/downloads/dashclaw-governance-plugin.zip", "from": "plugins/dashclaw/", "step": "bundles" },
+    { "path": "public/downloads/dashclaw-claude-code-hooks.zip", "from": "hooks/", "step": "bundles" },
+    { "path": "public/downloads/dashclaw-governance/**", "from": "plugins/dashclaw/skills/dashclaw-governance/", "step": "mirrors" },
+    { "path": ".agents/skills/dashclaw-governance/**", "from": "plugins/dashclaw/skills/dashclaw-governance/", "step": "mirrors" },
+    { "path": ".claude/skills/dashclaw-governance/**", "from": "plugins/dashclaw/skills/dashclaw-governance/", "step": "mirrors" },
+    { "path": ".hermes/skills/dashclaw-governance/**", "from": "plugins/dashclaw/skills/dashclaw-governance/", "step": "mirrors" },
+    { "path": "plugins/dashclaw/hooks/dashclaw_pretool.py", "from": "hooks/dashclaw_pretool.py", "step": "mirrors" },
+    { "path": "plugins/dashclaw/hooks/dashclaw_posttool.py", "from": "hooks/dashclaw_posttool.py", "step": "mirrors" },
+    { "path": "plugins/dashclaw/hooks/dashclaw_stop.py", "from": "hooks/dashclaw_stop.py", "step": "mirrors" },
+    { "path": "plugins/dashclaw/hooks/dashclaw_db_containment.py", "from": "hooks/dashclaw_db_containment.py", "step": "mirrors" },
+    { "path": "plugins/dashclaw/hooks/enforcement_liveness_probe.py", "from": "hooks/enforcement_liveness_probe.py", "step": "mirrors" },
+    { "path": "plugins/dashclaw/hooks/dashclaw_scope_sync.py", "from": "hooks/dashclaw_scope_sync.py", "step": "mirrors" },
+    { "path": "plugins/dashclaw/hooks/run_hook.cjs", "from": "hooks/run_hook.cjs", "step": "mirrors" },
+    { "path": "plugins/dashclaw/hooks/dashclaw_agent_intel/**", "from": "hooks/dashclaw_agent_intel/", "step": "mirrors" },
+    { "path": ".claude/hooks/dashclaw_pretool.py", "from": "hooks/dashclaw_pretool.py", "step": "mirrors" },
+    { "path": ".claude/hooks/dashclaw_posttool.py", "from": "hooks/dashclaw_posttool.py", "step": "mirrors" },
+    { "path": ".claude/hooks/dashclaw_stop.py", "from": "hooks/dashclaw_stop.py", "step": "mirrors" },
+    { "path": ".claude/hooks/dashclaw_db_containment.py", "from": "hooks/dashclaw_db_containment.py", "step": "mirrors" },
+    { "path": ".claude/hooks/enforcement_liveness_probe.py", "from": "hooks/enforcement_liveness_probe.py", "step": "mirrors" },
+    { "path": ".claude/hooks/dashclaw_scope_sync.py", "from": "hooks/dashclaw_scope_sync.py", "step": "mirrors" },
+    { "path": ".claude/hooks/run_hook.cjs", "from": "hooks/run_hook.cjs", "step": "mirrors" },
+    { "path": ".claude/hooks/dashclaw_agent_intel/**", "from": "hooks/dashclaw_agent_intel/", "step": "mirrors" },
+    { "path": "docs/api-inventory.json", "from": "app/api/**/route.*", "step": "api-docs" },
+    { "path": "docs/api-inventory.md", "from": "app/api/**/route.*", "step": "api-docs" },
+    { "path": "docs/openapi/critical-stable.openapi.json", "from": "app/api/**/route.*", "step": "api-docs" },
+    { "path": "public/guides/platform-guide-data.json", "from": "app/guides/platform/guide-source.json plus versions and counts", "step": "guide" },
+    { "path": "app/lib/stops/verdicts.generated.json", "from": "app/lib/stops/catalog/, hook-contexts.generated.json next to it, the guard and the policy packs", "step": "stops" },
+    { "path": "app/lib/derived/counts.json", "from": "routes, SDK clients, MCP tool and resource definitions, policy types, shields", "step": "counts" }
+  ]
+}

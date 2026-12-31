@@ -15,6 +15,7 @@
  */
 import { mkdirSync, rmSync, cpSync, writeFileSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
@@ -36,11 +37,10 @@ const PKG = join(ROOT, 'dist', 'desktop-plugin');
 const STAGE = join(PKG, 'dashclaw');
 const OUT = join(ROOT, 'dist', 'dashclaw-plugin.zip');
 
-// Version follows the canonical Claude Code plugin manifest — never hardcode it
-// here (the desktop build drifted a release behind before this).
-const CANONICAL_PLUGIN = JSON.parse(
-  readFileSync(join(ROOT, 'plugins', 'dashclaw', '.claude-plugin', 'plugin.json'), 'utf8'),
-);
+// The plugin's version is computed from git history (or read from the release
+// stamp). The manifest on main holds only a placeholder.
+const { resolveVersions } = createRequire(import.meta.url)('./release/lib/versions.cjs');
+const PLUGIN_VERSION = resolveVersions(ROOT).versions.plugin;
 
 rmSync(PKG, { recursive: true, force: true });
 mkdirSync(join(STAGE, '.claude-plugin'), { recursive: true });
@@ -51,7 +51,7 @@ writeFileSync(
   JSON.stringify(
     {
       name: 'dashclaw',
-      version: CANONICAL_PLUGIN.version,
+      version: PLUGIN_VERSION,
       description:
         'DashClaw governance + platform intelligence: governed-agent protocol skills plus the live governance MCP tools (guard, record, invoke, approvals, sessions) over a remote connection to your DashClaw instance.',
       author: { name: 'DashClaw', email: 'team@dashclaw.io', url: 'https://dashclaw.io' },

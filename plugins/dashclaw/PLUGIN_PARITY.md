@@ -24,11 +24,11 @@ gives DashClaw's analytics (`/agents`, Approvals posture, decision
 ledger) clean separation between Codex, Claude Code, Hermes, and Desktop
 sessions.
 
-**Version lockstep:** the three ecosystem manifests describe one plugin source
-and must carry the same version — `npm run version:sync:check` (CI + the
-pre-commit hook) fails when they drift. The Desktop plugin builder
-(`scripts/build-desktop-plugin.mjs`) reads its version from the Claude Code
-manifest, so it can't drift independently.
+**One version:** the three ecosystem manifests describe one plugin source. On
+`main` they hold the placeholder `0.0.0-dev`, and a release stamps all three
+with the same computed plugin version (see
+[how releases work](../../docs/releases/how-releases-work.md)). The Desktop
+plugin builder (`scripts/build-desktop-plugin.mjs`) computes the same version.
 
 ## Hooks
 
@@ -41,10 +41,10 @@ referenced through `${CLAUDE_PLUGIN_ROOT}`. They fire automatically once the
 plugin is enabled (no separate install, no per-folder trust gate). Without
 Python 3.9 or newer, `run_hook.cjs` runs the smaller Node checker in
 `dashclaw_agent_intel/pretool_fallback.cjs` instead. Codex and Hermes have no
-such fallback: their hook commands start Python directly. The `.py` scripts +
-module are a generated mirror of the canonical `hooks/` tree, kept in sync by
-`npm run bundles:refresh`; the authored `hooks.json` is not generated, and `run_hook.cjs` is a hand copy of
-`hooks/run_hook.cjs` that `hooks/tests/test_node_fallback.py` keeps identical.
+such fallback: their hook commands start Python directly. The scripts +
+module are a generated mirror of the canonical `hooks/` tree, built by
+`npm run derive` and not committed on `main`; the authored `hooks.json` is not
+generated.
 
 The **Codex** manifest does not bundle hooks — Codex hooks are filesystem
 artifacts in `~/.codex/config.toml`. Use `dashclaw install codex`, which wires

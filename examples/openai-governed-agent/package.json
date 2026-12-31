@@ -1,6 +1,7 @@
 {
   "name": "openai-governed-agent",
   "version": "1.0.0",
+  "private": true,
   "description": "DashClaw Starter: OpenAI Governed Agent",
   "type": "module",
   "scripts": {

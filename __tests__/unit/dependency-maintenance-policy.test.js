@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { load } from 'js-yaml';
 import { describe, expect, it, vi } from 'vitest';
 import {
   bumpType, compareVersions, decideMode, evaluate, inRange, registryLookups, serverSideChecks,
@@ -253,6 +254,11 @@ describe('turning it on', () => {
     expect(mode(digest, rule(true, all.slice(1)))).toBe('shadow');
     expect(mode(digest, rule(true, all, 999))).toBe('shadow'); // another app reports the names
     expect(mode(digest, rule(true, all, null))).toBe('shadow'); // any source may report them
+  });
+
+  it('requires every job of CI', () => {
+    const ci = policy.requiredChecks.find((c) => c.workflow.endsWith('/ci.yml'));
+    expect(ci.jobs).toEqual(Object.keys(load(readFileSync(ci.workflow, 'utf8')).jobs));
   });
 
   it('covers every script the merge job loads and every workflow it trusts', () => {

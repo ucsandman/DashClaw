@@ -9,12 +9,19 @@ on:
   # so this is the only way to run CI for a commit that missed its trigger
   workflow_dispatch:
 
+# CI installs and runs package code, so its token can only read.
+permissions:
+  contents: read
+
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Versions are computed from history, so derive needs all of it.
+          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
@@ -52,44 +59,21 @@ jobs:
       - name: Install MCP server dependencies
         run: npm ci --no-audit --no-fund --prefer-offline --prefix mcp-server
 
+      # Built from source, ignored by git, and not in this commit. Building them
+      # is the check: there is no committed copy that could drift.
+      - name: Derived files are built, ignored and untracked
+        run: npm run derive && npm run derive:check
+
       - name: Run lint
         run: npm run lint
 
       - name: Run typecheck
         run: npm run typecheck
 
-      - name: Check script syntax
-        run: npm run scripts:check-syntax
-
-      - name: Validate docs
-        run: npm run docs:check
-
-      - name: Check OpenAPI contract drift
-        run: npm run openapi:check
-
-      - name: Check API inventory maturity drift
-        run: npm run api:inventory:check
-
-      - name: Check doc count + freshness-date drift
-        run: node scripts/check-doc-counts.mjs --strict
-
-      - name: Check route-level SQL guardrail
-        run: npm run route-sql:check
-
-      - name: Check surface budget (anti-regrowth brake)
-        run: npm run surface:check
-
-      - name: Check version-string drift in user-facing code
-        run: npm run version:check
-
-      - name: Check platform + SDK version sync
-        run: npm run version:sync:check
-
-      - name: Check contract convergence
-        run: npm run contracts:check
-
-      - name: Check platform guide drift
-        run: npm run guide:drift:check
+      # Script syntax, docs links, route SQL, surface budget, version literals,
+      # contracts. Runs all of them and lists every failure.
+      - name: Check source invariants
+        run: npm run invariants
 
       - name: Run security scanner
         run: node scripts/security-scan.js
@@ -106,11 +90,20 @@ jobs:
       - name: Run MCP server typecheck
         run: npm run typecheck --prefix mcp-server
 
+      # Packs what this commit would publish, installs it as a user does and
+      # starts it. Without this, a broken package shows only after its release.
+      - name: Published packages install and start
+        run: npm run install:check
+
+      # `npm run derive` compiles this package without looking at its types, and
+      # its npm tarball holds what derive compiled.
+      - name: Run OpenClaw plugin typecheck
+        run: |
+          npm ci --no-audit --no-fund --prefer-offline --ignore-scripts --prefix packages/openclaw-plugin
+          npm run typecheck --prefix packages/openclaw-plugin
+
       - name: Run cross-SDK integration suite
         run: npm run sdk:integration
-
-      - name: Run cross-SDK Python contract suite
-        run: npm run sdk:integration:python
 
       - name: Build
         run: npm run build
@@ -118,6 +111,46 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           NEXTAUTH_SECRET: ${{ secrets.NEXTAUTH_SECRET }}
           NEXTAUTH_URL: http://localhost:3000
+
+  # Beside build-and-test and not inside it: the hook tests take over two minutes,
+  # and a release waits for all of CI before it starts.
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Versions are computed from history, so derive needs all of it.
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      # Also builds the derived hook copies, which some tests read.
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund --prefer-offline
+
+      # The SDK promises the version in its pyproject.toml, the installers promise 3.10
+      # for the hooks. tomllib is newer, and the one script that wants it does without.
+      - name: Python code runs on the oldest Python we promise
+        run: |
+          pip install --quiet vermin==1.9.3
+          oldest=$(sed -nE 's/^requires-python = ">=([0-9.]+)"$/\1/p' sdk-python/pyproject.toml)
+          vermin --no-tips --violations -t="${oldest}-" sdk-python/dashclaw
+          vermin --no-tips --violations --exclude tomllib -t=3.10- hooks/*.py hooks/dashclaw_agent_intel .hermes/hooks
+
+      # The Python SDK and every hook test. One of them makes the hook contexts of
+      # the stops pages again and compares: the one generated file that is committed.
+      # Another needs PyYAML and is skipped without it.
+      - name: Run Python SDK and hook tests
+        run: pip install --quiet pyyaml==6.0.3 && npm run sdk:integration:python
 
   startup-smoke:
     runs-on: ubuntu-latest
@@ -146,6 +179,9 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Versions are computed from history, so derive needs all of it.
+          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
@@ -166,9 +202,17 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund --prefer-offline
 
+      # The guide example check below starts the MCP server.
+      - name: Install MCP server dependencies
+        run: npm ci --no-audit --no-fund --prefer-offline --prefix mcp-server
+
       - name: Run auto-migrate bootstrap
         run: node scripts/auto-migrate.mjs
 
+      - name: The migrations create every column of the schema
+        run: node scripts/check-schema-columns.mjs
+
+      # `npm run build` builds the derived files first (prebuild).
       - name: Build startup smoke target
         run: npm run build
 
@@ -196,6 +240,11 @@ jobs:
 
       - name: Run cross-org smoke (live org-isolation proof)
         run: node scripts/cross-org-smoke.mjs http://127.0.0.1:3000
+
+      # The platform guide shows real responses that were captured once. Ask this
+      # server the same questions: an example that has gone stale fails here.
+      - name: Guide examples match the running server
+        run: node scripts/regen-platform-guide-examples.mjs --check --base-url http://127.0.0.1:3000
 
       - name: Stop live claims proof server
         if: always()
@@ -239,6 +288,9 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Versions are computed from history, so derive needs all of it.
+          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
@@ -252,6 +304,7 @@ jobs:
       - name: Run hosted schema migration
         run: node scripts/auto-migrate.mjs
 
+      # `npm run build` builds the derived files first (prebuild).
       - name: Build hosted integration target
         run: npm run build
 

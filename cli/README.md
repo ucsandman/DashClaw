@@ -204,7 +204,7 @@ dashclaw install openclaw --api-key oc_live_...   # explicit key (or DASHCLAW_AP
 dashclaw install openclaw --write-config          # store the key in openclaw.json instead of .env
 dashclaw install openclaw --openclaw-bin <path>   # openclaw executable, if not on PATH
 dashclaw install openclaw --workspace <path>      # override the workspace resolved from config
-dashclaw install openclaw --plugin-version <v>    # MINIMUM plugin version (default: run `dashclaw install --help`)
+dashclaw install openclaw --plugin-version <v>    # MINIMUM plugin version, installed when yours is older (default: npm's newest)
 dashclaw install openclaw --no-verify             # skip the post-install config validate + plugins doctor check
 ```
 
@@ -216,7 +216,7 @@ The config write then lands **before** the plugin is enabled, and the payload go
 
 The API key is resolved in this order: `--api-key`, then `DASHCLAW_API_KEY` / saved config, then `DASHCLAW_API_KEY` in the profile's `.env`, then a plaintext `dashclawApiKey` left in `openclaw.json` — that last one is rewritten to `.env` and deleted from the config, so a re-install migrates a plaintext key out rather than preserving it. Paths follow `openclaw --profile`: the `.env` is resolved from the directory of whatever `openclaw config file` reports, never a hardcoded `~/.openclaw`.
 
-Re-running is the documented remedy for a broken agent, so the plugin install is **skipped when an equal-or-newer version is already installed** rather than pinning a newer plugin back down to the default version. That makes `--plugin-version` a **minimum, not a pin**: it will install *up* to the version you name and never downgrade past it.
+Re-running is the documented remedy for a broken agent, so the plugin install is **skipped when an equal-or-newer version is already installed** rather than pinning a newer plugin back down. That makes `--plugin-version` a **minimum, not a pin**: it will install *up* to the version you name and never downgrade past it.
 
 On a profile that was never onboarded, `AGENTS.md` goes to OpenClaw's default workspace. The plugin is installed as `npm:@dashclaw/openclaw-plugin`, because OpenClaw 2026.11 and later look a plain package name up in ClawHub only. OpenClaw 2026.9 and later need three extra things: it asks a person to approve an npm package and its declared capabilities (the installer never passes `--force` or `--accept-capabilities` for you: in a terminal you answer OpenClaw's own questions, and without one it prints the commands to run and exits `1`), it installs the downloaded tarball when the install from npm fails with "no valid plugin manifest", and it sets `plugins.entries.dashclaw-governance.hooks.timeoutMs`, without which the gateway never loads the plugin. OpenClaw withholds conversation access from the plugin by default, so token cost is not recorded until you set `hooks.allowConversationAccess`.
 

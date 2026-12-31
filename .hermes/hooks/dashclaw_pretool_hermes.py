@@ -26,15 +26,17 @@ from pathlib import Path
 
 # Resolve the canonical hook bundle relative to this adapter. The repository
 # `.claude/hooks` directory is an installed copy and can drift; `hooks/` is the
-# source that refresh-bundles mirrors into every supported distribution.
+# source that `npm run derive` mirrors into every supported distribution.
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PRETOOL_SCRIPT = REPO_ROOT / "hooks" / "dashclaw_pretool.py"
 
-
-# Hermes kills a shell hook at 300 seconds and then lets the tool run, so the
-# approval wait and this adapter's own limit both stay under that.
+# Hermes kills a shell hook at 300 seconds, the timeout in
+# hermes_config_snippet.yaml, and then lets the tool run. So the approval wait
+# and this adapter's own limit both stay under that, and the adapter answers
+# first. DASHCLAW_GUARD_TIMEOUT is the limit of one request. The script reads it.
 _MAX_APPROVAL_SECONDS = 270
-_DELEGATE_TIMEOUT_SECONDS = 290
+DELEGATE_TIMEOUT_SECONDS = 290
+
 # Lines the pretool prints about settings files before it gives its reason.
 _NOTES = ("[DashClaw] Could not read ", "[DashClaw] Ignored ")
 
@@ -90,7 +92,7 @@ def _evaluate(payload: dict, agent_id: str, env: dict):
             input=json.dumps(payload).encode("utf-8"),
             capture_output=True,
             env=env,
-            timeout=_DELEGATE_TIMEOUT_SECONDS,
+            timeout=DELEGATE_TIMEOUT_SECONDS,
         )
     except subprocess.TimeoutExpired:
         return "DashClaw delegate timed out; tool execution was interrupted"

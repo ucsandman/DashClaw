@@ -30,6 +30,7 @@ import { fireFirstHold, watchFirstHold } from './first-hold.js';
 import {
   fetchPrebuiltApp, detectPrebuilt, prebuiltSetupCommand, commandLooksLikePrebuiltServer, satisfiesNodeRange,
 } from './prebuilt.js';
+import { appPlatformVersion } from '../version.js';
 import { installClaude } from '../claude/install.js';
 import { parseUpArgs } from './args.js';
 import { ask } from '../config.js';
@@ -577,12 +578,9 @@ export async function stopStaleServer({ pid, port, appDir }) {
 function instanceServedVersion(inst) {
   if (inst?.version && inst.version !== 'source') return inst.version;
   if (!inst?.appDir) return null;
-  try {
-    const pkg = JSON.parse(readFileSync(join(inst.appDir, 'package.json'), 'utf8'));
-    return typeof pkg.version === 'string' && pkg.version ? pkg.version : null;
-  } catch {
-    return null;
-  }
+  // A source build keeps serving the version it was built with, even after the
+  // checkout moves on, so the number recorded at build time wins.
+  return inst.builtVersion ?? appPlatformVersion(inst.appDir);
 }
 
 /** The real effect wiring — swapped wholesale by tests. */
@@ -883,6 +881,9 @@ export async function runUp({ args, baseDir = join(homedir(), '.dashclaw'), deps
   // 5. built ----------------------------------------------------------------
   if (!done('built')) {
     if (!prebuilt) deps.buildApp(appDir, logger);
+    inst = saveInstance(baseDir, {
+      builtVersion: args.sourceDir ? appPlatformVersion(appDir) : null,
+    });
     inst = checkpoint(baseDir, 'built');
   }
 

@@ -8,13 +8,13 @@
  * filtering + rendering) against a planted sibling-worktree state:
  *   #4a  a sibling editing an AUTHORED file this worktree also changed ->
  *        the hook emits a factual signal naming that file.
- *   #4b  a sibling editing only a GENERATED file (which this worktree is also
- *        dirtying) -> the hook stays SILENT (generated files are filtered).
+ *   #4b  a sibling editing only a GENERATED file -> the hook stays SILENT.
  *
- * Cleans up the planted state and the temporary generated-file edit.
+ * Needs a second registered worktree and a local change to the authored file
+ * below. Cleans up the planted state.
  */
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync, rmSync, existsSync, appendFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync, rmSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve, join } from 'node:path';
 import { stateDir, worktreeId } from './state';
@@ -59,7 +59,6 @@ function main(): void {
 
   const siblingFile = join(dir, `${worktreeId(sibling)}.json`);
   const myStateFile = join(dir, `${worktreeId(myPath)}.json`);
-  const genAbs = join(REPO_ROOT, GENERATED);
   function plant(changedFiles: string[]): void {
     writeFileSync(siblingFile, JSON.stringify({ worktreePath: sibling, branch: 'sibling-branch', changedFiles, updatedAt: 'x' }, null, 2));
   }
@@ -71,14 +70,12 @@ function main(): void {
     check('#4 emits a signal for a shared AUTHORED file', outA.includes(AUTHORED) && outA.includes(sibling), `(got: ${JSON.stringify(outA.slice(0, 120))})`);
     check('#4 the signal does NOT name the shared GENERATED file', !outA.includes(GENERATED));
 
-    // #4b — both sides share ONLY a GENERATED file -> SILENT (filter works e2e).
-    appendFileSync(genAbs, '\n'); // dirty the generated file so it enters this worktree's changed set
+    // #4b: the sibling reports ONLY a GENERATED file, so the hook is silent.
     plant([GENERATED]);
     const outB = runSignal();
     check('#4 stays SILENT when the only shared file is generated', outB.trim() === '', `(got: ${JSON.stringify(outB.trim().slice(0, 120))})`);
   } finally {
     for (const f of [siblingFile, myStateFile]) { try { if (existsSync(f)) rmSync(f); } catch { /* ignore */ } }
-    try { git(['checkout', '--', GENERATED]); } catch { /* ignore */ }
   }
 
   process.stdout.write(

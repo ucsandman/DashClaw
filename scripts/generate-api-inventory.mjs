@@ -53,7 +53,7 @@ export function serializeApiInventoryJson(inventory) {
  * UTC — this file regenerated with `last-verified: 2026-07-28` in the same
  * commit as siblings hand-stamped `2026-07-27`. Every other freshness stamp
  * in this repo (PROJECT_DETAILS.md, docs/sdk-reference.md,
- * docs/sdk-parity.md — see check-doc-counts.mjs) is maintained by hand
+ * docs/sdk-parity.md) is maintained by hand
  * against the author's own calendar date, which is implicitly local; this
  * mirrors that by reading the machine's local date instead of UTC.
  */
@@ -65,13 +65,13 @@ function localDateStamp() {
   return `${y}-${m}-${d}`;
 }
 
-export function serializeApiInventoryMarkdown(inventory) {
+export function serializeApiInventoryMarkdown(inventory, { verified: verifiedOption } = {}) {
   const lines = [];
-  // last-verified reflects the most recent regeneration date so the
-  // auto-generated artifact doesn't carry a permanently stale stamp.
-  // Override with process.env.API_INVENTORY_VERIFIED_DATE for deterministic
-  // builds (e.g. snapshot tests).
-  const verified = process.env.API_INVENTORY_VERIFIED_DATE
+  // last-verified is the date of the source commit when the caller knows it
+  // (the derive pipeline passes it, so two builds of one commit are byte
+  // identical). A direct run falls back to the env override, then today.
+  const verified = verifiedOption
+    || process.env.API_INVENTORY_VERIFIED_DATE
     || localDateStamp();
   lines.push('---');
   lines.push('source-of-truth: false');
@@ -106,12 +106,13 @@ export function serializeApiInventoryMarkdown(inventory) {
   return `${lines.join('\n')}\n`;
 }
 
-export async function writeApiInventory(rootDir = process.cwd()) {
+export async function writeApiInventory(rootDir = process.cwd(), options = {}) {
   const inventory = await generateApiInventory(rootDir);
   const jsonPath = getInventoryJsonPath(rootDir);
   const mdPath = getInventoryMarkdownPath(rootDir);
+  await fs.mkdir(path.dirname(jsonPath), { recursive: true });
   await fs.writeFile(jsonPath, serializeApiInventoryJson(inventory), 'utf8');
-  await fs.writeFile(mdPath, serializeApiInventoryMarkdown(inventory), 'utf8');
+  await fs.writeFile(mdPath, serializeApiInventoryMarkdown(inventory, options), 'utf8');
   return { jsonPath, mdPath };
 }
 

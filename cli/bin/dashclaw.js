@@ -17,6 +17,7 @@ import { isHelpInvocation } from '../lib/argv.js';
 import { restartWithEnvProxy } from '../lib/env-proxy.js';
 import { installClaude } from '../lib/claude/install.js';
 import { mustPrompt } from '../lib/trial.js';
+import { cliVersion } from '../lib/version.js';
 import { installOpenclaw, OPENCLAW_PLUGIN_VERSION } from '../lib/openclaw/install.js';
 import { resolveOpenclawOnboarding } from '../lib/openclaw/wizard.js';
 import { runTelegramSetup } from '../lib/telegram/setup.js';
@@ -137,8 +138,9 @@ ${bold('Usage:')}
                                          beside it (the .env follows openclaw --profile)
     --openclaw-bin <path>                openclaw executable, if not on PATH
     --workspace <path>                   Override the workspace resolved from config
-    --plugin-version <v>                 Minimum plugin version (default: ${OPENCLAW_PLUGIN_VERSION}); an
-                                         equal-or-newer installed build is kept, never downgraded
+    --plugin-version <v>                 Minimum plugin version. Without it, a plugin older than
+                                         ${OPENCLAW_PLUGIN_VERSION} is replaced by npm's newest. An equal or
+                                         newer installed build is kept, never downgraded
     --no-verify                          Skip the post-install check (config validate, plugins
                                          doctor, and reading plugins.entries.*.enabled back)
   dashclaw install telegram              Wire Telegram approvals to your instance: BotFather
@@ -162,9 +164,7 @@ ${bold('Config:')}
 }
 
 async function cmdVersion() {
-  const pkgPath = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'package.json');
-  const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'));
-  console.log(pkg.version);
+  console.log(cliVersion());
 }
 
 async function cmdLogout() {
@@ -184,8 +184,6 @@ async function cmdDoctor() {
   const catValue = catIdx !== -1 ? args[catIdx + 1] : undefined;
   const repoIdx = args.indexOf('--repo');
   const repoValue = repoIdx !== -1 ? args[repoIdx + 1] : undefined;
-  const pkgPath = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'package.json');
-  const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'));
   await runDoctorCommand({
     baseUrl,
     apiKey,
@@ -194,7 +192,7 @@ async function cmdDoctor() {
     noFix: noFixFlag,
     category: catValue,
     repo: repoValue,
-    cliVersion: pkg.version,
+    cliVersion: cliVersion(),
   });
 }
 

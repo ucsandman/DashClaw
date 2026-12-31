@@ -32,8 +32,8 @@ your ledger. Same governance surface as Claude Code, driven from your machine.
 
 If you want to keep using the web UI for chat and only govern external system
 calls, the alternative is to register those APIs as DashClaw capabilities and
-call them through `claw.invokeCapability(...)`, which guards and records server
-side. The harness supports that path too (see tools.js).
+call them through `POST /api/capabilities/:id/invoke`, which guards and records
+server side. The harness supports that path too (see tools.js).
 
 ## What gets recorded
 
