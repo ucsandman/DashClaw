@@ -7,8 +7,7 @@
  * insertion order via RPUSH.
  *
  * Design notes:
- * - Reuses the same `redis` npm package the SSE event bus uses (see
- *   app/lib/events.js). No new dependency.
+ * - Shares the server's one Redis connection (see app/lib/redis-shared.ts).
  * - No PII. The allowed event names are validated upstream by the route
  *   handler; properties are persisted as-is but the handler enforces a
  *   shallow object with a small allowlist of keys.
@@ -18,48 +17,10 @@
  *   Redis is configured by inspecting the response.
  */
 
-const REDIS_URL = process.env.REDIS_URL || process.env.REALTIME_REDIS_URL || '';
+import { getRedisUrl, withSharedRedis } from './redis-shared';
+
+const REDIS_URL = getRedisUrl();
 const RETENTION_SECONDS = 90 * 24 * 60 * 60; // 90 days
-
-// Minimal surface of the `redis` client we use. The package is dynamically
-// imported and not typed at this boundary, so we model only what we call.
-interface RedisClientLike {
-  isOpen: boolean;
-  on(event: 'error', listener: (err: unknown) => void): unknown;
-  connect(): Promise<unknown>;
-  RPUSH(key: string, value: string): Promise<unknown>;
-  EXPIRE(key: string, seconds: number): Promise<unknown>;
-}
-
-let cachedClient: RedisClientLike | null = null;
-let cachedClientPromise: Promise<RedisClientLike | null> | null = null;
-
-async function getClient(): Promise<RedisClientLike | null> {
-  if (!REDIS_URL) return null;
-  if (cachedClient && cachedClient.isOpen) return cachedClient;
-  if (cachedClientPromise) return cachedClientPromise;
-
-  cachedClientPromise = (async () => {
-    try {
-      const mod: any = await import('redis');
-      const client: RedisClientLike = mod.createClient({ url: REDIS_URL });
-      client.on('error', (err: any) => {
-        // Do not crash. Marketing telemetry is best-effort.
-        console.warn('[MARKETING] Redis client error:', err?.message || err);
-      });
-      await client.connect();
-      cachedClient = client;
-      return client;
-    } catch (err: any) {
-      console.warn('[MARKETING] Redis connect failed:', err?.message || err);
-      return null;
-    } finally {
-      cachedClientPromise = null;
-    }
-  })();
-
-  return cachedClientPromise;
-}
 
 function todayKey(): string {
   const now = new Date();
@@ -89,11 +50,6 @@ export async function recordMarketingEvent(payload: MarketingEventPayload): Prom
     return { ok: true, persisted: false, reason: 'redis_not_configured' };
   }
 
-  const client = await getClient();
-  if (!client) {
-    return { ok: true, persisted: false, reason: 'redis_unavailable' };
-  }
-
   const record = JSON.stringify({
     event: payload.event,
     properties: payload.properties || {},
@@ -103,10 +59,12 @@ export async function recordMarketingEvent(payload: MarketingEventPayload): Prom
 
   const key = todayKey();
   try {
-    await client.RPUSH(key, record);
-    // EXPIRE is idempotent. Re-applying on every write keeps the TTL
-    // sliding forward only on days that actually receive events.
-    await client.EXPIRE(key, RETENTION_SECONDS);
+    await withSharedRedis(REDIS_URL, async (client, run) => {
+      await run(client.RPUSH(key, record));
+      // EXPIRE is idempotent. Re-applying on every write keeps the TTL
+      // sliding forward only on days that actually receive events.
+      await run(client.EXPIRE(key, RETENTION_SECONDS));
+    });
     return { ok: true, persisted: true };
   } catch (err: any) {
     console.warn('[MARKETING] Redis write failed:', err?.message || err);
