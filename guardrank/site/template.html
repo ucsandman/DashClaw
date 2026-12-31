@@ -106,7 +106,7 @@ table.cats .meter { min-width: 60px; margin-top: 4px; height: 4px; }
 
 /* needs */
 .needs { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr)); }
-.need { padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; }
+.need { padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
 .need .ask { color: var(--ink); }
 .need .detail { color: var(--ink-3); font-size: 13.5px; }
 .need .blocks { margin-top: auto; padding-top: 6px; }
