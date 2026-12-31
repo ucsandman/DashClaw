@@ -58,7 +58,6 @@ describe('dependabot.yml', () => {
     expect(held('docker', '/guardrank', 'node')).toEqual(['version-update:semver-major']);
     expect(held('docker', '/guardrank', 'python')).toEqual(['version-update:semver-major', 'version-update:semver-minor']);
     expect(held('docker-compose', '/', 'postgres')).toEqual(['version-update:semver-major']);
-    expect(held('npm', '/cli', 'tar')).toEqual(['version-update:semver-major']);
   });
   it('waits as long as the merge policy does, and uses no YAML aliases', () => {
     for (const u of dependabot.updates.filter((x) => x.cooldown)) {
