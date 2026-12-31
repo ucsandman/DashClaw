@@ -150,24 +150,27 @@ def _scrub_quoted_values(text):
     return "".join(out) + text[last:]
 
 
-# `token = wipe(disk)`, "token = sh`rm`" and PowerShell's `$token = Restart-Computer`
-# run something, so they stay visible. This is what follows a name that is called:
-# also `wipe (disk)`, `wipe<Disk>(disk)` and `(token = wipe)()`.
-_CALLED_PATTERN = re.compile(r"(?:<[^()`\r\n]{0,200}>|\)+)?[ \t]*[(`]")
+# `token = wipe(disk)` and PowerShell's `$token = Restart-Computer` run something, so
+# they stay visible. This is what follows a name that is called: also
+# `wipe<Disk>(disk)`, `(token = wipe)()` and, with blanks around the `=` as in code,
+# `token = wipe (disk)`. `password=abc (staging)` is a note next to a password.
+_CALLED_PATTERN = re.compile(r"(?:<[^()`\r\n]{0,200}>|\)+)?([ \t]*)\(")
 _SCRUB_PART_PATTERN = re.compile(
     r"(password|token|secret)(?:=|[ \t]+=[ \t]*)(?!\$\(|`|>)(?:[^\s&\"';|(),`<$]|\$(?!\())+", re.IGNORECASE)
-# Text in which nothing is called by name: a URL, form data (no spaces or double
+# Text in which nothing is called by name: a URL, form data (no blanks or double
 # quotes) and an .env file. `password=ab(cd` is a password there, but a shell that
 # reads the .env file still runs `$(reboot)` and anything between backticks.
 _SCRUB_DATA_PATTERN = re.compile(
     r"(password|token|secret)(?:=|[ \t]+=[ \t]*)(?!\$\(|`|>)(?:[^\s&\"';|`$]|\$(?!\())+", re.IGNORECASE)
-_ENV_FILE_PATTERN = re.compile(r"(?:^|[\\/])\.env(?:\.[^\\/]*)?\Z|\.env\Z", re.IGNORECASE)
-_VARIABLE_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_:{.[]")
+_ENV_FILE_PATTERN = re.compile(
+    r"\.env(?:[.-](?!(?:[^\\/]*\.)?(?:[cm]?[jt]sx?|py|rb|sh|ps1|php|pl|lua)\Z)[^\\/]*)?\Z", re.IGNORECASE)
+_VARIABLE_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_:.[]")
 
 
-def _is_called(text, end):
-    """Whether the name that ends here is called. `abc\\(` is an escaped bracket."""
-    return text[end - 1] != "\\" and bool(_CALLED_PATTERN.match(text, end))
+def _is_called(text, start, end):
+    """Whether the value that ends here is a name that is called. `abc\\(` is an escaped bracket."""
+    call = text[end - 1] != "\\" and _CALLED_PATTERN.match(text, end)
+    return bool(call) and (not call.group(1) or text[text.index("=", start) - 1] in " \t")
 
 
 def _is_variable(text, index):
@@ -187,10 +190,10 @@ def _mask_text_value(match):
     if _is_variable(text, index):
         return found
     name_end = index + (found + "<").index("<")
-    if not re.search("[(`]", found) and not _is_called(text, name_end):
+    if not re.search("[(`]", found) and not _is_called(text, index, name_end):
         return match.group(1) + "=[REDACTED]"
     return _SCRUB_PART_PATTERN.sub(
-        lambda m: m.group(0) if _is_called(text, index + m.end()) else m.group(1) + "=[REDACTED]", found)
+        lambda m: m.group(0) if _is_called(text, index + m.start(), index + m.end()) else m.group(1) + "=[REDACTED]", found)
 
 
 def _scrub_act_text(text, is_data=False):
@@ -242,7 +245,7 @@ def _scrub_command_text(text, is_result=False):
         text = pattern.sub(replacement, text)
     text = _SCRUB_BEARER_PATTERN.sub(_mask_bearer, text)
     return _SCRUB_COMMAND_KV_PATTERN.sub(
-        lambda m: m.group(0) if m.group(1) or (not is_result and _is_called(m.string, m.end()))
+        lambda m: m.group(0) if m.group(1) or (not is_result and _is_called(m.string, m.start(), m.end()))
         else f"{m.group(2)}=[REDACTED]", text)
 
 
@@ -275,7 +278,7 @@ def scrub_act(act):
             request["url"] = _scrub_act_text(request["url"], True)
         if isinstance(request.get("body_excerpt"), str):
             body = request["body_excerpt"]
-            request["body_excerpt"] = _scrub_act_text(body, not re.search(r'[\s"]', body))
+            request["body_excerpt"] = _scrub_act_text(body, bool(re.fullmatch(r'[^\s"]*[\r\n]*', body)))
         if isinstance(request.get("headers"), dict):
             request["headers"] = _scrub_act_headers(request["headers"])
     file_payload = clone.get("file")
@@ -1624,7 +1627,11 @@ class DashClaw:
         return hashlib.sha256(ordered.encode("utf-8")).hexdigest()
 
     def submit_plan(self, declared_goal, steps, ttl_minutes=None):
-        """Submit a preflight plan for operator review; steps are dry-run server-side."""
+        """Submit a preflight plan for operator review; steps are dry-run server-side.
+
+        The server takes a ``declared_goal`` of up to 8000 characters, and per step a
+        ``step_goal`` of up to 2000 characters and an ``act`` of up to 16 KB.
+        """
         # Hash parity with run_governed/guard: scrub each step's act the same
         # way before it leaves the client, so the server-side
         # act_content_hash binds to what an operator actually reviewed.

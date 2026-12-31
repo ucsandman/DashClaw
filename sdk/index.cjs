@@ -44,23 +44,25 @@ function makeLazyErrorClass(name) {
 // `|`, so `token=1;reboot` in a script being written still shows the reboot.
 const TEXT_SECRET_RE = /(password|token|secret)(?:=|[ \t]+=[ \t]*)(?!\$\(|`|>)[^\s&"';|]+/gi;
 
-// `token = wipe(disk)`, "token = sh`rm`" and PowerShell's `$token = Restart-Computer`
-// run something, so they stay visible. This is what follows a name that is called:
-// also `wipe (disk)`, `wipe<Disk>(disk)` and `(token = wipe)()`.
-const CALLED_RE = /(?:<[^()`\r\n]{0,200}>|\)+)?[ \t]*[(`]/y;
+// `token = wipe(disk)` and PowerShell's `$token = Restart-Computer` run something, so
+// they stay visible. This is what follows a name that is called: also
+// `wipe<Disk>(disk)`, `(token = wipe)()` and, with blanks around the `=` as in code,
+// `token = wipe (disk)`. `password=abc (staging)` is a note next to a password.
+const CALLED_RE = /(?:<[^()`\r\n]{0,200}>|\)+)?([ \t]*)\(/y;
 const TEXT_PART_RE = /(password|token|secret)(?:=|[ \t]+=[ \t]*)(?!\$\(|`|>)(?:[^\s&"';|(),`<$]|\$(?!\())+/gi;
-const VARIABLE_CHAR_RE = /[A-Za-z0-9_:{.[\]]/;
-// Text in which nothing is called by name: a URL, form data (no spaces or double
+const VARIABLE_CHAR_RE = /[A-Za-z0-9_:.[\]]/;
+// Text in which nothing is called by name: a URL, form data (no blanks or double
 // quotes) and an .env file. `password=ab(cd` is a password there, but a shell that
 // reads the .env file still runs `$(reboot)` and anything between backticks.
 const DATA_SECRET_RE = /(password|token|secret)(?:=|[ \t]+=[ \t]*)(?!\$\(|`|>)(?:[^\s&"';|`$]|\$(?!\())+/gi;
-const FORM_DATA_RE = /^[^\s"]*$/;
-const ENV_FILE_RE = /(?:^|[\\/])\.env(?:\.[^\\/]*)?$|\.env$/i;
+const FORM_DATA_RE = /^[^\s"]*[\r\n]*$/;
+const ENV_FILE_RE = /\.env(?:[.-](?!(?:[^\\/]*\.)?(?:[cm]?[jt]sx?|py|rb|sh|ps1|php|pl|lua)$)[^\\/]*)?$/i;
 
-/** Whether the name that ends here is called. `abc\(` is an escaped bracket. */
-function isCalled(text, end) {
+/** Whether the value that ends here is a name that is called. `abc\(` is an escaped bracket. */
+function isCalled(text, start, end) {
   CALLED_RE.lastIndex = end;
-  return text[end - 1] !== '\\' && CALLED_RE.test(text);
+  const call = text[end - 1] === '\\' ? null : CALLED_RE.exec(text);
+  return call !== null && (call[1] === '' || /[ \t]/.test(text[text.indexOf('=', start) - 1]));
 }
 
 /** Whether a key is the end of a `$variable`. In a URL `?$skiptoken=` is a parameter. */
@@ -76,10 +78,10 @@ function isVariable(text, index) {
  */
 function maskTextValue(match, key, index, text) {
   if (isVariable(text, index)) return match;
-  const called = /[(`]/.test(match) || isCalled(text, index + match.search(/<|$/));
+  const called = /[(`]/.test(match) || isCalled(text, index, index + match.search(/<|$/));
   if (!called) return `${key}=[REDACTED]`;
   return match.replace(TEXT_PART_RE, (part, name, at) =>
-    (isCalled(text, index + at + part.length) ? part : `${name}=[REDACTED]`));
+    (isCalled(text, index + at, index + at + part.length) ? part : `${name}=[REDACTED]`));
 }
 
 // A quoted value is masked whole, separators included. `$(`, `${` and a backtick
@@ -174,7 +176,7 @@ function scrubCommandText(text, isResult = false) {
     .replace(BEARER_RE, (match, header, value) =>
       (header || (value.length >= 16 && /\d/.test(value)) ? `${header ?? ''}Bearer [REDACTED]` : match))
     .replace(COMMAND_SECRET_RE, (match, variable, key, index, text) =>
-      (variable || (!isResult && isCalled(text, index + match.length)) ? match : `${key}=[REDACTED]`));
+      (variable || (!isResult && isCalled(text, index, index + match.length)) ? match : `${key}=[REDACTED]`));
 }
 
 function scrubAct(act) {

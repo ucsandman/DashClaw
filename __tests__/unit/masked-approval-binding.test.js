@@ -166,7 +166,8 @@ describe.each(CLIENTS)('an approval through %s', (_name, send) => {
 describe('the server', () => {
   it('shows the reviewer a call exactly as the client sent it', () => {
     for (const { text, masked } of vectors.calls.commands) expect(reviewerSees(scrubAct(shell(text)))).toBe(masked);
-    for (const { text, masked } of vectors.calls.files) {
+    // The server puts its own mark on a secret in a URL.
+    for (const { text, masked } of vectors.calls.files.filter((row) => !row.masked.includes('?token='))) {
       const act = scrubAct({ kind: 'file', file: { path: 'src/a.js', content_excerpt: text } });
       expect(JSON.parse(reviewerSees(act)).file.content_excerpt).toBe(masked);
     }
@@ -174,6 +175,7 @@ describe('the server', () => {
 
   it('masks what no client masked, up to the call', () => {
     expect(reviewerSees(shell('f(token=abc,x=wipe(disk))'))).toBe('f([REDACTED:credential],x=wipe(disk))');
+    expect(reviewerSees(shell('use password=abc (staging)'))).toBe('use [REDACTED:credential] (staging)');
     expect(reviewerSees(shell('token = list[0](disk)'))).toBe('token = list[0](disk)');
     expect(reviewerSees(shell('deploy --token abc (x)'))).toBe('deploy [REDACTED:credential] (x)');
     expect(reviewerSees(shell('deploy --token=abc\\(def'))).toBe('deploy --[REDACTED:credential](def');
@@ -373,9 +375,10 @@ describe('client masks', () => {
     it('but masks a bracket in a URL, in form data and in an .env file', () => {
       for (const { text, masked } of vectors.calls.data) {
         for (const mask of [url, body]) expect(mask(text)).toBe(masked);
-        for (const path of ['.env', '/w/.env.local', 'C:\\w\\.env', 'prod.env']) expect(file(text, path)).toBe(masked);
+        for (const path of ['.env', '/w/.env.local', 'C:\\w\\.env', 'prod.env', '.env-prod', 'prod.env.local']) expect(file(text, path)).toBe(masked);
       }
-      expect(file('password=ab(cd', '/w/.env/a.js')).toBe('password=ab(cd');
+      expect(body('a=1&password=ab(cd\n')).toBe('a=1&password=[REDACTED]\n');
+      for (const path of ['/w/.env/a.js', '.env.js', 'prod.env.ps1']) expect(file('token=wipe(disk)', path)).toBe('token=wipe(disk)');
     });
   });
 

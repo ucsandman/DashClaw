@@ -28,7 +28,8 @@ from datetime import datetime, timezone
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from dashclaw_agent_intel.http_client import request_with_retry, encode_json_body
 from dashclaw_agent_intel.stop_state import contained_turn_path as _contained_turn_path
-from dashclaw_agent_intel.command_mask import mask_text_value, scrub_command_text, scrub_quoted_values
+from dashclaw_agent_intel.command_mask import (
+    ENV_FILE, mask_env_value, mask_text_value, scrub_command_text, scrub_quoted_values)
 from dashclaw_agent_intel.command_parser import parse_command as _parse_command
 from dashclaw_agent_intel.written_paths_ledger import record_written_paths as _ledger_record
 
@@ -519,7 +520,7 @@ _ACT_SCRUB_PATTERNS = [
 _ACT_SCRUB_KV = re.compile(r"(password|token|secret)\s*=\s*[^\s&\"']+", re.IGNORECASE)
 
 
-def _scrub_act_text(text, may_run=False):
+def _scrub_act_text(text, mask=r"\1=[REDACTED]"):
     """Mask secret-looking substrings before the text leaves the machine.
 
     One INTENTIONAL divergence from pretool's mirror (the comment above
@@ -529,17 +530,24 @@ def _scrub_act_text(text, may_run=False):
     would be replayed as "[REDACTED]" against production. Redaction belongs
     only on the copy a human reads.
 
-    `may_run` is for changed files: a call such as `token = wipe(disk)` stays
-    visible there, while what a command printed runs nothing."""
+    `mask` is what replaces a `token=value`. What a command printed runs nothing, so
+    there the value is always masked. For changed files see _scrub_diff."""
     if not text:
         return text
     text = scrub_quoted_values(text)
     for pattern, replacement in _ACT_SCRUB_PATTERNS:
         text = pattern.sub(replacement, text)
-    text = _ACT_SCRUB_KV.sub(mask_text_value if may_run else r"\1=[REDACTED]", text)
+    text = _ACT_SCRUB_KV.sub(mask, text)
     if dashclaw_db_containment is not None:
         text = dashclaw_db_containment.scrub_db_credentials(text)
     return text
+
+
+def _scrub_diff(diff):
+    """Mask a git diff file by file. A call such as `token = wipe(disk)` stays visible."""
+    return "".join(
+        _scrub_act_text(part, mask_env_value if ENV_FILE.search(part.split("\n", 1)[0].rstrip("\r\"")) else mask_text_value)
+        for part in re.split(r"(?m)^(?=diff --git )", diff or ""))
 
 
 def _scrub_statement(statement):
@@ -602,7 +610,7 @@ def _maybe_post_containment_diff(action_id, ref, worktree, base_sha=None):
             return False
         diff_text, truncated, stat_text, untracked = payload
         content_json = {
-            "diff": _scrub_act_text(diff_text, may_run=True),
+            "diff": _scrub_diff(diff_text),
             "stat": _scrub_act_text(stat_text),
             "ref": ref,
             "truncated": truncated,

@@ -89,24 +89,23 @@ def scrub_quoted_values(text):
     return "".join(out) + text[last:]
 
 
-# `token = wipe(disk)`, "token = sh`rm`" and PowerShell's `$token = Restart-Computer`
-# run something, so they stay visible. This is what follows a name that is called:
-# also `wipe (disk)`, `wipe<Disk>(disk)` and `(token = wipe)()`.
-_CALLED = re.compile(r"(?:<[^()`\r\n]{0,200}>|\)+)?[ \t]*[(`]")
+# `token = wipe(disk)` and PowerShell's `$token = Restart-Computer` run something, so
+# they stay visible. This is what follows a name that is called: also
+# `wipe<Disk>(disk)`, `(token = wipe)()` and, with blanks around the `=` as in code,
+# `token = wipe (disk)`. `password=abc (staging)` is a note next to a password.
+_CALLED = re.compile(r"(?:<[^()`\r\n]{0,200}>|\)+)?([ \t]*)\(")
 _TEXT_PART = re.compile(
     r"(password|token|secret)(?:=|[ \t]+=[ \t]*)(?!\$\(|`|>)(?:[^\s&\"';|(),`<$]|\$(?!\())+", re.IGNORECASE)
-# Text in which nothing is called by name: an .env file. `password=ab(cd` is a
-# password there, but a shell that reads the file still runs `$(reboot)` and anything
-# between backticks.
-_DATA_VALUE = re.compile(
-    r"(password|token|secret)(?:=|[ \t]+=[ \t]*)(?!\$\(|`|>)(?:[^\s&\"';|`$]|\$(?!\())+", re.IGNORECASE)
-ENV_FILE = re.compile(r"(?:^|[\\/])\.env(?:\.[^\\/]*)?\Z|\.env\Z", re.IGNORECASE)
-_VARIABLE_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_:{.[]")
+# Nothing in an .env file is called by name: `password=ab(cd` is a password there.
+ENV_FILE = re.compile(
+    r"\.env(?:[.-](?!(?:[^\\/]*\.)?(?:[cm]?[jt]sx?|py|rb|sh|ps1|php|pl|lua)\Z)[^\\/]*)?\Z", re.IGNORECASE)
+_VARIABLE_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_:.[]")
 
 
-def _is_called(text, end):
-    """Whether the name that ends here is called. `abc\\(` is an escaped bracket."""
-    return text[end - 1] != "\\" and bool(_CALLED.match(text, end))
+def _is_called(text, start, end):
+    """Whether the value that ends here is a name that is called. `abc\\(` is an escaped bracket."""
+    call = text[end - 1] != "\\" and _CALLED.match(text, end)
+    return bool(call) and (not call.group(1) or text[text.index("=", start) - 1] in " \t")
 
 
 def _is_variable(text, index):
@@ -126,15 +125,20 @@ def mask_text_value(match):
     if _is_variable(text, index):
         return found
     name_end = index + (found + "<").index("<")
-    if not re.search("[(`]", found) and not _is_called(text, name_end):
+    if not re.search("[(`]", found) and not _is_called(text, index, name_end):
         return match.group(1) + "=[REDACTED]"
     return _TEXT_PART.sub(
-        lambda m: m.group(0) if _is_called(text, index + m.end()) else m.group(1) + "=[REDACTED]", found)
+        lambda m: m.group(0) if _is_called(text, index + m.start(), index + m.end()) else m.group(1) + "=[REDACTED]", found)
 
 
 def mask_env_value(match):
-    """Mask one `token=value` match in an .env file."""
-    return _DATA_VALUE.sub(r"\1=[REDACTED]", match.group(0))
+    """Mask one `token=value` match in an .env file. A shell that reads the file runs
+    `$(reboot)` and anything between backticks, so that part stays visible."""
+    found = match.group(0)
+    runs = re.search(r"\$\(|`", found)
+    if runs and found[:runs.start()].rstrip().endswith("="):
+        return found
+    return match.group(1) + "=[REDACTED]" + (found[runs.start():] if runs else "")
 
 
 def _mask_bearer(match):
@@ -154,7 +158,7 @@ def scrub_command_text(text, is_result=False):
         text = pattern.sub(replacement, text)
     text = _BEARER.sub(_mask_bearer, text)
     return _KEY_VALUE.sub(
-        lambda m: m.group(0) if m.group(1) or (not is_result and _is_called(m.string, m.end()))
+        lambda m: m.group(0) if m.group(1) or (not is_result and _is_called(m.string, m.start(), m.end()))
         else m.group(2) + "=[REDACTED]", text)
 
 

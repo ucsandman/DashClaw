@@ -399,8 +399,9 @@ when it may hold something that runs, such as `"$(reboot)"` or a string given to
 **Function calls stay visible.** `const token = wipe(disk)` and PowerShell's
 `$token = Restart-Computer` run something, so a reviewer sees them as written. An
 unquoted password with an opening bracket, such as `password=ab(cd`, looks the same
-and stays visible too, except in a URL, in form data and in an `.env` file. A
-password in quotes is masked whole.
+and stays visible too, except in a URL, in form data and in an `.env` file. So does
+`password = abc (note)` with blanks around the `=`. A password in quotes is masked
+whole.
 
 **One approval, one command.** When a value was masked, the client adds
 `act.fingerprint`: a digest of the original act, keyed with your API key. It is
@@ -782,7 +783,7 @@ Track agent work sessions and their event timeline, at parity with the Node SDK:
 
 Preflight plan authorization, at parity with the Node SDK: submit an ordered plan of steps for operator review, each dry-run through the guard pipeline server-side. Approved steps become scoped, expiring, single-use grants. A matching guard evaluation does not consume a grant; the atomic execution claim does.
 
-- `submit_plan(declared_goal, steps, ttl_minutes=None)` -- Submit a plan. `steps`: list of `{action_type, step_goal, act?}`.
+- `submit_plan(declared_goal, steps, ttl_minutes=None)` -- Submit a plan. `steps`: list of `{action_type, step_goal, act?}`. `declared_goal` up to 8,000 characters, each `step_goal` up to 2,000, each `act` up to 16 KB.
 - `get_plan(plan_id)` -- Fetch a plan with per-step grant status.
 - `list_plans(status=None, agent_id=None, limit=None)` -- List submitted plans.
 - `resolve_plan(plan_id, verdict, step_overrides=None)` -- Operator verdict: `approve`, `deny`, or `revoke` (admin credential required).

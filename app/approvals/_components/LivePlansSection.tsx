@@ -4,6 +4,7 @@ import { Fragment, useState } from 'react';
 import { ListChecks, GitCompareArrows } from 'lucide-react';
 import { Card, CardContent } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
+import { maskSecrets } from '../../lib/plain-language/mask-secrets';
 import PlanAttestLine, { type PlanAttestFields } from './PlanAttestLine';
 
 const STATUS_VARIANT: Record<string, string> = {
@@ -70,8 +71,8 @@ function DeclaredObservedPair({ declared, observed }: {
           return (
             <tr key={k} className="border-t border-white/5 align-top">
               <td className="py-1 pr-2 text-tertiary">{k}</td>
-              <td className="py-1 pr-2 text-secondary break-all">{d}</td>
-              <td className={`py-1 break-all ${differs ? 'text-warning' : 'text-secondary'}`}>{o}</td>
+              <td className="py-1 pr-2 text-secondary break-all">{maskSecrets(d)}</td>
+              <td className={`py-1 break-all ${differs ? 'text-warning' : 'text-secondary'}`}>{maskSecrets(o)}</td>
             </tr>
           );
         })}
@@ -170,7 +171,7 @@ export default function LivePlansSection({ plans, canDecide, onResolved }: {
                 <div className="flex items-center gap-3">
                   <Badge variant={STATUS_VARIANT[plan.status] ?? 'default'} size="xs">{plan.status}</Badge>
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm text-white">{plan.declared_goal}</div>
+                    <div className="truncate text-sm text-white">{maskSecrets(plan.declared_goal ?? '')}</div>
                     <div className="text-xs text-tertiary">
                       {plan.agent_id} ·{' '}
                       {isPreviewing ? (
@@ -247,7 +248,7 @@ export default function LivePlansSection({ plans, canDecide, onResolved }: {
                             )}
                           </div>
                           {dv.agent_note && (
-                            <p className="mt-1 text-xs text-secondary">Agent note: {dv.agent_note}</p>
+                            <p className="mt-1 text-xs text-secondary">Agent note: {maskSecrets(dv.agent_note)}</p>
                           )}
                           <DeclaredObservedPair declared={dv.declared} observed={dv.observed} />
                         </div>

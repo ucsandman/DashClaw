@@ -2,6 +2,7 @@
  * Security scanning utility for detecting sensitive data.
  * Ported from outbound_filter for use in API routes.
  */
+import { namesThatRun } from './runs-by-name';
 
 interface SecurityPattern {
   name: string;
@@ -10,6 +11,8 @@ interface SecurityPattern {
   severity: 'critical' | 'high';
   /** The match is the value of a `"key": "value"` pair, without the key. */
   valueOnly?: boolean;
+  /** What follows every match. The pattern is then tried only on the word before it. */
+  endsAt?: RegExp;
 }
 
 interface ScanFinding {
@@ -130,6 +133,8 @@ function jsonPasswordPattern(): RegExp {
 // after an escape ("\n", "\u003d", "%3D") or a terminal colour code.
 const TOKEN_START = raw`(?:(?<![A-Za-z0-9])|(?<=\\[nrt]|\\u[0-9A-Fa-f]{4}|\\x[0-9A-Fa-f]{2}|%[0-9A-Fa-f]{2}|\[[0-9;]{0,8}m))`;
 
+const HOST_AFTER_AT = /@(?:(?:[A-Za-z0-9\-]+\.)+[A-Za-z0-9\-]+|localhost\b|\[)/g;
+
 export const SECURITY_PATTERNS: SecurityPattern[] = [
   // First, so that no other pattern claims a piece of the key body.
   { name: 'private_key', pattern: privateKeyPattern(), category: 'private_key', severity: 'critical' },
@@ -172,7 +177,8 @@ export const SECURITY_PATTERNS: SecurityPattern[] = [
   // without that, a clock/timestamp reads as a credential ("09:30@zoom.us",
   // "2026-09-05T02:04:04@server.example.com" - the digits-and-":" prefix
   // before the final "HH:MM@host" would otherwise pass as "user:pass@host").
-  { name: 'bare_userinfo', pattern: /(?<![A-Za-z0-9_.%+\-\/:])(?:(?!\d[\d\-T]*:)[^\s:/@'"]+(?<!\b(?:mailto|tel|sms|callto|xmpp|news)):[^\s/@'"]+|[^\s:/@'"]+(?<!\b(?:mailto|tel|sms|callto|xmpp|news)):[^\s/@'"]{8,})@(?=(?:[A-Za-z0-9\-]+\.)+[A-Za-z0-9\-]+|localhost\b|\[)/g, category: 'url_credential', severity: 'critical' },
+  // Only the words before an "@host" are searched: long text without one took seconds.
+  { name: 'bare_userinfo', pattern: /(?<![A-Za-z0-9_.%+\-\/:])(?:(?!\d[\d\-T]*:)[^\s:/@'"]{1,1024}(?<!\b(?:mailto|tel|sms|callto|xmpp|news)):[^\s/@'"]+|[^\s:/@'"]{1,1024}(?<!\b(?:mailto|tel|sms|callto|xmpp|news)):[^\s/@'"]{8,})@(?=(?:[A-Za-z0-9\-]+\.)+[A-Za-z0-9\-]+|localhost\b|\[)/g, category: 'url_credential', severity: 'critical', endsAt: HOST_AFTER_AT },
   // No bare "key" or "sig" alternatives: they match ordinary query params
   // like "?key=widget" or "?sig=asc" that carry no secret. "signature" and
   // "api_key"/"apikey" stay since those spellings are credential-specific.
@@ -193,6 +199,8 @@ export function redactionMarker(name: string, hidden: string, mayRun = MAY_HOLD_
   return `[REDACTED:${name}${mayRun ? '_may_hide_a_command' : ''}]`;
 }
 
+const URL_SECRET = /(?<=[:/])\$\{?(\w*(?:token|password|passwd|pass|pwd|secret|key))\}?(?=@)/gi;
+
 // How far back mayHideCommand looks. A longer line counts as unknown.
 const CONTEXT = 256;
 // `password: x` at the start of a line runs a program called "password:", so x is
@@ -207,8 +215,8 @@ const MEMBER_NAME = /(?:\.|::|#>|\0)\s+[\w.-]*$/;
 /** What mayHideCommand needs to know about the whole text, each found once. */
 interface TextFacts {
   isJson: () => boolean;
-  /** How often a word occurs, in any case. */
-  uses: (word: string) => number;
+  /** Whether the value of a variable may run by its name, in any case. */
+  runs: (name: string) => boolean;
   /** Where the first PowerShell hash table starts. */
   hashTable: () => number;
 }
@@ -219,21 +227,14 @@ function once<T>(find: () => T): () => T {
 }
 
 function readFacts(text: string): TextFacts {
-  const words = once(() => {
-    const counts = new Map<string, number>();
-    for (const [word] of text.toLowerCase().matchAll(/\\?\w+/g)) {
-      // After a backslash the first letter can belong to an escape: "\nPASSWORD".
-      for (const read of word.startsWith('\\') ? [word.slice(1), word.slice(2)] : [word]) counts.set(read, (counts.get(read) ?? 0) + 1);
-    }
-    return counts;
-  });
+  const running = once(() => namesThatRun(text));
   return {
     isJson: once(() => {
       // Spread over lines, `{` and `}` can also be a group of shell commands.
       if (!/^\s*[{[]/.test(text) || /[\r\n]/.test(text.trim())) return false;
       try { JSON.parse(text); return true; } catch { return false; }
     }),
-    uses: (word) => words().get(word.toLowerCase()) ?? 0,
+    runs: (name) => running().has(name),
     hashTable: once(() => text.indexOf('@{')),
   };
 }
@@ -248,7 +249,10 @@ function mayHideCommand(text: string, range: ClaimedRange, facts: TextFacts): bo
   const hidden = text.slice(start, end);
   // A line of key data cannot be told from the path of a program.
   if (name === 'private_key') return !/^-----BEGIN [A-Z0-9 ]+-----$/.test(hidden);
-  if (MAY_HOLD_COMMAND.test(hidden)) return true;
+  // `https://x:$TOKEN@host`: the variable is the password of the address.
+  const read = /^(?:database_url|url_userinfo|bare_userinfo)$/.test(name)
+    ? hidden.replace(URL_SECRET, (use, variable: string) => (facts.runs(variable) ? use : '')) : hidden;
+  if (MAY_HOLD_COMMAND.test(read)) return true;
   const before = (start > CONTEXT ? '\0' : '') + text.slice(Math.max(0, start - CONTEXT), start);
   if (valueOnly) {
     const spaced = /(?:[ \t]:|:[ \t])[ \t]*(\\{0,7})["']$/.exec(before);
@@ -264,7 +268,7 @@ function mayHideCommand(text: string, range: ClaimedRange, facts: TextFacts): bo
   if (quoted && /\$[\w:]*$/.test(before)) return false;
   // `DB_PASSWORD=reboot;$DB_PASSWORD` and `alias DB_PASSWORD=reboot` run it by name.
   const [, escaped, plain = ''] = /(?:\\[A-Za-z](\w*)|(\w*))$/.exec(before) ?? [];
-  if (/\balias\b/i.test(before) || facts.uses((escaped ?? plain) + key) > 1) return true;
+  if (/\balias\b/i.test(before) || facts.runs((escaped ?? plain) + key)) return true;
   if (quoted) return false;
   // PowerShell also runs a bare value in a hash table: `@{password=Clear-Disk2}`.
   const hashTable = facts.hashTable();
@@ -305,7 +309,7 @@ export function redactAny(value: unknown, findings: unknown[]): unknown {
  */
 function redactRanges(text: string, ranges: ClaimedRange[]): string {
   const facts = readFacts(text);
-  const merged: Array<{ start: number; end: number; name: string; rank: number; warns: boolean }> = [];
+  const merged: Array<{ start: number; end: number; name: string; rank: number; warns: boolean | undefined }> = [];
   const ordered = ranges.map((range, rank) => ({
     start: range.start,
     end: range.end,
@@ -320,7 +324,8 @@ function redactRanges(text: string, ranges: ClaimedRange[]): string {
       continue;
     }
     last.end = Math.max(last.end, range.end);
-    last.warns ||= range.warns;
+    // Joined ranges can hold a command that neither of them has alone.
+    last.warns = last.warns || range.warns || undefined;
     if (range.rank < last.rank) {
       last.rank = range.rank;
       last.name = range.name;
@@ -329,10 +334,26 @@ function redactRanges(text: string, ranges: ClaimedRange[]): string {
   let out = '';
   let cursor = 0;
   for (const { start, end, name, warns } of merged) {
-    out += text.slice(cursor, start) + redactionMarker(name, text.slice(start, end), warns || undefined);
+    out += text.slice(cursor, start) + redactionMarker(name, text.slice(start, end), warns);
     cursor = end;
   }
   return out + text.slice(cursor);
+}
+
+function* matches(text: string, pattern: RegExp, endsAt?: RegExp): Generator<RegExpMatchArray & { index: number }> {
+  // matchAll starts at lastIndex, and a test elsewhere can leave one behind.
+  pattern.lastIndex = 0;
+  if (!endsAt) return yield* text.matchAll(pattern);
+  for (const end of text.matchAll(endsAt)) {
+    let start = end.index;
+    while (start > 0 && !/[\s/@'"]/.test(text.charAt(start - 1))) start -= 1;
+    // The text before the word stays: a pattern can look back at it.
+    const upToHere = text.slice(0, end.index + end[0].length);
+    pattern.lastIndex = start;
+    const found = [...upToHere.matchAll(pattern)];
+    pattern.lastIndex = 0;
+    yield* found;
+  }
 }
 
 /**
@@ -354,12 +375,9 @@ export function scanSensitiveData(text: unknown): ScanResult {
   // ranges are redacted as one.
   const claimed: ClaimedRange[] = [];
 
-  for (const { name, pattern, category, severity, valueOnly = false } of SECURITY_PATTERNS) {
-    pattern.lastIndex = 0;
-    let match: RegExpExecArray | null;
-    while ((match = pattern.exec(text)) !== null) {
+  for (const { name, pattern, category, severity, valueOnly = false, endsAt } of SECURITY_PATTERNS) {
+    for (const match of matches(text, pattern, endsAt)) {
       const full = match[0];
-      if (full === undefined) break;
       const start = match.index;
       const end = start + full.length;
       if (claimed.some((c) => start >= c.start && end <= c.end)) continue;

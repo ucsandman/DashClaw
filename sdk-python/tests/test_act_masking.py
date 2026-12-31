@@ -117,9 +117,11 @@ class ActMaskingTests(unittest.TestCase):
             with self.subTest("data", text=row["text"]):
                 for name in ("url", "body"):
                     self.assertEqual(FIELDS[name](row["text"]), row["masked"])
-                for path in (".env", "/w/.env.local", "C:\\w\\.env", "prod.env"):
+                for path in (".env", "/w/.env.local", "C:\\w\\.env", "prod.env", ".env-prod", "prod.env.local"):
                     self.assertEqual(file(row["text"], path), row["masked"])
-        self.assertEqual(file("password=ab(cd", "/w/.env/a.py"), "password=ab(cd")
+        self.assertEqual(FIELDS["body"]("a=1&password=ab(cd\n"), "a=1&password=[REDACTED]\n")
+        for path in ("/w/.env/a.py", ".env.js", "prod.env.ps1"):
+            self.assertEqual(file("token=wipe(disk)", path), "token=wipe(disk)")
         for row in VECTORS["calls"]["results"]:
             with self.subTest("result", text=row["text"]):
                 client = Client()
