@@ -13,6 +13,8 @@ import { Badge } from '../../components/ui/Badge';
 import { Card, CardContent } from '../../components/ui/Card';
 import { AgentDefenseBadges } from '../../components/AgentDefenseCard';
 import type { AgentDefense } from '../../lib/agent-defense';
+import { replayWording, type ReplayTone } from '../../lib/replay-wording';
+import { summarizeRiskBreakdown } from '../../lib/risk-explanation';
 
 interface DashClawLogoProps {
   size?: number;
@@ -32,6 +34,7 @@ interface ActionData {
   declared_goal: string;
   action_type: string;
   status: string;
+  outcome_status?: string | null;
   risk_score: number | string | null;
   reasoning: string | null;
   agent_name: string;
@@ -46,6 +49,24 @@ interface ActionData {
   containment_status: string | null;
   containment_ref: string | null;
 }
+
+// Each tone pairs a color with an icon, so a state never shows by color alone.
+const TONE_TEXT: Record<ReplayTone, string> = {
+  success: 'text-success', warning: 'text-warning', error: 'text-error', info: 'text-info', neutral: 'text-secondary',
+};
+const TONE_CIRCLE: Record<ReplayTone, string> = {
+  success: 'text-success border-success/30 bg-success-subtle',
+  warning: 'text-warning border-warning/30 bg-warning-subtle',
+  error: 'text-error border-error/30 bg-error-subtle',
+  info: 'text-info border-info/30 bg-info-subtle',
+  neutral: 'text-secondary',
+};
+const TONE_ICON: Record<ReplayTone, ElementType> = {
+  success: ShieldCheck, warning: AlertTriangle, error: ShieldAlert, info: ShieldCheck, neutral: Info,
+};
+const RESULT_ICON: Record<ReplayTone, ElementType> = {
+  success: Check, warning: Clock, error: X, info: Clock, neutral: Info,
+};
 
 // Containment Verdicts lifecycle — containment_status is a separate column
 // from action.status (a completed action can still be sitting in
@@ -92,18 +113,8 @@ interface GuardDecision {
   created_at?: string;
   reason?: string;
   reasons?: string[];
-  risk_breakdown?: {
-    server_total?: number;
-    template?: { name?: string; score: number } | null;
-    client_reported?: number | null;
-    predictive?: {
-      adjustment: number;
-      statistical_adjustment?: number;
-      llm?: { adjustment: number } | null;
-    } | null;
-    final?: number;
-    evidence_derived?: EvidenceDerived | null;
-  } | null;
+  // The scores in it are read by summarizeRiskBreakdown, which checks them.
+  risk_breakdown?: { evidence_derived?: EvidenceDerived | null } | null;
   context?: GuardDecisionContext | null;
 }
 
@@ -120,26 +131,6 @@ export function actExcerpt(act: GuardAct | null | undefined): string | null {
     null;
   if (!raw) return null;
   return raw.length > 120 ? `${raw.slice(0, 120)}…` : raw;
-}
-
-// Compact one-line risk composition for the story card: every escalation
-// explainable in one glance without leaving the replay.
-function riskCompositionLine(b: NonNullable<GuardDecision['risk_breakdown']>): string | null {
-  if (b.final == null) return null;
-  const signed = (n: number) => (n >= 0 ? `+${n}` : String(n));
-  const parts: string[] = [`server ${b.server_total ?? 0}`];
-  if (b.template) parts.push(`template ${b.template.score}`);
-  if (b.client_reported != null) parts.push(`agent ${b.client_reported}`);
-  const p = b.predictive;
-  if (p) {
-    if (p.statistical_adjustment != null || p.llm != null) {
-      if (p.statistical_adjustment) parts.push(`history ${signed(p.statistical_adjustment)}`);
-      if (p.llm?.adjustment) parts.push(`LLM ${signed(p.llm.adjustment)}`);
-    } else if (p.adjustment) {
-      parts.push(`predictive ${signed(p.adjustment)}`);
-    }
-  }
-  return `${parts.join(' · ')} → ${b.final}`;
 }
 
 export default function PublicReplayPage() {
@@ -171,6 +162,7 @@ export default function PublicReplayPage() {
         declared_goal: data.action.declared_goal,
         action_type: data.action.action_type,
         status: data.action.status,
+        outcome_status: data.action.outcome_status ?? null,
         risk_score: data.action.risk_score,
         reasoning: data.action.reasoning,
         agent_name: data.action.agent_name || data.action.agent_id,
@@ -251,30 +243,10 @@ export default function PublicReplayPage() {
     );
   }
 
-  const isSuccess = action.status === 'completed';
-  const riskScore = parseInt(String(action.risk_score || 0), 10);
-
-  // High-fidelity decision inference if correlation is missing in demo/edge cases
-  const decisionType = guardDecision?.decision || (
-    (action.status === 'failed' || action.status === 'blocked') && riskScore >= 70 ? 'block' :
-    action.status === 'pending' && riskScore >= 60 ? 'require_approval' :
-    'allow'
-  );
-
-  const getResultText = () => {
-    if (isSuccess) return 'Action Successful';
-    if (decisionType === 'block') return 'Action Prevented';
-    if (decisionType === 'require_approval') return 'Approval Required';
-    return 'Action Failed';
-  };
-
-  const getResultSummary = () => {
-    if (action.output_summary) return action.output_summary;
-    if (isSuccess) return 'No policy violations detected. Decision chain verified.';
-    if (decisionType === 'block') return 'Governance runtime successfully intercepted high-risk intent.';
-    if (decisionType === 'require_approval') return 'Action paused. Awaiting human operator intervention.';
-    return 'Action failed during execution. See execution trace for details.';
-  };
+  const riskSummary = summarizeRiskBreakdown(guardDecision?.risk_breakdown);
+  const wording = replayWording(action, guardDecision?.decision);
+  const DecisionIcon = TONE_ICON[wording.decisionTone];
+  const ResultIcon = RESULT_ICON[wording.resultTone];
 
   // ─── Render ───
   return (
@@ -374,12 +346,8 @@ export default function PublicReplayPage() {
                 target={isEmbed ? "_blank" : "_self"}
                 className="relative flex gap-6 group/decision cursor-pointer"
               >
-                <div className={`z-10 h-10 w-10 shrink-0 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center shadow-[0_0_15px_rgba(255,255,255,0.05)] transition-all group-hover/decision:scale-105 group-hover/decision:border-white/20 ${
-                  decisionType === 'block' ? 'text-error border-error/30 bg-error-subtle' :
-                  decisionType === 'require_approval' ? 'text-warning border-warning/30 bg-warning-subtle' :
-                  'text-success border-success/30 bg-success-subtle'
-                }`}>
-                  {decisionType === 'block' ? <ShieldAlert size={20} /> : <ShieldCheck size={20} />}
+                <div className={`z-10 h-10 w-10 shrink-0 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center shadow-[0_0_15px_rgba(255,255,255,0.05)] transition-all group-hover/decision:scale-105 group-hover/decision:border-white/20 ${TONE_CIRCLE[wording.decisionTone]}`}>
+                  <DecisionIcon size={20} />
                 </div>
                 <div className="flex-1">
                   <div className="flex items-center gap-2 mb-1">
@@ -390,21 +358,15 @@ export default function PublicReplayPage() {
                     </div>
                   </div>
                   <div className="flex items-center gap-3">
-                    <span className={`text-2xl font-black tracking-tighter transition-transform group-hover/decision:translate-x-0.5 ${
-                      decisionType === 'block' ? 'text-error' :
-                      decisionType === 'require_approval' ? 'text-warning' :
-                      'text-success'
-                    }`}>
-                      {decisionType.toUpperCase()}
+                    <span className={`text-2xl font-black tracking-tighter transition-transform group-hover/decision:translate-x-0.5 ${TONE_TEXT[wording.decisionTone]}`}>
+                      {wording.decision}
                     </span>
                     <div className="px-2 py-0.5 rounded bg-white/5 border border-white/10 text-[10px] font-bold text-tertiary uppercase">
                       Risk: {action.risk_score || 0}
                     </div>
                   </div>
-                  {guardDecision?.risk_breakdown && riskCompositionLine(guardDecision.risk_breakdown) && (
-                    <div className="mt-2 font-mono text-[10px] text-tertiary tabular-nums">
-                      {riskCompositionLine(guardDecision.risk_breakdown)}
-                    </div>
+                  {riskSummary && (
+                    <div className="mt-2 text-[11px] text-tertiary tabular-nums">{riskSummary}</div>
                   )}
                   {(guardDecision?.reason ?? guardDecision?.reasons?.[0]) && (
                     <p className="mt-3 text-sm text-secondary italic border-l-2 border-white/5 pl-3 leading-relaxed group-hover/decision:text-secondary transition-colors">
@@ -447,14 +409,14 @@ export default function PublicReplayPage() {
 
               {/* 3. THE OUTCOME */}
               <div className="relative flex gap-6">
-                <div className={`z-10 h-10 w-10 shrink-0 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center ${isSuccess ? 'text-success' : 'text-error'}`}>
-                  {isSuccess ? <Check size={20} /> : (decisionType === 'block' ? <ShieldAlert size={20} /> : <X size={20} />)}
+                <div className={`z-10 h-10 w-10 shrink-0 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center ${TONE_TEXT[wording.resultTone]}`}>
+                  <ResultIcon size={20} />
                 </div>
                 <div className="flex-1">
                   <div className="text-[10px] font-black text-disabled uppercase tracking-[0.2em] mb-1">Final Result</div>
                   <div className="flex items-center gap-2 mb-2 flex-wrap">
-                    <span className={`text-lg font-bold tracking-tight ${isSuccess ? 'text-success' : 'text-error'} uppercase`}>
-                      {getResultText()}
+                    <span className={`text-lg font-bold tracking-tight ${TONE_TEXT[wording.resultTone]} uppercase`}>
+                      {wording.result}
                     </span>
                     {action.duration_ms && (
                       <span className="text-xs text-disabled font-mono">in {(action.duration_ms/1000).toFixed(2)}s</span>
@@ -469,7 +431,7 @@ export default function PublicReplayPage() {
                     )}
                   </div>
                   <div className="text-xs text-secondary font-mono bg-black/40 p-3 rounded-lg border border-white/5 leading-relaxed">
-                    {getResultSummary()}
+                    {action.output_summary || wording.summary}
                   </div>
                 </div>
               </div>

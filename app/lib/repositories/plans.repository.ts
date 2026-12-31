@@ -202,7 +202,10 @@ export async function listPlans(
   let idx = 2;
   // Filter on the DERIVED status so ?status=approved excludes lapsed plans
   // and ?status=expired actually finds them.
-  if (filters.status) { conditions.push(`(${DERIVED_STATUS_SQL}) = $${idx}`); params.push(filters.status); idx++; }
+  // A comma list ('approved,denied') matches any of them.
+  const statuses = filters.status?.split(',').map((s) => s.trim()).filter(Boolean) ?? [];
+  if (statuses.length === 1) { conditions.push(`(${DERIVED_STATUS_SQL}) = $${idx}`); params.push(statuses[0]); idx++; }
+  if (statuses.length > 1) { conditions.push(`(${DERIVED_STATUS_SQL}) = ANY($${idx})`); params.push(statuses); idx++; }
   if (filters.agentId) { conditions.push(`agent_id = $${idx}`); params.push(filters.agentId); idx++; }
   const rows = await sql.query(
     `SELECT *, ${DERIVED_STATUS_SQL} AS derived_status FROM plan_authorizations WHERE ${conditions.join(' AND ')} ORDER BY created_at DESC LIMIT $${idx}`,

@@ -4,11 +4,11 @@
 // Finds the latest platform release on GitHub and downloads that tag's
 // tarball, extracting it into ${baseDir}/app/${version}/.
 
-import { mkdirSync, existsSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, rmdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { proxyHint } from '../env-proxy.js';
-import { saveArchive, unpackArchive } from './unpack.js';
+import { discard, saveArchive, unpackArchive } from './unpack.js';
 
 const REPO = 'ucsandman/DashClaw';
 
@@ -187,6 +187,21 @@ export function tarballUrl(version, tag = `v${version}`) {
   return `https://codeload.github.com/${REPO}/tar.gz/refs/tags/${tag}`;
 }
 
+/** Clears what an interrupted unpack left. `.env.local` stays, because it holds the instance's keys. */
+function clearLeftovers(target) {
+  for (const name of readdirSync(target)) {
+    if (name !== '.env.local') rmSync(join(target, name), { recursive: true, force: true, maxRetries: 3 });
+  }
+}
+
+/** Leaves no partial app behind, and so no folder either unless it holds keys. */
+function removeApp(target) {
+  try {
+    clearLeftovers(target);
+    rmdirSync(target);
+  } catch { /* it holds .env.local, or a file that is still open; the next run clears the rest */ }
+}
+
 /**
  * Download and extract the app tarball for `version` into `${baseDir}/app/${version}`.
  * The GitHub tarball wraps everything in a `DashClaw-<version>/` folder —
@@ -234,23 +249,27 @@ export async function downloadAndExtract({ version, baseDir, fetchImpl = fetch, 
       }
     }
   } catch (e) {
-    rmSync(target, { recursive: true, force: true });
+    removeApp(target);
     throw e;
   }
   try {
     if (typeof source !== 'string') await saveArchive(source, archive);
-    await unpackArchive({ file: typeof source === 'string' ? source : archive, target });
+    clearLeftovers(target);
+    await unpackArchive({ file: typeof source === 'string' ? source : archive, target }).catch((e) => {
+      throw new Error(`Could not unpack the download: ${e.message}`);
+    });
     if (!existsSync(join(target, 'package.json'))) {
       throw new Error('Extracted tarball did not contain package.json — aborting.');
     }
   } catch (e) {
-    rmSync(target, { recursive: true, force: true });
+    removeApp(target);
     throw e;
   } finally {
-    rmSync(archive, { force: true });
+    discard(archive);
   }
   logger.error(`[ok] App ${version} unpacked to ${target}`);
   // Invariant: a target dir with package.json present can only result from a
-  // successful prior extract because every failure path above removes the dir.
+  // successful prior extract: package.json is written last, and every failure
+  // path above clears the dir.
   return target;
 }

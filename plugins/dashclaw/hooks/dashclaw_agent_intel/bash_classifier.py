@@ -248,6 +248,8 @@ _PS_SPECIAL_CMDLETS = {
     # 100-block on a routine push-then-wait pipeline (2026-08-06, the
     # post-enforce-flip false-positive family).
     "start-sleep": "readonly",
+    # The other Format- cmdlets shape text; this one erases a volume.
+    "format-volume": "destructive",
 }
 
 _PS_VERB_INTENTS = {

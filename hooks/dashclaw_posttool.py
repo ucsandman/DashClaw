@@ -9,6 +9,10 @@ created by the PreToolUse hook. v2 adds richer outcome reporting:
   - Improved error detection: checks exit code AND error field
   - Error classification: timeout, permission, not_found, runtime
 
+Registered for two events. PostToolUse fires when a tool call succeeded,
+PostToolUseFailure when it ran and failed. A call whose end is not known, such
+as an interrupted one, is reported as unconfirmed and never as completed.
+
 Never blocks. Always exits 0.
 """
 
@@ -28,10 +32,11 @@ from datetime import datetime, timezone
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from dashclaw_agent_intel.http_client import request_with_retry, encode_json_body
 from dashclaw_agent_intel.stop_state import contained_turn_path as _contained_turn_path
-from dashclaw_agent_intel.command_mask import scrub_command_text, scrub_quoted_values
-from dashclaw_agent_intel.command_parser import parse_command as _parse_command
-from dashclaw_agent_intel.written_paths_ledger import record_written_paths as _ledger_record
-from dashclaw_agent_intel.tool_recognizer import FILE_TOOLS, SHELL_TOOLS, normalize_tool_call, tool_call_id, tool_result
+from dashclaw_agent_intel.command_mask import (
+    ENV_FILE, mask_env_value, mask_text_value, scrub_command_text, scrub_file_values, scrub_quoted_values)
+from dashclaw_agent_intel.stop_transcript import reported_exit_code as _reported_exit_code
+from dashclaw_agent_intel.written_paths_ledger import record_written_paths as _ledger_record, written_paths as _written_paths
+from dashclaw_agent_intel.tool_recognizer import FILE_TOOLS, SHELL_TOOLS, TOOL_ALIASES, normalize_tool_call, tool_call_id, tool_result
 
 # Database containment (basis db_branch, RFC 2026-09-04): schema diff + the
 # connection-URL scrub. Optional import for the same reason as in
@@ -201,8 +206,8 @@ def _extract_outcome(tool_response):
     if not error_val and tool_response.get("isError"):
         error_val = output_val or "MCP tool returned isError"
     # Mask before the cut below: a failure often quotes the command.
-    output_val = scrub_command_text(output_val)
-    error_val = scrub_command_text(str(error_val)) if error_val else None
+    output_val = scrub_command_text(output_val, True)
+    error_val = scrub_command_text(str(error_val), True) if error_val else None
 
     metadata = {}
 
@@ -224,6 +229,39 @@ def _extract_outcome(tool_response):
 
     # Otherwise: completed
     return "completed", output_val[:MAX_SUMMARY], metadata
+
+
+_INTERRUPTED_SUMMARY = "Interrupted. How far it got is not known."
+_BACKGROUND_SUMMARY = "Still running in the background when this was recorded."
+
+
+def _outcome_from_event(data, tool_name):
+    """(status, output_summary, outcome_metadata) for one hook event.
+
+    status is "unconfirmed" when the event does not say how the call ended:
+      - the user interrupted it, so it may have run in part or in full;
+      - it went on in the background, by request or because it reached its time
+        limit, and no later event reports its end;
+      - a shell tool answered with plain text. Codex sends the output of a
+        command that way, without the exit code, for passes and failures alike.
+        Claude Code sends an object, and only for a command that succeeded."""
+    if data.get("hook_event_name") == "PostToolUseFailure":
+        if data.get("is_interrupt") is True:
+            return "unconfirmed", _INTERRUPTED_SUMMARY, {}
+        error = str(data.get("error") or "The tool call failed.")
+        return _extract_outcome({"error": error, "exit_code": _reported_exit_code(error)})
+
+    tool_response = tool_result(data)
+    status, summary, metadata = _extract_outcome(tool_response or {})
+    if status == "completed" and TOOL_ALIASES.get(tool_name, tool_name) in SHELL_TOOLS:
+        if isinstance(tool_response, dict):
+            if tool_response.get("interrupted") is True:
+                return "unconfirmed", summary or _INTERRUPTED_SUMMARY, metadata
+            if tool_response.get("backgroundTaskId"):
+                return "unconfirmed", summary or _BACKGROUND_SUMMARY, metadata
+        elif not isinstance(tool_response, list):
+            return "unconfirmed", summary, metadata
+    return status, summary, metadata
 
 
 # ---------------------------------------------------------------------------
@@ -517,10 +555,16 @@ _ACT_SCRUB_PATTERNS = [
     (re.compile(r"ghp_[A-Za-z0-9]{20,}"), "[REDACTED]"),
     (re.compile(r"Bearer\s+[A-Za-z0-9._-]+", re.IGNORECASE), "Bearer [REDACTED]"),
 ]
-_ACT_SCRUB_KV = re.compile(r"(password|token|secret)\s*=\s*[^\s&\"']+", re.IGNORECASE)
+# A person approves the masked copy, so the mask must not hide what follows a
+# value: in `token=1;reboot` it ends at `;`. Shared cases: "text" in
+# __tests__/fixtures/act-masking-vectors.json.
+_ACT_SCRUB_KV = re.compile(
+    r"(password|token|secret)(?:=|[ \t]+=[ \t]*)(?!\$\(|`|>)[^\s&\"';|]+", re.IGNORECASE)
+# What a command printed, and a schema diff, run nothing: any start of a value counts.
+_OUTPUT_SCRUB_KV = re.compile(r"(password|token|secret)\s*=\s*[^\s&\"';|]+", re.IGNORECASE)
 
 
-def _scrub_act_text(text):
+def _scrub_act_text(text, key_value=_ACT_SCRUB_KV, mask=r"\1=[REDACTED]"):
     """Mask secret-looking substrings before the text leaves the machine.
 
     One INTENTIONAL divergence from pretool's mirror (the comment above
@@ -528,16 +572,58 @@ def _scrub_act_text(text):
     and NOT in pretool. Promotion replays the action's original recorded act
     byte-for-byte (RFC 2026-09-04), so a password redacted at record time
     would be replayed as "[REDACTED]" against production. Redaction belongs
-    only on the copy a human reads."""
+    only on the copy a human reads.
+
+    `mask` is what replaces a `token=value`. The default always masks the value. For
+    changed files see _scrub_diff."""
     if not text:
         return text
     text = scrub_quoted_values(text)
     for pattern, replacement in _ACT_SCRUB_PATTERNS:
         text = pattern.sub(replacement, text)
-    text = _ACT_SCRUB_KV.sub(lambda m: m.group(1) + "=[REDACTED]", text)
+    text = key_value.sub(mask, text)
     if dashclaw_db_containment is not None:
         text = dashclaw_db_containment.scrub_db_credentials(text)
     return text
+
+
+def _scrub_hunk(hunk, path):
+    """Mask one hunk of a diff. The old and the new text are masked apart, because a
+    removed line between two others hides that the second continues the first."""
+    header, _, body = hunk.partition("\n")
+    lines = body.split("\n")
+    # Above the first line of a later hunk stands a line that the diff does not show.
+    before = "" if re.match(r"@@ -[01](?:,\d+)? \+[01](?:,\d+)? @@", header) else None
+    sides = []
+    for mark in "-+":
+        rows = [i for i, line in enumerate(lines) if line[:1] in (mark, " ")]
+        masked = scrub_file_values("\n".join(lines[i][1:] for i in rows), path, before).split("\n")
+        sides.append(dict(zip(rows, masked)))
+    old, new = sides
+    for i, line in enumerate(lines):
+        if i in old and i in new and old[i] != new[i]:
+            continue
+        lines[i] = line[:1] + new.get(i, old.get(i, line[1:]))
+    return header + "\n" + "\n".join(lines)
+
+
+def _scrub_diff_part(part):
+    """Mask one file of a git diff by the rule for its kind of file."""
+    path = part.split("\n", 1)[0].rstrip("\r\"")
+    # The quotes around a script in a .toml file can lie outside the diff.
+    if path.lower().endswith(".toml"):
+        return part
+    head, *hunks = re.split(r"(?m)^(?=@@ )", part)
+    return head + "".join(_scrub_hunk(hunk, path) for hunk in hunks)
+
+
+def _scrub_diff(diff):
+    """Mask a git diff, file by file. A call such as `token = wipe(disk)` stays visible."""
+    out = []
+    for part in re.split(r"(?m)^(?=diff --git )", diff or ""):
+        is_env = ENV_FILE.search(part.split("\n", 1)[0].rstrip("\r\""))
+        out.append(_scrub_act_text(_scrub_diff_part(part), mask=mask_env_value if is_env else mask_text_value))
+    return "".join(out)
 
 
 def _scrub_statement(statement):
@@ -600,7 +686,7 @@ def _maybe_post_containment_diff(action_id, ref, worktree, base_sha=None):
             return False
         diff_text, truncated, stat_text, untracked = payload
         content_json = {
-            "diff": _scrub_act_text(diff_text),
+            "diff": _scrub_diff(diff_text),
             "stat": _scrub_act_text(stat_text),
             "ref": ref,
             "truncated": truncated,
@@ -672,7 +758,7 @@ def _tool_output_tail(tool_response, cap_bytes=_STDOUT_TAIL_BYTES):
         text = str(tool_response["error"])
     if not text:
         return ""
-    raw = _scrub_act_text(text).encode("utf-8")[-cap_bytes:]
+    raw = _scrub_act_text(text, _OUTPUT_SCRUB_KV).encode("utf-8")[-cap_bytes:]
     return raw.decode("utf-8", "replace")
 
 
@@ -687,7 +773,7 @@ def _capped_schema_diff(diff):
     never reach the operator."""
     if not diff:
         return ""
-    scrubbed = _scrub_act_text(diff)
+    scrubbed = _scrub_act_text(diff, _OUTPUT_SCRUB_KV)
     cap = _containment_diff_cap_bytes()
     raw = scrubbed.encode("utf-8")
     if len(raw) <= cap:
@@ -945,41 +1031,18 @@ def _require_action_id(state, tool_use_id, tool_name):
 
 
 def _patch_body(status, output_summary, outcome_metadata):
-    return {
+    body = {
         "status": status,
         "output_summary": output_summary,
         "timestamp_end": datetime.now(timezone.utc).isoformat(),
         "outcome_metadata": outcome_metadata,
     }
-
-
-_URL_SCHEME_RE = re.compile(r"^[a-z][a-z0-9+.-]*://", re.IGNORECASE)
-
-
-def _written_paths_from_command(command):
-    """File paths a shell command writes: redirection targets, tee targets,
-    and the two ubiquitous downloaders' output flags (curl -o / wget -O) —
-    spec §3.2. Other flag-value writers are documented residuals (§7)."""
-    parsed = _parse_command(command)
-    segments = list(parsed.get("chains") or []) or [parsed]
-    for seg in list(segments):
-        segments.extend(seg.get("pipes") or [])
-    paths = []
-    for seg in segments:
-        for r in seg.get("redirections") or []:
-            target = r.get("target")
-            if target:
-                paths.append(target)
-        base = (seg.get("base_command") or "").rsplit("/", 1)[-1].rsplit("\\", 1)[-1].lower()
-        targets = seg.get("targets") or []
-        flags = seg.get("flags") or []
-        if base == "tee":
-            paths.extend(targets)
-        elif base == "curl" and any(f in ("-o", "--output") for f in flags):
-            paths.extend(t for t in targets if not _URL_SCHEME_RE.match(t))
-        elif base == "wget" and any(f in ("-O", "--output-document") for f in flags):
-            paths.extend(t for t in targets if not _URL_SCHEME_RE.match(t))
-    return paths
+    if status == "unconfirmed":
+        # The server stores this as an unknown outcome. A server from before the
+        # flag ignores it, and "completed" is the only close word it takes here.
+        body["status"] = "completed"
+        body["unconfirmed"] = True
+    return body
 
 
 def _record_written_paths(data):
@@ -999,7 +1062,7 @@ def _record_written_paths(data):
         if tool_name in FILE_TOOLS:
             paths = tool_input.get("write_paths") or [p for p in [tool_input.get("file_path")] if p]
         elif tool_name in SHELL_TOOLS and tool_input["command"]:
-            paths = _written_paths_from_command(tool_input["command"]) + (tool_input.get("write_paths") or [])
+            paths = _written_paths(tool_input["command"], powershell=tool_name == "PowerShell") + (tool_input.get("write_paths") or [])
         if paths:
             _ledger_record(session_id, _INSTANCE_STATE_SUFFIX, paths, cwd)
     except Exception:
@@ -1037,9 +1100,9 @@ def main():
         _cleanup_temp(tool_use_id)
         sys.exit(0)
 
-    # Extract structured outcome from tool_response
-    tool_response = tool_result(data)
-    status, output_summary, outcome_metadata = _extract_outcome(tool_response)
+    # Extract the structured outcome from the event
+    tool_response = tool_result(data) or {}
+    status, output_summary, outcome_metadata = _outcome_from_event(data, tool_name)
 
     # v4.3 fleet attribution: an Agent/Task/Workflow spawn's tool_response
     # carries the spawned sub-agent's harness uuid once available. Fail-soft —
@@ -1054,9 +1117,10 @@ def main():
 
     # Containment Verdicts (Task 10): a contained mutation's staged diff is
     # uploaded as an artifact and the action flipped to awaiting_promotion.
-    # No-op for ordinary (non-contained) actions.
+    # No-op for ordinary (non-contained) actions. A failed call is not offered
+    # for promotion: it stays 'contained'.
     containment_ref = state.get("containment_ref")
-    if containment_ref:
+    if containment_ref and data.get("hook_event_name") != "PostToolUseFailure":
         # Two staging media, one lifecycle: the db_branch state has no
         # worktree to commit or diff, so it takes the Neon evidence path.
         db_state = state.get("containment_db")

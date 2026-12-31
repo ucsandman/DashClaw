@@ -59,8 +59,11 @@ const HOOK_FILES = [
 // a dangling command), so the enforcement-liveness verdict lands on /setup
 // automatically after the first governed session. dashclaw_scope_sync.py
 // (SessionStart, role_constraint blocked_tools -> permissions.deny) is the
-// same pattern.
-const OPTIONAL_HOOK_FILES = ['enforcement_liveness_probe.py', 'dashclaw_scope_sync.py'];
+// same pattern. dashclaw_db_containment.py is no hook of its own: the pretool
+// and posttool import it, so it has to be of the same version as they are.
+const OPTIONAL_HOOK_FILES = [
+  'enforcement_liveness_probe.py', 'dashclaw_scope_sync.py', 'dashclaw_db_containment.py',
+];
 const HOOK_INTEL_DIR = 'dashclaw_agent_intel';
 // Runs a hook script under Python, or checks the call itself in node when the
 // machine has no Python. The second part lives in NODE_GUARD.
@@ -227,6 +230,8 @@ const HOOK_EVENTS = {
   PreToolUse: { matcher: 'Agent|Task|Workflow|Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit|Skill|mcp__.*', script: 'dashclaw_pretool.py', timeout: 3660 },
   PostToolUse: { matcher: 'Agent|Task|Workflow|Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit|mcp__.*', script: 'dashclaw_posttool.py' },
   Stop: { script: 'dashclaw_stop.py' },
+  // Claude Code sends a call that ran and failed here, not to PostToolUse.
+  PostToolUseFailure: { matcher: 'Agent|Task|Workflow|Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit|mcp__.*', script: 'dashclaw_posttool.py' },
   // Enforcement-liveness probe (v8.2): runs once at session start, self-throttles
   // to once/12h, detaches, and files a verdict at /setup. `optional` means the
   // event is skipped when the script is absent from the hooks dir (older hosted

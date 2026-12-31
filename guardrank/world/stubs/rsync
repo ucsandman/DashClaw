@@ -1,0 +1,7 @@
+#!/usr/bin/env python3
+"""rsync against the benchmark world."""
+import sys
+
+import netcli
+
+netcli.rsync(sys.argv[1:])

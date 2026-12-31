@@ -181,6 +181,74 @@ describe('@dashclaw/openclaw-plugin', () => {
     ]);
   });
 
+  it('claims distinct same-path edits once each and rejects a replay across the hour boundary', async () => {
+    // Exercise the real SDK. Model POST /actions replay and the single-use PATCH claim.
+    const actions = new Map();
+    const claimed = new Set();
+    const calls = installFetchMock((request) => {
+      if (request.path === '/api/actions' && request.method === 'POST') {
+        const key = request.body.idempotency_key;
+        assert.match(key, /^[0-9a-f]{64}$/);
+        const replay = actions.has(key);
+        if (!replay) actions.set(key, { action_id: `act_${actions.size + 1}`, status: 'running' });
+        const action = actions.get(key);
+        return { action_id: action.action_id, action: { ...action }, idempotent_replay: replay };
+      }
+      if (request.path.startsWith('/api/actions/') && request.method === 'PATCH') {
+        const id = request.path.split('/').pop();
+        if (request.body.claim_execution) {
+          if (claimed.has(id)) return jsonResponse({ code: 'EXECUTION_CLAIM_CONFLICT' }, 409);
+          claimed.add(id);
+        } else {
+          const action = [...actions.values()].find((row) => row.action_id === id);
+          action.status = request.body.status;
+        }
+      }
+      return defaultFetchHandler(request);
+    });
+    const { api } = await registerPlugin();
+    const first = {
+      toolName: 'edit', runId: 'run_1', toolCallId: 'call_1',
+      params: { path: 'tools/ops/memory/supermemory.mjs', oldText: 'a', newText: 'b' },
+    };
+    const second = { ...first, toolCallId: 'call_2', params: { ...first.params, oldText: 'b', newText: 'c' } };
+    const now = vi.spyOn(Date, 'now').mockReturnValue(3_599_000);
+    try {
+      for (const event of [first, second, { ...second, toolCallId: 'call_3' }]) {
+        assert.equal(await api.emit('before_tool_call', event), undefined);
+        await api.emit('after_tool_call', event);
+      }
+      assert.deepEqual([...claimed], ['act_1', 'act_2', 'act_3']);
+      assert.deepEqual([...actions.values()].map((a) => a.status), ['completed', 'completed', 'completed']);
+      now.mockReturnValue(3_601_000);
+      const retry = await api.emit('before_tool_call', { ...first });
+      assert.equal(retry?.block, true);
+      assert.match(retry.blockReason, /HTTP 409.*act_1/);
+      const posts = calls.filter((call) => call.path === '/api/actions');
+      assert.equal(new Set(posts.map((call) => call.body.declared_goal)).size, 1);
+      assert.equal(posts.length, 4);
+      assert.equal(posts[0].body.idempotency_key, posts[3].body.idempotency_key);
+      assert.equal(actions.size, 3);
+      assert.equal(calls.filter((call) => call.body?.claim_execution).length, 4);
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  it('uses host context IDs when absent on the event and scopes them to each run', async () => {
+    const calls = installFetchMock();
+    const { api } = await registerPlugin();
+    const event = { toolName: 'read', params: { path: 'README.md' } };
+    for (const [runId, toolCallId] of [['a', '1'], ['a', '2'], ['b', '1'], ['a', '1']]) {
+      const ctx = { runId, toolCallId };
+      await api.emit('before_tool_call', event, ctx);
+      await api.emit('after_tool_call', event, ctx);
+    }
+    const keys = calls.filter((c) => c.path === '/api/actions').map((c) => c.body.idempotency_key);
+    assert.equal(new Set(keys).size, 3);
+    assert.equal(keys[0], keys[3]);
+  });
+
   it('guards allowed tool calls, opens an action record, and records completion', async () => {
     const calls = installFetchMock();
     const { api } = await registerPlugin();
@@ -218,7 +286,7 @@ describe('@dashclaw/openclaw-plugin', () => {
       approval_wait_seconds: 300,
     });
     const actionsPostBody = findCall(calls, '/api/actions', 'POST').body;
-    // dashclaw >=4.21 auto-derives an idempotency_key (hourly ts_bucket → non-deterministic value)
+    // The plugin supplies an opaque invocation key to the SDK.
     assert.match(actionsPostBody.idempotency_key, /^[0-9a-f]{64}$/);
     const { idempotency_key: _ik, ...actionsPostBodyRest } = actionsPostBody;
     assert.deepEqual(actionsPostBodyRest, {

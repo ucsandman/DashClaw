@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 
 /**
  * /policies "Needs your call" → the warn row offered a verdict the server can
@@ -24,6 +24,10 @@ import { render, screen } from '@testing-library/react';
  * v5.26 (short-list redesign, spec §4.4): the grant verb is worded "Stop
  * warning" and tighten became "Promote to Hold". Same two verdicts, same
  * predicate — only the words changed.
+ *
+ * 2026-12-30: "Allow for 30 days" and "Always ask me first", both behind More
+ * choices, because they are the two that change a rule. "Mark fine" became
+ * "Hide until next time" and is on every row.
  */
 
 const fetchReview = vi.fn();
@@ -51,6 +55,7 @@ vi.mock('@/policies/lib/looseningClient', () => ({
   dismissLooseningProposal: vi.fn(),
   undoLooseningDecision: vi.fn(),
   isPrecedent: () => false,
+  isBudget: () => false,
 }));
 vi.mock('@/policies/lib/calibrationClient', () => ({
   fetchCalibrationProposals: () => Promise.resolve({ proposals: [] }),
@@ -78,112 +83,76 @@ function warnGroup(actionType, targetPrefix, count = 10) {
   };
 }
 
+const LEAD = /got a warning/;
+const ALLOW = /^Allow for 30 days/;
+
+/** Render the groups and open More choices on every row. */
+async function show(...groups) {
+  fetchReview.mockResolvedValue({ groups, interrupts: [], cursor: new Date().toISOString() });
+  render(<TriageInbox onChanged={() => {}} />);
+  await screen.findAllByText(LEAD);
+  screen.getAllByRole('button', { name: /^More choices/ }).forEach((b) => fireEvent.click(b));
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   postVerdict.mockResolvedValue({ ok: true });
 });
 
 describe('TriageInbox — warn groups with no target scope', () => {
-  it('does NOT offer the grant verb on a shape the server would reject', async () => {
-    fetchReview.mockResolvedValue({
-      groups: [warnGroup('api', null, 236)],
-      interrupts: [],
-      cursor: new Date().toISOString(),
-    });
-
-    render(<TriageInbox onChanged={() => {}} />);
-    await screen.findByText(/Agents keep tripping the warn on/);
-
-    expect(screen.queryByRole('button', { name: /^Stop warning/i })).toBeNull();
+  it('does NOT offer the grant verb on a shape the server would reject, and says why', async () => {
+    await show(warnGroup('api', null, 236));
+    expect(screen.queryByRole('button', { name: ALLOW })).toBeNull();
+    expect(screen.getByText(/These actions name no file or host/)).toBeTruthy();
   });
 
-  it('makes "Mark fine" the primary action on an unscoped shape', async () => {
-    fetchReview.mockResolvedValue({
-      groups: [warnGroup('api', null, 236)],
-      interrupts: [],
-      cursor: new Date().toISOString(),
-    });
-
+  it('has the harmless verb on the row, without opening anything', async () => {
+    fetchReview.mockResolvedValue({ groups: [warnGroup('api', null, 236)], interrupts: [], cursor: '' });
     render(<TriageInbox onChanged={() => {}} />);
-    await screen.findByText(/Agents keep tripping the warn on/);
-
-    // Present and reachable without opening the caret menu.
-    expect(screen.getByRole('button', { name: /^Mark fine/i })).toBeTruthy();
-  });
-
-  it('explains why the grant is unavailable, before the click', async () => {
-    fetchReview.mockResolvedValue({
-      groups: [warnGroup('api', null, 236)],
-      interrupts: [],
-      cursor: new Date().toISOString(),
-    });
-
-    render(<TriageInbox onChanged={() => {}} />);
-    await screen.findByText(/Agents keep tripping the warn on/);
-
-    expect(screen.getByText(/no target scope/i)).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /^Hide until next time/ })).toBeTruthy();
   });
 
   it('still offers the grant verb when the shape IS scoped', async () => {
-    fetchReview.mockResolvedValue({
-      groups: [warnGroup('api', 'api.stripe.com', 12)],
-      interrupts: [],
-      cursor: new Date().toISOString(),
-    });
-
-    render(<TriageInbox onChanged={() => {}} />);
-    await screen.findByText(/Agents keep tripping the warn on/);
-
-    expect(screen.getByRole('button', { name: /^Stop warning/i })).toBeTruthy();
-    expect(screen.queryByText(/no target scope/i)).toBeNull();
+    await show(warnGroup('api', 'api.stripe.com', 12));
+    fireEvent.click(screen.getByRole('button', { name: ALLOW }));
+    expect(postVerdict).toHaveBeenCalledWith(
+      'always_allow',
+      { action_type: 'api', target_prefix: 'api.stripe.com' },
+      undefined,
+    );
+    expect(screen.queryByText(/name no file or host/)).toBeNull();
   });
 
   it('shows the right verb per row when scoped and unscoped groups are mixed', async () => {
-    fetchReview.mockResolvedValue({
-      groups: [warnGroup('api', null, 236), warnGroup('write_file', 'app/secrets/', 4)],
-      interrupts: [],
-      cursor: new Date().toISOString(),
-    });
-
-    render(<TriageInbox onChanged={() => {}} />);
-    await screen.findByText(/write_file/);
-
+    await show(warnGroup('api', null, 236), warnGroup('write_file', 'app/secrets/', 4));
     // Exactly one grantable row => exactly one grant verb.
-    expect(screen.getAllByRole('button', { name: /^Stop warning/i })).toHaveLength(1);
-    expect(screen.getAllByRole('button', { name: /^Mark fine/i })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: ALLOW })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: /^Hide until next time/ })).toHaveLength(2);
   });
 });
 
 // 2026-12-30: a grant covers a call only when it covers every file in it, so a
 // group of calls that all reach past their own target has nothing to grant.
 describe('TriageInbox: warn groups whose calls touch more than their target', () => {
-  const show = async (count, uncovered) => {
-    fetchReview.mockResolvedValue({
-      groups: [{ ...warnGroup('apply', 'docs/notes.md', count), uncovered_count: uncovered }],
-      interrupts: [],
-      cursor: new Date().toISOString(),
-    });
-    render(<TriageInbox onChanged={() => {}} />);
-    await screen.findByText(/Agents keep tripping the warn on/);
-  };
+  const group = (count, uncovered) => ({ ...warnGroup('apply', 'docs/notes.md', count), uncovered_count: uncovered });
 
   it('does not offer the grant when it would cover none of them, and says why', async () => {
-    await show(3, 3);
-    expect(screen.queryByRole('button', { name: /^Stop warning/i })).toBeNull();
-    expect(screen.getByRole('button', { name: /^Mark fine/i })).toBeTruthy();
-    expect(screen.getByText(/Every call here also touched something outside/i)).toBeTruthy();
-    expect(screen.queryByText(/no target scope/i)).toBeNull();
+    await show(group(3, 3));
+    expect(screen.queryByRole('button', { name: ALLOW })).toBeNull();
+    expect(screen.getByText(/Every one of these also touched something outside/)).toBeTruthy();
+    expect(screen.queryByText(/name no file or host/)).toBeNull();
   });
 
-  it('offers the grant when it covers some, and says how many keep warning', async () => {
-    await show(5, 2);
-    expect(screen.getByRole('button', { name: /^Stop warning/i })).toBeTruthy();
-    expect(screen.getByText(/2 of these 5 calls also touched something outside/i).textContent).toMatch(/covers only the other 3\./);
+  it('offers the grant when it covers some, and says how many it covers', async () => {
+    await show(group(5, 2));
+    const allow = screen.getByRole('button', { name: ALLOW });
+    expect(document.getElementById(allow.getAttribute('aria-describedby')).textContent)
+      .toContain('Covers 3 of these 5: the rest also touched something else.');
   });
 
-  it('adds no note when every call is covered', async () => {
-    await show(5, 0);
-    expect(screen.getByRole('button', { name: /^Stop warning/i })).toBeTruthy();
-    expect(screen.queryByText(/also touched something outside/i)).toBeNull();
+  it('adds no such note when every call is covered', async () => {
+    await show(group(5, 0));
+    expect(screen.getByRole('button', { name: ALLOW })).toBeTruthy();
+    expect(screen.queryByText(/also touched something/)).toBeNull();
   });
 });

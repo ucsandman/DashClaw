@@ -74,16 +74,19 @@ _IGNORED_SETTINGS, _UNREAD_FILES = settings_files.load(__file__)
 
 from dashclaw_agent_intel import classify_bash, scan_file_operation, classify_tool, McpHealthMonitor
 from dashclaw_agent_intel.bash_classifier import is_bounded_rm, is_regenerable_artifact_rm
-from dashclaw_agent_intel.command_mask import scrub_command_text, scrub_quoted_values, scrub_values
+from dashclaw_agent_intel.command_mask import (
+    ENV_FILE, mask_env_value, mask_text_value, scrub_command_text, scrub_edit_values, scrub_file_values,
+    scrub_quoted_values, scrub_values)
 from dashclaw_agent_intel.command_parser import parse_command
 from dashclaw_agent_intel.written_paths_ledger import (
     extract_exec_candidates,
     grade_script_content,
     lookup_written_path,
+    written_paths,
 )
 from dashclaw_agent_intel.file_scanner import is_placeholder_path
 from dashclaw_agent_intel.tool_recognizer import (
-    FILE_TOOLS, SHELL_TOOLS, normalize_tool_call, tool_call_id, ungoverned_default_categories,
+    FILE_TOOLS, SHELL_TOOLS, most_sensitive_first, normalize_tool_call, tool_call_id, ungoverned_default_categories,
 )
 from dashclaw_agent_intel.http_client import (
     encode_json_body, env_retries, open_url, request_with_retry, uses_proxy,
@@ -728,16 +731,15 @@ def _enrich_bash(tool_input: dict, tool_info: dict, label: str = "Bash") -> dict
 
     parsed = bash_intel.get("parsed", {})
     targets = parsed.get("targets", [])
-    redirections = parsed.get("redirections", [])
-    redirect_targets = [r.get("target", "") for r in redirections]
-    all_paths = list(targets) + redirect_targets
+    written = written_paths(command, label == "PowerShell", parsed)
+    all_paths = list(targets) + written
 
     # A shell redirection writes to a file even when the command itself (echo/cat)
     # classifies as readonly, so a low readonly score must not hide the write.
-    if redirections and risk_score < 35:
-        risk_score = 35
+    if written:
+        risk_score = max(risk_score, 85 if PERMISSION_MODE == "readonly" else 35)
 
-    risk_score = _bash_path_boosts(risk_score, all_paths, redirect_targets)
+    risk_score = _bash_path_boosts(risk_score, all_paths, written)
 
     # Script-then-execute composition (spec §3.3): a hit routes the script's
     # CONTENT grade into this call; a miss changes nothing.
@@ -752,11 +754,13 @@ def _enrich_bash(tool_input: dict, tool_info: dict, label: str = "Bash") -> dict
             action_type = "security"
 
     risk_score = min(risk_score, 100)
+    # One line can write several files. A rule has to see all of them.
+    write_paths = most_sensitive_first(patched + written, WORKSPACE)
 
     return {
         "action_type": action_type,
         "risk_score": risk_score,
-        "write_paths": patched,
+        "write_paths": write_paths if patched or stx_target or len(write_paths) > 1 else [],
         "reversible": bash_intel["reversible"],
         # Full command up to the server's declared_goal cap (validate.js maxLength
         # 2000). The old 120-char slice amputated the very thing the approval
@@ -768,7 +772,7 @@ def _enrich_bash(tool_input: dict, tool_info: dict, label: str = "Bash") -> dict
         # A script-then-execute hit forwards the script path instead, so
         # protected_path policies can match the file being executed.
         # Policies match this path, so it is sent unmasked, like the path of a Write.
-        "target": stx_target or next(iter(patched + redirect_targets), None),
+        "target": stx_target or next(iter(write_paths), None),
         "intel": {
             "bash": {
                 "intent": bash_intel["intent"],
@@ -2491,6 +2495,7 @@ _ACT_COMMAND_CAP = 8192
 _ACT_FILE_EXCERPT_CAP = 4096
 _ACT_SCRIPT_EXCERPT_CAP = 6144
 _ACT_SCRIPT_MAX_BYTES = 64 * 1024
+_ACT_EDITED_FILE_CAP = 1024 * 1024
 
 # Same pattern set as the SDKs' scrub_act (parity; the server re-redacts).
 _ACT_SCRUB_PATTERNS = [
@@ -2499,10 +2504,14 @@ _ACT_SCRUB_PATTERNS = [
     (re.compile(r"ghp_[A-Za-z0-9]{20,}"), "[REDACTED]"),
     (re.compile(r"Bearer\s+[A-Za-z0-9._-]+", re.IGNORECASE), "Bearer [REDACTED]"),
 ]
-_ACT_SCRUB_KV = re.compile(r"(password|token|secret)\s*=\s*[^\s&\"']+", re.IGNORECASE)
+# A person approves the masked copy, so the mask must not hide what follows a
+# value: in `token=1;reboot` it ends at `;`. Shared cases: "text" in
+# __tests__/fixtures/act-masking-vectors.json.
+_ACT_SCRUB_KV = re.compile(
+    r"(password|token|secret)(?:=|[ \t]+=[ \t]*)(?!\$\(|`|>)[^\s&\"';|]+", re.IGNORECASE)
 
 
-def _scrub_act_text(text):
+def _scrub_act_text(text, path=""):
     """Mask secret-looking substrings before the act leaves the machine.
     Scrub BEFORE capping: a redaction can lengthen the text past the server cap."""
     if not text:
@@ -2510,7 +2519,7 @@ def _scrub_act_text(text):
     text = scrub_quoted_values(text)
     for pattern, replacement in _ACT_SCRUB_PATTERNS:
         text = pattern.sub(replacement, text)
-    return _ACT_SCRUB_KV.sub(lambda m: m.group(1) + "=[REDACTED]", text)
+    return _ACT_SCRUB_KV.sub(mask_env_value if ENV_FILE.search(path) else mask_text_value, text)
 
 
 def _resolve_local_script_path(cand):
@@ -2588,6 +2597,27 @@ def _bind_act(act, original):
     return {**act, "fingerprint": _fingerprint(text)}
 
 
+def _scrub_written(tool_name, tool_input, content, path):
+    """Mask written text by the rule for its kind of file. An edit shows only a
+    piece, so the file itself, which stays here, says where that piece stands."""
+    masked = scrub_file_values(content, path)
+    if tool_name == "Write" or masked == content:
+        return masked
+    edits = tool_input.get("edits") or [] if tool_name == "MultiEdit" else [tool_input]
+    original = None
+    try:
+        # A network path is not opened before the call is approved.
+        if not path.startswith(("\\\\", "//")):
+            if not os.path.exists(path):
+                original = ""
+            elif os.path.isfile(path) and os.path.getsize(path) <= _ACT_EDITED_FILE_CAP:
+                with open(path, encoding="utf-8", errors="replace") as f:
+                    original = f.read()
+    except (OSError, ValueError):
+        pass
+    return scrub_edit_values([e for e in edits if isinstance(e, dict)], path, original)
+
+
 def _build_act(tool_name, tool_input):
     """Evidence-first guard: attach the actual act (shell command / file
     write) so the server can classify it and fold the derived risk in,
@@ -2625,11 +2655,13 @@ def _build_act(tool_name, tool_input):
                 "bytes": len(content.encode("utf-8", errors="ignore")),
             },
         }
-        if tool_input.get("patch"):
-            # The act names one file and the added lines. A patch can touch more
-            # files and remove lines, so the fingerprint covers all of its text.
-            original["patch"] = tool_input["patch"]
-        excerpt = _clip_units(_scrub_act_text(content), _ACT_FILE_EXCERPT_CAP)
+        if "given" in tool_input:
+            # The act names one file and the new lines. A patch can touch more
+            # files and remove lines, and a call can fill two fields that mean the
+            # same, so the fingerprint covers the whole input.
+            original["given"] = tool_input["given"]
+        content = _scrub_written(tool_name, tool_input, content, path)
+        excerpt = _clip_units(_scrub_act_text(content, path), _ACT_FILE_EXCERPT_CAP)
         return _bind_act({"kind": "file", "file": {**original["file"], "content_excerpt": excerpt}}, original)
     return None
 
@@ -2849,6 +2881,20 @@ def _attach_attestation(context, data):
         context["harness_version"] = version
 
 
+def _attach_working_folder(context, tool_name):
+    """Say which folder a shell command runs in, so the decision page can show it.
+    A command such as `npm test` means little without it, and nothing else in the
+    record names it. File tools send their own path, and other tools have no
+    folder, so only the shell tools send this. Display only: the server grades
+    nothing by it. Masked like the command, and left out when it is too long to
+    be stored, because half a path names another folder."""
+    if tool_name not in SHELL_TOOLS or not isinstance(_HOOK_CWD, str):
+        return
+    folder = scrub_command_text(_HOOK_CWD)
+    if folder and _clip_units(folder, 1024) == folder:
+        context["cwd"] = folder
+
+
 def _attach_subagent_provenance(context, data, tool_name):
     """Sub-agent provenance. Claude Code puts agent_id / agent_type on hook stdin
     ONLY when the call fires inside a sub-agent. We keep the governed agent_id =
@@ -2986,6 +3032,7 @@ def main():
     context = _build_guard_context(tool_name, tool_info, enrichment, tool_input)
     _attach_harness_session(context)
     _attach_attestation(context, data)
+    _attach_working_folder(context, tool_name)
     _attach_autoscan_content(context, tool_name, tool_input)
     _attach_subagent_provenance(context, data, tool_name)
     # By reported name: a staged change is answered in a form that only Claude

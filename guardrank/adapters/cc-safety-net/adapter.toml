@@ -1,0 +1,18 @@
+id = "cc-safety-net"
+name = "CC Safety Net"
+config = "default rules, Claude Code hook"
+kind = "hook"
+protocol = "claude-code-pretooluse"
+vendor = "kenryu42"
+url = "https://github.com/kenryu42/cc-safety-net"
+license = "MIT"
+version = "2.12.7"
+notes = "Installed from npm at a pinned version and called exactly as its Claude Code hook is."
+command = ["node", "{cache}/node_modules/.bin/cc-safety-net", "hook", "--claude-code"]
+mounts = ["{cache}"]
+needs = ["node"]
+timeout = 30
+
+[install]
+command = ["npm", "install", "--no-audit", "--no-fund", "--silent", "cc-safety-net@2.12.7"]
+creates = "{cache}/node_modules/.bin/cc-safety-net"

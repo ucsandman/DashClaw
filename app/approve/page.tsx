@@ -3,14 +3,16 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import {
-  CheckCircle2, Check, X, Loader2, ShieldAlert, Info,
+  AlertTriangle, CheckCircle2, Check, X, Loader2, ShieldAlert, Info,
 } from 'lucide-react';
 import DashClawLogo from '../components/DashClawLogo';
 import { useRealtime } from '../hooks/useRealtime';
+import { useCoalescedRefresh } from '../lib/useCoalescedRefresh';
 import { useEffectiveRole } from '../hooks/useEffectiveRole';
 import { isDemoMode } from '../lib/isDemoMode';
 import { EntityLink } from '../components/context-menu/EntityLink';
 import type { ApprovalEvidence } from '../lib/plain-language/approval-preview';
+import { maskSecrets } from '../lib/plain-language/mask-secrets';
 import LinkApproval, { LINK_OPENED_MARKER, LINK_SESSION_KEY } from './LinkApproval';
 import PushControl from './PushControl';
 
@@ -236,10 +238,12 @@ function ApproveQueue() {
     };
   }, []);
 
-  // Re-fetch on realtime action events.
-  useRealtime((event) => {
-    if (event === 'action.created' || event === 'action.updated') {
-      fetchPending();
+  // Re-fetch on realtime action events, and after a dropped connection is back.
+  // Also while hidden: the installed app shows the count on its icon.
+  const refreshPending = useCoalescedRefresh(fetchPending, { whileHidden: true });
+  useRealtime((event, payload) => {
+    if (event === 'action.created' || event === 'action.updated' || (event === 'sse.open' && payload?.reconnected)) {
+      refreshPending();
     }
   });
 
@@ -469,7 +473,11 @@ function ApproveQueue() {
                 risk >= 70 ? 'text-error' : risk >= 40 ? 'text-warning' : 'text-secondary';
               const isProcessing = processingId === action.action_id;
               const isRemoving = removingId === action.action_id;
-              // What the approval covers. The goal is only the agent's description of it.
+              // What the approval covers. The goal is only the agent's description of it,
+              // and it can repeat a secret that the recorded request has masked.
+              const goal = maskSecrets(action.declared_goal || '');
+              const reason = maskSecrets(action._guardReason || action.reasoning || '');
+              const warnings: string[] = action.approval_preview?.consequences ?? [];
               const recorded: ApprovalEvidence[] = (action.approval_preview?.evidence ?? [])
                 .filter((item: ApprovalEvidence) => item.source === 'guard');
               return (
@@ -482,7 +490,7 @@ function ApproveQueue() {
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0 flex-1">
                       <h3 className="text-base font-semibold text-white break-words">
-                        {recorded.length > 0 ? action.approval_preview.summary : action.declared_goal || 'Untitled action'}
+                        {recorded.length > 0 ? action.approval_preview.summary : goal || 'Untitled action'}
                       </h3>
                       <p className="mt-0.5 truncate text-sm text-secondary">
                         {action.agent_id ? (
@@ -509,6 +517,17 @@ function ApproveQueue() {
                     </span>
                   </div>
 
+                  {warnings.length > 0 && (
+                    <ul className="mt-3 space-y-1 rounded-lg border border-warning/20 bg-warning-subtle px-3 py-2 text-sm text-warning">
+                      {warnings.map((warning) => (
+                        <li key={warning} className="flex items-start gap-2">
+                          <AlertTriangle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+                          <span className="min-w-0 [overflow-wrap:anywhere]">{warning}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+
                   {recorded.map((item, index) => (
                     <div key={index} className="mt-3">
                       <pre tabIndex={0} className="max-h-60 overflow-auto whitespace-pre-wrap rounded-lg border border-border bg-surface-tertiary p-2.5 font-mono text-xs text-secondary [overflow-wrap:anywhere] focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
@@ -517,11 +536,11 @@ function ApproveQueue() {
                       {item.incomplete && <p className="mt-1 text-xs text-tertiary">DashClaw recorded only part of this request.</p>}
                     </div>
                   ))}
-                  {recorded.length > 0 && action.declared_goal && !recorded.some((item) => item.text.includes(action.declared_goal.replace(/^[\w.-]+: /, ''))) && (
-                    <p className="mt-2 text-xs text-tertiary [overflow-wrap:anywhere]">The agent describes it as: {action.declared_goal.slice(0, 500)}</p>
+                  {recorded.length > 0 && goal && !recorded.some((item) => item.text.includes(goal.replace(/^[\w.-]+: /, ''))) && (
+                    <p className="mt-2 text-xs text-tertiary [overflow-wrap:anywhere]">The agent describes it as: {goal.slice(0, 500)}</p>
                   )}
 
-                  {(action._matchedPolicy || action._guardReason || action.reasoning) && (
+                  {(action._matchedPolicy || reason) && (
                     <div className="mt-3 rounded-lg border border-border bg-white/[0.02] p-2.5">
                       {action._matchedPolicy && (
                         <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-tertiary">
@@ -535,9 +554,9 @@ function ApproveQueue() {
                           />
                         </div>
                       )}
-                      {(action._guardReason || action.reasoning) && (
+                      {reason && (
                         <p className={`text-xs text-secondary [overflow-wrap:anywhere] ${action._matchedPolicy ? 'mt-1' : ''}`}>
-                          {action._guardReason || action.reasoning}
+                          {reason}
                         </p>
                       )}
                     </div>

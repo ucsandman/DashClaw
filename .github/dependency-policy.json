@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "baseBranch": "main",
+  "author": { "login": "dependabot[bot]", "id": 49699333 },
+  "branchPrefix": "dependabot/npm_and_yarn/",
+  "holdLabel": "hold",
+  "requireServerSideChecks": true,
+  "requiredChecks": [
+    {
+      "workflow": ".github/workflows/ci.yml",
+      "jobs": ["build-and-test", "startup-smoke", "hosted-integration"]
+    },
+    {
+      "workflow": ".github/workflows/codeql.yml",
+      "jobs": ["Analyze (javascript-typescript)", "Analyze (python)"]
+    }
+  ],
+  "maxCheckAgeHours": 72,
+  "minReleaseAgeDays": 7,
+  "postMergeWorkflow": "ci.yml",
+  "targets": [
+    {
+      "directory": "/",
+      "automerge": true,
+      "tests": "ci.yml build-and-test, startup-smoke and hosted-integration",
+      "allow": [
+        "@cfworker/json-schema",
+        "@isaacs/nonrecursive-glob-match",
+        "@testing-library/react",
+        "@types/react-dom",
+        "@types/web-push",
+        "autocannon",
+        "brace-expansion",
+        "minimatch"
+      ],
+      "buildRoots": ["autoprefixer", "postcss", "tailwindcss", "typescript"]
+    },
+    {
+      "directory": "/cli",
+      "automerge": false,
+      "tests": "ci.yml build-and-test and up-smoke.yml",
+      "why": "published CLI, runs on users' machines"
+    },
+    {
+      "directory": "/mcp-server",
+      "automerge": false,
+      "tests": "ci.yml build-and-test",
+      "why": "published MCP server, agent runtime"
+    },
+    {
+      "directory": "/packages/openclaw-plugin",
+      "automerge": false,
+      "tests": null,
+      "why": "published plugin, agent runtime"
+    },
+    {
+      "directory": "/media/remotion",
+      "automerge": false,
+      "tests": null,
+      "why": "video tooling that CI never builds"
+    }
+  ],
+  "sensitive": [
+    "@anthropic-ai/*",
+    "@modelcontextprotocol/*",
+    "@neondatabase/*",
+    "@openclaw/*",
+    "dashclaw",
+    "drizzle-*",
+    "jose",
+    "next",
+    "next-auth",
+    "openai",
+    "openclaw",
+    "postgres",
+    "redis",
+    "stripe",
+    "tweetnacl",
+    "web-push",
+    "zod"
+  ]
+}

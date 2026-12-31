@@ -182,6 +182,12 @@ function actionVerb(action) {
   return 'Require approval for';
 }
 
+function webhookTimeoutText(onTimeout) {
+  if (onTimeout === 'block') return 'block the action';
+  if (onTimeout === 'allow') return 'allow the action';
+  return 'hold the action for approval';
+}
+
 function serializeAgentIds(agentIds) {
   return Array.isArray(agentIds) && agentIds.length > 0 ? JSON.stringify(agentIds) : null;
 }
@@ -270,7 +276,7 @@ const POLICY_TYPE_HANDLERS = {
       } catch {
         // keep raw string
       }
-      return `Call ${host || 'the configured webhook'} before allowing the action. If the webhook times out, ${form.webhookOnTimeout || 'require_approval'} the action${scoped}.`;
+      return `Call ${host || 'the configured webhook'} before allowing the action. If the webhook times out, ${webhookTimeoutText(form.webhookOnTimeout)}${scoped}.`;
     },
   },
   non_fabrication: {

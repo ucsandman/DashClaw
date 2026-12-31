@@ -1426,6 +1426,8 @@ export const config = {
     '/approve/:path*',
     '/decisions',
     '/decisions/:path*',
+    '/fleet',
+    '/fleet/:path*',
     '/assumptions',
     '/assumptions/:path*',
     '/integrations',

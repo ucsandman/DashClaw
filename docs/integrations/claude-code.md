@@ -1,6 +1,6 @@
 # Governing Claude Code
 
-The highest-leverage integration: DashClaw hooks intercept every consequential Claude Code tool call — `Bash`, `Edit`, `Write`, `MultiEdit`, sub-agent spawns, and every `mcp__*` tool — with semantic classification, risk scoring, and per-turn token capture. No SDK calls in your agent code, no repo clone.
+The highest-leverage integration: DashClaw hooks intercept every consequential Claude Code tool call — `Bash`, `PowerShell`, `Edit`, `Write`, `MultiEdit`, sub-agent spawns, and every `mcp__*` tool — with semantic classification, risk scoring, and per-turn token capture. No SDK calls in your agent code, no repo clone.
 
 This is a **mechanical** enforcement surface: in enforce mode, a `block` decision halts the tool before it runs (`PreToolUse` exit 2), and an unreachable DashClaw instance fails closed. See the [enforcement boundary](../architecture/enforcement-boundary.md).
 
@@ -40,7 +40,7 @@ The hook's approval wait window is `DASHCLAW_APPROVAL_TIMEOUT` (seconds). The gl
 
 ### Enforcement-liveness probe
 
-The installed `SessionStart` hook runs a probe at the start of each Claude Code session (self-throttled to once every 12 hours, detached). It drives one synthetic held action through the same hook path a live agent uses and confirms it was not executed — the verdict renders on `/setup`. It never touches your action or guard ledgers.
+The installed `SessionStart` hook runs a probe at the start of each Claude Code session (self-throttled to once every 12 hours, detached). It sends one harmless test write through the same hook a live agent uses and checks that it was stopped. The verdict renders on `/setup`. DashClaw always blocks that write itself, so the test needs no rule. It shows that the hook stops what DashClaw blocks, not that your rules cover the right actions. The write is recorded under the test agent `smoke-liveness-probe`, which is left out of scores and calibration.
 
 ## Policies: the catastrophe pack is seeded for you
 

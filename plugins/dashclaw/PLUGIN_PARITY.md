@@ -33,7 +33,7 @@ manifest, so it can't drift independently.
 ## Hooks
 
 The **Claude Code** manifest bundles the governance hooks (PreToolUse /
-PostToolUse / Stop guards over Bash, Edit, Write, MultiEdit, sub-agent spawns
+PostToolUse / PostToolUseFailure / Stop guards over Bash, PowerShell, Edit, Write, MultiEdit, sub-agent spawns
 (Agent/Task), and MCP tool calls (mcp__*)). They ship under
 `plugins/dashclaw/hooks/` — `hooks.json` (declared via the manifest's `hooks`
 field) plus the Python scripts and the `dashclaw_agent_intel/` module,
@@ -60,7 +60,9 @@ trusted `session_start` hook registered by an unrelated tool was observed
 firing in this machine's `~/.codex/config.toml` (2026-07-04). **Known delta vs
 Claude Code** (explicit decision, not an oversight): there is no JSONL
 transcript parser (Codex session ingest rides the `notify` integration
-instead). Consequence since v4.2 coverage truth: the Stop hook's per-turn
+instead), and Codex has no event for a failed call and reports no exit code for
+a shell command, so the outcome of its shell commands is stored as unconfirmed.
+Consequence since v4.2 coverage truth: the Stop hook's per-turn
 coverage report (`POST /api/coverage`, expected-vs-recorded from the
 transcript's `tool_use` blocks) has no ground-truth source on Codex, so
 Codex agents render the "no evidence" coverage state on `/agents`. The

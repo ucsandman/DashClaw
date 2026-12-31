@@ -687,8 +687,8 @@ cp -r public/downloads/dashclaw-governance ~/.claude/skills/
                 <code className="text-xs">effective</code> (the max of those; the server never lets a client
                 under-report below its own floor) → <code className="text-xs">predictive</code> (history-based
                 adjustment from the agent&apos;s failure rate and velocity) → <code className="text-xs">final</code>.
-                The breakdown is persisted with the decision and rendered as the <em>Risk composition</em> panel on
-                the action, decision, and replay detail pages.
+                The breakdown is persisted with the decision and rendered as the <em>How the risk score was set</em>{' '}
+                panel on the decision page, and in a sentence or two on the replay page.
               </p>
             </div>
             <div id="risk-calibration" className="scroll-mt-20 mt-6 p-4 rounded-xl bg-surface-secondary border border-border">
@@ -696,10 +696,11 @@ cp -r public/downloads/dashclaw-governance ~/.claude/skills/
               <p className="text-sm text-text-secondary leading-relaxed">
                 The score behind <code className="text-xs">guard</code> is pinned by a golden-vector corpus. DashClaw
                 mines your own decision ledger for shapes where the scorer looks miscalibrated (over-scored benign
-                actions, under-scored dangers, repeatedly approved shapes) and renders them as evidence cards on{' '}
-                <code className="text-xs">/policies → Calibration proposals</code>; ratify and dismiss are buttons.
+                actions, under-scored dangers, repeatedly approved shapes) and lists them on{' '}
+                <code className="text-xs">/policies → Needs your call → Risk score feedback</code>, with the buttons{' '}
+                <em>Flag as low risk</em> or <em>Flag as high risk</em>, and <em>Dismiss</em>.
                 The same proposals are available at <code className="text-xs">GET /api/calibration/proposals</code>;
-                a ratified proposal is a recorded judgment (<code className="text-xs">?status=ratified</code> is the
+                a flagged one is a recorded judgment (<code className="text-xs">?status=ratified</code> is the
                 maintainer&apos;s forge queue). Nothing changes scoring until the vector is forged and committed.
               </p>
             </div>
@@ -728,22 +729,24 @@ cp -r public/downloads/dashclaw-governance ~/.claude/skills/
                 Tightening proposals own the other direction: when the same high-risk action type repeatedly
                 reaches <code className="text-xs">allow</code> with no policy in its way, the pattern (mirrored
                 one-to-one from the posture finding) is rendered as an evidence card on{' '}
-                <code className="text-xs">/policies → Tightening proposals</code>. Ratify creates an active{' '}
-                <code className="text-xs">require_approval</code> policy for that action type in the same click
-                and resolves the posture finding; dismiss records why and stops the re-proposal. The same queue
+                <code className="text-xs">/policies → Needs your call → Rules you could add</code>.{' '}
+                <em>Always ask me first</em> creates an active{' '}
+                <code className="text-xs">require_approval</code> policy for that action type once you confirm
+                and resolves the posture finding; <em>Dismiss</em> records why and stops the re-proposal. The same queue
                 is available at <code className="text-xs">GET /api/policies/tightening</code>. Nothing
-                in this proposal queue auto-applies; ratification creates the policy.
+                in this proposal queue auto-applies.
               </p>
             </div>
             <div id="loosening-proposals" className="scroll-mt-20 mt-6 p-4 rounded-xl bg-surface-secondary border border-border">
               <h3 className="text-sm font-semibold text-text-primary mb-1.5">Loosening proposals</h3>
               <p className="text-sm text-text-secondary leading-relaxed">
                 The tightening mirror. When a policy&apos;s interruptions are approved ~100% of the time
-                (a wrong interrupt by definition), the pattern renders as an evidence card in the{' '}
-                <code className="text-xs">/policies</code> judgment queue. Ratify relaxes the policy in the
-                same click: carve the always-approved action type out of its envelope (the rest stays
-                governed) or, when no surgical fix exists, deactivate it. Undo keeps the change; the policy
-                is a first-class row at <code className="text-xs">/policies</code>. The same queue is
+                (a wrong interrupt by definition), the pattern is listed under{' '}
+                <code className="text-xs">/policies → Needs your call → Rules you could relax</code>.{' '}
+                <em>Stop asking</em> takes the always-approved action type out of the policy (the rest stays
+                governed); when no surgical fix exists, <em>Turn rule off</em> deactivates it. Both ask you to
+                confirm. <em>Reopen suggestion</em> brings back the suggestion and keeps the change: edit the
+                policy itself on <code className="text-xs">/policies</code> to reverse it. The same queue is
                 available at <code className="text-xs">GET /api/policies/loosening</code>. Harness traffic
                 never counts as evidence, and risk-threshold policies stay with tuning.
               </p>
@@ -1012,11 +1015,12 @@ await fetch(\`\${baseUrl}/api/policies/generate\`, {
               <p className="text-sm text-text-secondary leading-relaxed">
                 DashClaw mines your own decision outcomes for policies whose thresholds look wrong in practice (a
                 gate every human rubber-stamps, a cap that never fires) and renders each as an evidence-backed
-                proposal on <code className="text-xs">/policies</code>, where <em>Apply</em> and <em>Dismiss</em> are
-                buttons (apply is a two-step confirm with an inline reason). The same feed is available at{' '}
+                proposal under <code className="text-xs">/policies → Needs your call → Rules that ask too early</code>,
+                where <em>Apply change</em> and <em>Dismiss</em> are buttons (the first asks you to confirm, the
+                second asks for a reason). The same feed is available at{' '}
                 <code className="text-xs">GET /api/policies/proposals</code>, which returns{' '}
                 <code className="text-xs">{'{ policies, proposals, degradation }'}</code>. Nothing changes a policy
-                until a human clicks Apply.
+                until a human confirms <em>Apply change</em>.
               </p>
             </div>
 

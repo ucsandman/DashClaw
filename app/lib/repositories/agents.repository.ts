@@ -1,5 +1,7 @@
 import { baseAgentId } from '../agent-identity-resolve';
 import { isSyntheticAgentId, SYNTHETIC_AGENT_LIKE_PATTERNS } from '../synthetic-agents';
+import type { AgentActivity } from '../agent-fleet';
+import { LEGACY_APPROVAL_TTL_HOURS } from './actions.repository.approvals';
 
 type SqlClient = {
   (s: TemplateStringsArray, ...v: unknown[]): Promise<Record<string, unknown>[]>;
@@ -318,6 +320,69 @@ export async function listAgentsForOrg(
     return String(bTime).localeCompare(String(aTime));
   });
   return visible;
+}
+
+/**
+ * What each agent did over the last `days` days: the counts by status and what
+ * its newest action asked for, plus every approval that still waits for an
+ * answer, whatever its age. Read only. An agent with none of these is absent.
+ *
+ * An overdue approval keeps its status until the lazy expiry sweep reaches it,
+ * so `waiting` applies the sweep's own rule and never counts one that nobody
+ * can answer any more.
+ */
+export async function getAgentActivity(
+  sql: SqlClient,
+  orgId: string,
+  days: number,
+): Promise<Map<string, AgentActivity>> {
+  const [counts, newest] = await Promise.all([
+    sql.query(
+      `SELECT agent_id,
+              COUNT(*) FILTER (WHERE recent)::int AS total,
+              COUNT(*) FILTER (WHERE recent AND status = 'completed')::int AS completed,
+              COUNT(*) FILTER (WHERE recent AND status = 'failed')::int AS failed,
+              COUNT(*) FILTER (WHERE recent AND status = 'blocked')::int AS blocked,
+              COUNT(*) FILTER (WHERE recent AND status = 'unknown')::int AS unknown,
+              COUNT(*) FILTER (WHERE answerable)::int AS waiting
+       FROM (
+         SELECT agent_id, status,
+                created_at::timestamptz > NOW() - make_interval(days => $2::int) AS recent,
+                status = 'pending_approval' AND COALESCE(
+                  approval_expires_at::timestamptz,
+                  created_at::timestamptz + make_interval(hours => $3::int)
+                ) >= NOW() AS answerable
+         FROM action_records
+         WHERE org_id = $1
+           AND (status = 'pending_approval'
+             OR created_at::timestamptz > NOW() - make_interval(days => $2::int))
+       ) a
+       WHERE recent OR answerable
+       GROUP BY agent_id`,
+      [orgId, days, LEGACY_APPROVAL_TTL_HOURS],
+    ),
+    sql.query(
+      `SELECT DISTINCT ON (agent_id) agent_id, LEFT(declared_goal, 300) AS last_goal
+       FROM action_records
+       WHERE org_id = $1
+         AND created_at::timestamptz > NOW() - make_interval(days => $2::int)
+       ORDER BY agent_id, timestamp_start DESC NULLS LAST`,
+      [orgId, days],
+    ),
+  ]);
+  const goals = new Map(newest.map((r) => [r.agent_id as string, (r.last_goal as string) || null]));
+  return new Map(counts.map((r) => [
+    r.agent_id as string,
+    {
+      total: Number(r.total) || 0,
+      completed: Number(r.completed) || 0,
+      failed: Number(r.failed) || 0,
+      blocked: Number(r.blocked) || 0,
+      unknown: Number(r.unknown) || 0,
+      waiting: Number(r.waiting) || 0,
+      last_goal: goals.get(r.agent_id as string) ?? null,
+    },
+  ]));
 }
 
 interface PresencePayload {

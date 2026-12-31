@@ -19,7 +19,7 @@ const APPROVAL_WAIT_MIN_SECONDS = 5;
 const APPROVAL_WAIT_MAX_SECONDS = 86_400;
 // Legacy rows (created before drizzle/0039) have no expiry stamp; the sweep
 // treats them as expired 24h after creation, clearing the historical backlog.
-const LEGACY_APPROVAL_TTL_HOURS = 24;
+export const LEGACY_APPROVAL_TTL_HOURS = 24;
 
 export const APPROVAL_EXPIRED_ERROR =
   'Approval expired: the requesting client stopped waiting before a decision was made';

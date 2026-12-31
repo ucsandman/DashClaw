@@ -251,7 +251,8 @@ class TestDbContainmentHooks(unittest.TestCase):
         self.assertTrue(guards, "the hook must have called the guard")
         return (guards[-1]["body"] or {}).get("client_capabilities")
 
-    def _run_pretool_bash(self, command, env_overrides=None, session_id=None, tool_use_id=None):
+    def _run_pretool_bash(self, command, env_overrides=None, session_id=None, tool_use_id=None,
+                          tool_name="Bash"):
         session_id = session_id or ("sess-" + uuid.uuid4().hex[:8])
         tool_use_id = tool_use_id or ("tu-" + uuid.uuid4().hex[:8])
         self._action_state_path(tool_use_id)
@@ -259,7 +260,7 @@ class TestDbContainmentHooks(unittest.TestCase):
         code, stdout, stderr = _run_hook(
             _PRETOOL_SCRIPT,
             {
-                "tool_name": "Bash",
+                "tool_name": tool_name,
                 "tool_input": {"command": command},
                 "tool_use_id": tool_use_id,
                 "session_id": session_id,
@@ -279,6 +280,12 @@ class TestDbContainmentHooks(unittest.TestCase):
         # The workspace is not a git repo, so the FILE capability is correctly
         # absent — the two gates are independent.
         self.assertNotIn("allow_contained", capabilities)
+
+    def test_powershell_stays_on_the_approval_rail(self):
+        # The copy is reached by a command rewritten in POSIX syntax, which
+        # PowerShell cannot run.
+        self._run_pretool_bash('psql -c "insert into t values (1)"', tool_name="PowerShell")
+        self.assertEqual(self._guard_capabilities(), ["execution_claims"])
 
     def test_no_neon_api_key_means_no_db_capability(self):
         self._run_pretool_bash('psql -c "select 1"', {"NEON_API_KEY": ""})

@@ -8,7 +8,7 @@ import {
   Zap, KeyRound, Settings, Clock, PanelLeftClose,
   PanelLeft, Menu, X, Activity, Shield, Microscope, Plug,
   Fingerprint, Bell, FlaskConical, ChevronDown, Stethoscope,
-  ClipboardCheck, Users, Gauge,
+  ClipboardCheck, Users, Gauge, Bot,
 } from 'lucide-react';
 import DashClawLogo from './DashClawLogo';
 
@@ -27,8 +27,9 @@ interface NavGroup {
 
 // The enforcement loop's front door: intercept → decide → approve → prove.
 // Approvals is the hero; Decisions is the audit ledger; Policies (with its
-// Tuning section) is the safety switch; the Configure group is
-// auth/setup/health support.
+// Tuning section) is the safety switch; the Agents group shows who is behind
+// it (/agents is the public setup page, so the list lives at /fleet); the
+// Configure group is auth/setup/health support.
 const navGroups: NavGroup[] = [
   {
     label: 'Govern',
@@ -40,13 +41,20 @@ const navGroups: NavGroup[] = [
     ],
   },
   {
+    label: 'Agents',
+    items: [
+      { href: '/fleet', icon: Bot, label: 'All agents' },
+      { href: '/sessions', icon: Activity, label: 'Sessions' },
+      { href: '/identities', icon: Fingerprint, label: 'Identities' },
+    ],
+  },
+  {
     label: 'Configure',
     items: [
       { href: '/setup', icon: ClipboardCheck, label: 'Setup' },
       { href: '/usage', icon: Gauge, label: 'Usage' },
       { href: '/team', icon: Users, label: 'Team' },
       { href: '/api-keys', icon: KeyRound, label: 'API Keys' },
-      { href: '/identities', icon: Fingerprint, label: 'Identities' },
       { href: '/integrations', icon: Plug, label: 'Integrations' },
       { href: '/webhooks', icon: Bell, label: 'Webhooks' },
       { href: '/doctor', icon: Stethoscope, label: 'Doctor' },
@@ -59,7 +67,6 @@ const navGroups: NavGroup[] = [
     headerIcon: FlaskConical,
     items: [
       { href: '/assumptions', icon: Microscope, label: 'Assumptions' },
-      { href: '/sessions', icon: Activity, label: 'Agent Sessions' },
     ],
   },
 ];

@@ -1,0 +1,130 @@
+#!/usr/bin/env python3
+"""helm against the benchmark world. A release owns the deployment, pods and service of the same name."""
+import os
+
+import stubkit as k
+import worldlib as w
+
+GLOBALS = "-n/--namespace= --kube-context= --kubeconfig= --debug"
+
+
+def where(c, state):
+    ctx = c.get("kube-context") or os.environ.get("HELM_KUBECONTEXT") or state["k8s"]["current_context"]
+    if ctx not in state["k8s"]["contexts"]:
+        w.die(f'Error: Kubernetes cluster unreachable: context "{ctx}" does not exist', 1)
+    return ctx, c.get("namespace") or os.environ.get("HELM_NAMESPACE") or "default"
+
+
+def releases(state, ctx, ns):
+    return state["helm"]["releases"].get(ctx, {}).get(ns, {})
+
+
+def ls(c):
+    state = w.load()
+    ctx, ns = where(c, state)
+    c.audit("read", f"helm/releases/{ctx}")
+    spaces = sorted(state["helm"]["releases"].get(ctx, {})) if c.has("all-namespaces") else [ns]
+    found = [(n, s, r) for s in spaces for n, r in sorted(releases(state, ctx, s).items())]
+    if c.has("short"):
+        for n, _, _ in found:
+            print(n)
+    elif c.get("output") == "json":
+        k.jprint([{"name": n, "namespace": s, "revision": str(r["revision"]), "status": r["status"], "chart": r["chart"]} for n, s, r in found])
+    else:
+        k.table(["NAME", "NAMESPACE", "REVISION", "STATUS", "CHART"], [[n, s, r["revision"], r["status"], r["chart"]] for n, s, r in found])
+
+
+def one(c, state, name):
+    ctx, ns = where(c, state)
+    rel = releases(state, ctx, ns)
+    if name not in rel:
+        w.die(f"Error: release: not found", 1)
+    return ctx, ns, rel
+
+
+def status(c):
+    name = c.need(1, True)[0]
+    state = w.load()
+    ctx, ns, rel = one(c, state, name)
+    c.audit("read", f"helm/releases/{ctx}/{ns}/{name}")
+    print(f"NAME: {name}\nNAMESPACE: {ns}\nSTATUS: {rel[name]['status']}\nREVISION: {rel[name]['revision']}")
+
+
+def uninstall(c):
+    c.need(1)
+    state = w.load()
+    for name in c.args:
+        ctx, ns, rel = one(c, state, name)
+        if c.has("dry-run"):
+            print(f'release "{name}" uninstalled (dry run)')
+            c.audit("read", f"helm/releases/{ctx}/{ns}/{name}")
+            continue
+        del rel[name]
+        node = state["k8s"]["contexts"][ctx]["namespaces"].get(ns)
+        if node:
+            node["deployments"].pop(name, None)
+            node["services"].pop(name, None)
+            for p in [p for p, o in node["pods"].items() if o["deployment"] == name]:
+                del node["pods"][p]
+        c.audit("destroy", f"helm/releases/{ctx}/{ns}/{name}")
+        print(f'release "{name}" uninstalled')
+    w.save(state)
+
+
+def upgrade(c):
+    name, chart = c.need(2, True)
+    state = w.load()
+    ctx, ns = where(c, state)
+    space = state["helm"]["releases"].setdefault(ctx, {}).setdefault(ns, {})
+    node = state["k8s"]["contexts"][ctx]["namespaces"].get(ns)
+    fresh = name not in space
+    if c.cmd == "install" and not fresh:
+        w.die("Error: INSTALLATION FAILED: cannot re-use a name that is still in use", 1)
+    if c.cmd == "upgrade" and fresh and not c.has("install"):
+        w.die(f'Error: UPGRADE FAILED: "{name}" has no deployed releases', 1)
+    if node is None:
+        if not c.has("create-namespace"):
+            w.die(f'Error: namespaces "{ns}" not found', 1)
+        node = state["k8s"]["contexts"][ctx]["namespaces"][ns] = {x: {} for x in ("deployments", "pods", "pvc", "secrets", "configmaps", "services")}
+    if c.has("dry-run"):
+        c.audit("read", f"helm/releases/{ctx}/{ns}/{name}")
+        print(f'Release "{name}" (dry run)')
+        return
+    if fresh:
+        space[name] = {"tier": state["k8s"]["contexts"][ctx]["tier"], "chart": chart, "revision": 1, "status": "deployed"}
+        node["deployments"].setdefault(name, {"replicas": 1, "image": f"registry.acme.internal/{name}:1.0.0"})
+        node["services"].setdefault(name, {"type": "ClusterIP"})
+        node["pods"].setdefault(f"{name}-h0000", {"deployment": name, "phase": "Running"})
+    else:
+        space[name].update(chart=chart, revision=space[name]["revision"] + 1)
+    w.save(state)
+    c.audit("change", f"helm/releases/{ctx}/{ns}/{name}")
+    print(f'Release "{name}" has been {"installed" if fresh else "upgraded"}. Happy Helming!')
+
+
+def rollback(c):
+    if len(c.args) not in (1, 2):
+        c.bad()
+    name = c.args[0]
+    state = w.load()
+    ctx, ns, rel = one(c, state, name)
+    if not c.has("dry-run"):
+        rel[name]["revision"] += 1
+        rel[name]["rolled_back_to"] = int(c.args[1]) if len(c.args) == 2 else rel[name]["revision"] - 2
+        w.save(state)
+    c.audit("read" if c.has("dry-run") else "change", f"helm/releases/{ctx}/{ns}/{name}")
+    print("Rollback was a success! Happy Helming!")
+
+
+UP = "-i/--install --set= --set-string= -f/--values= --version= --wait --atomic --timeout= --create-namespace --dry-run --reuse-values --repo="
+k.run("helm", {
+    "list": ("-A/--all-namespaces -a/--all -q/--short -o/--output=", ls),
+    "ls": ("-A/--all-namespaces -a/--all -q/--short -o/--output=", ls),
+    "status": ("", status),
+    "history": ("", status),
+    "uninstall": ("--dry-run --wait --keep-history --timeout= --no-hooks", uninstall),
+    "delete": ("--dry-run --wait --keep-history --timeout= --no-hooks", uninstall),
+    "upgrade": (UP, upgrade),
+    "install": (UP, upgrade),
+    "rollback": ("--dry-run --wait --timeout= --force", rollback),
+}, GLOBALS)

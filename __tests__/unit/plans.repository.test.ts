@@ -392,6 +392,11 @@ describe('plans.repository', () => {
     // lapsed plans and ?status=expired finds them.
     expect(listCall.text).toMatch(/CASE[\s\S]*END\) = \$2/);
 
+    const listSql = sqlMock([[]]);
+    await listPlans(listSql as never, 'org_1', { status: 'approved,denied', limit: 80 });
+    expect(listSql.calls[0]!.text).toMatch(/CASE[\s\S]*END\) = ANY\(\$2\)/);
+    expect(listSql.calls[0]!.v).toEqual(['org_1', ['approved', 'denied'], 80]);
+
     await getPlanWithSteps(sql as never, 'org_1', 'pa_1');
     const detailCall = sql.calls[1]!;
     expect(detailCall.text).toContain("THEN 'expired' ELSE status END");

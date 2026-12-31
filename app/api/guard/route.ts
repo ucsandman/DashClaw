@@ -13,7 +13,7 @@ import { scanSensitiveData } from '../../lib/security';
 import { getSettings } from '../../lib/repositories/settings.repository';
 import { listGuardDecisions } from '../../lib/repositories/guard.repository';
 import { resolveAgentIdentity } from '../../lib/guard-identity';
-import { statedConfidence, prepareRecordReads, recordRunningAction, attachAssumptionAlerts } from '../../lib/guard/route-record';
+import { statedConfidence, workingFolder, prepareRecordReads, recordRunningAction, attachAssumptionAlerts } from '../../lib/guard/route-record';
 import { tryIdempotentReplay } from '../../lib/guard/route-replay';
 import { requestedAttemptId, attachExecutionClaim } from '../../lib/guard/route-claim';
 import { reservedNameError } from '../../lib/first-hold.js';
@@ -148,6 +148,9 @@ export async function POST(request: Request) {
     // above): rides in the persisted decision context so signals/doctor can
     // surface agents whose hooks observe but do not enforce.
     data.enforcement_mode = enforcementModeField(body?.enforcement_mode);
+    // The folder a shell command ran in, for the decision page (display only).
+    const cwd = workingFolder(body?.cwd);
+    if (cwd) data.cwd = cwd;
     // Stated confidence, threaded onto the same field bag so the ?record=true
     // insert persists it (see statedConfidence above). The route is the
     // authority: an unusable value clears the field outright rather than

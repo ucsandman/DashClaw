@@ -68,6 +68,8 @@ export const CONFIGURE_PAGES = [
 ];
 
 export const SESSION_PAGES = [
+  { path: '/fleet', label: 'All agents' },
+  { path: '/fleet/deploy-bot', label: 'One agent [deploy-bot]' },
   { path: '/sessions', label: 'Sessions lifecycle' },
   { path: '/sessions/sess_demo_1', label: 'Session detail [sess_demo_1]' },
   { path: '/pair/demo-pairing', label: 'Pair redirect [demo-pairing]' },

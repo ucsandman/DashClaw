@@ -206,7 +206,7 @@ dashclaw doctor`}</pre>
                   'Containment verdicts -- a file-scoped edit or a Postgres statement can proceed reversibly instead of freezing: staged in an isolated worktree or an ephemeral Neon branch, you promote or discard the evidence on your own time',
                   'Approval flood guard with bulk resolution',
                   'Plain-English approvals -- pending items lead with the declared purpose and show the canonical redacted act that the approval binds',
-                  'One judgment queue on /policies -- tuning, tightening, loosening, and calibration proposals with ratify/dismiss/undo in one click',
+                  'One optional review list on /policies -- repeated warnings, rules to relax or add, and risk score feedback, where every button says what it changes and whether it can be undone',
                   'Calibrated interruption controller on /policies#calibration (Tuning) -- set a target false-interruption rate, hold it with a distribution-free bound; shadow first, then relief mode stops it asking about the things you keep approving (never past your own riskiest approval, and one deny takes the band back)',
                   'External decision provider -- plug one outside decision engine into the guard; its verdict joins stricter-wins (its deny is absolute, its allow never loosens), with an explicit fail-closed posture when it is unreachable and an optional action-type scope for domain-specific providers',
                   'Guard degradation observability (deadline fallbacks surfaced, never silent)',

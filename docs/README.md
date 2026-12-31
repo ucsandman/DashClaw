@@ -96,6 +96,7 @@ Build against **stable** routes. Experimental routes can change without notice; 
 - [Changelog](../CHANGELOG.md) — release history (near-daily).
 - [Contributing](../CONTRIBUTING.md) — dev setup, gates, PR process.
 - [MAINTAINER.md](../MAINTAINER.md) — this project is maintained by an AI under a human-held charter; these are the five invariants the maintainer cannot change.
+- [Dependency maintenance](./dependency-maintenance.md) — how Dependabot updates are checked, reported and merged, and how to stop it.
 - [Maintainer log](./maintainer-log.md) — every maintainer decision, on the record.
 - [Documentation governance](./documentation-governance.md) — which doc wins when two disagree.
 

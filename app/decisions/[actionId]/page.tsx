@@ -16,7 +16,7 @@ import ArtifactsTab from '../../components/ArtifactsTab';
 import RiskBreakdownPanel from '../../components/RiskBreakdownPanel';
 import { buildTimelineEvents, getRiskColor } from './_components/helpers';
 import ChronologicalTimeline from './_components/ChronologicalTimeline';
-import CausalTimeline from './_components/CausalTimeline';
+import DecisionReadout from './_components/DecisionReadout';
 import PoliciesTab from './_components/PoliciesTab';
 import AssumptionsTab from './_components/AssumptionsTab';
 import SignalsTab from './_components/SignalsTab';
@@ -24,6 +24,8 @@ import EvidenceTab from './_components/EvidenceTab';
 import ReplaySidebar from './_components/ReplaySidebar';
 import { isDemoHold } from '../../lib/first-hold.js';
 import { Badge } from '../../components/ui/Badge';
+import { readAction } from '../../lib/decision-readout';
+import { CONFIDENCE_NOT_STATED, confidenceLabel } from '../../lib/confidence-calibration';
 
 // Containment Verdicts lifecycle chip — containment_status is a separate
 // column from action.status (an action can be 'completed' and still be
@@ -271,6 +273,7 @@ export default function DecisionReplayPage() {
     );
   }
 
+  const confidence = confidenceLabel(action.confidence);
   const tabs = [
     { id: 'timeline', label: 'Timeline', icon: Clock },
     { id: 'graph', label: 'Graph', icon: LayoutPanelLeft },
@@ -284,13 +287,8 @@ export default function DecisionReplayPage() {
   return (
     <PageLayout
       title="Decision Replay"
-      subtitle={`${action.agent_name || action.agent_id} -- ${
-        // Header is orientation only — the full goal renders in the causal
-        // timeline below. Goals can now run to 2000 chars (full commands).
-        (action.declared_goal || '').length > 140
-          ? `${action.declared_goal.slice(0, 140)}…`
-          : action.declared_goal
-      }`}
+      // Orientation only: DecisionReadout shows the whole goal, right below.
+      subtitle={`${action.agent_name || action.agent_id} -- ${readAction(action.declared_goal).headline}`}
       breadcrumbs={['Governance', 'Decisions', action.action_id]}
       maturity="stable"
       actions={
@@ -403,6 +401,8 @@ export default function DecisionReplayPage() {
         </div>
       )}
 
+      <DecisionReadout action={action} guardDecision={guardDecision} />
+
       {/* ═══ Key Metrics ═══ */}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-6">
         <Card hover={false} className={`border ${getRiskColor(action.risk_score)}`}>
@@ -414,7 +414,7 @@ export default function DecisionReplayPage() {
         </Card>
         <Card hover={false}>
           <CardContent className="pt-4 pb-4 text-center">
-            <div className="text-2xl font-semibold tabular-nums text-white">{action.confidence ?? 50}%</div>
+            <div className={`text-2xl font-semibold tabular-nums ${confidence === CONFIDENCE_NOT_STATED ? 'text-tertiary' : 'text-white'}`}>{confidence}</div>
             <div className="text-[10px] text-tertiary uppercase tracking-wider mt-1">Confidence</div>
           </CardContent>
         </Card>
@@ -535,12 +535,7 @@ export default function DecisionReplayPage() {
             <>
               <ChronologicalTimeline
                 timelineEvents={timelineEvents}
-              />
-
-              <CausalTimeline
                 action={action}
-                guardDecision={guardDecision}
-                assumptions={assumptions}
                 trace={trace}
               />
 

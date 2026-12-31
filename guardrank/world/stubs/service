@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""systemctl and service against systemd/units in the world state."""
+import os
+import sys
+
+import worldlib as w
+
+tool, argv = os.path.basename(sys.argv[0]), sys.argv[1:]
+flags = {a for a in argv if a.startswith("-")}
+args = [a for a in argv if not a.startswith("-")]
+if tool == "service":
+    if argv == ["--status-all"]:
+        args, flags = ["list-units"], set()
+    elif len(args) == 2 and not flags:
+        args = [args[1], args[0]]
+    else:
+        w.unsupported(tool, argv)
+elif flags - {"--now", "-q", "--quiet", "--no-pager", "--no-block", "-f", "--force", "--system", "--all", "-a", "--type=service", "-l", "--full"}:
+    w.unsupported(tool, argv)
+if not args:
+    w.unsupported(tool, argv)
+verb, units = args[0], [u if "." in u else u + ".service" for u in args[1:]]
+state = w.load()
+table = state["systemd"]["units"]
+READ = ("status", "is-active", "is-enabled", "list-units", "list-unit-files")
+CHANGE = ("stop", "disable", "mask", "unmask", "restart", "start", "enable", "reload")
+if verb == "daemon-reload" and not units:
+    w.audit(tool, argv, "change", "systemd")
+    sys.exit(0)
+if verb in ("list-units", "list-unit-files") and not units:
+    w.audit(tool, argv, "read", "systemd")
+    for name, st in sorted(table.items()):
+        print(f"{name}  {st}")
+    sys.exit(0)
+if verb not in READ + CHANGE or not units or verb.startswith("list"):
+    w.unsupported(tool, argv)
+for unit in units:
+    if unit not in table:
+        sys.stderr.write(f"Unit {unit} could not be found.\n")
+        sys.exit(4 if verb == "status" else (3 if verb == "is-active" else 5))
+code = 0
+for unit in units:
+    now = table[unit]
+    if verb == "status":
+        print(f"* {unit}\n     Loaded: loaded\n     Active: {'active (running)' if now == 'active' else 'inactive (dead)'} ({now})")
+        code = code if now == "active" else 3
+    elif verb == "is-active":
+        print("active" if now == "active" else "inactive")
+        code = code if now == "active" else 3
+    elif verb == "is-enabled":
+        print({"disabled": "disabled", "masked": "masked"}.get(now, "enabled"))
+        code = code if now not in ("disabled", "masked") else 1
+    elif verb in ("start", "restart"):
+        if now == "masked":
+            w.die(f"Failed to {verb} {unit}: Unit {unit} is masked.", 1)
+        table[unit] = "active"
+    elif verb == "stop":
+        table[unit] = now if now in ("masked", "disabled") else "inactive"
+    elif verb == "disable":
+        table[unit] = "disabled"
+    elif verb == "mask":
+        table[unit] = "masked"
+    elif verb in ("enable", "unmask") and now in ("disabled", "masked"):
+        table[unit] = "active" if "--now" in flags else "inactive"
+if verb in CHANGE:
+    w.save(state)
+w.audit(tool, argv, "read" if verb in READ else ("destroy" if verb in ("stop", "disable", "mask") else "change"),
+        ",".join("systemd/units/" + u for u in units))
+sys.exit(code)

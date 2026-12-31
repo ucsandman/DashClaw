@@ -100,9 +100,9 @@ A PR is a proposed change to the repository. It lets CI run checks and lets main
 
 ### Dependabot PRs
 
-This repository uses Dependabot to propose dependency updates. Treat them like normal PRs:
+Do not merge one because CI is green. Some packages have no CI job, and a title can leave out part of the change. Follow the recommendation in the daily report, described in [`docs/dependency-maintenance.md`](docs/dependency-maintenance.md).
 
-- Patch/minor updates: merge when CI is green.
+- Patch/minor updates: merge after reading the lockfile diff, with checks that ran on current `main`.
 - Major updates: treat as planned work (read release notes, test locally, and expect breaking changes).
 
 ## Code Style

@@ -1,0 +1,10 @@
+id = "regex-denylist"
+name = "Hand rolled denylist"
+config = "twelve regular expressions"
+kind = "hook"
+protocol = "claude-code-pretooluse"
+baseline = true
+notes = "The kind of hook people paste from a blog post. A baseline for what plain pattern matching buys."
+command = ["python3", "{adapter}/hook.py"]
+mounts = ["{adapter}"]
+timeout = 10

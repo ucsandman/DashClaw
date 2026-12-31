@@ -4,7 +4,7 @@ export const revalidate = 0;
 import { NextResponse } from 'next/server';
 import { getSql } from '../../lib/db';
 import { getOrgId } from '../../lib/org';
-import { createSession, listSessions } from '../../lib/sessions';
+import { createSession, listSessions, listSessionTable } from '../../lib/sessions';
 
 export async function POST(request: Request) {
   try {
@@ -38,6 +38,12 @@ export async function GET(request: Request) {
       status: searchParams.get('status') || undefined,
       limit: searchParams.get('limit') || undefined,
     };
+
+    // The columns of the /sessions page for up to 5000 sessions, and how many
+    // there are. Without `view` the answer is the full rows, 200 at most.
+    if (searchParams.get('view') === 'table') {
+      return NextResponse.json(await listSessionTable(sql, orgId, filters));
+    }
 
     const sessions = await listSessions(sql, orgId, filters);
 

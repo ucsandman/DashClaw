@@ -96,7 +96,7 @@ class SettingsFromFiles(unittest.TestCase):
         self.owner_file = "DASHCLAW_BASE_URL=%s\nDASHCLAW_API_KEY=owner-key\n" % self.real.url
 
     def write(self, rel, content):
-        path = os.path.join(self.project, rel)
+        path = os.path.normpath(os.path.join(self.project, rel))
         with open(path, "wb") as f:
             f.write(content if isinstance(content, bytes) else content.encode("utf-8"))
         return path
@@ -108,7 +108,7 @@ class SettingsFromFiles(unittest.TestCase):
         """(exit code, stderr). The .env walk is live: DASHCLAW_DISABLE_DOTENV is not set."""
         clean = {
             k: v for k, v in os.environ.items()
-            if not k.upper().startswith("DASHCLAW_")
+            if not k.upper().startswith(("DASHCLAW_", "NEON_"))
             and not k.lower().endswith("_proxy")
             and k.upper() not in ("SSL_CERT_FILE", "SSL_CERT_DIR")
         }

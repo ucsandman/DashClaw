@@ -300,7 +300,7 @@ export const TOOL_DEFINITIONS = [
             type: 'object',
             properties: {
                 agent_id: { type: 'string', description: 'Fallback identity when no server-level agent id is configured (the configured id wins). With a configured id you may name a sub-agent under it as "<configured id>/<name>" (e.g. claude-desktop/nightly-seo) so this routine gets its own row on /decisions; anything else falls back to the configured id.' },
-                declared_goal: { type: 'string', description: 'The mission-level goal of the plan (required)' },
+                declared_goal: { type: 'string', description: 'The mission-level goal of the plan (required, at most 8000 characters)' },
                 steps: {
                     type: 'array',
                     description: 'Ordered steps: [{ action_type, step_goal, act?, declared_paths?, declared_systems? }] (required)',
@@ -308,7 +308,7 @@ export const TOOL_DEFINITIONS = [
                         type: 'object',
                         properties: {
                             action_type: { type: 'string', description: 'Action category, e.g. deploy, code_change (required)' },
-                            step_goal: { type: 'string', description: 'What this step accomplishes (required)' },
+                            step_goal: { type: 'string', description: 'What this step accomplishes (required, at most 2000 characters)' },
                             act: { type: 'object', description: 'Optional literal act ({ kind: shell|http|sql|file, ... }) — act-binds the grant to exactly this act' },
                             declared_paths: { type: 'array', items: { type: 'string' }, description: 'Optional declared file scope (globs, ** and * supported) — an action matched to this step that touches paths outside it records a scope_escape deviation' },
                             declared_systems: { type: 'array', items: { type: 'string' }, description: 'Optional declared systems scope — touching an undeclared system records a scope_escape deviation' },

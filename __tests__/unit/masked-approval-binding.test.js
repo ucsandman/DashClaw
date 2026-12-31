@@ -164,6 +164,23 @@ describe.each(CLIENTS)('an approval through %s', (_name, send) => {
 });
 
 describe('the server', () => {
+  it('shows the reviewer a call exactly as the client sent it', () => {
+    for (const { text, masked } of vectors.calls.commands) expect(reviewerSees(scrubAct(shell(text)))).toBe(masked);
+    // The server puts its own mark on a secret in a URL.
+    for (const { text, masked } of vectors.calls.files.filter((row) => !row.masked.includes('?token='))) {
+      const act = scrubAct({ kind: 'file', file: { path: 'src/a.js', content_excerpt: text } });
+      expect(JSON.parse(reviewerSees(act)).file.content_excerpt).toBe(masked);
+    }
+  });
+
+  it('masks what no client masked, up to the call', () => {
+    expect(reviewerSees(shell('f(token=abc,x=wipe(disk))'))).toBe('f([REDACTED:credential],x=wipe(disk))');
+    expect(reviewerSees(shell('use password=abc (staging)'))).toBe('use [REDACTED:credential] (staging)');
+    expect(reviewerSees(shell('token = list[0](disk)'))).toBe('token = list[0](disk)');
+    expect(reviewerSees(shell('deploy --token abc (x)'))).toBe('deploy [REDACTED:credential] (x)');
+    expect(reviewerSees(shell('deploy --token=abc\\(def'))).toBe('deploy --[REDACTED:credential](def');
+  });
+
   it('lets no approval cover a masked command from a client that sends no fingerprint', async () => {
     const act = { kind: 'shell', command: 'deploy --token=[REDACTED]' };
     const result = await decide(act, act);
@@ -182,6 +199,7 @@ describe('the server', () => {
     ['deploy --token=abc;reboot', ';reboot'],
     ['token= reboot', 'reboot'],
     ['$token = Restart-Computer', 'Restart-Computer'],
+    ['node -e "token = wipe(disk)"', 'token = wipe(disk)'],
     ['x=Bearer reboot', 'reboot'],
     ['x=1>Bearer reboot', 'reboot'],
     ['env -u Bearer reboot', 'reboot'],
@@ -335,9 +353,76 @@ describe('client masks', () => {
     for (const text of vectors.visible) expect(mask(text)).toBe(text);
   });
 
+  describe.each([['sdk/dashclaw.js', scrubAct], ['sdk/index.cjs', cjs.scrubAct]])('%s shows a call', (_name, scrub) => {
+    const file = (text, path) => scrub({ file: { path, content_excerpt: text } }).file.content_excerpt;
+    const body = (text) => scrub({ request: { body_excerpt: text } }).request.body_excerpt;
+    const url = (text) => scrub({ request: { url: text } }).request.url;
+
+    it('in a written file and in a body that holds code', () => {
+      for (const { text, masked } of vectors.calls.files) {
+        expect(file(text, 'src/a.js')).toBe(masked);
+        expect(body(`{"code": 1} ${text}`)).toBe(`{"code": 1} ${masked}`);
+      }
+    });
+
+    it('in a command, a statement and a script', () => {
+      for (const { text, masked } of vectors.calls.commands) {
+        const out = scrub({ command: text, statement: text, script: { content_excerpt: text } });
+        expect([out.command, out.statement, out.script.content_excerpt]).toEqual([masked, masked, masked]);
+      }
+    });
+
+    it('but masks a bracket in a URL, in form data and in an .env file', () => {
+      for (const { text, masked } of vectors.calls.data) {
+        for (const mask of [url, body]) expect(mask(text)).toBe(masked);
+        for (const path of ['.env', '/w/.env.local', 'C:\\w\\.env', 'prod.env', '.env-prod', 'prod.env.local']) expect(file(text, path)).toBe(masked);
+      }
+      expect(body('a=1&password=ab(cd\n')).toBe('a=1&password=[REDACTED]\n');
+      for (const path of ['/w/.env/a.js', '.env.js', 'prod.env.ps1']) expect(file('token=wipe(disk)', path)).toBe('token=wipe(disk)');
+    });
+  });
+
+  it('an outcome runs nothing, so nothing in it counts as a call', async () => {
+    for (const { text, masked } of vectors.calls.results) {
+      const sent = captureFetch();
+      await node().updateOutcome('act_1', { status: 'failed', error_message: text });
+      expect(sent[0].body.error_message).toBe(masked);
+    }
+  });
+
+  it.each([['sdk/dashclaw.js', scrubAct], ['sdk/index.cjs', cjs.scrubAct]])(
+    '%s leaves a value in backticks visible in every file', (_name, scrub) => {
+      for (const path of [...vectors.backticks.files, undefined, 7]) {
+        for (const text of vectors.backticks.visible) {
+          expect(scrub({ kind: 'file', file: { path, content_excerpt: text } }).file.content_excerpt).toBe(text);
+        }
+      }
+    });
+
+  it.each([['sdk/dashclaw.js', scrubAct], ['sdk/index.cjs', cjs.scrubAct]])(
+    '%s masks a value apart from its key in a settings file and no command', (_name, scrub) => {
+      const mask = (path, text) => scrub({ kind: 'file', file: { path, content_excerpt: text } }).file.content_excerpt;
+      const { files, others, masked, bare, only, visible } = vectors.settings;
+      for (const path of files) {
+        for (const row of masked) expect(mask(path, row.text)).toBe(row.masked);
+        for (const { text, masked: hidden, other = text } of bare) expect(mask(path, text)).toBe(path.endsWith('.toml') ? other : hidden);
+        for (const text of visible) expect(mask(path, text)).toBe(text);
+        for (const row of only) expect(mask(path, row.text)).toBe(row.files.includes(path) ? row.masked : row.text);
+        const started = performance.now();
+        for (const unit of ['token', 'token= ', 'token=\n ', 'token=\\\n', ' ', '\n', 'token= "a']) mask(path, unit.repeat(65536 / unit.length));
+        expect(performance.now() - started).toBeLessThan(5000);
+      }
+      for (const path of [...others, undefined, 7]) {
+        for (const { text, other = text } of [...masked, ...bare, ...only]) expect(mask(path, text)).toBe(other);
+      }
+    });
+
   it.each(FIELDS)('%s stays fast on long repeated input', (_name, mask) => {
     const started = performance.now();
-    for (const unit of ['token="', "token='", 'token="a" ', 'token ', '|', '$a', "'", '\\']) mask(unit.repeat(65536 / unit.length));
+    for (const unit of ['token="', "token='", 'token="a" ', 'token ', '|', '$a', "'", '\\', 'token=a<', 'token=a)', 'token=a(', 'token=a, ']) {
+      mask(unit.repeat(65536 / unit.length));
+    }
+    mask(`token=a${' '.repeat(65536)}`);
     expect(performance.now() - started).toBeLessThan(5000);
   });
 

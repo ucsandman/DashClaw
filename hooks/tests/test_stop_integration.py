@@ -414,10 +414,47 @@ class TestStopHook(unittest.TestCase):
             body = p["body"]
             self.assertIs(body["close_if_running"], True)
             self.assertEqual(body["status"], "completed")
-            self.assertEqual(body["output_summary"], "Auto-closed by Stop hook")
+            # The transcript has no result for these calls.
+            self.assertIs(body["unconfirmed"], True)
             self.assertIn("timestamp_end", body)
             self.assertGreater(body["tokens_in"], 0)
             self.assertGreater(body["tokens_out"], 0)
+
+    def test_close_takes_the_outcome_from_the_transcript(self):
+        """A pass, a failure, an interrupted call and a call with no result."""
+        session_id = "sess-test-outcomes"
+        interrupted = "The user doesn't want to proceed with this tool use. This call was stopped while running."
+
+        def result(tool_use_id, content, is_error):
+            return {"type": "tool_result", "tool_use_id": tool_use_id, "content": content, "is_error": is_error}
+
+        transcript = _write_transcript([
+            {"type": "user", "uuid": "u1", "message": {"role": "user", "content": "go"}},
+            {"type": "user", "uuid": "r1", "message": {"role": "user", "content": [
+                result("t-pass", "ok", False), result("t-fail", "Exit code 2\n--token=abc123 rejected", True)]}},
+            {"type": "user", "uuid": "r2", "message": {"role": "user", "content": [
+                result("t-stop", interrupted, True)]}},
+        ])
+        self.addCleanup(_safe_remove, transcript)
+        ids = ["act-pass", "act-fail", "act-stop", "act-none"]
+        _write_turn_actions(session_id, ids)
+        tool_map = os.path.join(tempfile.gettempdir(), "dashclaw_session_tool_map_" + session_id)
+        with open(tool_map, "w", encoding="utf-8") as f:
+            f.write("".join("t-%s\t%s\n" % (aid[4:], aid) for aid in ids))
+        for path in (tool_map, _turn_path(session_id), _cursor_path(session_id)):
+            self.addCleanup(_safe_remove, path)
+
+        code, _, err = _run_hook({"session_id": session_id, "transcript_path": transcript}, self._env())
+        self.assertEqual(code, 0, msg=err)
+        bodies = {r["path"].rsplit("/", 1)[1]: r["body"] for r in self.log.get_all() if r["method"] == "PATCH"}
+        self.assertEqual({aid: (b["status"], b.get("unconfirmed")) for aid, b in bodies.items()}, {
+            "act-pass": ("completed", None),
+            "act-fail": ("failed", None),
+            "act-stop": ("completed", True),
+            "act-none": ("completed", True),
+        })
+        self.assertIn("Exit code 2", bodies["act-fail"]["output_summary"])
+        self.assertNotIn("abc123", bodies["act-fail"]["output_summary"])
 
     def test_autoclose_without_tokens(self):
         """If the transcript yields no usage, hook still PATCHes close fields.

@@ -1,4 +1,5 @@
 import { DEMO_HOLD_AGENT_ID } from '../first-hold.js';
+import { effectiveOutcome } from '../action-lifecycle';
 import { sqlFragment, type Row, type SqlClient } from './actions.repository.shared';
 
 interface ListActionsFilters {
@@ -64,6 +65,16 @@ function coerceActionStats(row: Row | undefined): Row {
     avg_risk: Number(s.avg_risk) || 0,
     total_cost: Number(s.total_cost) || 0,
   };
+}
+
+// effectiveOutcome (action-lifecycle.ts) in SQL, so the outcome filter agrees with
+// the outcome each listed row reports. Keep the tagged fragment below in step.
+const EFFECTIVE_OUTCOME_SQL = "CASE WHEN outcome_status = 'pending' AND status = 'completed' THEN 'completed' ELSE outcome_status END";
+
+function withEffectiveOutcome(row: Row): Row {
+  return row.outcome_status === undefined
+    ? row
+    : { ...row, outcome_status: effectiveOutcome(row.status, row.outcome_status) };
 }
 
 function parseListActionsFilters(filters: ListActionsFilters): ParsedListActionsFilters {
@@ -143,7 +154,7 @@ function listActionQuerySpecs(filters: ParsedListActionsFilters): QueryCondition
     { active: !!filters.exclude_status && !filters.status, condition: 'status !=', value: filters.exclude_status },
     { active: !!filters.action_type, condition: 'action_type =', value: filters.action_type },
     { active: filters.parsedRiskMin != null, condition: 'risk_score >=', value: filters.parsedRiskMin },
-    { active: !!filters.outcomeFilter, condition: 'outcome_status =', value: filters.outcomeFilter },
+    { active: !!filters.outcomeFilter, condition: `${EFFECTIVE_OUTCOME_SQL} =`, value: filters.outcomeFilter },
     { active: !!filters.containment_status, condition: 'containment_status =', value: filters.containment_status },
     { active: filters.sinceIso != null, condition: 'created_at::timestamptz >=', value: filters.sinceIso },
     { active: filters.expiredAfterIso != null, condition: 'approval_expires_at::timestamptz >', value: filters.expiredAfterIso },
@@ -171,6 +182,7 @@ async function listActionsViaQueryMock(
         COUNT(*) as total,
         COUNT(*) FILTER (WHERE status = 'completed') as completed,
         COUNT(*) FILTER (WHERE status = 'failed') as failed,
+        COUNT(*) FILTER (WHERE status = 'unknown') as unknown,
         COUNT(*) FILTER (WHERE status = 'running') as running,
         COUNT(*) FILTER (WHERE status = 'blocked') as blocked,
         COUNT(*) FILTER (WHERE risk_score >= 70) as high_risk,
@@ -186,7 +198,7 @@ async function listActionsViaQueryMock(
   ]);
 
   return {
-    actions,
+    actions: actions.map(withEffectiveOutcome),
     total: parseInt((countResult[0]?.total as string) || '0', 10),
     stats: coerceActionStats(stats[0]),
   };
@@ -203,7 +215,7 @@ function listActionSqlFragments(
     excludeStatus: sqlFragment(sql, !!filters.exclude_status && !filters.status, () => sql`AND status != ${filters.exclude_status}`),
     actionType: sqlFragment(sql, !!filters.action_type, () => sql`AND action_type = ${filters.action_type}`),
     riskMin: sqlFragment(sql, filters.parsedRiskMin != null, () => sql`AND risk_score >= ${filters.parsedRiskMin}`),
-    outcome: sqlFragment(sql, !!filters.outcomeFilter, () => sql`AND outcome_status = ${filters.outcomeFilter}`),
+    outcome: sqlFragment(sql, !!filters.outcomeFilter, () => sql`AND CASE WHEN outcome_status = 'pending' AND status = 'completed' THEN 'completed' ELSE outcome_status END = ${filters.outcomeFilter}`),
     containmentStatus: sqlFragment(sql, !!filters.containment_status, () => sql`AND containment_status = ${filters.containment_status}`),
     since: sqlFragment(sql, filters.sinceIso != null, () => sql`AND created_at::timestamptz >= ${filters.sinceIso}`),
     expiredAfter: sqlFragment(sql, filters.expiredAfterIso != null, () => sql`AND approval_expires_at::timestamptz > ${filters.expiredAfterIso}`),
@@ -237,6 +249,7 @@ async function listActionsViaTaggedSql(
         COUNT(*) as total,
         COUNT(*) FILTER (WHERE status = 'completed') as completed,
         COUNT(*) FILTER (WHERE status = 'failed') as failed,
+        COUNT(*) FILTER (WHERE status = 'unknown') as unknown,
         COUNT(*) FILTER (WHERE status = 'running') as running,
         COUNT(*) FILTER (WHERE status = 'blocked') as blocked,
         COUNT(*) FILTER (WHERE risk_score >= 70) as high_risk,
@@ -248,7 +261,7 @@ async function listActionsViaTaggedSql(
   ]);
 
   return {
-    actions,
+    actions: actions.map(withEffectiveOutcome),
     total: parseInt((countResult[0]?.total as string) || '0', 10),
     stats: coerceActionStats(stats[0]),
   };
