@@ -3,8 +3,8 @@
     "generatedAt": "2026-12-30",
     "archiveNote": "UNREACHABLE at runtime, independent of auth/middleware. Next.js App Router treats any path segment starting with an underscore as a private folder (https://nextjs.org/docs/app/building-your-application/routing/colocation#private-folders) and excludes it from route generation entirely. So app/api/_archive/**/route.js files never become live endpoints — a request to /api/_archive/anything 404s before middleware.js or next.config.js are even consulted for that path. Confirmed by reading next.config.js (no rewrites() or redirects() entry references '_archive') and middleware.js in full (zero string matches for '_archive'; its matcher config only lists '/api/:path*' plus specific pages, and none of the demo-mode dispatch tables, PUBLIC_ROUTES, or hosted-public-path checks mention _archive). scripts/lib/route-sql-guard.mjs explicitly skips the '_archive' directory when walking route files, confirming the team already treats it as inert/excluded tooling-side. Net effect: these 48 archived route files are dead code from a routing standpoint — the handlers themselves are syntactically intact and mostly still reference live schema tables (verified goals, milestones, ideas, contacts, interactions, agent_messages, message_threads, shared_docs, context_points, context_entries, calendar_events, snippets, user_observations/preferences/moods/approaches, notification_preferences, workflows, executions, scheduled_jobs, agent_pairings, agent_identities, content, health_snapshots, entities, topics, and feedback all still exist in schema/schema.js), but none of that matters because the folder is never mounted as a route. Un-archiving (renaming _archive -> something routable) would make most of them functional again since they read live tables.",
     "counts": {
-      "total": 485,
-      "stable": 341,
+      "total": 487,
+      "stable": 343,
       "beta": 25,
       "experimental": 118,
       "archived": 0,
@@ -430,7 +430,7 @@
           "statusEvidence": "PageLayout receives maturity=\"stable\" explicitly in JSX",
           "interface": "/identities",
           "purpose": "Manage cryptographic agent pairing: approve/deny pending pairing requests with a permission level, view/revoke approved identities, request pairing from unidentified fleet agents, and check signature-enforcement status.",
-          "clickPath": "Sidebar 'Configure' group (Fingerprint icon 'Identities')",
+          "clickPath": "Sidebar 'Agents' group (Fingerprint icon 'Identities')",
           "gotchas": "Entire page is admin-only — non-admins see an 'Admin access required' card instead of content. Approval MUST go through POST /approve (not PATCH status='approved') or the identity row is never created, leaving the agent permanently unverified — this is called out explicitly in a code comment as a past bug.",
           "file": "app/identities/page.tsx"
         },
@@ -483,14 +483,38 @@
           "file": "app/assumptions/page.tsx"
         },
         {
+          "id": "page-fleet",
+          "name": "/fleet",
+          "kind": "page",
+          "status": "stable",
+          "statusEvidence": "PageLayout carries no maturity badge; the page is fully built and covered by unit tests and the smoke sweep.",
+          "interface": "/fleet",
+          "purpose": "Lists every agent with its last action, its actions, success rate and blocked actions of the last 7 days, what waits for an approval and, for admins, whether it is paired. Each row opens that agent's page.",
+          "clickPath": "Sidebar 'Agents' group (Bot icon 'All agents')",
+          "gotchas": "The address is /fleet because /agents is the public setup page. Test agents are hidden until 'Show test agents' is ticked, and agents with nothing in 30 days are in a folded list, unless an approval of theirs is still open. The Identity column needs an admin.",
+          "file": "app/fleet/page.tsx"
+        },
+        {
+          "id": "page-fleet-agentid",
+          "name": "/fleet/[agentId]",
+          "kind": "page",
+          "status": "stable",
+          "statusEvidence": "PageLayout carries no maturity badge; the page is fully built and covered by unit tests and the smoke sweep.",
+          "interface": "/fleet/[agentId]",
+          "purpose": "One agent: what waits for an answer right now, its numbers of the last 7 days, its decisions with the exact command to copy, the policies that reach it with how often each one stopped it, its sessions and its pairing.",
+          "clickPath": "Clicked from a row in /fleet, or from an agent's name in Approvals or Decisions",
+          "gotchas": "A sub agent (parent:type) also lists the policies it inherits from its parent, as the guard applies them. One stop can match several policies and counts once for each, so the numbers do not add up to a total. An agent's ID may hold a slash or a colon and is encoded in the address.",
+          "file": "app/fleet/[agentId]/page.tsx"
+        },
+        {
           "id": "page-sessions",
           "name": "/sessions",
           "kind": "page",
           "status": "beta",
-          "statusEvidence": "PageLayout is passed maturity=\"beta\" explicitly in code, consistent with the Labs sidebar grouping. No WIP/TODO markers; the feature (filters, live 30s polling, bulk select) is fully built despite the beta label.",
+          "statusEvidence": "PageLayout is passed maturity=\"beta\" explicitly in code. No WIP/TODO markers; the feature (filters, live 30s polling, bulk select) is fully built despite the beta label.",
           "interface": "/sessions",
           "purpose": "Table of agent sessions (spawning/running/blocked/finished/failed) with action counts, cost-free duration tracking, and bulk ID-copy; used to spot stalled or blocked agents.",
-          "clickPath": "Sidebar 'Labs' group (Activity icon 'Agent Sessions') — collapsed by default",
+          "clickPath": "Sidebar 'Agents' group (Activity icon 'Sessions')",
           "gotchas": "Polls every 30s; a failed poll keeps showing the last-good list but marks it 'Stale' rather than flickering. Rows link to /sessions/[sessionId].",
           "file": "app/sessions/page.tsx"
         },
@@ -1385,12 +1409,15 @@
           "kind": "api",
           "status": "experimental",
           "interface": "GET /api/agents",
-          "purpose": "The org's agent roster powering the agent filter (restored as a slim read-only route in v5): the distinct agents an org has governed, derived from action_records with goals/decisions as fallbacks, each as { agent_id, agent_name } — consumed by the shared agent-filter picker (AgentFilterContext), the identities fleet view, and the policy CustomTab agent dropdown.",
+          "purpose": "The org's agent roster powering the agent filter (restored as a slim read-only route in v5): the distinct agents an org has governed, derived from action_records with goals/decisions as fallbacks, each as { agent_id, agent_name } — consumed by the shared agent-filter picker (AgentFilterContext), the /fleet pages, the identities fleet view, and the policy CustomTab agent dropdown.",
           "auth": "x-api-key resolved to org via middleware",
-          "inputs": {},
-          "response": "{ agents: [{ agent_id, agent_name }], lastUpdated: ISOString }",
+          "inputs": {
+            "query.include_synthetic": "'true' to list test agents too, which are hidden by default",
+            "query.include": "'activity' to add each agent's counts of the last 7 days and its open approvals, for the /fleet page"
+          },
+          "response": "{ agents: [{ agent_id, agent_name, last_active, ... }], lastUpdated: ISOString }; with include=activity each agent also carries activity: { total, completed, failed, blocked, unknown, waiting, last_goal } or null, and the answer carries activity_days (null when the counts did not load)",
           "errors": "500 { error, agents: [] } on repository failure",
-          "gotchas": "Slim by design — the richer fleet/coverage/connections view was removed in the v5 cull and is intentionally not restored here.",
+          "gotchas": "Slim by default, because every page fetches it. Only /fleet asks for include=activity. The richer fleet/coverage/connections view was removed in the v5 cull and is not restored here.",
           "file": "app/api/agents/route.ts"
         },
         {
@@ -3545,10 +3572,11 @@
           "purpose": "List guard policies for the org, optionally filtered to those that apply to a given agent.",
           "auth": "x-api-key (resolved by middleware to org_id/role) or session cookie; no admin gate.",
           "inputs": {
-            "query.agent_id": "string, optional — when set, filters to policies with null/empty agent_ids (all agents) or agent_ids containing this id"
+            "query.agent_id": "string, optional; only the policies that the guard applies to this agent: those for every agent, those that name it or its parent agent, and the types that apply to every agent without a verified identity",
+            "query.include": "'stops', together with agent_id, to add how often each policy matched when this agent was blocked or held in the last 7 days"
           },
-          "response": "{ policies: GuardPolicyRow[] } — full guard_policies rows ordered by created_at DESC",
-          "errors": "Standard apiErrorResponse (500) on DB failure; malformed agent_ids JSON on a row is treated as matching all agents (fail-open).",
+          "response": "{ policies: GuardPolicyRow[] }: full guard_policies rows ordered by created_at DESC; with include=stops also { stops: { [policyId]: number } | null, stops_days }",
+          "errors": "Standard apiErrorResponse (500) on DB failure; stops is null when only the counts failed.",
           "gotchas": "In demo-org context, middleware intercepts this route entirely and returns fixture data (demoFixtureRoute(demoPolicies)) before the handler runs.",
           "file": "app/api/policies/route.ts"
         },

@@ -10,7 +10,8 @@ import { apiErrorResponse } from '../../lib/apiErrors';
 import { EVENTS, publishOrgEvent } from '../../lib/events';
 import { invalidateGuardPolicyCache } from '../../lib/guard';
 import { GRANT_DEFAULT_TTL_DAYS } from '../../lib/policy-shapes';
-import { deletePoliciesByIds, getActivePolicies } from '../../lib/repositories/guardrails.repository';
+import { deletePoliciesByIds, getActivePolicies, getPolicyStopsForAgent } from '../../lib/repositories/guardrails.repository';
+import { FLEET_WINDOW_DAYS, policyReach } from '../../lib/agent-fleet';
 import {
   SHORT_LIST_CAP,
   ShortListFullError,
@@ -93,7 +94,8 @@ export async function GET(request: Request) {
   try {
     const orgId = getOrgId(request);
     const sql = getSql();
-    const agentId = (request as Request & { nextUrl: URL }).nextUrl.searchParams.get('agent_id');
+    const { searchParams } = (request as Request & { nextUrl: URL }).nextUrl;
+    const agentId = searchParams.get('agent_id');
 
     const policies = await sql`
       SELECT * FROM guard_policies
@@ -101,17 +103,19 @@ export async function GET(request: Request) {
       ORDER BY created_at DESC
     `;
 
-    // If agent_id filter is provided, return only policies that apply to this agent
+    // With agent_id, only the policies the guard would apply to that agent.
     if (agentId) {
-      const filtered = policies.filter((p: { agent_ids?: string | null }) => {
-        if (!p.agent_ids) return true; // null = all agents
-        try {
-          const scoped = JSON.parse(p.agent_ids);
-          if (!Array.isArray(scoped) || scoped.length === 0) return true;
-          return scoped.includes(agentId);
-        } catch { return true; }
+      const filtered = policies.filter((p: { policy_type?: string; agent_ids?: string | null }) => policyReach(p, agentId) !== null);
+      if (searchParams.get('include') !== 'stops') {
+        return NextResponse.json({ policies: filtered });
+      }
+      // `include=stops`: how often each one stopped this agent. The list still
+      // answers without it, so a failure is null and never zeros.
+      const stops = await getPolicyStopsForAgent(sql, orgId, agentId, FLEET_WINDOW_DAYS).catch((err: unknown) => {
+        console.error('POLICIES GET stops error:', err);
+        return null;
       });
-      return NextResponse.json({ policies: filtered });
+      return NextResponse.json({ policies: filtered, stops, stops_days: FLEET_WINDOW_DAYS });
     }
 
     return NextResponse.json({ policies });

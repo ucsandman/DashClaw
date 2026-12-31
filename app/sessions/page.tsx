@@ -136,7 +136,7 @@ export default function SessionsPage() {
     <PageLayout
       title="Agent Sessions"
       subtitle="Track active sessions, detect stalls, monitor health"
-      breadcrumbs={['Observe', 'Sessions']}
+      breadcrumbs={['Agents', 'Sessions']}
       maturity="beta"
       actions={
         <>
