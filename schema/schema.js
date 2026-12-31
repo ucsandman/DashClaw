@@ -226,8 +226,8 @@ export const actionRecords = pgTable('action_records', {
   // NULL (no act supplied) keeps the tuple match.
   actContentHash: text('act_content_hash'),
   // Approvals lifecycle hygiene (drizzle/0039): when a pending_approval row
-  // stops being approvable. Stamped at creation from the client-declared
-  // approval_wait_seconds + retry grace; NULL on legacy rows (lazy sweep
+  // stops being approvable. Stamped at creation (7 days, see
+  // app/lib/guard/approval-window.ts); NULL on legacy rows (lazy sweep
   // treats those as expired 24h after creation).
   approvalExpiresAt: timestamp('approval_expires_at', { withTimezone: true }),
   // Durable execution finality — terminal outcome reported by the agent or

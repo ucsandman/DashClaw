@@ -932,8 +932,8 @@ export default function ApprovalsPage() {
               }
             >
             <p className="mb-3 text-xs text-tertiary">
-              These approvals outlived the requesting agent&rsquo;s wait window; approving them
-              would release nothing. If the action is still wanted, have the agent retry it.
+              These requests ran out of time before anyone answered. A request waits up to 7 days.
+              If the action is still wanted, have the agent retry it.
             </p>
             <div className="space-y-2">
               {resolvedControls.rows.map((action) => (

@@ -16,7 +16,7 @@ import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { getSql } from '../../app/lib/db';
 import {
-  createActionRecord, getActionOutcome, getConfidenceCalibration, listActions, setActionOutcome,
+  createActionRecord, getActionOutcome, getConfidenceCalibration, listActions, setActionOutcome, sweepLostOutcomesForOrg,
 } from '../../app/lib/repositories/actions.repository';
 import type { SqlTag } from '../../app/lib/types/db';
 import { startNeonHttpProxy } from '../fixtures/neon-http-proxy';
@@ -102,5 +102,41 @@ describe.runIf(Boolean(DATABASE_URL)).each(['postgres', 'neon'])('records create
     expect(completed.total).toBe(1);
     expect(completed.actions[0]?.outcome_status).toBe('completed');
     expect((await listActions(sql, org, { agent_id: 'agent_c', outcome_status: 'pending' })).total).toBe(0);
+  });
+
+  it('times the lost-outcome sweep of an approved action from its approval, and leaves waiting requests alone', async () => {
+    // Every row was asked for two days ago. `hours` are hours before now.
+    type Seed = { status?: string; approved?: number; claimed?: number; used?: number; act?: string | null; protocol?: number | null };
+    const seeds: Record<string, Seed> = {
+      waiting: { status: 'pending_approval' },
+      ran_out: { status: 'expired' },
+      approved_not_picked_up: { approved: 1 },
+      approved_for_a_cooperative_agent: { approved: 1, protocol: null, act: null },
+      just_picked_up: { approved: 20, claimed: 0 },
+      never_approved: {},
+      approved_too_long_ago: { approved: 25 },
+      approved_without_an_act: { approved: 1, act: null },
+      picked_up_and_silent: { approved: 2, claimed: 1 },
+      used_by_a_retry: { approved: 2, used: 1 },
+    };
+    const ago = (hours?: number) => (hours === undefined ? null : new Date(Date.now() - hours * 3_600_000 - 60_000).toISOString());
+    for (const [name, seed] of Object.entries(seeds)) {
+      const id = `act_${run}_sweep_${name}`;
+      await record(`sweep_${name}`, 'pending_approval', { agent_id: 'agent_d' });
+      await db`
+        UPDATE action_records SET created_at = NOW() - interval '2 days', status = ${seed.status ?? 'running'},
+          approved_by = ${seed.approved === undefined ? null : 'operator'},
+          approved_at = (${ago(seed.approved)}::text)::timestamptz,
+          execution_claimed_at = (${ago(seed.claimed)}::text)::timestamptz,
+          approval_grant_used_at = (${ago(seed.used)}::text)::timestamptz,
+          act_content_hash = ${seed.act === undefined ? 'hash' : seed.act},
+          execution_protocol = ${seed.protocol === undefined ? 1 : seed.protocol}
+        WHERE action_id = ${id}`;
+    }
+    const swept = (await sweepLostOutcomesForOrg(sql, org, 15))
+      .map((row) => String(row.action_id)).filter((id) => id.includes('_sweep_')).map((id) => id.split('_sweep_')[1]);
+    expect(swept.sort()).toEqual([
+      'approved_too_long_ago', 'approved_without_an_act', 'never_approved', 'picked_up_and_silent', 'used_by_a_retry',
+    ]);
   });
 });

@@ -67,7 +67,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
         content: { type: 'string', description: 'Outbound content excerpt (file content, message body) so secret-scan and content policies can evaluate it' },
         tool_name: { type: 'string', description: 'Name of the tool that will perform the action (e.g., Write, Bash, send_email)' },
         act: { type: 'object', description: 'Evidence-first guard: attach the actual act being evaluated so the server classifies it and folds the derived risk in, instead of trusting only the declared action_type/risk_score above. Shape: { kind: "shell"|"http"|"sql"|"file", command? (shell), request?: { method, url, body_excerpt? } (http), statement? (sql), file?: { path, content_excerpt?, bytes? } (file) }. Optional — omit when you have no concrete evidence to attach.' },
-        approval_wait_seconds: { type: 'integer', description: 'How long you will poll dashclaw_wait_for_approval if the decision is require_approval (default 300; the approval expires after this window + a retry grace)' },
+        approval_wait_seconds: { type: 'integer', description: 'How long you will poll dashclaw_wait_for_approval if the decision is require_approval (default 300, at most 86400). The request itself stays in the Approvals inbox for 7 days, so you can call dashclaw_wait_for_approval on the same action_id again later.' },
       },
       required: ['action_type', 'declared_goal', 'risk_score'],
     },
@@ -98,7 +98,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
         model: { type: 'string', description: 'Model used' },
         cost_estimate: { type: 'number', description: 'Estimated cost in USD' },
         session_id: { type: 'string', description: 'Session to attribute this action to. Defaults to the session started via dashclaw_session_start in this connection.' },
-        approval_wait_seconds: { type: 'integer', description: 'For status pending_approval: how long you will poll for the decision (default 300; the approval expires after this window + a retry grace)' },
+        approval_wait_seconds: { type: 'integer', description: 'For status pending_approval: how long you will poll for the decision (default 300, at most 86400). The request itself stays in the Approvals inbox for 7 days.' },
         act: { type: 'object', description: 'The actual act this record covers — pass the SAME act object you sent to dashclaw_guard. For status pending_approval the server stamps a content hash from it, binding the operator\'s approval to this exact act. Claim-aware execution paths (dashclaw_invoke, governed SDK callbacks, and supported hooks) must present the same act when claiming that authority. The bare dashclaw_guard/record/wait flow remains cooperative policy and audit; it does not consume or reuse approval authority. Shape matches dashclaw_guard\'s act ({ kind: "shell"|"http"|"sql"|"file", ... }). Optional — omit when no concrete act exists.' },
         plan_step_id: { type: 'string', description: 'Optional deviation self-report: the plan step (ps_...) this action was supposed to fulfil, when you knowingly departed from it.' },
         deviation_note: { type: 'string', description: 'Optional deviation self-report: how and why this action departed from the approved plan. Recorded as an agent-reported claim (never suppresses or downgrades the server\'s own deviation detection).' },
@@ -160,7 +160,9 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
       'Wait for a human to approve or deny a pending action in the DashClaw Approvals inbox. ' +
       'Call this after a guard decision returns "require_approval" or after recording an ' +
       'action with status "pending_approval". Polls the action status until it changes. ' +
-      'Default timeout is 300 seconds (5 minutes).',
+      'Default timeout is 300 seconds (5 minutes). A reply with timed_out: true means nobody ' +
+      'has answered yet: the request stays open for 7 days, so call this again later with the ' +
+      'same action_id instead of asking again. Do not act until it is approved.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -662,8 +664,8 @@ export function createToolHandlers(client: DashClawClient): Record<string, ToolH
         // above. See docs/superpowers/specs/2026-07-05-evidence-first-guard.md.
         ...(input.act && typeof input.act === 'object' ? { act: input.act } : {}),
         // Approvals lifecycle (roadmap v2.3): declare the wait window this
-        // MCP client will poll (dashclaw_wait_for_approval default: 300s) so
-        // a require_approval row gets a truthful approval_expires_at stamp.
+        // MCP client will poll (dashclaw_wait_for_approval default: 300s).
+        // The server keeps the request open for days either way.
         approval_wait_seconds: Number.isInteger(input.approval_wait_seconds) ? input.approval_wait_seconds : 300,
         // Blind retries of the same guard question dedupe server-side (the
         // prior decision is replayed instead of double-counting in

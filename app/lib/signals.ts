@@ -591,6 +591,8 @@ export async function computeSignals(
         AND org_id = ${orgId}
         AND timestamp_start::timestamptz < NOW() - INTERVAL '4 hours'
         AND timestamp_start::timestamptz > NOW() - INTERVAL '24 hours'
+        -- An approved action that no agent has picked up yet is not running.
+        AND (COALESCE(approved_by, '') = '' OR GREATEST(execution_claimed_at, approval_grant_used_at) < NOW() - INTERVAL '4 hours')
         AND outcome_status <> 'lost_confirmation'
         AND (action_type IS NULL OR action_type <> 'workflow_execute')
       ORDER BY timestamp_start ASC

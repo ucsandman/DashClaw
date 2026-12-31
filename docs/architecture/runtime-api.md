@@ -147,7 +147,7 @@ Prompt-injection scanning runs against `declared_goal` before guard evaluation a
 
 **A `require_approval` verdict opens its approval request.** When the call names an `agent_id` and a `declared_goal`, the guard creates the `pending_approval` action record itself, with or without `?record=true`, and returns `recorded: true` with that record's `action_id`. The request appears on `/approvals` and fires the configured approval prompts, so an operator can answer it whether or not the client follows up. Wait on the returned `action_id`. A repeat of the same ask while the request is still open (same agent, action type, goal, act content hash and API principal) returns the same `action_id` and sends no second prompt, and a `POST /api/actions` for that ask answers `202` with the open request and `open_request_reused: true`. Pass `?record=false` to evaluate only, or send `self_test: true` in the body; probes, smoke tests and test agents should, or their asks prompt the operator. The verdict is advisory to a client that does not wait: opening the request does not stop an agent that proceeds without the answer.
 
-**Granted operator approvals are honored at a bound execution checkpoint.** A client advertising `execution_claims` can select a recent, unused protocol-1 approval for the same organization, agent, action type, exact goal, and null-safe act hash. It must have been approved within 15 minutes and remain eligible for execution. Selection adds `builtin:operator_approval` and can change `require_approval` to `allow`; it does not consume the approval. The execution claim rechecks current policy, binds the authenticated principal and identity assurance, and atomically consumes the selected authority with one recorded attempt. A `block` decision is never downgraded. Older clients cannot obtain this new approval-reuse authority. See the [execution contract](./durable-execution-finality.md) and [per-surface enforcement boundary](./enforcement-boundary.md).
+**Granted operator approvals are honored at a bound execution checkpoint.** A client advertising `execution_claims` can select a recent, unused protocol-1 approval for the same organization, agent, action type, exact goal, and null-safe act hash. It must have been approved within 24 hours when the approval is bound to an act (a shell act also has to come from the folder it was approved in), or within 15 minutes when it is not, and remain eligible for execution. Selection adds `builtin:operator_approval` and can change `require_approval` to `allow`; it does not consume the approval. The execution claim rechecks current policy, binds the authenticated principal and identity assurance, and atomically consumes the selected authority with one recorded attempt. A `block` decision is never downgraded. Older clients cannot obtain this new approval-reuse authority. See the [execution contract](./durable-execution-finality.md) and [per-surface enforcement boundary](./enforcement-boundary.md).
 
 **Assumption-invalidation alerts ride the guard response.** When an operator invalidated an assumption this agent (or its identity family) recorded and the alert has not been acknowledged, the response carries an `assumption_alerts` array (newest 3): `{ message_id, assumption_id, assumption, invalidated_reason, action_id, invalidated_at }`. Advisory only — it never changes the decision. Acknowledge by marking the underlying inbox message read (`PATCH /api/messages { "message_ids": [...], "action": "read" }`); the Claude Code pretool hook surfaces the warning and acknowledges automatically. Until acknowledged, the alert rides every guard call — that is what "mid-task" means for agents that are not resident.
 
@@ -256,7 +256,7 @@ running, completed, failed, cancelled, pending, pending_approval, blocked
 ```
 
 DashClaw can also set `expired` server-side (never client-suppliable): a
-`pending_approval` row whose requesting client provably stopped waiting flips
+`pending_approval` row that nobody answered in time flips
 to `expired` and is no longer approvable (see "Approval lifecycle" below).
 
 **Lifecycle table.** `app/lib/action-lifecycle.ts` is the one source of truth
@@ -459,18 +459,29 @@ Both legacy and canonical paths are live. New integrations should target canonic
 
 ## Approval Lifecycle (expiry)
 
-A pending approval is only approvable while approving it can still release
-something. Clients declare their poll window at request time with the optional
-`approval_wait_seconds` field (integer, 5–86400) on `POST /api/guard` and
-`POST /api/actions`; the hooks, MCP server, and both SDKs send their own
-defaults (Python pretool hook: `DASHCLAW_APPROVAL_TIMEOUT`, default 30;
-MCP/SDKs: 300). The server stamps
-`approval_expires_at = now + approval_wait_seconds + 15 min retry grace` on the
-pending row — the grace mirrors the operator-approval grant window, so
-"operator approves after the hook timed out, agent retries the identical call"
-keeps working. Clients that declare nothing get the conservative default
-(300 s + grace); rows created before the expiry stamp existed expire 24 h after
-creation.
+Three times are separate:
+
+- **How long the client polls.** Clients declare it with the optional
+  `approval_wait_seconds` field (integer, 5 to 86400) on `POST /api/guard` and
+  `POST /api/actions`; the hooks, MCP server, and both SDKs send their own
+  defaults (Python pretool hook: `DASHCLAW_APPROVAL_TIMEOUT`, default 30;
+  MCP/SDKs: 300). It does not change how long the request stays open.
+- **How long the request stays open.** The server stamps
+  `approval_expires_at = now + 7 days` on the pending row, whatever the client
+  sent. Requests whose answer releases nothing (an observe mode hook that
+  already ran the call, a channel test) expire after `approval_wait_seconds`
+  plus 15 minutes instead. A durable request keeps the window it asked for with
+  `approval_window_seconds`.
+- **How long an approval can be used.** An agent that comes back after the
+  answer retries the identical call. An approval bound to a recorded act covers
+  it for 24 hours (a shell act also has to come from the same folder), any other
+  for 15 minutes. It covers one run, and current policy is checked again.
+
+While a request is open, an enforcing hook that repeats the identical call in
+the same session gets the same request back instead of a second one. The
+lost-outcome sweep leaves waiting and expired requests alone, and times an
+approved action from its approval and not from the request. Rows created before
+the expiry stamp existed expire 24 h after creation.
 
 Expiry is lazy (no cron): overdue rows flip to `expired` when the approval
 queue is listed (`GET /api/actions?status=pending_approval`), when the action

@@ -394,7 +394,7 @@ describe('resolvedText and outcomeText', () => {
   it.each([
     [{ status: 'resolved', decision: 'allow' }, 'Approved. The agent may proceed.'],
     [{ status: 'resolved', decision: 'deny' }, 'Denied. The agent was stopped.'],
-    [{ status: 'expired' }, 'This approval expired: the agent stopped waiting. Nothing was changed.'],
+    [{ status: 'expired' }, 'This approval expired before you answered. Nothing was changed.'],
     [{ status: 'already_resolved', current: 'running' }, 'Already resolved (running). Nothing was changed.'],
     [{ status: 'already_resolved' }, 'Already resolved (answered elsewhere). Nothing was changed.'],
     [{ status: 'duplicate' }, 'Already received. Nothing was changed.'],

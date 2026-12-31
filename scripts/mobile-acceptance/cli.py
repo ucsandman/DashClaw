@@ -331,7 +331,7 @@ def cmd_dry(args: argparse.Namespace) -> int:
         print(f"  target {target.base_url} ({target.klass}), driver {args.driver}, changes DashClaw: {'yes' if manifest.mutates_dashclaw else 'no'}")
         if manifest.mutates_dashclaw:
             print(f"  would create policy {identity.policy_name} for agent {identity.agent_id} only")
-            print(f"  each request expires by itself after {manifest.fixture_ttl_minutes} minutes and the grace DashClaw adds")
+            print(f"  the run settles its own requests; one it leaves behind stays open for up to 7 days")
         print(f"  checkpoints: {', '.join(manifest.checkpoints)}")
     print("Nothing was contacted or changed.")
     return EXIT_REFUSED if refused else EXIT_OK

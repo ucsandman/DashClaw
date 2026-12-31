@@ -4815,7 +4815,7 @@
           },
           "response": "{ decision: 'allow'|'block'|'require_approval'|'warn', reason, signals: string[], verification_status, agent_id, agent_name }",
           "endpoint": "POST /api/guard",
-          "gotchas": "Always injects approval_wait_seconds: 300 unless the caller overrides it in context, so a require_approval decision gets a truthful approval_expires_at. verification_status reflects JWT cryptographic verification only if authToken was set on the constructor."
+          "gotchas": "Always injects approval_wait_seconds: 300 unless the caller overrides it in context. That is how long the client polls; the request itself stays open for 7 days. verification_status reflects JWT cryptographic verification only if authToken was set on the constructor."
         },
         {
           "id": "sdknode-client-createaction",

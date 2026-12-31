@@ -214,7 +214,7 @@ function terminalContent(view: View): { icon: React.ReactNode; title: string; de
     case 'answered':
       return { icon: <Info className="text-secondary" size={48} aria-hidden="true" />, title: 'Already answered', detail: answeredText(view.current) };
     case 'expired':
-      return { icon: <Clock className="text-warning" size={48} aria-hidden="true" />, title: 'This approval expired', detail: 'The agent stopped waiting for an answer. The action was not approved.' };
+      return { icon: <Clock className="text-warning" size={48} aria-hidden="true" />, title: 'This approval expired', detail: 'Nobody answered in time. The action was not approved.' };
     case 'review':
       return { icon: <Info className="text-warning" size={48} aria-hidden="true" />, title: 'Answer this one in DashClaw', detail: 'This request is still waiting, but it cannot be answered from a link. Open the approval queue to see it in full.' };
     case 'invalid':

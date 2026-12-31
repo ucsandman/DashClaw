@@ -15,6 +15,7 @@ import type { GuardAccumulator } from './evaluate.accumulator';
 import type { GuardPhaseDeps } from './evaluate.types';
 import { permissionBinding, permissionMode, permissionRiskCovered, permissionTask, samePermissionBinding } from './scoped-permissions';
 import type { TaskRevision } from './scoped-permissions';
+import { BOUND_APPROVAL_USE_MINUTES, UNBOUND_APPROVAL_USE_MINUTES } from './approval-window';
 import { getActivePermissionTask } from '../repositories/scoped-permissions.repository';
 import { ruleScopeProblem } from '../rule-scope';
 
@@ -384,18 +385,14 @@ export async function applyInterruptionBudget(deps: GuardPhaseDeps, acc: GuardAc
   }
 }
 
-// How long a HITL approval covers a re-evaluation of the same action. Short on
-// purpose: it absorbs the "operator approved after the hook's wait timed out,
-// agent retries the identical call" loop, not standing permission.
-const OPERATOR_APPROVAL_WINDOW_MINUTES = 15;
-
 /**
  * Operator-approval post-pass: a recent HITL approval for the same agent,
  * the exact same declared_goal, AND the same action_type downgrades
  * require_approval to allow — ONCE.
  *
  * Why: the hook's approval wait times out (~30s) long before most operators
- * click approve. The retried tool call is a NEW evaluation with a new
+ * click approve, and a request may wait in the inbox for days. The retried
+ * tool call is a NEW evaluation with a new
  * idempotency key, so without this pass it re-queues for approval and the
  * granted approval is never honored. `approved_by` is only ever set by the
  * admin-gated approvals routes, and only on ALLOW (deny leaves it NULL), so
@@ -404,6 +401,12 @@ const OPERATOR_APPROVAL_WINDOW_MINUTES = 15;
  * Evaluation only selects candidate authority. The execution claim consumes
  * it atomically with the target attempt, so a block, abandoned evaluation,
  * or failed action insert cannot burn the operator's approval.
+ *
+ * How long it covers a retry (guard/approval-window.ts): the long window needs
+ * the approval to stand for one exact act, and a shell act to name the folder
+ * it was approved in, because the same command elsewhere is another act. The
+ * approved row itself needs no folder check. Everything else, and a
+ * containment merge, keeps the short window.
  *
  * Act-content binding (drizzle/0056): when the approved row was created with
  * an act payload (evidence-first guard), its server-computed act_content_hash
@@ -440,6 +443,9 @@ export async function applyOperatorApprovalGrant(deps: GuardPhaseDeps, acc: Guar
     // the retry) can only match rows that were never act-stamped.
     const retryActHash = computeActContentHash(context.act);
     if (restrictiveGate && (!restrictiveGate.scopedGrantEligible || (!durableId && !strictLegacyId) || !retryActHash || !context._execution_principal_id)) return;
+    const longWindow = retryActHash !== null && actionType !== 'containment_promote';
+    const isShell = (context.act as { kind?: unknown } | undefined)?.kind === 'shell';
+    const folder = typeof context.cwd === 'string' ? context.cwd : null;
     const rows = await sql`
         SELECT action_id, approved_by, act_content_hash
         FROM action_records AS approval
@@ -465,7 +471,16 @@ export async function applyOperatorApprovalGrant(deps: GuardPhaseDeps, acc: Guar
             )))
           AND approved_by IS NOT NULL
           AND approved_by <> ''
-          AND approved_at > NOW() - make_interval(mins => ${OPERATOR_APPROVAL_WINDOW_MINUTES})
+          AND approved_at > NOW() - make_interval(mins => CASE
+            WHEN ${longWindow}::boolean AND (
+              action_id = ${context.action_id ?? null}::text
+              OR NOT ${isShell}::boolean
+              OR EXISTS (
+                SELECT 1 FROM guard_decisions asked
+                WHERE asked.id = approval.guard_decision_id AND asked.org_id = approval.org_id
+                  AND asked.context::jsonb ->> 'cwd' = ${folder}::text
+              )
+            ) THEN ${BOUND_APPROVAL_USE_MINUTES}::int ELSE ${UNBOUND_APPROVAL_USE_MINUTES}::int END)
           AND approval_grant_used_at IS NULL
           AND execution_claimed_at IS NULL
           AND status = 'running' AND outcome_status = 'pending'

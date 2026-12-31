@@ -74,7 +74,7 @@ export async function POST(request: Request) {
     // operator as a flood banner whose only button returned 400.
 
     // Lazy expiry sweep (roadmap v2.3): bulk resolution must not resolve
-    // approvals whose clients already stopped waiting. The lister also
+    // requests that already ran out of time. The lister also
     // excludes overdue rows; the sweep keeps the queue itself truthful.
     const swept = await sweepExpiredApprovals(sql as never, orgId).catch((err: unknown) => {
       console.warn('[APPROVALS_BULK] approval expiry sweep failed:', (err as Error)?.message);
