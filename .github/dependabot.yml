@@ -116,11 +116,6 @@ updates:
         applies-to: security-updates
         patterns: ["*"]
         update-types: ["patch", "minor"]
-    ignore:
-      # tar 8 requires Node 22, and the CLI supports Node 18.13+ (engines).
-      # A tar security update still opens its own pull request.
-      - dependency-name: "tar"
-        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "npm"
     directory: "/mcp-server"

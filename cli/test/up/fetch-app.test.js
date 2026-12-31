@@ -4,17 +4,26 @@
 
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync, existsSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mkdirSync } from 'node:fs';
 import { readFileSync } from 'node:fs';
-import * as tar from 'tar';
 
 import { resolveAppVersion, tarballUrl, downloadAndExtract } from '../../lib/up/fetch-app.js';
 
 function tempDir() {
   return mkdtempSync(join(tmpdir(), 'dashclaw-fetch-test-'));
+}
+
+/** Pack work/<name> the way GitHub does, and return the archive's bytes. */
+function pack(work, name) {
+  // Relative names: GNU tar on Windows reads "C:" as a remote host.
+  const { status, stderr } = spawnSync('tar', ['-czf', 'app.tgz', name], { cwd: work, encoding: 'utf8' });
+  assert.strictEqual(status, 0, stderr);
+  return readFileSync(join(work, 'app.tgz'));
 }
 
 describe('resolveAppVersion', () => {
@@ -145,8 +154,7 @@ describe('downloadAndExtract', () => {
     const srcDir = join(work, 'DashClaw-platform-v9.9.6');
     mkdirSync(srcDir, { recursive: true });
     writeFileSync(join(srcDir, 'package.json'), JSON.stringify({ name: 'x' }));
-    const tarPath = join(work, 'app.tgz');
-    await tar.c({ gzip: true, file: tarPath, cwd: work }, ['DashClaw-platform-v9.9.6']);
+    const archive = pack(work, 'DashClaw-platform-v9.9.6');
 
     const urls = [];
     const out = await downloadAndExtract({
@@ -155,7 +163,7 @@ describe('downloadAndExtract', () => {
       fetchImpl: async (url) => {
         urls.push(url.split('/refs/tags/')[1]);
         return url.endsWith('/refs/tags/platform-v9.9.6')
-          ? new Response(readFileSync(tarPath), { status: 200 })
+          ? new Response(archive, { status: 200 })
           : new Response('404: Not Found', { status: 404 });
       },
       logger: { error() {} },
@@ -172,11 +180,11 @@ describe('downloadAndExtract', () => {
     const srcDir = join(work, 'DashClaw-9.9.9');
     mkdirSync(srcDir, { recursive: true });
     writeFileSync(join(srcDir, 'package.json'), JSON.stringify({ name: 'x' }));
-    const tarPath = join(work, 'app.tgz');
-    await tar.c({ gzip: true, file: tarPath, cwd: work }, ['DashClaw-9.9.9']);
+    mkdirSync(join(srcDir, 'app', 'lib'), { recursive: true });
+    writeFileSync(join(srcDir, 'app', 'lib', 'a.js'), 'export {};');
+    const archive = pack(work, 'DashClaw-9.9.9');
 
-    const fetchImpl = async () =>
-      new Response(readFileSync(tarPath), { status: 200 });
+    const fetchImpl = async () => new Response(archive, { status: 200 });
 
     const out = await downloadAndExtract({
       version: '9.9.9',
@@ -187,6 +195,7 @@ describe('downloadAndExtract', () => {
 
     assert.ok(out.endsWith(join('app', '9.9.9')), `expected path ending in app/9.9.9, got: ${out}`);
     assert.ok(existsSync(join(out, 'package.json')), 'package.json must exist in extracted dir');
+    assert.strictEqual(readFileSync(join(out, 'app', 'lib', 'a.js'), 'utf8'), 'export {};');
   });
 
   test('rejects on truncated/corrupt stream and removes partial target dir', async () => {
@@ -201,9 +210,57 @@ describe('downloadAndExtract', () => {
         fetchImpl,
         logger: { error() {} },
       }),
+      /Could not unpack the download/,
     );
     const target = join(work, 'app', '9.9.8');
     assert.strictEqual(existsSync(target), false, 'partial target dir must be removed on pipeline failure');
+  });
+
+  describe('when a real archive does not arrive whole', () => {
+    // Random content does not compress, so the cut lands inside the big file.
+    const setup = () => {
+      const work = tempDir();
+      const srcDir = join(work, 'DashClaw-9.9.5');
+      mkdirSync(srcDir);
+      writeFileSync(join(srcDir, 'package.json'), JSON.stringify({ name: 'x' }));
+      writeFileSync(join(srcDir, 'z-big.bin'), randomBytes(2_000_000));
+      return { work, archive: pack(work, 'DashClaw-9.9.5'), target: join(work, 'app', '9.9.5') };
+    };
+    const run = (work, body) => downloadAndExtract({
+      version: '9.9.5', baseDir: work, fetchImpl: async () => new Response(body, { status: 200 }), logger: { error() {} },
+    });
+
+    test('rejects a cut-off archive and removes what it unpacked', async () => {
+      const { work, archive, target } = setup();
+      await assert.rejects(() => run(work, archive.subarray(0, 1_000_000)), /Could not unpack the download/);
+      assert.strictEqual(existsSync(target), false);
+    });
+
+    test('reports the network error when the download drops', async () => {
+      const { work, archive, target } = setup();
+      let sent = false;
+      const body = new ReadableStream({
+        pull(controller) {
+          if (sent) return controller.error(new Error('connection lost'));
+          sent = true;
+          controller.enqueue(new Uint8Array(archive.subarray(0, 1_000_000)));
+        },
+      });
+      await assert.rejects(() => run(work, body), /connection lost/);
+      assert.strictEqual(existsSync(target), false);
+    });
+
+    test('says what to install when there is no tar', async () => {
+      const { work, archive, target } = setup();
+      const before = process.env.PATH;
+      process.env.PATH = work;
+      try {
+        await assert.rejects(() => run(work, archive), /needs the `tar` program/);
+      } finally {
+        process.env.PATH = before;
+      }
+      assert.strictEqual(existsSync(target), false);
+    });
   });
 
   test('skips fetch entirely when target already has package.json (resume)', async () => {

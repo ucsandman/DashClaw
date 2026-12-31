@@ -57,7 +57,7 @@ For updates to `cli`, `mcp-server` and `packages/openclaw-plugin`, merging does 
 ## Known limits
 
 - `packages/openclaw-plugin` and `media/remotion` have no CI job, so green checks there prove nothing. The policy always holds them.
-- The Node 20 floor blocks several security fixes. `tar` 8 needs Node 22, and current `openclaw` releases need Node 24.16 or later.
+- The Node 20 floor can block security fixes. Current `openclaw` releases need Node 24.16 or later.
 - An allowed package still runs in CI, for example inside `eslint`. The 7-day wait and the hash check lower the risk of a hijacked release. They do not remove it.
 - The checker trusts GitHub's API, the npm registry and everyone with write access to this repository.
 - The workflow starts only from `main`, so its first real run happens after it is merged.

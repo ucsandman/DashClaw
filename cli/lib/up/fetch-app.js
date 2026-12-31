@@ -4,11 +4,11 @@
 // Fetches the latest platform version from npm and downloads the corresponding
 // GitHub release tarball, extracting it into ${baseDir}/app/${version}/.
 
+import { spawn } from 'node:child_process';
 import { mkdirSync, existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { Readable } from 'node:stream';
-import * as tar from 'tar';
 
 const REPO = 'ucsandman/DashClaw';
 
@@ -84,6 +84,37 @@ export function tarballUrl(version, prefix = 'v') {
   return `https://codeload.github.com/${REPO}/tar.gz/refs/tags/${prefix}${version}`;
 }
 
+// What writing to tar's stdin reports when tar stopped reading. Its exit code
+// says whether that was an error.
+const TAR_STOPPED_READING = new Set(['EPIPE', 'EOF', 'ERR_STREAM_PREMATURE_CLOSE', 'ERR_STREAM_DESTROYED']);
+
+/** Unpack a .tar.gz stream into `cwd` with the system tar, without its wrapper folder. */
+async function extract(body, cwd) {
+  // Set cwd and not -C: GNU tar reads the backslashes in a Windows -C path as escapes.
+  const child = spawn('tar', ['-xzf', '-', '--strip-components=1'], {
+    cwd, stdio: ['pipe', 'ignore', 'pipe'], windowsHide: true,
+  });
+  let stderr = '';
+  child.stderr.on('data', (chunk) => { stderr = (stderr + chunk).slice(-500); });
+  const exited = new Promise((resolve, reject) => {
+    child.on('error', reject);
+    child.on('close', resolve);
+  });
+  const [sent, exit] = await Promise.allSettled([pipeline(body, child.stdin), exited]);
+
+  if (exit.reason?.code === 'ENOENT') {
+    throw new Error(
+      '`dashclaw up` needs the `tar` program to unpack the app, and it is not on your PATH. ' +
+      'Windows 10 and later and macOS include it. On Linux, install `tar` and `gzip` with your package manager, then retry.',
+    );
+  }
+  if (exit.reason) throw exit.reason;
+  if (sent.reason && !TAR_STOPPED_READING.has(sent.reason.code)) throw sent.reason;
+  if (exit.value !== 0) {
+    throw new Error(`Could not unpack the download (tar exit code ${exit.value}): ${stderr.trim() || 'no details'}`);
+  }
+}
+
 /**
  * Download and extract the app tarball for `version` into `${baseDir}/app/${version}`.
  * The GitHub tarball wraps everything in a `DashClaw-<version>/` folder —
@@ -117,7 +148,7 @@ export async function downloadAndExtract({ version, baseDir, fetchImpl = fetch, 
     );
   }
   try {
-    await pipeline(Readable.fromWeb(res.body), tar.x({ cwd: target, strip: 1 }));
+    await extract(Readable.fromWeb(res.body), target);
     if (!existsSync(join(target, 'package.json'))) {
       throw new Error('Extracted tarball did not contain package.json — aborting.');
     }
