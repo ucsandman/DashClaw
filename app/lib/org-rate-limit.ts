@@ -10,7 +10,14 @@
 // Node runtime only (node-redis is a TCP client): call from route handlers,
 // never from Edge middleware.
 
-import { RedisCommandTimeout, withCommandTimeout, safeDisconnect } from './redis-command';
+import { RedisCommandTimeout } from './redis-command';
+import {
+  REDIS_RETRY_COOLDOWN_MS,
+  RedisCooldownError,
+  __resetSharedRedis,
+  getRedisUrl,
+  withSharedRedis,
+} from './redis-shared';
 
 interface MemoryEntry {
   count: number;
@@ -25,90 +32,21 @@ export interface OrgRateLimitResult {
   backend: 'redis' | 'memory' | 'disabled';
 }
 
-type RedisLike = {
-  incr: (key: string) => Promise<number>;
-  pExpire: (key: string, ms: number) => Promise<unknown>;
-};
-
-type CleanableClient = {
-  destroy?: () => void;
-  disconnect?: () => Promise<unknown>;
-};
-
 const MEMORY_MAX_ENTRIES = 10000;
-const REDIS_RETRY_COOLDOWN_MS = 30000;
-// Bound the node-redis connect(): a cold serverless instance pointed at a
-// stalled or unreachable endpoint could otherwise hang the whole governance
-// path until the client's 30s timeout. Fail over to memory well before that.
-const REDIS_CONNECT_TIMEOUT_MS = 3000;
-// Bound the commands too: a warm instance can hold a half-open socket (NAT
-// idle-drop emits no error, so node-redis never reconnects) and INCR would
-// then pend forever — the connect-time hang one layer later.
-const REDIS_COMMAND_TIMEOUT_MS = 2000;
 
 let memoryCounters = new Map<string, MemoryEntry>();
-let redisClientPromise: Promise<RedisLike | null> | null = null;
 let redisFailedAt = 0;
 
 /** Test helper: clears counters and cached Redis state. */
 export function __resetOrgRateLimit(): void {
   memoryCounters = new Map();
-  redisClientPromise = null;
   redisFailedAt = 0;
+  __resetSharedRedis();
 }
 
 function parsePositiveInt(value: string | undefined, fallback: number): number {
   const n = parseInt(String(value ?? ''), 10);
   return Number.isFinite(n) && n > 0 ? n : fallback;
-}
-
-function redisUrl(): string {
-  return process.env.REDIS_URL || process.env.REALTIME_REDIS_URL || '';
-}
-
-async function getRedisClient(): Promise<RedisLike | null> {
-  const url = redisUrl();
-  if (!url) return null;
-  if (redisFailedAt && Date.now() - redisFailedAt < REDIS_RETRY_COOLDOWN_MS) return null;
-  if (!redisClientPromise) {
-    redisClientPromise = (async () => {
-      const mod = await import('redis');
-      const client = mod.createClient({
-        url,
-        // First line of defense: let node-redis abort the TCP connect itself.
-        socket: { connectTimeout: REDIS_CONNECT_TIMEOUT_MS },
-      });
-      // Without an error listener node-redis throws unhandled on disconnects.
-      client.on('error', () => {});
-      // Second line of defense: race connect() against our own timer so this
-      // never stays pending even if the client ignores connectTimeout (the
-      // observed production hang). Clean up the client on either failure path.
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      try {
-        await Promise.race([
-          client.connect(),
-          new Promise<never>((_resolve, reject) => {
-            timer = setTimeout(
-              () => reject(new Error(`Redis connect exceeded ${REDIS_CONNECT_TIMEOUT_MS}ms`)),
-              REDIS_CONNECT_TIMEOUT_MS,
-            );
-          }),
-        ]);
-      } catch (err) {
-        safeDisconnect(client as unknown as CleanableClient);
-        throw err;
-      } finally {
-        if (timer) clearTimeout(timer);
-      }
-      return client as unknown as RedisLike;
-    })().catch((err) => {
-      console.warn('[org-rate-limit] Redis connect failed, using memory fallback:', err?.message || err);
-      redisFailedAt = Date.now();
-      redisClientPromise = null;
-      return null;
-    });
-  }
-  return redisClientPromise;
 }
 
 function checkMemory(key: string, limit: number, windowMs: number, now: number): OrgRateLimitResult {
@@ -164,24 +102,24 @@ export async function checkOrgRateLimit(orgId: string): Promise<OrgRateLimitResu
   const key = `dc:orl:${orgId}:${windowIndex}`;
   const msUntilReset = (windowIndex + 1) * windowMs - now;
 
-  const client = await getRedisClient();
-  if (client) {
+  const url = getRedisUrl();
+  const coolingDown = redisFailedAt > 0 && now - redisFailedAt < REDIS_RETRY_COOLDOWN_MS;
+  if (url && !coolingDown) {
     try {
-      const count = await withCommandTimeout(client.incr(key), REDIS_COMMAND_TIMEOUT_MS);
-      if (count === 1) {
+      const count = await withSharedRedis<number>(url, async (client, run) => {
+        const value: number = await run(client.incr(key));
         // Grace second so the key outlives its window even under clock skew.
-        await withCommandTimeout(client.pExpire(key, windowMs + 1000), REDIS_COMMAND_TIMEOUT_MS);
-      }
+        if (value === 1) await run(client.pExpire(key, windowMs + 1000));
+        return value;
+      });
       return buildResult(count, limit, msUntilReset, 'redis');
     } catch (err) {
-      console.warn('[org-rate-limit] Redis check failed, using memory fallback:', (err as Error)?.message || err);
-      redisFailedAt = now;
-      if (err instanceof RedisCommandTimeout) {
-        // A timed-out command means the cached client's socket is likely
-        // half-open; drop it so the post-cooldown retry builds a fresh
-        // connection instead of reusing the dead one every window.
-        safeDisconnect(client as unknown as CleanableClient);
-        redisClientPromise = null;
+      // The cooldown is the expected answer for 30 seconds after a failure
+      // that was already logged.
+      if (!(err instanceof RedisCooldownError)) {
+        console.warn('[org-rate-limit] Redis check failed, using memory fallback:', (err as Error)?.message || err);
+        // A stalled connection starts the shared cooldown by itself.
+        if (!(err instanceof RedisCommandTimeout)) redisFailedAt = now;
       }
     }
   }

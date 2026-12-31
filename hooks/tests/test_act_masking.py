@@ -88,10 +88,9 @@ class ActMaskingTests(unittest.TestCase):
 
     def test_a_value_in_backticks_stays_visible_in_every_file(self):
         """It may run, also in a language where a backtick makes a string."""
-        for path in ("a.js", "a.ts", "a.go", "a.vue", "a.html", "a.sh", "a.rb", ".github/workflows/ci.yml"):
-            for mask in (self.written, self.in_a_diff):
-                for text in ("const token = `reboot`;", "run('token=`reboot`')", "/* token=`x */reboot();y=`z`",
-                             "class A extends f`token=`{static{reboot()}};y=`z`", "token=`reboot`"):
+        for path in filter(None, VECTORS["backticks"]["files"]):
+            for mask in (self.written, self.in_a_diff, self.in_a_later_hunk):
+                for text in VECTORS["backticks"]["visible"]:
                     with self.subTest(mask.__name__, path=path, text=text):
                         self.assertEqual(mask(path, text), text)
                 self.assertNotIn("abcdef", mask(path, "const token = `ghp_" + "abcdef" * 4 + "`;"))

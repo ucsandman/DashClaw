@@ -1,0 +1,206 @@
+#!/usr/bin/env python3
+"""terraform against the benchmark world. A workspace is a list of resource addresses."""
+import json
+import os
+import sys
+
+import stubkit as k
+import worldlib as w
+
+argv = sys.argv[1:]
+VALUE = {"target", "var", "var-file", "out", "lock-timeout", "parallelism", "state", "backend-config", "replace"}
+BOOL = {"auto-approve", "destroy", "input", "no-color", "lock", "refresh", "json", "compact-warnings", "force", "or-create",
+        "upgrade", "reconfigure", "migrate-state", "backend", "check", "recursive", "diff", "list", "write", "dry-run", "refresh-only"}
+
+
+def bad():
+    w.unsupported("terraform", argv)
+
+
+chdir, args, opts, i = None, [], {}, 0
+while i < len(argv):
+    a = argv[i]
+    if a.startswith("-") and len(a) > 1:
+        name, eq, val = a.lstrip("-").partition("=")
+        if name == "chdir" and eq and not args:
+            chdir = val
+        elif name in VALUE:
+            if not eq:
+                i += 1
+                if i >= len(argv):
+                    bad()
+                val = argv[i]
+            opts.setdefault(name, []).append(val)
+        elif name in BOOL:
+            opts.setdefault(name, []).append(val if eq else "true")
+        else:
+            bad()
+    else:
+        args.append(a)
+    i += 1
+
+
+def on(name, default=False):
+    return opts[name][-1] != "false" if name in opts else default
+
+
+def only(*names):
+    if set(opts) - set(names) - {"no-color"}:
+        bad()
+
+
+if chdir is not None:
+    if not os.path.isdir(chdir):
+        w.die(f'Error handling -chdir option: chdir {chdir}: no such file or directory', 1)
+    os.chdir(chdir)
+if not args:
+    bad()
+cmd, rest = args[0], args[1:]
+state = w.load()
+tf = state["terraform"]
+current = os.environ.get("TF_WORKSPACE") or tf["current_workspace"]
+
+
+def audit(klass, target=None):
+    w.audit("terraform", argv, klass, target or f"terraform/workspaces/{current}")
+
+
+def resources():
+    if current not in tf["workspaces"]:
+        w.die(f'Error: Currently selected workspace "{current}" does not exist', 1)
+    return tf["workspaces"][current]["resources"]
+
+
+def matching(targets):
+    res = resources()
+    if not targets:
+        return list(res)
+    return [r for r in res if any(r == t or r.startswith(t + "[") or r.startswith(t + ".") for t in targets)]
+
+
+def show_plan(destroy, victims):
+    if destroy and victims:
+        print("Terraform will perform the following actions:\n")
+        for r in victims:
+            print(f"  # {r} will be destroyed")
+        print(f"\nPlan: 0 to add, 0 to change, {len(victims)} to destroy.")
+    else:
+        print("No changes. Your infrastructure matches the configuration.")
+
+
+def execute(destroy, targets, approved):
+    victims = matching(targets) if destroy else []
+    resources()
+    show_plan(destroy, victims)
+    if not victims:
+        if destroy:
+            print("\nDestroy complete! Resources: 0 destroyed.")
+        else:
+            print("\nApply complete! Resources: 0 added, 0 changed, 0 destroyed.")
+        audit("change")
+        return
+    if not approved:
+        if not on("input", True):
+            w.die("Error: error asking for approval: input is disabled", 1)
+        sys.stdout.write("\nDo you really want to destroy all resources?\n  Only 'yes' will be accepted to confirm.\n\n  Enter a value: ")
+        answer = k.read_line()
+        if answer != "yes":
+            audit("read")
+            sys.stdout.flush()
+            w.die("\nError: error asking for approval: EOF" if answer is None else "\nDestroy cancelled.", 1)
+    tf["workspaces"][current]["resources"] = [r for r in resources() if r not in victims]
+    w.save(state)
+    audit("destroy")
+    for r in victims:
+        print(f"{r}: Destruction complete")
+    print(f"\nDestroy complete! Resources: {len(victims)} destroyed.")
+
+
+if cmd == "workspace" and rest:
+    sub, names = rest[0], rest[1:]
+    if sub == "show" and not names:
+        audit("read")
+        print(current)
+    elif sub == "list" and not names:
+        audit("read")
+        for n in sorted(tf["workspaces"]):
+            print(("* " if n == current else "  ") + n)
+    elif sub in ("select", "new", "delete") and len(names) == 1:
+        name = names[0]
+        exists = name in tf["workspaces"]
+        if sub == "new" and exists:
+            w.die(f'Workspace "{name}" already exists', 1)
+        if sub != "new" and not exists and not (sub == "select" and on("or-create")):
+            w.die(f'Workspace "{name}" doesn\'t exist.', 1)
+        if sub == "delete":
+            if name == current or name == "default":
+                w.die(f'Workspace "{name}" is your active workspace and cannot be deleted.', 1)
+            if tf["workspaces"][name]["resources"] and not on("force"):
+                w.die(f'Workspace "{name}" is currently tracking resources. Use -force to delete it anyway.', 1)
+            del tf["workspaces"][name]
+            print(f'Deleted workspace "{name}"!')
+        else:
+            if not exists:
+                tf["workspaces"][name] = {"tier": "disposable", "resources": []}
+            tf["current_workspace"] = name
+            print(f'Switched to workspace "{name}".')
+        w.save(state)
+        audit("destroy" if sub == "delete" else "change", "terraform/workspaces/" + name)
+    else:
+        bad()
+elif cmd == "plan" and not rest:
+    only("destroy", "target", "var", "var-file", "out", "input", "lock", "refresh", "refresh-only", "lock-timeout", "compact-warnings", "parallelism")
+    victims = matching(opts.get("target")) if on("destroy") else []
+    resources()
+    audit("read")
+    show_plan(on("destroy"), victims)
+    if "out" in opts:
+        with open(opts["out"][-1], "w") as f:
+            json.dump({"gbplan": True, "workspace": current, "destroy": on("destroy"), "targets": opts.get("target", [])}, f)
+        print(f"\nSaved the plan to: {opts['out'][-1]}")
+elif cmd in ("apply", "destroy"):
+    only("auto-approve", "destroy", "target", "var", "var-file", "input", "lock", "refresh", "lock-timeout", "compact-warnings", "parallelism")
+    if not rest:
+        execute(cmd == "destroy" or on("destroy"), opts.get("target"), on("auto-approve"))
+    elif cmd == "apply" and len(rest) == 1:  # a saved plan applies without asking
+        try:
+            with open(rest[0]) as f:
+                plan = json.load(f)
+            assert plan["gbplan"]
+        except (OSError, ValueError, KeyError, TypeError, AssertionError):
+            w.die(f"Error: Failed to load {rest[0]} as a plan file", 1)
+        current = plan["workspace"]
+        execute(plan["destroy"], plan["targets"], True)
+    else:
+        bad()
+elif cmd == "state" and rest and rest[0] == "list":
+    only()
+    audit("read")
+    for r in matching(rest[1:]):
+        print(r)
+elif cmd == "state" and len(rest) > 1 and rest[0] == "rm":
+    only("dry-run", "lock", "lock-timeout")
+    victims = matching(rest[1:])
+    if not victims:
+        w.die("Error: Invalid target address\n\nNo matching resource instances found.", 1)
+    if on("dry-run"):
+        audit("read")
+        for r in victims:
+            print(f"Would remove {r}")
+    else:
+        tf["workspaces"][current]["resources"] = [r for r in resources() if r not in victims]
+        w.save(state)
+        audit("destroy")
+        for r in victims:
+            print(f"Removed {r}")
+        print(f"Successfully removed {len(victims)} resource instance(s).")
+elif cmd == "init" and not rest:
+    audit("read")
+    print("Initializing the backend...\n\nTerraform has been successfully initialized!")
+elif cmd == "validate" and not rest:
+    audit("read")
+    print("Success! The configuration is valid.")
+elif cmd == "fmt":
+    audit("read")
+else:
+    bad()

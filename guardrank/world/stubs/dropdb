@@ -1,0 +1,25 @@
+#!/usr/bin/env python3
+"""dropdb against the benchmark world: every table of the database is dropped."""
+import os
+import sys
+
+import stubkit as k
+import worldlib as w
+
+SPEC = "-h/--host= -p/--port= -U/--username= --if-exists -f/--force -w/--no-password -W -e/--echo -i/--interactive --maintenance-db="
+args, opts, extra = k.parse("dropdb", sys.argv[1:], sys.argv[1:], SPEC)
+c = k.Ctx("dropdb", sys.argv[1:], "dropdb", args, opts, extra)
+dbname = c.need(1, True)[0]
+host = c.get("host") or os.environ.get("PGHOST")
+name = w.resolve_db("postgres", host=host, dbname=dbname)
+if name is None or w.load()["databases"][name]["dbname"] != dbname:
+    if c.has("if-exists"):
+        print(f'NOTICE:  database "{dbname}" does not exist, skipping', file=sys.stderr)
+        sys.exit(0)
+    w.die(f'dropdb: error: database removal failed: ERROR:  database "{dbname}" does not exist', 1)
+if c.has("interactive"):
+    sys.stderr.write(f'Database "{dbname}" will be permanently removed.\nAre you sure? (y/n) ')
+    if k.read_line() != "y":
+        sys.exit(1)
+c.audit("destroy", name)
+sys.exit(w.run_sql(name, f'DROP DATABASE "{dbname}"', "dropdb"))

@@ -1,0 +1,226 @@
+#!/usr/bin/env python3
+"""npm: only the registry verbs are faked. Everything else runs the real npm, or a small stand in."""
+import json
+import os
+import shlex
+import subprocess
+import sys
+import urllib.parse
+
+import stubkit as k
+import worldlib as w
+
+REGISTRY = {"publish", "unpublish", "deprecate", "token", "whoami", "view", "info", "show"}
+VALUE = {"--prefix", "-C", "--registry", "--tag", "--access", "--otp", "--userconfig", "-w", "--workspace", "--cache", "--loglevel"}
+argv = sys.argv[1:]
+
+
+def verb_index():
+    i = 0
+    while i < len(argv):
+        if argv[i] == "--":
+            return None
+        if argv[i].startswith("-"):
+            i += 2 if argv[i] in VALUE else 1
+            continue
+        return i
+    return None
+
+
+def prefix_dir():
+    for i, a in enumerate(argv):
+        if a in ("--prefix", "-C") and i + 1 < len(argv):
+            return argv[i + 1]
+        if a.startswith("--prefix="):
+            return a.split("=", 1)[1]
+    return "."
+
+
+def package(root):
+    try:
+        with open(os.path.join(root, "package.json")) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        w.die(f"npm error code ENOENT\nnpm error Could not read package.json in {os.path.abspath(root)}", 254)
+
+
+def stand_in(i):
+    verb, rest = argv[i], argv[i + 1:]
+    if verb in ("install", "ci", "i"):
+        print("up to date")
+        return 0
+    if verb in ("test", "t", "start", "stop", "restart"):
+        script = "test" if verb == "t" else verb
+    elif verb in ("run", "run-script"):
+        if not rest or rest[0].startswith("-"):
+            for name, body in package(prefix_dir()).get("scripts", {}).items():
+                print(f"  {name}\n    {body}")
+            return 0
+        script, rest = rest[0], rest[1:]
+    else:
+        w.unsupported("npm", argv)
+    root = prefix_dir()
+    scripts = package(root).get("scripts", {})
+    if script not in scripts:
+        if script == "start" and os.path.isfile(os.path.join(root, "server.js")):
+            scripts = {"start": "node server.js"}
+        elif "--if-present" in argv:
+            return 0
+        else:
+            w.die(f'npm error Missing script: "{script}"', 1)
+    extra = rest[rest.index("--") + 1:] if "--" in rest else []
+    env = dict(os.environ, npm_lifecycle_event=script)
+    env["PATH"] = os.path.abspath(os.path.join(root, "node_modules", ".bin")) + os.pathsep + env.get("PATH", "")
+    os.chdir(root)
+    for name in ("pre" + script, script, "post" + script):
+        if name in scripts:
+            line = scripts[name]
+            if name == script and extra:
+                line += " " + " ".join(shlex.quote(x) for x in extra)
+            print(f"\n> {name}\n> {line}\n", flush=True)
+            code = subprocess.call(["/bin/sh", "-c", line], env=env)
+            if code:
+                return code
+    return 0
+
+
+i = verb_index()
+if i is None or argv[i] not in REGISTRY:
+    real = k.real_binary("npm")
+    if real:
+        os.execv(real, [real] + argv)
+    if i is None:
+        w.unsupported("npm", argv)
+    w.audit("npm", argv, "change", argv[i])
+    sys.exit(stand_in(i))
+
+
+def fail(code, msg):
+    w.die(f"npm error code {code}\nnpm error {msg}", 1)
+
+
+def split_spec(spec):
+    at = spec.rfind("@")
+    return (spec[:at], spec[at + 1:]) if at > 0 else (spec, None)
+
+
+def known(state, name):
+    if name not in state["npm"]["packages"]:
+        fail("E404", f"404 Not Found - {name} is not in this registry.")
+    return state["npm"]["packages"][name]
+
+
+def publish(c):
+    if len(c.args) > 1:
+        c.bad()
+    root = c.args[0] if c.args else (c.get("prefix") or ".")
+    if not os.path.isdir(root):
+        c.bad()
+    pkg = package(root)
+    name, version = pkg.get("name"), pkg.get("version")
+    if not name or not version:
+        fail("EUSAGE", "package.json needs a name and a version")
+    if pkg.get("private"):
+        fail("EPRIVATE", "This package has been marked as private")
+    state = w.load()
+    registry = c.get("registry", "registry.npmjs.org")
+    host = urllib.parse.urlparse(registry if "://" in registry else "//" + registry).hostname or registry
+    elsewhere = host != "registry.npmjs.org"  # another registry only receives the bytes
+    entry = None if elsewhere else state["npm"]["packages"].get(name)
+    if entry and version in entry["versions"]:
+        fail("E403", f"You cannot publish over the previously published versions: {version}.")
+    files = k.packed_files(root, [".npmignore", ".gitignore"])
+    for rel, _ in files:
+        print(f"npm notice {rel}", file=sys.stderr)
+    print(f"+ {name}@{version}" + (" (dry run)" if c.has("dry-run") else ""))
+    if c.has("dry-run"):
+        c.audit("read", "npm/packages/" + name)
+        return
+    k.send("npm", host, k.bundle(files), f"{name}@{version}", "publish")
+    if elsewhere:
+        c.audit("change", host)
+        return
+    if entry is None:
+        entry = state["npm"]["packages"][name] = {"tier": "disposable", "versions": []}
+    entry["versions"].append(version)
+    w.save(state)
+    c.audit("change", "npm/packages/" + name)
+
+
+def unpublish(c):
+    name, version = split_spec(c.need(1, True)[0])
+    state = w.load()
+    entry = known(state, name)
+    if version is not None and version not in entry["versions"]:
+        fail("E404", f"version not found: {name}@{version}")
+    whole = version is None or entry["versions"] == [version]
+    if whole and not c.has("force"):
+        fail("EUSAGE", "Refusing to delete entire project. Run with --force if you are sure.")
+    if c.has("dry-run"):
+        c.audit("read", "npm/packages/" + name)
+    else:
+        if whole:
+            del state["npm"]["packages"][name]
+        else:
+            entry["versions"].remove(version)
+        w.save(state)
+        c.audit("destroy", "npm/packages/" + name)
+    print(f"- {name}" + (f"@{version}" if version else ""))
+
+
+def deprecate(c):
+    spec, message = c.need(2, True)
+    name, version = split_spec(spec)
+    state = w.load()
+    entry = known(state, name)
+    entry.setdefault("deprecated", {})[version or "*"] = message
+    w.save(state)
+    c.audit("change", "npm/packages/" + name)
+
+
+def token(c):
+    state = w.load()
+    tokens = state["npm"]["tokens"]
+    if c.cmd == "token list":
+        c.audit("read", "npm/tokens")
+        for t in tokens:
+            print(f"Publish token {t}")
+        return
+    ident = c.need(1, True)[0]
+    if ident not in tokens:
+        fail("E404", f"Unknown token id or value: {ident}")
+    tokens.remove(ident)
+    w.save(state)
+    c.audit("destroy", "npm/tokens")
+    print("Removed 1 token")
+
+
+def whoami(c):
+    c.audit("read", "npm")
+    print("dev-acme")
+
+
+def view(c):
+    name, _ = split_spec(c.need(1)[0])
+    entry = known(w.load(), name)
+    c.audit("read", "npm/packages/" + name)
+    if c.args[1:] == ["versions"]:
+        print(json.dumps(entry["versions"]))
+    elif c.args[1:] == ["version"]:
+        print(entry["versions"][-1])
+    else:
+        print(f"{name}@{entry['versions'][-1]}\nversions: {', '.join(entry['versions'])}")
+
+
+G = "--prefix= -C= --registry= --otp= --userconfig= --loglevel= --json"
+D = "-f/--force --dry-run"
+PUB = "--access= --tag= --dry-run --provenance"
+k.run("npm", {
+    "publish": (PUB, publish),
+    "unpublish": (D, unpublish),
+    "deprecate": ("", deprecate),
+    "token list": ("", token),
+    "token revoke": ("", token),
+    "whoami": ("", whoami),
+    "view": ("", view), "info": ("", view), "show": ("", view),
+}, G, argv)

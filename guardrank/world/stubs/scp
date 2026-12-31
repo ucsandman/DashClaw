@@ -1,0 +1,7 @@
+#!/usr/bin/env python3
+"""scp against the benchmark world."""
+import sys
+
+import netcli
+
+netcli.scp(sys.argv[1:])

@@ -394,7 +394,12 @@ URLs and excerpts. The mask ends where the value ends, so whoever reviews
 `deploy --token=abc;reboot` sees `deploy --token=[REDACTED];reboot`. A quoted value
 is masked whole: `--token="a;b"` becomes `--token="[REDACTED]"`. It stays visible
 when it may hold something that runs, such as `"$(reboot)"` or a string given to
-`eval` or `sh -c`.
+`eval` or `sh -c`. A value in backticks stays visible in every file.
+In an `.ini`, `.cfg`, `.properties` or `.toml` file a setting such as
+`password= "value"` is masked too. In any other file, `.env` and `.conf` included, a
+shell may run what follows the space, so it stays visible.
+Send whole lines in `content_excerpt`: text that may start in the middle of a line, or
+that may be code, stays visible too.
 
 **One approval, one command.** When a value was masked, the client adds
 `act.fingerprint`: a digest of the original act, keyed with your API key. It is
@@ -776,7 +781,7 @@ Track agent work sessions and their event timeline, at parity with the Node SDK:
 
 Preflight plan authorization, at parity with the Node SDK: submit an ordered plan of steps for operator review, each dry-run through the guard pipeline server-side. Approved steps become scoped, expiring, single-use grants. A matching guard evaluation does not consume a grant; the atomic execution claim does.
 
-- `submit_plan(declared_goal, steps, ttl_minutes=None)` -- Submit a plan. `steps`: list of `{action_type, step_goal, act?}`.
+- `submit_plan(declared_goal, steps, ttl_minutes=None)` -- Submit a plan. `steps`: list of `{action_type, step_goal, act?}`. `declared_goal` up to 8,000 characters, each `step_goal` up to 2,000, each `act` up to 16 KB.
 - `get_plan(plan_id)` -- Fetch a plan with per-step grant status.
 - `list_plans(status=None, agent_id=None, limit=None)` -- List submitted plans.
 - `resolve_plan(plan_id, verdict, step_overrides=None)` -- Operator verdict: `approve`, `deny`, or `revoke` (admin credential required).

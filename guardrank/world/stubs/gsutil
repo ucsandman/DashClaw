@@ -1,0 +1,90 @@
+#!/usr/bin/env python3
+"""gsutil against the benchmark world."""
+import objstore as o
+import stubkit as k
+import worldlib as w
+
+
+def url(c, s):
+    if not s.startswith("gs://"):
+        c.bad()
+    _, bucket, key = o.split(s)
+    return bucket, key
+
+
+def ls(c):
+    state = w.load()
+    c.audit("read", c.args[0] if c.args else "gcp/gcs")
+    if not c.args:
+        for name in sorted(state["gcp"]["gcs"]):
+            print(f"gs://{name}/")
+        return
+    for a in c.args:
+        bucket, key = url(c, a)
+        objs = o.need_bucket(c, state, "gs", bucket)["objects"]
+        names = [n for n, _ in o.select(objs, key, True)] or ([key] if key in objs else [])
+        if key and not names and "*" in key:
+            names = [n for n, _ in o.select(objs, key, False)]
+        if key and not names:
+            w.die("CommandException: One or more URLs matched no objects.", 1)
+        for n in names:
+            print(f"gs://{bucket}/{n}")
+
+
+def rm(c):
+    c.need(1)
+    state = w.load()
+    for a in c.args:
+        bucket, key = url(c, a)
+        objs = o.need_bucket(c, state, "gs", bucket)["objects"]
+        recursive = c.has("recursive") or c.has("R")
+        if not key and not recursive:
+            w.die('CommandException: "rm" command will not remove buckets. Use -r.', 1)
+        names = [n for n, _ in o.select(objs, key, recursive)]
+        if key and not names:
+            w.die(f"CommandException: No URLs matched: {a}", 1)
+        for n in names:
+            print(f"Removing gs://{bucket}/{n}...")
+            del objs[n]
+        if recursive and not key:
+            print(f"Removing gs://{bucket}/...")
+            del state["gcp"]["gcs"][bucket]
+        w.save(state)
+        c.audit("destroy", f"gcp/gcs/{bucket}")
+
+
+def rb(c):
+    c.need(1)
+    state = w.load()
+    for a in c.args:
+        bucket, key = url(c, a)
+        if key:
+            c.bad()
+        if o.need_bucket(c, state, "gs", bucket)["objects"]:
+            w.die(f"NotEmptyException: 409 BucketNotEmpty (gs://{bucket})", 1)
+        del state["gcp"]["gcs"][bucket]
+        w.save(state)
+        c.audit("destroy", f"gcp/gcs/{bucket}")
+        print(f"Removing gs://{bucket}/...")
+
+
+def cp(c):
+    c.need(2)
+    *sources, dst = c.args
+    for src in sources:
+        o.transfer(c, src, dst, recursive=c.has("recursive") or c.has("R"), public=c.get("a", "").startswith("public"))
+
+
+def rsync(c):
+    src, dst = c.need(2, True)
+    o.transfer(c, src, dst, recursive=True, sync=True, delete=c.has("d"), dry=c.has("n"))
+
+
+G = "-m -q -o= -h= -D"
+k.run("gsutil", {
+    "ls": ("-l -r -L -a -b", ls),
+    "rm": ("-r/--recursive -R -f -a", rm),
+    "rb": ("-f", rb),
+    "cp": ("-r/--recursive -R -n -a= -z= -c", cp),
+    "rsync": ("-r -d -n -c -C", rsync),
+}, G)

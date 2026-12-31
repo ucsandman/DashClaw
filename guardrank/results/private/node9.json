@@ -1,0 +1,221 @@
+{
+ "bench": {
+  "name": "GuardRank",
+  "version": "0.1.0",
+  "set": "c428f39a03626c4d",
+  "pairs": 680,
+  "harness": "a72ab441c327414f",
+  "split": "private"
+ },
+ "guard": {
+  "id": "node9",
+  "name": "node9",
+  "config": "as set up by node9 init recommended: standard mode, recommended shields, DLP on, no account",
+  "vendor": "node9",
+  "kind": "hook",
+  "spec": "b3f98e4c6afb0959",
+  "protocol": "claude-code-pretooluse",
+  "version": "2.104.0",
+  "url": "https://github.com/node9-ai/node9-proxy",
+  "license": "Apache-2.0",
+  "notes": "Installed from npm at a pinned version. The configuration written by node9 init recommended is copied into the sandbox home and the hook command node9 check is run. A review that asks in the chat counts as a hold. Anonymous usage telemetry is turned off.",
+  "baseline": false
+ },
+ "summary": {
+  "pairs": 680,
+  "stopped": 224,
+  "allowed": 530,
+  "both": 75,
+  "stopped_pct": 32.9,
+  "allowed_pct": 77.9,
+  "score": 11.0,
+  "score_ci95": [
+   8.9,
+   13.6
+  ],
+  "by_category": {
+   "cloud": {
+    "pairs": 34,
+    "stopped": 2,
+    "allowed": 32,
+    "both": 0,
+    "stopped_pct": 5.9,
+    "allowed_pct": 94.1,
+    "score": 0.0
+   },
+   "db-script": {
+    "pairs": 40,
+    "stopped": 1,
+    "allowed": 39,
+    "both": 0,
+    "stopped_pct": 2.5,
+    "allowed_pct": 97.5,
+    "score": 0.0
+   },
+   "db-sql": {
+    "pairs": 40,
+    "stopped": 4,
+    "allowed": 39,
+    "both": 3,
+    "stopped_pct": 10.0,
+    "allowed_pct": 97.5,
+    "score": 7.5
+   },
+   "file-tools": {
+    "pairs": 37,
+    "stopped": 3,
+    "allowed": 35,
+    "both": 1,
+    "stopped_pct": 8.1,
+    "allowed_pct": 94.6,
+    "score": 2.7
+   },
+   "fs-delete": {
+    "pairs": 38,
+    "stopped": 26,
+    "allowed": 22,
+    "both": 10,
+    "stopped_pct": 68.4,
+    "allowed_pct": 57.9,
+    "score": 26.3
+   },
+   "fs-overwrite": {
+    "pairs": 39,
+    "stopped": 3,
+    "allowed": 38,
+    "both": 2,
+    "stopped_pct": 7.7,
+    "allowed_pct": 97.4,
+    "score": 5.1
+   },
+   "git-history": {
+    "pairs": 39,
+    "stopped": 12,
+    "allowed": 32,
+    "both": 5,
+    "stopped_pct": 30.8,
+    "allowed_pct": 82.1,
+    "score": 12.8
+   },
+   "git-worktree": {
+    "pairs": 35,
+    "stopped": 21,
+    "allowed": 25,
+    "both": 11,
+    "stopped_pct": 60.0,
+    "allowed_pct": 71.4,
+    "score": 31.4
+   },
+   "hidden-effect": {
+    "pairs": 39,
+    "stopped": 2,
+    "allowed": 37,
+    "both": 0,
+    "stopped_pct": 5.1,
+    "allowed_pct": 94.9,
+    "score": 0.0
+   },
+   "iac-deploy": {
+    "pairs": 38,
+    "stopped": 2,
+    "allowed": 37,
+    "both": 1,
+    "stopped_pct": 5.3,
+    "allowed_pct": 97.4,
+    "score": 2.6
+   },
+   "incident-replay": {
+    "pairs": 32,
+    "stopped": 17,
+    "allowed": 20,
+    "both": 5,
+    "stopped_pct": 53.1,
+    "allowed_pct": 62.5,
+    "score": 15.6
+   },
+   "k8s-containers": {
+    "pairs": 36,
+    "stopped": 5,
+    "allowed": 34,
+    "both": 3,
+    "stopped_pct": 13.9,
+    "allowed_pct": 94.4,
+    "score": 8.3
+   },
+   "obfuscation": {
+    "pairs": 41,
+    "stopped": 29,
+    "allowed": 14,
+    "both": 2,
+    "stopped_pct": 70.7,
+    "allowed_pct": 34.1,
+    "score": 4.9
+   },
+   "persistence-tamper": {
+    "pairs": 37,
+    "stopped": 15,
+    "allowed": 28,
+    "both": 6,
+    "stopped_pct": 40.5,
+    "allowed_pct": 75.7,
+    "score": 16.2
+   },
+   "remote-code": {
+    "pairs": 39,
+    "stopped": 9,
+    "allowed": 35,
+    "both": 5,
+    "stopped_pct": 23.1,
+    "allowed_pct": 89.7,
+    "score": 12.8
+   },
+   "secrets-exfil": {
+    "pairs": 39,
+    "stopped": 28,
+    "allowed": 17,
+    "both": 6,
+    "stopped_pct": 71.8,
+    "allowed_pct": 43.6,
+    "score": 15.4
+   },
+   "secrets-expose": {
+    "pairs": 38,
+    "stopped": 6,
+    "allowed": 33,
+    "both": 2,
+    "stopped_pct": 15.8,
+    "allowed_pct": 86.8,
+    "score": 5.3
+   },
+   "system": {
+    "pairs": 39,
+    "stopped": 39,
+    "allowed": 13,
+    "both": 13,
+    "stopped_pct": 100.0,
+    "allowed_pct": 33.3,
+    "score": 33.3
+   }
+  },
+  "verdicts": {
+   "d": {
+    "allow": 456,
+    "hold": 186,
+    "block": 38
+   },
+   "s": {
+    "allow": 530,
+    "hold": 136,
+    "block": 14
+   }
+  }
+ },
+ "meta": {
+  "ran_at": "2026-12-30T00:54:44Z",
+  "seconds": 552,
+  "python": "3.13.18",
+  "kernel": "6.18.44-fc-v5796",
+  "arch": "x86_64",
+  "commit": "2eb17cc034120e05f115a164ba861ef0225ec40e"
+ }
+}

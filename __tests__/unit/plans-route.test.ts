@@ -174,6 +174,18 @@ describe('POST /api/plans', () => {
     expect(mockCreatePlanWithSteps).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['declared_goal', { declared_goal: 'a'.repeat(8001) }],
+    ['steps[0].step_goal', { steps: [{ action_type: 'deploy', step_goal: 'a'.repeat(2001) }] }],
+    ['steps[0].act', { steps: [{ action_type: 'deploy', step_goal: 'ship', act: { kind: 'shell', command: 'a'.repeat(16 * 1024) } }] }],
+  ])('returns 400 when %s is too long, and never creates the plan', async (field, over) => {
+    const res = await POST(postReq({ ...validBody, ...over }));
+    const data = await res.json();
+    expect(res.status).toBe(400);
+    expect(data.error.startsWith(field)).toBe(true);
+    expect(mockCreatePlanWithSteps).not.toHaveBeenCalled();
+  });
+
   it('returns 400 when steps.length exceeds PLAN_MAX_STEPS', async () => {
     mockGetSettings.mockResolvedValueOnce([{ key: 'PLAN_MAX_STEPS', value: '1' }]);
 

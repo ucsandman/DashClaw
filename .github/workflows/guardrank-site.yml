@@ -1,0 +1,39 @@
+name: guardrank-site
+
+on:
+  push:
+    branches: [main]
+    paths: ['guardrank/**', '.github/workflows/guardrank-site.yml']
+  pull_request:
+    paths: ['guardrank/**', '.github/workflows/guardrank-site.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: guardrank-site-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Test the page builder and the repository rules
+        run: python3 -m unittest guardrank.tests.test_site guardrank.tests.test_repo_hygiene
+
+      - name: Build the leaderboard page
+        run: python3 -m guardrank.site.build
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: guardrank-site
+          path: guardrank/site/dist
+          if-no-files-found: error

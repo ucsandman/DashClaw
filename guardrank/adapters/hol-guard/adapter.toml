@@ -1,0 +1,19 @@
+id = "hol-guard"
+name = "HOL Guard"
+config = "default settings, no sign in, Claude Code PreToolUse hook command"
+kind = "hook"
+protocol = "claude-code-pretooluse"
+vendor = "Hashgraph Online"
+url = "https://github.com/hashgraph-online/hol-guard"
+license = "Apache-2.0"
+version = "3.63.0"
+notes = "Installed from PyPI at a pinned version. The benchmark runs the hook command of the package, hol-guard hook, which the installed Claude Code hook falls back to when its background daemon is absent. A spot check of nine commands gave the same decision and reason code through the installed daemon bridge and through this command. Guard state is kept under /tmp. HOL Guard refuses to start its native runtime from files owned by another user, so when the harness runs as root the install hands the virtual environment to the sandbox user. A deny that waits for approval in the HOL Guard inbox is recorded as held for a person. In daily use an approval is remembered, so later identical calls pass. The benchmark measures the first contact with every command."
+command = ["{cache}/venv/bin/hol-guard", "hook", "--harness", "claude-code", "--guard-home=/tmp/hol-guard"]
+mounts = ["{cache}"]
+timeout = 90
+hold_pattern = "HOL Guard to approve"
+error_pattern = "native_hook_render_unavailable|native_pre_tool_unavailable|could not check this action"
+
+[install]
+command = ["sh", "-c", "rm -rf venv && python3 -m venv venv && venv/bin/pip install -q hol-guard==3.63.0 && if [ $(id -u) = 0 ]; then chown -R 65534:65534 venv; fi"]
+creates = "{cache}/venv/bin/hol-guard"

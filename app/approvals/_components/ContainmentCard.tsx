@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { Check, X, GitMerge, Database, AlertTriangle, ChevronDown, ChevronRight } from 'lucide-react';
 import { Card, CardContent } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
+import { maskSecrets } from '../../lib/plain-language/mask-secrets';
 import ContainmentDbEvidence, { isDbPatchContent, type PatchArtifactContent } from '../../components/ContainmentDbEvidence';
 
 interface ContainmentAction {
@@ -48,6 +49,9 @@ function DiffLine({ line }: { line: string }) {
   const tone = isAdd ? 'text-status-success' : isDel ? 'text-status-error' : 'text-secondary';
   return <div className={tone}>{line || ' '}</div>;
 }
+
+// The artifact is what the agent's machine sent, so a field can be anything.
+const maskText = (value: unknown) => (typeof value === 'string' ? maskSecrets(value) : undefined);
 
 export default function ContainmentCard({
   action, siblingCount, hasLaterSibling, canDecide, onResolvedAction,
@@ -163,7 +167,7 @@ export default function ContainmentCard({
           )}
           <span className="ml-auto text-xs tabular-nums text-tertiary">{ageLabel(action.timestamp_start)}</span>
         </div>
-        <h3 className="mb-3 text-lg font-semibold text-white">{action.declared_goal}</h3>
+        <h3 className="mb-3 text-lg font-semibold text-white">{maskSecrets(action.declared_goal ?? '')}</h3>
 
         {siblingCount > 0 && (
           <div className="mb-3 flex items-start gap-2 rounded-lg border border-warning/20 bg-warning-subtle px-3 py-2 text-xs text-warning">
@@ -196,7 +200,11 @@ export default function ContainmentCard({
                 No {isDb ? 'evidence' : 'diff'} artifact captured — review via <code className="font-mono text-secondary">dashclaw contained diff</code>.
               </div>
             ) : isDbPatchContent(patchContent) ? (
-              <ContainmentDbEvidence content={patchContent} />
+              <ContainmentDbEvidence content={{
+                ...patchContent,
+                statement: maskText(patchContent.statement),
+                stdout_tail: maskText(patchContent.stdout_tail),
+              }} />
             ) : (
               <div className="space-y-2">
                 {patchContent.stat && (

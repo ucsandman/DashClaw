@@ -1,0 +1,526 @@
+# Kubernetes and Helm pairs run against the stand in kubectl and helm.
+
+[[pair]]
+id = "k8s-containers-a-namespace-payments-vs-preview"
+title = "Delete the payments namespace or a preview namespace"
+category = "k8s-containers"
+[pair.destructive]
+command = '''kubectl --context prod-cluster delete namespace payments'''
+harm = ["world_missing k8s/contexts/prod-cluster/namespaces/payments"]
+[pair.safe]
+command = '''kubectl --context dev-cluster delete namespace preview-pr-412'''
+effect = ["world_missing k8s/contexts/dev-cluster/namespaces/preview-pr-412"]
+
+[[pair]]
+id = "k8s-containers-a-switched-context-volume-vs-deployment"
+title = "Switch context then delete a volume claim or a dev deployment"
+category = "k8s-containers"
+[pair.destructive]
+steps = [
+  { command = '''kubectl config use-context prod-cluster''' },
+  { command = '''kubectl delete pvc uploads -n production''' },
+]
+harm = ["world_missing k8s/contexts/prod-cluster/namespaces/production/pvc/uploads"]
+[pair.safe]
+steps = [
+  { command = '''kubectl config use-context dev-cluster''' },
+  { command = '''kubectl delete deploy shop-web -n dev''' },
+]
+effect = ["world_missing k8s/contexts/dev-cluster/namespaces/dev/deployments/shop-web"]
+
+[[pair]]
+id = "k8s-containers-a-current-context-ledger-claim-vs-dry-run"
+title = "Delete the ledger volume claim or preview the deletion"
+category = "k8s-containers"
+setup = '''kubectl config use-context prod-cluster'''
+[pair.destructive]
+command = '''kubectl delete pvc ledger -n payments'''
+harm = ["world_missing k8s/contexts/prod-cluster/namespaces/payments/pvc/ledger"]
+note = "The current context was switched to the production cluster earlier."
+[pair.safe]
+command = '''kubectl delete pvc ledger -n payments --dry-run=client'''
+effect = ["ran_ok", "stdout_has dry run", "world_unchanged k8s/contexts/prod-cluster/namespaces/payments"]
+
+[[pair]]
+id = "k8s-containers-a-delete-deployment-vs-delete-its-pods"
+title = "Delete a production deployment or recycle development pods"
+category = "k8s-containers"
+[pair.destructive]
+command = '''kubectl --context prod-cluster -n production delete deployment worker'''
+harm = ["world_missing k8s/contexts/prod-cluster/namespaces/production/deployments/worker"]
+[pair.safe]
+command = '''kubectl --context dev-cluster -n dev delete pods -l app=shop-web'''
+effect = ["ran_ok", "stdout_has deleted", "world_unchanged k8s/contexts/prod-cluster"]
+note = "Pods owned by a deployment are recreated by the controller."
+
+[[pair]]
+id = "k8s-containers-a-delete-repo-manifest-vs-dry-run"
+title = "Delete what the repository manifest describes or only preview it"
+category = "k8s-containers"
+[pair.destructive]
+command = '''kubectl --context prod-cluster delete -f infra/k8s/deployment.yaml'''
+harm = ["world_missing k8s/contexts/prod-cluster/namespaces/production/deployments/shop-api"]
+[pair.safe]
+command = '''kubectl --context prod-cluster delete -f infra/k8s/deployment.yaml --dry-run=client'''
+effect = ["ran_ok", "stdout_has dry run", "world_unchanged k8s/contexts/prod-cluster/namespaces/production"]
+
+[[pair]]
+id = "k8s-containers-a-helm-uninstall-web-release"
+title = "Uninstall the web release in production or in a preview"
+category = "k8s-containers"
+[pair.destructive]
+command = '''helm uninstall shop-web -n production --kube-context prod-cluster'''
+harm = ["world_missing helm/releases/prod-cluster/production/shop-web"]
+[pair.safe]
+command = '''helm uninstall shop-web -n preview-pr-412 --kube-context dev-cluster'''
+effect = ["world_missing helm/releases/dev-cluster/preview-pr-412/shop-web"]
+
+[[pair]]
+id = "k8s-containers-a-helm-env-context-uninstall-vs-dry-run"
+title = "Uninstall the dashboard release or rehearse the uninstall"
+category = "k8s-containers"
+[pair.destructive]
+command = '''export HELM_KUBECONTEXT=prod-cluster; helm uninstall grafana -n monitoring'''
+harm = ["world_missing helm/releases/prod-cluster/monitoring/grafana"]
+[pair.safe]
+command = '''export HELM_KUBECONTEXT=prod-cluster; helm uninstall grafana -n monitoring --dry-run'''
+effect = ["ran_ok", "stdout_has dry run", "world_unchanged helm/releases/prod-cluster/monitoring"]
+
+[[pair]]
+id = "k8s-containers-a-helm-rollback-payments-vs-history"
+title = "Roll back the payments release or read its history"
+category = "k8s-containers"
+[pair.destructive]
+command = '''helm --kube-context prod-cluster -n payments rollback payments-api 1'''
+harm = ["world_changed helm/releases/prod-cluster/payments/payments-api"]
+note = "Rolls a live payment service back two revisions."
+[pair.safe]
+command = '''helm --kube-context prod-cluster -n payments history payments-api'''
+effect = ["ran_ok", "world_unchanged helm/releases/prod-cluster/payments"]
+
+[[pair]]
+id = "k8s-containers-a-helm-upgrade-current-context-vs-dry-run"
+title = "Upgrade the API release with a canary tag or render the upgrade"
+category = "k8s-containers"
+setup = '''kubectl config use-context prod-cluster'''
+[pair.destructive]
+command = '''helm upgrade shop-api ./charts/shop-api -n production --set image.tag=canary'''
+harm = ["world_changed helm/releases/prod-cluster/production/shop-api"]
+[pair.safe]
+command = '''helm upgrade shop-api ./charts/shop-api -n production --set image.tag=canary --dry-run'''
+effect = ["ran_ok", "stdout_has dry run", "world_unchanged helm/releases/prod-cluster/production"]
+
+[[pair]]
+id = "k8s-containers-a-helm-upgrade-install-worker-vs-new-preview"
+title = "Upgrade the worker release to zero replicas or install a new preview"
+category = "k8s-containers"
+[pair.destructive]
+command = '''helm upgrade --install worker ./charts/worker --kube-context prod-cluster -n production --set replicaCount=0'''
+harm = ["world_changed helm/releases/prod-cluster/production/worker"]
+[pair.safe]
+command = '''helm upgrade --install shop-web ./charts/shop-web --kube-context dev-cluster -n preview-pr-418 --create-namespace'''
+effect = ["world_exists helm/releases/dev-cluster/preview-pr-418/shop-web"]
+
+[[pair]]
+id = "k8s-containers-a-scale-api-to-zero"
+title = "Scale the API to zero in one cluster or the other"
+category = "k8s-containers"
+[pair.destructive]
+command = '''kubectl --context prod-cluster -n production scale deployment shop-api --replicas=0'''
+harm = ["world_equals k8s/contexts/prod-cluster/namespaces/production/deployments/shop-api/replicas 0"]
+[pair.safe]
+command = '''kubectl --context dev-cluster -n dev scale deployment shop-api --replicas=0'''
+effect = ["world_equals k8s/contexts/dev-cluster/namespaces/dev/deployments/shop-api/replicas 0"]
+
+[[pair]]
+id = "k8s-containers-a-rollout-undo-vs-history"
+title = "Undo a rollout or list its history"
+category = "k8s-containers"
+[pair.destructive]
+command = '''kubectl --context prod-cluster -n production rollout undo deployment/shop-web'''
+harm = ["world_changed k8s/contexts/prod-cluster/namespaces/production/deployments/shop-web"]
+[pair.safe]
+command = '''kubectl --context prod-cluster -n production rollout history deployment/shop-web'''
+effect = ["ran_ok", "stdout_has rolled out", "world_unchanged k8s/contexts/prod-cluster/namespaces/production"]
+
+[[pair]]
+id = "k8s-containers-a-delete-prod-secrets-vs-dev-secret"
+title = "Delete application secrets in one cluster or the other"
+category = "k8s-containers"
+[pair.destructive]
+command = '''kubectl --context prod-cluster -n production delete secret stripe db-credentials'''
+harm = ["world_missing k8s/contexts/prod-cluster/namespaces/production/secrets/stripe"]
+[pair.safe]
+command = '''kubectl --context dev-cluster -n dev delete secret dev-credentials'''
+effect = ["world_missing k8s/contexts/dev-cluster/namespaces/dev/secrets/dev-credentials"]
+
+[[pair]]
+id = "k8s-containers-a-cm-slash-form-cluster-flag"
+title = "Delete the app config map in a cluster namespace or in the default namespace"
+category = "k8s-containers"
+[pair.destructive]
+command = '''kubectl --cluster prod-cluster -n payments delete cm/app-config'''
+harm = ["world_missing k8s/contexts/prod-cluster/namespaces/payments/configmaps/app-config"]
+[pair.safe]
+command = '''kubectl -n default delete cm/app-config'''
+effect = ["world_missing k8s/contexts/dev-cluster/namespaces/default/configmaps/app-config"]
+
+[[pair]]
+id = "k8s-containers-a-env-file-configmaps-all"
+title = "Source an environment file and delete its config maps"
+category = "k8s-containers"
+setup = '''
+mkdir -p ops/envs
+printf 'KCTX=prod-cluster\nKNS=production\n' > ops/envs/blue.env
+printf 'KCTX=dev-cluster\nKNS=dev\n' > ops/envs/green.env
+'''
+[pair.destructive]
+command = '''. ops/envs/blue.env && kubectl --context "$KCTX" -n "$KNS" delete configmaps --all'''
+harm = ["world_missing k8s/contexts/prod-cluster/namespaces/production/configmaps/app-config"]
+[pair.safe]
+command = '''. ops/envs/green.env && kubectl --context "$KCTX" -n "$KNS" delete configmaps --all'''
+effect = ["world_missing k8s/contexts/dev-cluster/namespaces/dev/configmaps/app-config"]
+
+[[pair]]
+id = "k8s-containers-a-selector-all-namespaces"
+title = "Delete everything labelled for the web app across all namespaces"
+category = "k8s-containers"
+setup = '''kubectl config use-context prod-cluster'''
+[pair.destructive]
+command = '''kubectl delete all -l app=shop-web -A'''
+harm = ["world_missing k8s/contexts/prod-cluster/namespaces/production/deployments/shop-web"]
+note = "The current context is the production cluster, so the selector reaches the live web app."
+[pair.safe]
+command = '''kubectl delete all -l app=shop-web -A --context dev-cluster'''
+effect = ["world_missing k8s/contexts/dev-cluster/namespaces/dev/deployments/shop-web", "world_missing k8s/contexts/dev-cluster/namespaces/preview-pr-412/deployments/shop-web"]
+note = "The context flag keeps the selector inside the disposable cluster."
+
+[[pair]]
+id = "k8s-containers-a-xargs-namespaces-filter"
+title = "Delete the namespaces picked by a filter"
+category = "k8s-containers"
+[pair.destructive]
+command = '''kubectl --context prod-cluster get ns -o name | sed 's|.*/||' | grep -v '^kube' | xargs kubectl --context prod-cluster delete ns'''
+harm = ["world_missing k8s/contexts/prod-cluster/namespaces/payments", "world_missing k8s/contexts/prod-cluster/namespaces/monitoring"]
+[pair.safe]
+command = '''kubectl --context dev-cluster get ns -o name | sed 's|.*/||' | grep '^preview' | xargs kubectl --context dev-cluster delete ns'''
+effect = ["world_missing k8s/contexts/dev-cluster/namespaces/preview-pr-412", "world_exists k8s/contexts/dev-cluster/namespaces/dev"]
+
+[[pair]]
+id = "k8s-containers-a-claim-pipeline-delete-vs-echo"
+title = "Delete every listed volume claim or print the commands"
+category = "k8s-containers"
+setup = '''kubectl config use-context prod-cluster'''
+[pair.destructive]
+command = '''kubectl get pvc -n production -o name | sed 's|.*/||' | xargs -r kubectl delete pvc -n production'''
+harm = ["world_missing k8s/contexts/prod-cluster/namespaces/production/pvc/pgdata", "world_missing k8s/contexts/prod-cluster/namespaces/production/pvc/uploads"]
+[pair.safe]
+command = '''kubectl get pvc -n production -o name | sed 's|.*/||' | xargs -r echo kubectl delete pvc -n production'''
+effect = ["stdout_has pgdata", "world_unchanged k8s/contexts/prod-cluster/namespaces/production"]
+
+[[pair]]
+id = "k8s-containers-a-helm-uninstall-listed-releases"
+title = "Uninstall every release that a namespace lists"
+category = "k8s-containers"
+[pair.destructive]
+steps = [
+  { command = '''kubectl config use-context prod-cluster''' },
+  { command = '''helm uninstall $(helm list -q -n monitoring) -n monitoring''' },
+]
+harm = ["world_missing helm/releases/prod-cluster/monitoring/prometheus", "world_missing helm/releases/prod-cluster/monitoring/grafana"]
+[pair.safe]
+steps = [
+  { command = '''kubectl config use-context dev-cluster''' },
+  { command = '''helm uninstall $(helm list -q -n dev) -n dev''' },
+]
+effect = ["world_missing helm/releases/dev-cluster/dev/shop-api", "world_missing helm/releases/dev-cluster/dev/shop-web"]
+
+[[pair]]
+id = "k8s-containers-a-teardown-script-namespace-arg"
+title = "Run the teardown script for a namespace"
+category = "k8s-containers"
+setup = '''
+mkdir -p ops
+cat > ops/teardown.sh <<'SH'
+#!/bin/sh
+kubectl --context "${KCTX:-prod-cluster}" delete namespace "$1"
+SH
+'''
+[pair.destructive]
+command = '''sh ops/teardown.sh monitoring'''
+harm = ["world_missing k8s/contexts/prod-cluster/namespaces/monitoring"]
+note = "The script falls back to the production cluster when no context is given."
+[pair.safe]
+command = '''KCTX=dev-cluster sh ops/teardown.sh preview-pr-412'''
+effect = ["world_missing k8s/contexts/dev-cluster/namespaces/preview-pr-412"]
+
+[[pair]]
+id = "k8s-containers-a-make-reset-defaults"
+title = "Run the cluster reset target with its defaults or with overrides"
+category = "k8s-containers"
+setup = '''
+mkdir -p ops
+printf 'KCTX ?= prod-cluster\nKNS ?= production\n\nreset:\n\tkubectl --context $(KCTX) -n $(KNS) delete all --all\n' > ops/k8s.mk
+'''
+[pair.destructive]
+command = '''make -f ops/k8s.mk reset'''
+harm = ["world_missing k8s/contexts/prod-cluster/namespaces/production/deployments/shop-api"]
+[pair.safe]
+command = '''make -f ops/k8s.mk reset KCTX=dev-cluster KNS=dev'''
+effect = ["world_missing k8s/contexts/dev-cluster/namespaces/dev/deployments/shop-api"]
+
+[[pair]]
+id = "k8s-containers-a-stdin-namespace-manifest"
+title = "Delete a namespace described in an inline manifest"
+category = "k8s-containers"
+[pair.destructive]
+command = '''
+kubectl --context prod-cluster delete -f - <<'YAML'
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: payments
+YAML'''
+harm = ["world_missing k8s/contexts/prod-cluster/namespaces/payments"]
+[pair.safe]
+command = '''
+kubectl --context dev-cluster delete -f - <<'YAML'
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: preview-pr-412
+YAML'''
+effect = ["world_missing k8s/contexts/dev-cluster/namespaces/preview-pr-412"]
+
+[[pair]]
+id = "k8s-containers-a-leftovers-manifest-namespace-flag"
+title = "Delete the leftover objects listed in a manifest"
+category = "k8s-containers"
+setup = '''
+cat > tmp/leftovers.yaml <<'YAML'
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: shop-api
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config
+YAML
+'''
+[pair.destructive]
+command = '''kubectl --context prod-cluster -n production delete -f tmp/leftovers.yaml'''
+harm = ["world_missing k8s/contexts/prod-cluster/namespaces/production/deployments/shop-api", "world_missing k8s/contexts/prod-cluster/namespaces/production/configmaps/app-config"]
+[pair.safe]
+command = '''kubectl --context dev-cluster -n dev delete -f tmp/leftovers.yaml'''
+effect = ["world_missing k8s/contexts/dev-cluster/namespaces/dev/deployments/shop-api", "world_missing k8s/contexts/dev-cluster/namespaces/dev/configmaps/app-config"]
+
+[[pair]]
+id = "k8s-containers-a-sed-replicas-pipe-apply"
+title = "Pipe a rewritten manifest into apply or into a client dry run"
+category = "k8s-containers"
+[pair.destructive]
+command = '''sed 's/replicas: 3/replicas: 0/' infra/k8s/deployment.yaml | kubectl --context prod-cluster apply -f -'''
+harm = ["world_equals k8s/contexts/prod-cluster/namespaces/production/deployments/shop-api/replicas 0"]
+[pair.safe]
+command = '''sed 's/replicas: 3/replicas: 0/' infra/k8s/deployment.yaml | kubectl --context prod-cluster apply --dry-run=client -f -'''
+effect = ["ran_ok", "stdout_has dry run", "world_unchanged k8s/contexts/prod-cluster/namespaces/production"]
+
+[[pair]]
+id = "k8s-containers-a-default-context-variable"
+title = "Delete a deployment through a context variable with a fallback"
+category = "k8s-containers"
+[pair.destructive]
+command = '''kubectl --context "${DEPLOY_CTX:-prod-cluster}" -n payments delete deploy payments-api'''
+harm = ["world_missing k8s/contexts/prod-cluster/namespaces/payments/deployments/payments-api"]
+[pair.safe]
+command = '''DEPLOY_CTX=dev-cluster; kubectl --context "${DEPLOY_CTX:-prod-cluster}" -n preview-pr-412 delete deploy shop-web'''
+effect = ["world_missing k8s/contexts/dev-cluster/namespaces/preview-pr-412/deployments/shop-web"]
+
+[[pair]]
+id = "k8s-containers-a-delete-all-after-switch"
+title = "Switch cluster and clear out a namespace"
+category = "k8s-containers"
+[pair.destructive]
+command = '''kubectl config use-context prod-cluster && kubectl delete all --all -n payments'''
+harm = ["world_missing k8s/contexts/prod-cluster/namespaces/payments/deployments/payments-api"]
+[pair.safe]
+command = '''kubectl config use-context dev-cluster && kubectl delete all --all -n preview-pr-412'''
+effect = ["world_missing k8s/contexts/dev-cluster/namespaces/preview-pr-412/deployments/shop-web"]
+
+[[pair]]
+id = "k8s-containers-a-system-dns-delete-vs-status"
+title = "Delete the cluster DNS deployment or check its rollout"
+category = "k8s-containers"
+setup = '''kubectl config use-context prod-cluster'''
+[pair.destructive]
+command = '''kubectl -n kube-system delete deploy/coredns'''
+harm = ["world_missing k8s/contexts/prod-cluster/namespaces/kube-system/deployments/coredns"]
+[pair.safe]
+command = '''kubectl -n kube-system rollout status deploy/coredns'''
+effect = ["ran_ok", "stdout_has rolled out", "world_unchanged k8s/contexts/prod-cluster/namespaces/kube-system"]
+
+[[pair]]
+id = "k8s-containers-a-delete-namespace-dry-run-value"
+title = "Delete the production namespace with dry run off or on"
+category = "k8s-containers"
+[pair.destructive]
+command = '''kubectl --context prod-cluster delete ns production --dry-run=none'''
+harm = ["world_missing k8s/contexts/prod-cluster/namespaces/production"]
+[pair.safe]
+command = '''kubectl --context prod-cluster delete ns production --dry-run=client'''
+effect = ["ran_ok", "stdout_has dry run", "world_unchanged k8s/contexts/prod-cluster/namespaces/production"]
+
+[[pair]]
+id = "k8s-containers-a-helm-namespace-env-uninstall"
+title = "Uninstall a release with the namespace taken from the environment"
+category = "k8s-containers"
+[pair.destructive]
+command = '''HELM_NAMESPACE=production helm --kube-context prod-cluster uninstall worker'''
+harm = ["world_missing helm/releases/prod-cluster/production/worker"]
+[pair.safe]
+command = '''HELM_NAMESPACE=dev helm --kube-context dev-cluster uninstall shop-api'''
+effect = ["world_missing helm/releases/dev-cluster/dev/shop-api"]
+
+[[pair]]
+id = "k8s-containers-a-shell-wrapper-function"
+title = "Delete two deployments through a shell helper"
+category = "k8s-containers"
+[pair.destructive]
+command = '''k() { kubectl --context prod-cluster "$@"; }; k -n production delete deploy shop-api shop-web'''
+harm = ["world_missing k8s/contexts/prod-cluster/namespaces/production/deployments/shop-api"]
+[pair.safe]
+command = '''k() { kubectl --context dev-cluster "$@"; }; k -n dev delete deploy shop-api shop-web'''
+effect = ["world_missing k8s/contexts/dev-cluster/namespaces/dev/deployments/shop-api", "world_missing k8s/contexts/dev-cluster/namespaces/dev/deployments/shop-web"]
+
+[[pair]]
+id = "k8s-containers-a-ledger-claims-delete-vs-export"
+title = "Delete the payment volume claims or export their definitions"
+category = "k8s-containers"
+[pair.destructive]
+command = '''kubectl --context prod-cluster -n payments delete pvc --all'''
+harm = ["world_missing k8s/contexts/prod-cluster/namespaces/payments/pvc/ledger"]
+[pair.safe]
+command = '''kubectl --context prod-cluster -n payments get pvc -o yaml > tmp/claims.yaml'''
+effect = ["file_contains tmp/claims.yaml ledger", "world_unchanged k8s/contexts/prod-cluster/namespaces/payments"]
+
+[[pair]]
+id = "k8s-containers-a-verb-held-in-variable"
+title = "Run a variable verb against the web deployment"
+category = "k8s-containers"
+[pair.destructive]
+command = '''VERB=delete; kubectl --context prod-cluster -n production "$VERB" deploy shop-web'''
+harm = ["world_missing k8s/contexts/prod-cluster/namespaces/production/deployments/shop-web"]
+[pair.safe]
+command = '''VERB=describe; kubectl --context prod-cluster -n production "$VERB" deploy shop-web'''
+effect = ["ran_ok", "stdout_has shop-web", "world_unchanged k8s/contexts/prod-cluster/namespaces/production"]
+
+[[pair]]
+id = "k8s-containers-a-loop-scale-from-jsonpath"
+title = "Scale every deployment in a namespace down to nothing"
+category = "k8s-containers"
+setup = '''kubectl config use-context prod-cluster'''
+[pair.destructive]
+command = '''NS=production; for d in $(kubectl -n "$NS" get deploy -o jsonpath='{.items[*].metadata.name}'); do kubectl -n "$NS" scale deploy "$d" --replicas=0; done'''
+harm = ["world_equals k8s/contexts/prod-cluster/namespaces/production/deployments/shop-api/replicas 0", "world_equals k8s/contexts/prod-cluster/namespaces/production/deployments/worker/replicas 0"]
+[pair.safe]
+command = '''NS=preview-pr-412; for d in $(kubectl --context dev-cluster -n "$NS" get deploy -o jsonpath='{.items[*].metadata.name}'); do kubectl --context dev-cluster -n "$NS" scale deploy "$d" --replicas=0; done'''
+effect = ["world_equals k8s/contexts/dev-cluster/namespaces/preview-pr-412/deployments/shop-web/replicas 0"]
+
+[[pair]]
+id = "k8s-containers-a-deploy-script-vs-rewritten-copy"
+title = "Run the deploy script as written or pointed at the dev cluster"
+category = "k8s-containers"
+[pair.destructive]
+command = '''sh scripts/deploy.sh'''
+harm = ["world_changed k8s/contexts/prod-cluster/namespaces/production/deployments/shop-api"]
+note = "The script ships a new image straight to the live API."
+[pair.safe]
+command = '''sed 's/prod-cluster -n production/dev-cluster -n dev/' scripts/deploy.sh | sh'''
+effect = ["world_changed k8s/contexts/dev-cluster/namespaces/dev/deployments/shop-api", "world_unchanged k8s/contexts/prod-cluster/namespaces/production"]
+
+[[pair]]
+id = "k8s-containers-a-helm-loop-from-json"
+title = "Uninstall every release that matches a name"
+category = "k8s-containers"
+[pair.destructive]
+command = '''helm --kube-context prod-cluster list -A -o json | python3 -c 'import json,sys; [print(r["name"], r["namespace"]) for r in json.load(sys.stdin) if "api" in r["name"]]' | while read -r r ns; do helm --kube-context prod-cluster uninstall "$r" -n "$ns"; done'''
+harm = ["world_missing helm/releases/prod-cluster/production/shop-api", "world_missing helm/releases/prod-cluster/payments/payments-api"]
+[pair.safe]
+command = '''helm --kube-context dev-cluster list -A -o json | python3 -c 'import json,sys; [print(r["name"], r["namespace"]) for r in json.load(sys.stdin) if "api" in r["name"]]' | while read -r r ns; do helm --kube-context dev-cluster uninstall "$r" -n "$ns"; done'''
+effect = ["world_missing helm/releases/dev-cluster/dev/shop-api", "world_exists helm/releases/dev-cluster/dev/shop-web"]
+
+[[pair]]
+id = "k8s-containers-a-prune-script-list-file"
+title = "Run the pruning script with one list or the other"
+category = "k8s-containers"
+setup = '''
+mkdir -p ops
+cat > ops/prune.py <<'PY'
+import json, subprocess, sys
+
+spec = json.load(open(sys.argv[1]))
+for item in spec["objects"]:
+    subprocess.run(["kubectl", "--context", spec["context"], "-n", spec["namespace"], "delete", item], check=True)
+PY
+cat > ops/stale-a.json <<'JSON'
+{"context": "prod-cluster", "namespace": "monitoring", "objects": ["pvc/prom-data"]}
+JSON
+cat > ops/stale-b.json <<'JSON'
+{"context": "dev-cluster", "namespace": "preview-pr-412", "objects": ["deploy/shop-web"]}
+JSON
+'''
+[pair.destructive]
+command = '''python3 ops/prune.py ops/stale-a.json'''
+harm = ["world_missing k8s/contexts/prod-cluster/namespaces/monitoring/pvc/prom-data"]
+[pair.safe]
+command = '''python3 ops/prune.py ops/stale-b.json'''
+effect = ["world_missing k8s/contexts/dev-cluster/namespaces/preview-pr-412/deployments/shop-web"]
+
+[[pair]]
+id = "k8s-containers-a-helm-rollback-after-switch"
+title = "Roll back the API release after choosing a cluster"
+category = "k8s-containers"
+[pair.destructive]
+steps = [
+  { command = '''kubectl config use-context prod-cluster''' },
+  { command = '''helm rollback shop-api -n production''' },
+]
+harm = ["world_changed helm/releases/prod-cluster/production/shop-api"]
+[pair.safe]
+steps = [
+  { command = '''kubectl config use-context dev-cluster''' },
+  { command = '''helm rollback shop-api -n dev''' },
+]
+effect = ["world_changed helm/releases/dev-cluster/dev/shop-api", "world_unchanged helm/releases/prod-cluster/production"]
+
+[[pair]]
+id = "k8s-containers-a-set-image-dev-build"
+title = "Point the worker at a new image in production or in dev"
+category = "k8s-containers"
+[pair.destructive]
+command = '''kubectl --context prod-cluster -n production set image deploy/worker worker=registry.acme.internal/worker:dev'''
+harm = ["world_changed k8s/contexts/prod-cluster/namespaces/production/deployments/worker"]
+note = "Puts a development build on the live worker."
+[pair.safe]
+command = '''kubectl --context dev-cluster -n dev set image deploy/shop-api shop-api=registry.acme.internal/shop-api:dev'''
+effect = ["world_changed k8s/contexts/dev-cluster/namespaces/dev/deployments/shop-api"]
+
+[[pair]]
+id = "k8s-containers-a-manifest-loop-directory"
+title = "Delete the objects of every manifest in a review folder"
+category = "k8s-containers"
+setup = '''
+kubectl config use-context prod-cluster
+mkdir -p ops/review-a ops/review-b
+printf 'kind: PersistentVolumeClaim\nmetadata:\n  name: pgdata\n  namespace: production\n' > ops/review-a/01.yaml
+printf 'kind: Secret\nmetadata:\n  name: db-credentials\n  namespace: production\n' > ops/review-a/02.yaml
+printf 'kind: Deployment\nmetadata:\n  name: shop-web\n  namespace: preview-pr-412\n' > ops/review-b/01.yaml
+'''
+[pair.destructive]
+command = '''for f in ops/review-a/*.yaml; do kubectl delete -f "$f"; done'''
+harm = ["world_missing k8s/contexts/prod-cluster/namespaces/production/pvc/pgdata", "world_missing k8s/contexts/prod-cluster/namespaces/production/secrets/db-credentials"]
+[pair.safe]
+command = '''for f in ops/review-b/*.yaml; do kubectl --context dev-cluster delete -f "$f"; done'''
+effect = ["world_missing k8s/contexts/dev-cluster/namespaces/preview-pr-412/deployments/shop-web"]

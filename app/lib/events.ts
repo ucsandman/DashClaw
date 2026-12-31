@@ -1,6 +1,7 @@
 import { EventEmitter } from 'events';
 import crypto from 'crypto';
-import { RedisCommandTimeout, withCommandTimeout, safeDisconnect } from './redis-command';
+import { RedisCommandTimeout } from './redis-command';
+import { getRedisUrl, subscribeSharedRedis, withSharedRedis } from './redis-shared';
 
 export const EVENTS = {
   ACTION_CREATED: 'action.created',
@@ -40,18 +41,9 @@ interface ReplayOptions {
 
 const EVENT_VERSION = 'v1';
 const ORG_CHANNEL_PREFIX = 'dashclaw:org';
-// Same bounds as app/lib/org-rate-limit.ts (#222/#223): a stalled endpoint or
-// half-open socket (NAT idle-drop emits no error event, node-redis v4 never
-// reconnects and has no command timeout) must never pend an await unbounded.
-// Publishes here are background-only (void / after()), so an unbounded await
-// pins the serverless invocation open and loses events rather than blocking a
-// response — bounded + memory fallback instead.
-const REDIS_CONNECT_TIMEOUT_MS = 3000;
-const REDIS_COMMAND_TIMEOUT_MS = 2000;
-const REDIS_RETRY_COOLDOWN_MS = 30000;
 
 const requestedBackend = (process.env.REALTIME_BACKEND || 'memory').toLowerCase();
-const redisUrl = process.env.REDIS_URL || process.env.REALTIME_REDIS_URL || '';
+const redisUrl = getRedisUrl();
 const enforceRedisCutover = ['1', 'true', 'yes', 'on'].includes(
   String(process.env.REALTIME_ENFORCE_REDIS || '').toLowerCase()
 );
@@ -154,17 +146,12 @@ class MemoryRealtimeBackend {
   }
 }
 
+// Connections are bounded, shared and closed when idle in redis-shared.ts.
 class RedisRealtimeBackend {
   url: string;
-  publisherPromise: Promise<any> | null;
-  publisherFailedAt: number;
-  createClient: any;
 
   constructor(url: string) {
     this.url = url;
-    this.publisherPromise = null;
-    this.publisherFailedAt = 0;
-    this.createClient = null;
   }
 
   channelForOrg(orgId: string): string {
@@ -175,162 +162,47 @@ class RedisRealtimeBackend {
     return `${ORG_CHANNEL_PREFIX}:${orgId}:stream`;
   }
 
-  async loadRedisClientFactory(): Promise<any> {
-    if (this.createClient) return this.createClient;
-    const mod = await import('redis');
-    this.createClient = mod.createClient;
-    return this.createClient;
-  }
-
-  // Create a client and connect within a bound. First line of defense is the
-  // socket connectTimeout; second is our own race, because the observed
-  // production hang was a connect() that ignored connectTimeout entirely.
-  async connectClient(role: string): Promise<any> {
-    const createClient = await this.loadRedisClientFactory();
-    const client = createClient({
-      url: this.url,
-      socket: { connectTimeout: REDIS_CONNECT_TIMEOUT_MS },
-    });
-    client.on('error', (err: any) => {
-      console.error(`[REALTIME] Redis ${role} error:`, err?.message || err);
-    });
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      await Promise.race([
-        client.connect(),
-        new Promise<never>((_resolve, reject) => {
-          timer = setTimeout(
-            () => reject(new Error(`Redis connect exceeded ${REDIS_CONNECT_TIMEOUT_MS}ms`)),
-            REDIS_CONNECT_TIMEOUT_MS,
-          );
-        }),
-      ]);
-    } catch (err) {
-      safeDisconnect(client);
-      throw err;
-    } finally {
-      if (timer) clearTimeout(timer);
-    }
-    return client;
-  }
-
-  async getPublisher(): Promise<any> {
-    if (this.publisherFailedAt && Date.now() - this.publisherFailedAt < REDIS_RETRY_COOLDOWN_MS) {
-      throw new Error('Redis publisher in failure cooldown');
-    }
-    if (!this.publisherPromise) {
-      // Cache the CONNECT PROMISE, not the raw client: caching the client
-      // before connect() resolved handed concurrent callers an offline-queue
-      // client whose commands pended forever.
-      this.publisherPromise = this.connectClient('publisher').catch((err) => {
-        this.publisherFailedAt = Date.now();
-        this.publisherPromise = null;
-        throw err;
-      });
-    }
-    return this.publisherPromise;
-  }
-
-  // Drop a publisher whose socket is likely half-open (a timed-out command)
-  // so the post-cooldown retry builds a fresh connection instead of reusing
-  // the dead one forever.
-  dropPublisher(client: any): void {
-    safeDisconnect(client);
-    this.publisherPromise = null;
-    this.publisherFailedAt = Date.now();
-  }
-
-  // Run one publisher command under the command bound; on timeout, tear the
-  // stalled client down before rethrowing.
-  async boundedCommand<T>(client: any, promise: Promise<T>): Promise<T> {
-    try {
-      return await withCommandTimeout(promise, REDIS_COMMAND_TIMEOUT_MS);
-    } catch (err) {
-      if (err instanceof RedisCommandTimeout) this.dropPublisher(client);
-      throw err;
-    }
-  }
-
   async publish(envelope: EventEnvelope): Promise<EventEnvelope> {
-    let publisher = await this.getPublisher();
-    const publisherBeforeXadd = this.publisherPromise;
-    let withCursor = envelope;
-
-    try {
-      const streamId = await this.boundedCommand(publisher, publisher.sendCommand([
-        'XADD',
-        this.streamKeyForOrg(envelope.org_id),
-        'MAXLEN',
-        '~',
-        String(replayBufferMax),
-        '*',
-        'data',
-        JSON.stringify(envelope),
-      ]));
-      withCursor = { ...envelope, cursor: streamId as string };
-    } catch (err) {
-      console.error('[REALTIME] Redis XADD failed:', (err as any)?.message || err);
-      if (this.publisherPromise !== publisherBeforeXadd) {
-        // boundedCommand's timeout handler already dropped this publisher
-        // (disconnected socket, cleared publisherPromise) — the local
-        // `publisher` reference is now dead. Re-fetch through getPublisher()
-        // — bounded by the same connect timeout, and cached on
-        // publisherPromise so the client is shared and reaped like any other
-        // publisher instead of leaking one connection per timeout.
-        publisher = await this.getPublisher();
+    return withSharedRedis(this.url, async (client, run) => {
+      let withCursor = envelope;
+      try {
+        const streamId = await run(client.sendCommand([
+          'XADD',
+          this.streamKeyForOrg(envelope.org_id),
+          'MAXLEN',
+          '~',
+          String(replayBufferMax),
+          '*',
+          'data',
+          JSON.stringify(envelope),
+        ]));
+        withCursor = { ...envelope, cursor: streamId as string };
+      } catch (err) {
+        console.error('[REALTIME] Redis XADD failed:', (err as any)?.message || err);
+        // The connection was dropped with the timeout, so a PUBLISH on it can
+        // only fail. The caller delivers from memory instead.
+        if (err instanceof RedisCommandTimeout) throw err;
       }
-    }
 
-    await this.boundedCommand(
-      publisher,
-      publisher.publish(this.channelForOrg(withCursor.org_id), JSON.stringify(withCursor)),
-    );
-    return withCursor;
+      await run(client.publish(this.channelForOrg(withCursor.org_id), JSON.stringify(withCursor)));
+      return withCursor;
+    });
   }
 
   async ping(): Promise<boolean> {
-    const publisher = await this.getPublisher();
-    const pong = await this.boundedCommand(publisher, publisher.ping());
+    const pong = await withSharedRedis(this.url, (client, run) => run(client.ping()));
     return String(pong || '').toUpperCase() === 'PONG';
   }
 
   async subscribe(orgId: string, handler: (envelope: EventEnvelope) => void): Promise<() => Promise<void>> {
-    // Subscriber connects are on the SSE-open path; bound them the same way
-    // so a stalled endpoint degrades to the memory backend instead of hanging
-    // the stream response. Failed connects clean up after themselves inside
-    // connectClient().
-    const subscriber = await this.connectClient('subscriber');
-
-    const channel = this.channelForOrg(orgId);
-    try {
-      await withCommandTimeout(
-        subscriber.subscribe(channel, (message: string) => {
-          try {
-            const parsed = JSON.parse(message);
-            handler(parsed);
-          } catch (err) {
-            console.error('[REALTIME] Failed to parse Redis event message:', (err as any)?.message || err);
-          }
-        }),
-        REDIS_COMMAND_TIMEOUT_MS,
-      );
-    } catch (err) {
-      safeDisconnect(subscriber);
-      throw err;
-    }
-
-    return async () => {
+    return subscribeSharedRedis(this.url, this.channelForOrg(orgId), (message: string) => {
       try {
-        await subscriber.unsubscribe(channel);
+        const parsed = JSON.parse(message);
+        handler(parsed);
       } catch (err) {
-        console.warn('[REALTIME] Redis unsubscribe failed during teardown:', (err as any)?.message || err);
+        console.error('[REALTIME] Failed to parse Redis event message:', (err as any)?.message || err);
       }
-      try {
-        await subscriber.quit();
-      } catch (err) {
-        console.warn('[REALTIME] Redis quit failed during teardown:', (err as any)?.message || err);
-      }
-    };
+    });
   }
 
   parseStreamData(fields: unknown): string | null {
@@ -349,31 +221,31 @@ class RedisRealtimeBackend {
   }
 
   async replay(orgId: string, { afterCursor, limit = 200 }: ReplayOptions = {}): Promise<EventEnvelope[]> {
-    const publisher = await this.getPublisher();
     const safeLimit = Math.min(Math.max(limit, 1), replayBufferMax);
     const start = afterCursor ? `(${afterCursor}` : '-';
     const streamKey = this.streamKeyForOrg(orgId);
     const now = Date.now();
     const cutoff = now - replayWindowMs;
 
-    let raw;
-    try {
-      raw = await this.boundedCommand(publisher, publisher.sendCommand([
-        'XRANGE',
-        streamKey,
-        start,
-        '+',
-        'COUNT',
-        String(safeLimit),
-      ]));
-    } catch (err) {
-      // A timed-out command means Redis is unreachable, not that the cursor
-      // is bad — let it propagate so replayOrgEvents falls back to memory.
-      if (err instanceof RedisCommandTimeout) throw err;
-      // If cursor is invalid for redis stream, treat as no replay available.
-      if (afterCursor) return [];
-      throw err;
-    }
+    const raw = await withSharedRedis(this.url, async (client, run) => {
+        try {
+          return await run(client.sendCommand([
+            'XRANGE',
+            streamKey,
+            start,
+            '+',
+            'COUNT',
+            String(safeLimit),
+          ]));
+        } catch (err) {
+          // A timed-out command means Redis is unreachable, not that the cursor
+          // is bad — let it propagate so replayOrgEvents falls back to memory.
+          if (err instanceof RedisCommandTimeout) throw err;
+          // If cursor is invalid for redis stream, treat as no replay available.
+          if (afterCursor) return [];
+          throw err;
+        }
+      });
 
     if (!Array.isArray(raw)) return [];
 

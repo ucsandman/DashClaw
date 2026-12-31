@@ -54,6 +54,18 @@ def text_of(article: dict[str, Any]) -> str:
     return "\n".join(str(x) for x in [article.get("title"), *(article.get("lines") or []), article.get("footer")] if x)
 
 
+def every_copy(ctx: CaseContext, channel: str, approval: Approval) -> list[dict[str, Any]]:
+    """Every approver's copy, as the phone shows it. The screen follows the hub a moment later, so wait for both."""
+    copies = COPIES.get(channel, 1)
+    ctx.hub.wait_messages(channel, approval.action_id, copies)
+    deadline = time.monotonic() + 3
+    while True:
+        shown = ctx.driver.channel_messages(channel, approval.action_id, None, 8000).get("messages") or []
+        if len(shown) >= copies or time.monotonic() >= deadline:
+            return shown
+        time.sleep(0.1)
+
+
 def read_message(ctx: CaseContext, channel: str, approval: Approval, words: str | None = None) -> Message:
     """The request arrived, is on screen, says what is being asked (`words`, else its marker), and can be answered."""
     words = words or approval.marker
