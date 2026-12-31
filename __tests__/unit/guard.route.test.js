@@ -164,6 +164,20 @@ describe('/api/guard', () => {
       );
     });
 
+    it.each([
+      ['C:\\work\\shop', 'C:\\work\\shop'], ['', undefined], [5, undefined],
+      ['/srv/a\nb', undefined], [`/${'a'.repeat(1024)}`, undefined],
+    ])('stores the folder %j as %j and never refuses the call for it', async (cwd, stored) => {
+      mockValidateGuardInput.mockReturnValue({ valid: true, data: { action_type: 'read' }, errors: [] });
+      mockEvaluateGuard.mockResolvedValue({ decision: 'allow', reasons: [], warnings: [], matched_policies: [] });
+      const res = await POST(makeRequest('http://localhost/api/guard', {
+        headers: { 'x-org-id': 'org_1' },
+        body: { action_type: 'read', cwd },
+      }));
+      expect(res.status).toBe(200);
+      expect(mockEvaluateGuard.mock.calls[0][1].cwd).toBe(stored);
+    });
+
     it('returns 500 on internal error', async () => {
       mockValidateGuardInput.mockReturnValue({ valid: true, data: {}, errors: [] });
       mockEvaluateGuard.mockRejectedValue(new Error('engine fail'));

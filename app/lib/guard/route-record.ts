@@ -55,6 +55,17 @@ export function statedConfidence(value: unknown): number | undefined {
   return Number.isInteger(n) && n >= 0 && n <= 100 ? n : undefined;
 }
 
+/**
+ * The folder a shell command ran in, as the hook reports it, for the decision
+ * page. Like statedConfidence it stays out of GUARD_INPUT_SCHEMA: a bad value is
+ * dropped and never refuses a governed call, and no grade or approval digest
+ * reads it. A path with a control character is dropped whole.
+ */
+export function workingFolder(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() !== '' && value.length <= 1024 && !/\p{Cc}/u.test(value)
+    ? value : undefined;
+}
+
 
 /**
  * ?record=true support: create the action record in-request (the same insert

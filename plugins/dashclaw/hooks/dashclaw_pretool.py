@@ -2681,6 +2681,20 @@ def _attach_attestation(context, data):
         context["harness_version"] = version
 
 
+def _attach_working_folder(context, tool_name):
+    """Say which folder a shell command runs in, so the decision page can show it.
+    A command such as `npm test` means little without it, and nothing else in the
+    record names it. File tools send their own path, and other tools have no
+    folder, so only the shell tools send this. Display only: the server grades
+    nothing by it. Masked like the command, and left out when it is too long to
+    be stored, because half a path names another folder."""
+    if tool_name not in ("Bash", "PowerShell") or not isinstance(_HOOK_CWD, str):
+        return
+    folder = scrub_command_text(_HOOK_CWD)
+    if folder and _clip_units(folder, 1024) == folder:
+        context["cwd"] = folder
+
+
 def _attach_subagent_provenance(context, data, tool_name):
     """Sub-agent provenance. Claude Code puts agent_id / agent_type on hook stdin
     ONLY when the call fires inside a sub-agent. We keep the governed agent_id =
@@ -2808,6 +2822,7 @@ def main():
     context = _build_guard_context(tool_name, tool_info, enrichment, tool_input)
     _attach_harness_session(context)
     _attach_attestation(context, data)
+    _attach_working_folder(context, tool_name)
     _attach_autoscan_content(context, tool_name, tool_input)
     _attach_subagent_provenance(context, data, tool_name)
     _attach_client_capabilities(context, tool_name, tool_input)

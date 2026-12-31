@@ -58,9 +58,10 @@ function TextBlock({ label, display, copy, mono = true, failed = false, children
 
 function FolderRow({ folder }: { folder: LocalFolder }) {
   const explorer = explorerCommand(folder);
+  const label = folder.startOnly ? 'Folder it started in' : 'Folder';
   return (
-    <section aria-label="Folder">
-      <h3 className="mb-1.5 text-xs font-semibold text-secondary">Folder</h3>
+    <section aria-label={label}>
+      <h3 className="mb-1.5 text-xs font-semibold text-secondary">{label}</h3>
       <div className="flex items-center gap-2 font-mono text-sm text-primary [overflow-wrap:anywhere]">
         <Folder size={14} className="shrink-0 text-tertiary" aria-hidden="true" />
         {folder.path}
