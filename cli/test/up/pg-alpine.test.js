@@ -11,7 +11,7 @@ const temp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'dashclaw-apk-'));
 const logger = { error: () => {} };
 
 /** Stands in for apk: fills the folder it was told to install into. */
-function fakeApk(asked, { folders = ['postgresql17'], ownLib = false } = {}) {
+function fakeApk(asked, { folders = ['postgresql17'], ownLib = false, release = '17.7-r0' } = {}) {
   return async (args) => {
     asked.push(args);
     const root = args[args.indexOf('--root') + 1];
@@ -26,6 +26,8 @@ function fakeApk(asked, { folders = ['postgresql17'], ownLib = false } = {}) {
     fs.mkdirSync(path.join(root, 'dev'));
     if (ownLib) fs.mkdirSync(path.join(root, 'lib'));
     else fs.symlinkSync('usr/lib', path.join(root, 'lib'));
+    fs.mkdirSync(path.join(root, 'lib', 'apk', 'db'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'lib', 'apk', 'db', 'installed'), `P:musl\nV:1.2.6-r7\n\n${folders.map((f) => `C:x\nP:${f}\nV:${release}\nA:x86_64\n`).join('\n')}`);
   };
 }
 
@@ -36,12 +38,15 @@ describe('Postgres on Alpine', { skip: process.platform === 'win32' }, () => {
     const programs = await loadAlpineBinaries({ baseDir, logger, root: false, apk: fakeApk(asked) });
     const dir = path.join(baseDir, 'postgres', 'alpine');
     const [args] = asked;
-    assert.equal(args[args.indexOf('--root') + 1], path.join(dir, 'root'));
+    assert.equal(args[args.indexOf('--root') + 1], path.join(`${dir}.new`, 'root'));
+    assert.equal(args.at(-1), 'postgresql');
+    assert.equal(programs.version, 'postgresql17-17.7-r0');
     assert.equal(args[args.indexOf('--keys-dir') + 1], '/etc/apk/keys');
     assert.equal(args[args.indexOf('--repositories-file') + 1], '/etc/apk/repositories');
     assert.ok(args.includes('--no-chown') && !args.some((a) => /allow-untrusted|force/.test(a)));
     assert.deepEqual(fs.readdirSync(path.join(dir, 'native')).sort(), ['bin', 'usr']);
-    assert.equal(fs.existsSync(path.join(dir, 'root')), false);
+    assert.deepEqual(fs.readdirSync(path.dirname(dir)), ['alpine']);
+    assert.deepEqual(fs.readdirSync(dir).sort(), ['installed', 'native']);
 
     const again = await loadAlpineBinaries({ baseDir, logger, root: false, apk: async () => { throw new Error('installed twice'); } });
     assert.deepEqual(again, programs);
@@ -57,6 +62,19 @@ describe('Postgres on Alpine', { skip: process.platform === 'win32' }, () => {
       execFileSync(initdb, ['--one', 'two words'], { encoding: 'utf8' }).trim(),
       `postgresql16 initdb ${native}/usr/lib:${native}/lib --one two words`,
     );
+  });
+
+  test('an update stays with the major version of the data, and a failed one changes nothing', async () => {
+    const baseDir = temp();
+    const asked = [];
+    await loadAlpineBinaries({ baseDir, logger, root: false, apk: fakeApk(asked) });
+    const again = (apk) => loadAlpineBinaries({ baseDir, logger, root: false, update: true, apk });
+    const kept = await again(async () => { throw new Error('no network'); });
+    assert.equal(kept.version, 'postgresql17-17.7-r0');
+    assert.match(execFileSync(kept.initdb, { encoding: 'utf8' }), /^postgresql17 initdb/);
+    const updated = await again(fakeApk(asked, { release: '17.8-r0' }));
+    assert.equal(asked[1].at(-1), 'postgresql17');
+    assert.equal(updated.version, 'postgresql17-17.8-r0');
   });
 
   test('still runs from the copy that is made for another account as root', async () => {

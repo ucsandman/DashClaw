@@ -485,19 +485,17 @@ export async function runWithConsent({ run, argv, interactive }) {
 
 /**
  * Install the plugin from npm. The `npm:` in front matters: since 2026.11 openclaw
- * looks a plain package name up in ClawHub only and never tries npm. Versions that
- * do not know `npm:` yet (before 2026.4) take the plain name.
+ * looks a plain package name up in ClawHub only and never tries npm.
  *
- * Some 2026.9 builds fail with "no valid plugin manifest" for npm packages (its own
- * @openclaw ones too), while the same tarball installs from disk, so fall back to
- * fetching the pinned package with npm and installing that file.
+ * Versions before 2026.4 do not know `npm:`, and some 2026.9 builds fail with "no
+ * valid plugin manifest" for npm packages (its own @openclaw ones too). A tarball
+ * installs from disk in both, so fall back to fetching the package with npm. The
+ * plain name is never tried, because it could be somebody else's in ClawHub.
  */
 export async function installPlugin({ run, spec, interactive = false, pack = packPlugin, logger = console }) {
   const attempt = (target) => runWithConsent({ run, argv: ['plugins', 'install', target], interactive });
-  const says = (result, pattern) => !result.ok && pattern.test(`${result.stderr}\n${result.stdout}`);
-  let result = await attempt(`npm:${spec}`);
-  if (says(result, /unsupported npm spec/i)) result = await attempt(spec);
-  if (!says(result, /no valid plugin manifest/i)) return result;
+  const result = await attempt(`npm:${spec}`);
+  if (result.ok || !/unsupported npm spec|no valid plugin manifest/i.test(`${result.stderr}\n${result.stdout}`)) return result;
   logger.info(`openclaw could not install ${spec} from npm directly. Downloading it and installing the file.`);
   try {
     return await attempt(await pack(spec));

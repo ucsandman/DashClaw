@@ -412,14 +412,18 @@ describe('appEnv', () => {
 
   test("a server keeps its own settings when the shell holds another project's", () => {
     const appDir = fs.mkdtempSync(join(os.tmpdir(), 'dashclaw-env-'));
-    fs.writeFileSync(join(appDir, '.env.local'), '# written by setup\nDATABASE_URL=postgresql://own\nexport NEXTAUTH_SECRET="own"\nPORT=1\n');
+    fs.writeFileSync(join(appDir, '.env.local'), '# written by setup\nDATABASE_URL=postgresql://own\nexport NEXTAUTH_SECRET="own"\nPORT=1\nENCRYPTION_KEY=same\nDASHCLAW_CLOSED_ENROLLMENT=\n');
     let seen;
+    const said = [];
     startServer({
-      appDir, port: 3302, logger: { error() {} }, out: sink(), err: sink(),
-      launch: { cmd: 'node', args: [], opts: { env: { PORT: '3302', PATH: '/bin', DATABASE_URL: 'postgresql://other', NEXTAUTH_SECRET: 'other', REDIS_URL: 'redis://mine' } } },
+      appDir, port: 3302, logger: { error: (line) => said.push(line) }, out: sink(), err: sink(),
+      launch: { cmd: 'node', args: [], opts: { env: { PORT: '3302', PATH: '/bin', DATABASE_URL: 'postgresql://other', NEXTAUTH_SECRET: 'other', ENCRYPTION_KEY: 'same', DASHCLAW_CLOSED_ENROLLMENT: 'true', REDIS_URL: 'redis://mine' } } },
       spawn: (cmd, args, opts) => { seen = opts.env; return fakeChild(); },
     });
-    assert.deepEqual(seen, { PORT: '3302', PATH: '/bin', REDIS_URL: 'redis://mine' });
+    assert.deepEqual(seen, { PORT: '3302', PATH: '/bin', DASHCLAW_CLOSED_ENROLLMENT: 'true', REDIS_URL: 'redis://mine' }, 'an empty line sets nothing');
+    const note = said.find((line) => line.startsWith('[note]'));
+    assert.match(note, /Not using DATABASE_URL, NEXTAUTH_SECRET from your shell/);
+    assert.doesNotMatch(note, /postgresql|other/);
   });
 
   test('the build and the server both get it', () => {

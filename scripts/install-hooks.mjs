@@ -374,7 +374,7 @@ function mergeHookEvent(settings, event, blocks, remove) {
 }
 
 function globalSettingsPath() {
-  return join(homedir(), '.claude', 'settings.json');
+  return join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'settings.json');
 }
 
 function readSettingsOrExit(settingsPath) {

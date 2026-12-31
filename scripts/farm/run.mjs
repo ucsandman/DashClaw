@@ -322,9 +322,10 @@ function ensureDistroImage({ image, base, nodeVersion }, dir) {
   // Not every base image has useradd. Ubuntu already has a user 1000.
   const dockerfile = [
     `FROM ${base}`,
+    'USER root', // some bases end as another user
     'COPY node/ /opt/node/',
     'ENV PATH=/opt/node/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',
-    "RUN echo 'node:x:1001:1001::/home/node:/bin/sh' >> /etc/passwd && echo 'node:x:1001:' >> /etc/group && mkdir -p /home/node && chown 1001:1001 /home/node",
+    "RUN grep -q '^node:' /etc/passwd || { echo 'node:x:1001:1001::/home/node:/bin/sh' >> /etc/passwd && echo 'node:x:1001:' >> /etc/group && mkdir -p /home/node && chown 1001:1001 /home/node; }",
   ].join('\n');
   console.log(`[farm] building ${image}`);
   const built = docker(['build', '-q', '-t', image, '-f', '-', context], { input: dockerfile, timeout: 300_000 });

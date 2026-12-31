@@ -76,9 +76,9 @@ export function linkLibraries(packageDir) {
  */
 export async function loadBinaries({
   baseDir, logger = console, pack = npmPack, binaries = platformPackage(), platform = process.platform,
-  alpine = platform === 'linux' && !runtimeGlibc(),
+  alpine = platform === 'linux' && !runtimeGlibc(), update = false,
 }) {
-  if (alpine) return loadAlpineBinaries({ baseDir, logger });
+  if (alpine) return loadAlpineBinaries({ baseDir, logger, update });
   if (!binaries) throw new Error(`no built in Postgres is published for ${platform} ${process.arch}`);
   const dir = pgRuntimeDir(baseDir);
   const program = (name) => join(dir, 'native', 'bin', platform === 'win32' ? `${name}.exe` : name);

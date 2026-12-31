@@ -432,7 +432,7 @@ async function dockerProvision({ preferredPort, ops, isFree, logger }) {
  *   caller saves it so `dashclaw down` can stop that server.
  */
 export async function provisionDatabase({
-  mode, baseDir, promptFn, savedDatabaseUrl,
+  mode, baseDir, promptFn, savedDatabaseUrl, update = false,
   dockerOps = realDockerOps, isFree = isPortFree, waitForDb = waitForPostgres, logger = console,
   checkVcRuntime = missingVcRuntime, installVc = installVcRedist,
   provisionServer = provisionEmbedded,
@@ -481,7 +481,7 @@ export async function provisionDatabase({
       pickPort: (preferred) => pickDbPort({ preferred, isFree, logger }),
       user: localDb.username, password: localDb.password,
       initdbFlags: INITDB_FLAGS, version: EMBEDDED_PG_VERSION,
-      bins: await loadEmbeddedBinaries({ baseDir, logger }), logger, onStart,
+      bins: await loadEmbeddedBinaries({ baseDir, logger, update }), logger, onStart,
     });
     await createDatabase({ port: started.port, localDb });
   } catch (e) {

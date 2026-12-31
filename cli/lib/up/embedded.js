@@ -137,7 +137,7 @@ export function relocateBinaries({
       rm(staging, { recursive: true, force: true });
       throw new Error(`could not copy the Postgres binaries to ${dest}`);
     }
-    spawn('chmod', ['-R', 'a+rX', staging], { stdio: 'ignore' });
+    spawn('chmod', ['-R', 'go-w,a+rX', staging], { stdio: 'ignore' });
     rm(dest, { recursive: true, force: true });
     rename(staging, dest);
   }
@@ -218,7 +218,7 @@ export async function provisionEmbedded({
   let active = bins;
   if (account && !canExecute(bins.initdb, account, { spawn })) {
     const root = needRuntimeRoot();
-    active = relocateBinaries({ nativeDir: dirname(dirname(bins.initdb)), runtimeRoot: root, version, spawn });
+    active = relocateBinaries({ nativeDir: dirname(dirname(bins.initdb)), runtimeRoot: root, version: bins.version ?? version, spawn });
     if (!canExecute(active.initdb, account, { spawn })) {
       throw new Error(`the "${account.name}" account cannot execute ${active.initdb}`);
     }
@@ -291,6 +291,13 @@ export async function provisionEmbedded({
           throw new Error(
             `user id ${nameless[1]} has no name on this machine, and Postgres does not start without one. `
             + 'Run this as a user that is listed in /etc/passwd (for a container: another --user).\n',
+          );
+        }
+        // The file is there, so what is missing is the loader it names (NixOS, Guix).
+        if (init.error?.code === 'ENOENT') {
+          throw new Error(
+            'this system does not run programs built for other Linux systems, as NixOS does not. '
+            + 'Use Docker, or set DASHCLAW_DATABASE_URL to a Postgres you have.\n',
           );
         }
         if (init.error || init.status !== 0) {

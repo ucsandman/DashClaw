@@ -47,13 +47,21 @@ export function appEnv(env = process.env) {
  * The server's environment without the settings its own .env.local holds.
  * Next lets the shell win over that file, so a DATABASE_URL, NEXTAUTH_SECRET or
  * DASHCLAW_API_KEY that belongs to another project would point this server at
- * the wrong database or give it a key nobody was told.
+ * the wrong database or give it a key nobody was told. An empty line in the file
+ * sets nothing, and a value that is passed over is named.
  */
-export function withoutOwnSettings(env, appDir, readFile = readFileSync) {
+export function withoutOwnSettings(env, appDir, logger = console) {
   let file;
-  try { file = readFile(join(appDir, '.env.local'), 'utf8'); } catch { return env; }
-  const own = new Set([...file.matchAll(/^\s*(?:export\s+)?([A-Za-z_]\w*)\s*=/gm)].map(([, key]) => key));
-  own.delete('PORT'); // `up` picks the port
+  try { file = readFileSync(join(appDir, '.env.local'), 'utf8'); } catch { return env; }
+  const own = new Map();
+  for (const [, key, raw] of file.matchAll(/^[ \t]*(?:export[ \t]+)?([A-Za-z_]\w*)[ \t]*=[ \t]*(.*?)[ \t\r]*$/gm)) {
+    const value = raw.replace(/^(["'`])(.*)\1$/, '$2');
+    if (value && key !== 'PORT') own.set(key, value); // `up` picks the port
+  }
+  const unused = Object.keys(env).filter((key) => own.has(key) && env[key] !== own.get(key));
+  if (unused.length > 0) {
+    logger.error(`[note] Not using ${unused.join(', ')} from your shell for this server: ${join(appDir, '.env.local')} sets ${unused.length > 1 ? 'them' : 'it'}.`);
+  }
   return Object.fromEntries(Object.entries(env).filter(([key]) => !own.has(key)));
 }
 
@@ -135,7 +143,7 @@ export function startServer({
     detached: platform !== 'win32',
     windowsHide: true,
     ...launch.opts,
-    env: withoutOwnSettings(launch.opts?.env ?? appEnv(), appDir),
+    env: withoutOwnSettings(launch.opts?.env ?? appEnv(), appDir, logger),
   });
   return trackServer(child, { out, err });
 }

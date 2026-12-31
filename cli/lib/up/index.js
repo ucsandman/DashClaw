@@ -632,7 +632,7 @@ export function shellSettingsNote({ baseUrl, apiKey, env = process.env }) {
     differs(env.DASHCLAW_API_KEY, apiKey) && 'DASHCLAW_API_KEY',
   ].filter(Boolean);
   return names.length === 0 ? null
-    : `[note] Your shell sets ${names.join(' and ')} for another DashClaw, and that wins. Remove ${names.length > 1 ? 'them' : 'it'} there, or your agents will not reach this one.`;
+    : `[note] Your shell sets ${names.join(' and ')} for another DashClaw, and agents follow the shell. Remove ${names.length > 1 ? 'them' : 'it'} there, or your agents will not reach this one.`;
 }
 
 /**
@@ -780,7 +780,7 @@ export async function runUp({ args, baseDir = join(homedir(), '.dashclaw'), deps
     yes: args.yes, promptFn: deps.promptFn, logger,
   });
   const provision = (mode) => deps.provisionDatabase({
-    mode, baseDir, promptFn: deps.promptFn, logger,
+    mode, baseDir, promptFn: deps.promptFn, logger, update: Boolean(args.update),
     savedDatabaseUrl: inst.databaseUrl,
     // The built in Postgres runs detached, so it outlives this process when that
     // is stopped at any moment from here on; `dashclaw down` needs this to stop it.

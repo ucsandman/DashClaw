@@ -291,6 +291,15 @@ describe('provisionEmbedded', () => {
     );
   });
 
+  test('a system that cannot run the program at all says so', async () => {
+    const m = machine({ reachable: () => true });
+    const run = async (cmd) => ({ error: Object.assign(new Error(`spawn ${cmd} ENOENT`), { code: 'ENOENT' }), status: null, stdout: '', stderr: '' });
+    await assert.rejects(
+      provisionEmbedded({ ...base, baseDir: '/srv/dc', pgDir: '/srv/dc/pg', spawn: m.spawn, run, fs: m.fs }),
+      /NixOS.*DASHCLAW_DATABASE_URL/,
+    );
+  });
+
   test('a port taken between the probe and the bind moves to the next free port', async () => {
     const m = machine({ reachable: () => true });
     let starts = 0;

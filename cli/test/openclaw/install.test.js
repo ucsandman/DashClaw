@@ -83,14 +83,15 @@ describe('installPlugin', () => {
     assert.deepEqual(targets, ['npm:pkg@1']);
   });
 
-  it('uses the plain name on a version that does not know npm: yet', async () => {
+  it('a version that does not know npm: gets the file from npm, never the plain name', async () => {
     const targets = [];
     const older = async (argv) => {
       targets.push(argv[2]);
       return argv[2].startsWith('npm:') ? fail('unsupported npm spec: protocol specs are not allowed') : ok();
     };
-    assert.equal((await installPlugin({ run: older, spec: 'pkg@1', logger: silent })).ok, true);
-    assert.deepEqual(targets, ['npm:pkg@1', 'pkg@1']);
+    const pack = async (spec) => `/tmp/${spec}.tgz`;
+    assert.equal((await installPlugin({ run: older, spec: 'pkg@1', pack, logger: silent })).ok, true);
+    assert.deepEqual(targets, ['npm:pkg@1', '/tmp/pkg@1.tgz']);
   });
 
   it('prints one command that names the npm package', () => {

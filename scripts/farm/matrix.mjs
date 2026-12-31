@@ -50,6 +50,16 @@ export const IMAGES = {
   py36n22: distro('python:3.6-slim-bullseye', '22.24.0', 'Python 3.6 as python3 and python'),
   py314n24: distro('python:3.14-slim', '24.24.0', 'Python 3.14 as python3 and python'),
   a320n22: { image: 'node:22-alpine3.20', node: 22, note: 'an older Alpine, with version 2 of its package manager' },
+  al10n24: distro('almalinux:10', '24.24.0', 'AlmaLinux 10, no python'),
+  ol9n22: distro('oraclelinux:9', '22.24.0', 'Oracle Linux 9, python 3.9'),
+  sidn24: distro('debian:sid-slim', '24.24.0', 'Debian unstable, nothing but Node'),
+  u20n22: distro('ubuntu:20.04', '22.24.0', 'Ubuntu 20.04, past its support'),
+  u25n24: distro('ubuntu:25.10', '24.24.0', 'Ubuntu 25.10, with the Rust coreutils'),
+  kalin24: distro('kalilinux/kali-rolling', '24.24.0', 'Kali, nothing but Node'),
+  tumn24: distro('opensuse/tumbleweed', '24.24.0', 'openSUSE Tumbleweed, nothing but Node'),
+  azln20: distro('mcr.microsoft.com/azurelinux/base/nodejs:20', '20.19.0', 'Azure Linux'),
+  devcn22: distro('mcr.microsoft.com/devcontainers/javascript-node:22', '22.24.0', 'the dev container of VS Code and Codespaces'),
+  cin22: distro('cimg/node:22.12', '22.12.0', 'the CircleCI image'),
   archn24: distro('archlinux:latest', '24.24.0', 'Arch, nothing but Node'),
   sus15n24: distro('opensuse/leap:15.6', '24.24.0', 'openSUSE Leap 15.6, nothing but Node'),
 };
@@ -185,6 +195,17 @@ py36n22 user nodocker bare claude   wide
 py36n22 user nodocker bare codex    wide
 py314n24 user nodocker bare claude  wide
 py314n24 root nodocker bare codex   wide
+al10n24 user nodocker bare claude   wide
+ol9n22 user nodocker scoped claude  wide
+sidn24 user nodocker bare claude    wide
+u20n22 user nodocker bare claude    wide
+u25n24 user nodocker bare claude    wide
+u25n24 root nodocker bare codex     wide
+kalin24 root nodocker bare claude   wide
+tumn24 user nodocker bare claude    wide
+azln20 user nodocker bare claude    wide
+devcn22 user nodocker bare claude   wide
+cin22 user nodocker bare claude     wide
 a320n22 user nodocker bare claude   wide
 a320n22 root nodocker bare claude   wide
 u24n24 root nodocker bare   openclaw wide
