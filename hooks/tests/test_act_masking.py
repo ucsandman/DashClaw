@@ -6,6 +6,7 @@ __tests__/unit/masked-approval-binding.test.js.
 """
 
 import json
+import os
 import tempfile
 import time
 import unittest
@@ -113,6 +114,64 @@ class ActMaskingTests(unittest.TestCase):
                 with self.subTest(mask.__name__, path=path, text=text):
                     self.assertEqual(mask(path, text), masked)
         self.assertEqual(self.in_a_diff("a.toml", "token= reboot"), "token= reboot")
+
+    def test_code_between_two_backtick_strings_stays_visible(self):
+        for path, text in (
+            ("a.js", "class A extends f`token=`{static{reboot()}};y=`z`"),
+            ("a.ts", "class A extends f`token=`implements B{static{reboot()}};y=`z`"),
+            ("a.go", "if x==`token=`{reboot()};y=`z`"),
+            ("a.vue", '<p :a="\n`token=`" @click="reboot()" :b="`z`">'),
+            ("a.html", "f('\n`token=`'+reboot()+'`"),
+        ):
+            for mask in (self.written, self.in_a_diff):
+                with self.subTest(mask.__name__, text=text):
+                    self.assertEqual(mask(path, text), text)
+
+    def edited(self, name, body, old, new, tool="Edit"):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, name)
+            if body is not None:
+                with open(path, "w", encoding="utf-8", newline="") as f:
+                    f.write(body)
+            edit = {"old_string": old, "new_string": new}
+            tool_input = {"file_path": path, **(edit if tool == "Edit" else {"edits": [edit]})}
+            return self.hook._build_act(tool, tool_input)["file"]["content_excerpt"]
+
+    def test_an_edit_is_masked_by_where_it_stands_in_the_file(self):
+        runs, setting = "token= reboot", "password= abc"
+        cases = [
+            ("a.ini", 'command=sh -c "npm start"\n', "npm start", runs, runs),
+            ("a.ini", "commands =\n    npm start\n", "npm start", runs, runs),
+            ("a.toml", "run = \'\'\'\nnpm start\n\'\'\'\n", "npm start", runs, runs),
+            ("a.properties", "run=a; \\\nnpm start\n", "npm start", runs, runs),
+            ("a.properties", "run=a; \\\r\nnpm start\r\n", "npm start", runs, runs),
+            ("a.js", "exec('npm start')\n", "npm start", "token=`reboot`", "token=`reboot`"),
+            # Not certain: not in the file, or in two places that differ.
+            ("a.ini", "key=1\n", "npm start", runs, runs),
+            ("a.ini", 'npm start\nrun=sh "npm start"\n', "npm start", runs, runs),
+            ("a.ini", None, "npm start", runs, runs),
+            ("a.ini", "[db]\npassword= old\n", "password= old", setting, "password= [REDACTED]"),
+            ("a.toml", "[db]\r\npassword= old\r\n", "password= old\n", setting + "\n", "password= [REDACTED]\n"),
+            ("a.ini", None, "", setting, "password= [REDACTED]"),
+            ("a.js", "const token = `old`;\n", "const token = `old`;", "const token = `a;b`;", "const token = `[REDACTED]`;"),
+        ]
+        for name, body, old, new, expected in cases:
+            for tool in ("Edit", "MultiEdit"):
+                with self.subTest(tool, name=name, body=body):
+                    self.assertEqual(self.edited(name, body, old, new, tool), expected)
+        with tempfile.TemporaryDirectory(suffix=".ini") as folder:
+            act = self.hook._build_act("Edit", {"file_path": folder, "old_string": "x", "new_string": runs})
+            self.assertEqual(act["file"]["content_excerpt"], runs)
+
+    def test_each_edit_sees_the_file_as_the_edits_before_it_left_it(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "a.ini")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("key=1\n")
+            edits = [{"old_string": "key=1", "new_string": 'run=sh -c "npm start"'},
+                     {"old_string": "npm start", "new_string": "token= reboot"}]
+            act = self.hook._build_act("MultiEdit", {"file_path": path, "edits": edits})
+            self.assertEqual(act["file"]["content_excerpt"], 'run=sh -c "npm start"\ntoken= reboot')
 
     def test_a_diff_is_masked_file_by_file(self):
         def diff(script, value):

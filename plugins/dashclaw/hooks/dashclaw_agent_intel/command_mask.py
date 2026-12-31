@@ -92,10 +92,10 @@ def scrub_quoted_values(text):
 # In these languages a backtick opens a plain string. In shell, Ruby, PHP, Perl, a
 # Makefile or a CI file it runs a command, so any other file keeps it visible.
 _BACKTICK_STRING_FILE_PATTERN = re.compile(r"\.(?:[cm]?[jt]sx?|go|vue|svelte|astro|html?)\Z", re.IGNORECASE)
-# After a closing backtick comes an operator, a bracket, a space or a keyword. Such
+# After a closing backtick comes an operator, a bracket, a quote, a space or a keyword. Such
 # a value is code between two strings and stays visible, as does one with `${`.
 _SCRUB_BACKTICK_PATTERN = re.compile(
-    r"((?:password|token|secret)[ \t]*=[ \t]*)`(?!(?:as|in|instanceof|satisfies)\b|[-\s()\[\]},;.?:&|=<>+*/%^!])"
+    r"((?:password|token|secret)[ \t]*=[ \t]*)`(?!(?:as|in|instanceof|satisfies|implements)\b|[-\s()\[\]{},;.?:&|=<>+*/%^!\"'])"
     r"(?:[^`\\$\r\n]|\\(?![`\r\n])|\$(?!\{))+`", re.IGNORECASE)
 
 
@@ -125,6 +125,10 @@ _SCRUB_SETTING_PATTERN = re.compile(
     re.IGNORECASE)
 
 
+# An edit that lands in more places than this is not looked up place by place.
+_MAX_EDIT_PLACES = 50
+
+
 def _scrub_settings(text, path):
     """Mask `password= x`, and a value on the next line, in a settings file. Only a
     setting that starts its line counts: `command=sh -c "token= reboot"` runs
@@ -144,10 +148,37 @@ def _scrub_settings(text, path):
     return _SCRUB_SETTING_PATTERN.sub(mask, text)
 
 
-def scrub_file_values(text, path):
-    """Mask the secret values that only the kind of file tells apart from a command."""
-    text = _scrub_settings(text, path)
-    return _scrub_backtick_values(text) if _BACKTICK_STRING_FILE_PATTERN.search(path) else text
+def scrub_file_values(text, path, before=""):
+    """Mask the secret values that only the kind of file tells apart from a command.
+    `before` is what stands in front of the text in its file: `token= reboot` is a
+    setting at the start of a line and a command inside `command=sh -c "..."`."""
+    if '"""' in before or "'''" in before:
+        before = '"""\n' + before[before.rfind("\n") + 1:]
+    else:
+        last = before.rfind("\n")
+        continued = before[:max(last, 0)].endswith("\\")
+        before = ("\\\n" if continued else "") + before[last + 1:]
+    masked = _scrub_settings(before + text, path)
+    if _BACKTICK_STRING_FILE_PATTERN.search(path):
+        masked = _scrub_backtick_values(masked)
+    return masked[len(before):] if masked.startswith(before) else text
+
+
+def scrub_edit_values(edits, path, original):
+    """Mask the new text of each edit as if the whole file were written. `original`
+    is the file before the edits, or None when it could not be read. An edit whose
+    place in the file is not certain stays as it is."""
+    out = []
+    for edit in edits:
+        old, new = str(edit.get("old_string") or ""), str(edit.get("new_string") or "")
+        parts = original.split(old) if original and old else []
+        if original == "" and not old:
+            parts = ["", ""]
+        found = {scrub_file_values(new, path, new.join(parts[:i])) for i in range(1, len(parts))} \
+            if len(parts) <= _MAX_EDIT_PLACES else set()
+        out.append(found.pop() if len(found) == 1 else new)
+        original = new.join(parts) if parts else None
+    return "\n".join(out)
 
 
 def _mask_bearer(match):
