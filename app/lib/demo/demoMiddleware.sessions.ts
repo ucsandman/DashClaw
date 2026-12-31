@@ -49,6 +49,7 @@ export function demoSessions(fixtures: DemoFixtures, url: URL) {
   const agentId = url.searchParams.get('agent_id');
   let sessions = buildDemoSessionList(fixtures);
   if (agentId) sessions = sessions.filter((s) => s.agent_id === agentId);
+  if (url.searchParams.get('view') === 'table') return { sessions, total: sessions.length };
   return { sessions: sessions.slice(0, limit), lastUpdated: new Date().toISOString() };
 }
 
