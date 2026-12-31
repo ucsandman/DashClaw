@@ -545,17 +545,34 @@ def _scrub_act_text(text, key_value=_ACT_SCRUB_KV):
     return text
 
 
+def _scrub_hunk(hunk, path):
+    """Mask one hunk of a diff. The old and the new text are masked apart, because a
+    removed line between two others hides that the second continues the first."""
+    header, _, body = hunk.partition("\n")
+    lines = body.split("\n")
+    # Above the first line of a later hunk stands a line that the diff does not show.
+    before = "" if re.match(r"@@ -[01](?:,\d+)? \+[01](?:,\d+)? @@", header) else None
+    sides = []
+    for mark in "-+":
+        rows = [i for i, line in enumerate(lines) if line[:1] in (mark, " ")]
+        masked = scrub_file_values("\n".join(lines[i][1:] for i in rows), path, before).split("\n")
+        sides.append(dict(zip(rows, masked)))
+    old, new = sides
+    for i, line in enumerate(lines):
+        if i in old and i in new and old[i] != new[i]:
+            continue
+        lines[i] = line[:1] + new.get(i, old.get(i, line[1:]))
+    return header + "\n" + "\n".join(lines)
+
+
 def _scrub_diff_part(part):
-    """Mask one file of a git diff by the rule for its kind of file. The rule reads
-    whole lines, so the mark before each line is taken off and put back."""
+    """Mask one file of a git diff by the rule for its kind of file."""
     path = part.split("\n", 1)[0].rstrip("\r\"")
-    head, hunk, body = part.partition("\n@@ ")
     # The quotes around a script in a .toml file can lie outside the diff.
-    if not hunk or path.lower().endswith(".toml"):
+    if path.lower().endswith(".toml"):
         return part
-    lines = (hunk[1:] + body).split("\n")
-    masked = scrub_file_values("\n".join(line[1:] for line in lines), path).split("\n")
-    return head + "\n" + "\n".join(line[:1] + text for line, text in zip(lines, masked))
+    head, *hunks = re.split(r"(?m)^(?=@@ )", part)
+    return head + "".join(_scrub_hunk(hunk, path) for hunk in hunks)
 
 
 def _scrub_diff(diff):

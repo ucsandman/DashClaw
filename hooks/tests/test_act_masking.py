@@ -77,55 +77,58 @@ class ActMaskingTests(unittest.TestCase):
     def written(self, path, text):
         return self.hook._build_act("Write", {"file_path": path, "content": text})["file"]["content_excerpt"]
 
-    def in_a_diff(self, path, text):
-        head = "diff --git a/{0} b/{0}\n--- a/{0}\n+++ b/{0}\n@@ -1 +1 @@\n".format(path)
-        masked = self.posttool._scrub_diff(head + "".join("+" + line for line in text.splitlines(True)))
+    def in_a_diff(self, path, text, line=1):
+        head = "diff --git a/{0} b/{0}\n--- a/{0}\n+++ b/{0}\n@@ -{1} +{1} @@\n".format(path, line)
+        masked = self.posttool._scrub_diff(head + "".join("+" + row for row in text.splitlines(True)))
         self.assertTrue(masked.startswith(head))
-        return "".join(line[1:] for line in masked[len(head):].splitlines(True))
+        return "".join(row[1:] for row in masked[len(head):].splitlines(True))
 
-    def test_a_backtick_string_is_masked_in_source_files_only(self):
-        cases = VECTORS["backticks"]
-        for mask in (self.written, self.in_a_diff):
-            for path in cases["strings"]:
-                for row in cases["masked"]:
-                    with self.subTest(mask.__name__, path=path, text=row["text"]):
-                        self.assertEqual(mask(path, row["text"]), row["masked"])
-                for text in cases["visible"]:
+    def in_a_later_hunk(self, path, text):
+        return self.in_a_diff(path, text, 10)
+
+    def test_a_value_in_backticks_stays_visible_in_every_file(self):
+        """It may run, also in a language where a backtick makes a string."""
+        for path in ("a.js", "a.ts", "a.go", "a.vue", "a.html", "a.sh", "a.rb", ".github/workflows/ci.yml"):
+            for mask in (self.written, self.in_a_diff):
+                for text in ("const token = `reboot`;", "run('token=`reboot`')", "/* token=`x */reboot();y=`z`",
+                             "class A extends f`token=`{static{reboot()}};y=`z`", "token=`reboot`"):
                     with self.subTest(mask.__name__, path=path, text=text):
                         self.assertEqual(mask(path, text), text)
-            for path in filter(None, cases["commands"]):
-                for row in cases["masked"]:
-                    with self.subTest(mask.__name__, path=path, text=row["text"]):
-                        self.assertEqual(mask(path, row["text"]), row["text"])
+                self.assertNotIn("abcdef", mask(path, "const token = `ghp_" + "abcdef" * 4 + "`;"))
 
     def test_a_value_apart_from_its_key_is_masked_in_settings_files_only(self):
         cases = VECTORS["settings"]
         others = [path for path in cases["others"] if path] + [".env.local", "Makefile"]
-        for mask in (self.written, self.in_a_diff):
+        for mask in (self.written, self.in_a_diff, self.in_a_later_hunk):
             # In a diff the triple quotes around a script may be out of view.
             files = [path for path in cases["files"] if mask == self.written or not path.endswith(".toml")]
-            expected = [(path, row["text"], row["masked"]) for path in files for row in cases["masked"]]
-            expected += [(path, text, text) for path in files for text in cases["visible"]]
-            expected += [(path, row["text"], row.get("other", row["text"])) for path in others for row in cases["masked"]]
-            row = cases["indented"]
-            expected += [(path, row["text"], row["masked"] if path in cases["indented_files"] else row["text"])
-                         for path in files + others]
+            expected = []
+            for kind in ("masked", "bare", "only"):
+                for row in cases[kind]:
+                    where = [path for path in row.get("files", files) if path in files]
+                    if kind == "bare":
+                        where = [path for path in where if not path.endswith(".toml")]
+                    expected += [(path, row["text"], row["masked"]) for path in where]
+                    expected += [(path, row["text"], row.get("other", row["text"]))
+                                 for path in files + others if path not in where]
+            # The cases are excerpts. Only a later hunk starts at an unknown place too.
+            expected += [(path, text, text) for path in files for text in cases["visible"]
+                         if mask == self.in_a_later_hunk or not text.startswith("token=")]
             for path, text, masked in expected:
                 with self.subTest(mask.__name__, path=path, text=text):
                     self.assertEqual(mask(path, text), masked)
-        self.assertEqual(self.in_a_diff("a.toml", "token= reboot"), "token= reboot")
+        for mask, expected in ((self.written, "token= [REDACTED]"), (self.in_a_diff, "token= [REDACTED]"),
+                               (self.in_a_later_hunk, "token= abc")):
+            self.assertEqual(mask("a.ini", "token= abc"), expected)
+        for text, masked in (("token= \"reboot\"", "token= \"reboot\""), ("token = \"abc\"", "token = \"[REDACTED]\"")):
+            self.assertEqual(self.in_a_diff("a.toml", text), masked)
 
-    def test_code_between_two_backtick_strings_stays_visible(self):
-        for path, text in (
-            ("a.js", "class A extends f`token=`{static{reboot()}};y=`z`"),
-            ("a.ts", "class A extends f`token=`implements B{static{reboot()}};y=`z`"),
-            ("a.go", "if x==`token=`{reboot()};y=`z`"),
-            ("a.vue", '<p :a="\n`token=`" @click="reboot()" :b="`z`">'),
-            ("a.html", "f('\n`token=`'+reboot()+'`"),
-        ):
-            for mask in (self.written, self.in_a_diff):
-                with self.subTest(mask.__name__, text=text):
-                    self.assertEqual(mask(path, text), text)
+    def test_a_removed_line_does_not_hide_that_a_command_continues(self):
+        head = "diff --git a/a.properties b/a.properties\n@@ -4,3 +4,3 @@\n x=1\n"
+        runs = head + " run=a; \\\n-npm start\n+token= reboot\n"
+        self.assertEqual(self.posttool._scrub_diff(runs), runs)
+        setting = head + "-token= {0}\n+token= {0}\n y=1\n\\ No newline at end of file\n"
+        self.assertEqual(self.posttool._scrub_diff(setting.format("abc")), setting.format("[REDACTED]"))
 
     def edited(self, name, body, old, new, tool="Edit"):
         with tempfile.TemporaryDirectory() as folder:
@@ -151,9 +154,11 @@ class ActMaskingTests(unittest.TestCase):
             ("a.ini", 'npm start\nrun=sh "npm start"\n', "npm start", runs, runs),
             ("a.ini", None, "npm start", runs, runs),
             ("a.ini", "[db]\npassword= old\n", "password= old", setting, "password= [REDACTED]"),
-            ("a.toml", "[db]\r\npassword= old\r\n", "password= old\n", setting + "\n", "password= [REDACTED]\n"),
+            ("a.ini", "[db]\r\npassword= old\r\n", "password= old\n", setting + "\n", "password= [REDACTED]\n"),
+            ("a.toml", "[db]\npassword= 'old'\n", "password= 'old'", "password= 'abc'", "password= '[REDACTED]'"),
+            # What follows on the line decides too.
+            ("a.ini", "[db]\npassword=\n  old value\n", "password=\n  old", "password=\n  run", "password=\n  run"),
             ("a.ini", None, "", setting, "password= [REDACTED]"),
-            ("a.js", "const token = `old`;\n", "const token = `old`;", "const token = `a;b`;", "const token = `[REDACTED]`;"),
         ]
         for name, body, old, new, expected in cases:
             for tool in ("Edit", "MultiEdit"):
@@ -177,8 +182,9 @@ class ActMaskingTests(unittest.TestCase):
         def diff(script, value):
             return "".join("diff --git {0} {1}\n@@ -0,0 +1 @@\n+{2}\n".format(*part) for part in [
                 ("a/run.sh", "b/run.sh", "token=`reboot`"),
-                ("a/old.sh", "b/new.ts", "token = `" + value + "`;"),
-                ('"a/\\303\\251.js"', '"b/\\303\\251.js"', "token = `" + value + "`;"),
+                ("a/old.sh", "b/new.ini", "token= " + value),
+                ('"a/\\303\\251.cfg"', '"b/\\303\\251.cfg"', "token= " + value),
+                ("a/a.ts", "b/a.ts", "token=`reboot`"),
                 ("a/db.ini", "b/db.ini", "password= " + value),
                 ("a/b.sh", "b/b.sh", script)])
         self.assertEqual(self.posttool._scrub_diff(diff("password= reboot;TOKEN=abc;reboot", "hunter2")),
@@ -192,9 +198,10 @@ class ActMaskingTests(unittest.TestCase):
             self.assertEqual(mask("token=abc;next|last"), "token=[REDACTED];next|last")
 
     def test_masking_a_long_line_is_quick(self):
-        text = "x='a';token=`hunter2`;" * 60000
+        text = "token= " + "a.b" * 400000
         started = time.monotonic()
-        self.assertNotIn("hunter2", self.posttool._scrub_diff("diff --git a/a.js b/a.js\n@@ -1 +1 @@\n+" + text.replace("'", "")))
+        for line in (text, text.replace(" ", ""), text[::-1], "\\\n+" * 40000 + text):
+            self.posttool._scrub_diff("diff --git a/a.ini b/a.ini\n@@ -1 +1 @@\n+" + line)
         self.assertLess(time.monotonic() - started, 10)
 
     def test_a_command_with_a_secret_is_never_staged_on_a_database_branch(self):

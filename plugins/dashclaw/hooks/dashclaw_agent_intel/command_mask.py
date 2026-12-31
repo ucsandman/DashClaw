@@ -89,79 +89,66 @@ def scrub_quoted_values(text):
     return "".join(out) + text[last:]
 
 
-# In these languages a backtick opens a plain string. In shell, Ruby, PHP, Perl, a
-# Makefile or a CI file it runs a command, so any other file keeps it visible.
-_BACKTICK_STRING_FILE_PATTERN = re.compile(r"\.(?:[cm]?[jt]sx?|go|vue|svelte|astro|html?)\Z", re.IGNORECASE)
-# After a closing backtick comes an operator, a bracket, a quote, a space or a keyword. Such
-# a value is code between two strings and stays visible, as does one with `${`.
-_SCRUB_BACKTICK_PATTERN = re.compile(
-    r"((?:password|token|secret)[ \t]*=[ \t]*)`(?!(?:as|in|instanceof|satisfies|implements)\b|[-\s()\[\]{},;.?:&|=<>+*/%^!\"'])"
-    r"(?:[^`\\$\r\n]|\\(?![`\r\n])|\$(?!\{))+`", re.IGNORECASE)
-
-
-def _scrub_backtick_values(text):
-    """Mask backtick strings in source code. In `run('token=...')` the backtick
-    belongs to a shell command, so nothing is masked after a quote on the same line.
-    SDK parity: sdk-python/dashclaw/client.py _scrub_backtick_values."""
-    lines, continued = [], False
-    for line in text.split("\n"):
-        skip, continued = continued, line.endswith(("\\", "\\\r"))
-        if not skip:
-            quote = re.search("[\"']", line)
-            line = _SCRUB_BACKTICK_PATTERN.sub(
-                lambda m, end=quote.start() if quote else len(line):
-                m.group(1) + "`[REDACTED]`" if m.start() < end else m.group(0), line)
-        lines.append(line)
-    return "\n".join(lines)
-
-
 # In a settings file `password= x` is a setting, while a shell runs x. A shell can
 # source .env and .conf files, so those keep the rule for other text.
 _SETTINGS_FILE_PATTERN = re.compile(r"\.(ini|cfg|properties|toml)\Z", re.IGNORECASE)
 _SCRUB_SETTING_PATTERN = re.compile(
-    r"(?<![^\n])(?<!\\\n)(?<!\\\r\n)([ \t]*)([a-z0-9_.:/-]*(?:password|token|secret)[ \t]*="
-    r"(?:[ \t]*\\?\r?\n[ \t]+(?![\[#]|[a-z0-9_.:/-]+[ \t]*=[ \t]*[^\s=])|[ \t]+))"
-    r"(?:(?!\$\(|`|>)[^\s&\"';|]+|\"(?!\$)(?:[^\"\\`$\r\n]|\\(?![\"`$\r\n])|\$(?![({]))+\"|'[^'\r\n]+')",
+    r"(?<![^\n])(?<!\\\n)(?<!\\\r\n)([ \t]*)([a-z0-9_./-]*(?:password|token|secret)[ \t]*=)"
+    r"(?:([ \t]+)((?!\$\(|`|>)(?:[^\s&\"';|\\]|\\(?!\r?\n|\Z))+"
+    r"|\"(?!\$)(?:[^\"\\`$\r\n]|\\(?![\"`$\r\n])|\$(?![({]))+\"|'[^'\r\n]+')"
+    r"|([ \t]*(\\?)\r?\n[ \t]+)(?![a-z0-9_./-]+[ \t]*=[ \t]*[^\s=])[a-z0-9_.+/=~-]+(?=[ \t]*(?:\r?\n|\Z)))",
     re.IGNORECASE)
-
-
-# An edit that lands in more places than this is not looked up place by place.
-_MAX_EDIT_PLACES = 50
 
 
 def _scrub_settings(text, path):
     """Mask `password= x`, and a value on the next line, in a settings file. Only a
     setting that starts its line counts: `command=sh -c "token= reboot"` runs
     something, and so may an indented line of an .ini or .cfg value or a line of a
-    triple quoted string. SDK parity: sdk-python/dashclaw/client.py _scrub_settings."""
+    triple quoted string. An excerpt may start in the middle of a line, so its start
+    does not count, and TOML has no bare text, so there a bare word is no setting.
+    Only .ini and .cfg carry a value over to the next line without a backslash.
+    SDK parity: sdk-python/dashclaw/client.py _scrub_settings."""
     file_type = _SETTINGS_FILE_PATTERN.search(path)
     if not file_type or '"""' in text or "'''" in text:
         return text
-    indent_is_value = file_type.group(1).lower() in ("ini", "cfg")
+    kind = file_type.group(1).lower()
+    is_ini = kind in ("ini", "cfg")
 
     def mask(match):
-        if match.group(1) and indent_is_value:
+        indent, key, space, value, next_line, backslash = match.groups()
+        if match.start() == 0 or (is_ini and indent):
             return match.group(0)
-        quote = match.group(0)[-1] if match.group(0)[-1] in "\"'" else ""
-        return f"{match.group(1)}{match.group(2)}{quote}[REDACTED]{quote}"
+        if next_line:
+            carried = kind != "toml" and (is_ini or backslash)
+            return f"{indent}{key}{next_line}[REDACTED]" if carried else match.group(0)
+        quote = value[0] if value[0] in "\"'" else ""
+        if kind == "toml" and not quote:
+            return match.group(0)
+        return f"{indent}{key}{space}{quote}[REDACTED]{quote}"
 
     return _SCRUB_SETTING_PATTERN.sub(mask, text)
 
 
-def scrub_file_values(text, path, before=""):
-    """Mask the secret values that only the kind of file tells apart from a command.
-    `before` is what stands in front of the text in its file: `token= reboot` is a
-    setting at the start of a line and a command inside `command=sh -c "..."`."""
-    if '"""' in before or "'''" in before:
-        before = '"""\n' + before[before.rfind("\n") + 1:]
-    else:
-        last = before.rfind("\n")
-        continued = before[:max(last, 0)].endswith("\\")
-        before = ("\\\n" if continued else "") + before[last + 1:]
-    masked = _scrub_settings(before + text, path)
-    if _BACKTICK_STRING_FILE_PATTERN.search(path):
-        masked = _scrub_backtick_values(masked)
-    return masked[len(before):] if masked.startswith(before) else text
+# An edit that lands in more places than this is not looked up place by place.
+_MAX_EDIT_PLACES = 50
+
+
+def scrub_file_values(text, path, before="", after=""):
+    """Mask the setting values in a settings file. Any other text comes back as it is.
+    `before` and `after` are what stands around the text in its file: `token= reboot`
+    is a setting at the start of a line and a command inside `command=sh -c "..."`.
+    `before` is None when it is not known, and then the start is left alone."""
+    around = (before or "") + "\n" + after
+    if '"""' in around or "'''" in around:
+        return text
+    lead, rest = "", after.split("\n", 1)[0]
+    if before is not None:
+        above, _, line = before.rpartition("\n")
+        lead = ("\\" if above.endswith("\\") else "") + "\n" + line
+    masked = _scrub_settings(lead + text + rest, path)
+    if not (masked.startswith(lead) and masked.endswith(rest)):
+        return text
+    return masked[len(lead):len(masked) - len(rest)]
 
 
 def scrub_edit_values(edits, path, original):
@@ -174,7 +161,7 @@ def scrub_edit_values(edits, path, original):
         parts = original.split(old) if original and old else []
         if original == "" and not old:
             parts = ["", ""]
-        found = {scrub_file_values(new, path, new.join(parts[:i])) for i in range(1, len(parts))} \
+        found = {scrub_file_values(new, path, new.join(parts[:i]), new.join(parts[i:])) for i in range(1, len(parts))} \
             if len(parts) <= _MAX_EDIT_PLACES else set()
         out.append(found.pop() if len(found) == 1 else new)
         original = new.join(parts) if parts else None
