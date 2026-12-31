@@ -47,10 +47,23 @@ const SCHEMA = 'schema/schema.js';
 const DECISIONS_PAGE = 'app/decisions/page.tsx';
 const CLAUDE_INSTALL = 'cli/lib/claude/install.js';
 const CODEX_INSTALL = 'cli/lib/codex/install.js';
+const SETTINGS = 'hooks/dashclaw_agent_intel/settings_files.py';
+const HERMES_PRETOOL = '.hermes/hooks/dashclaw_pretool_hermes.py';
+const OPENCLAW_MANIFEST = 'packages/openclaw-plugin/openclaw.plugin.json';
 
 const guardInput = (name, limit) => js(VALIDATE, 'GUARD_INPUT_SCHEMA', at(name, at(limit)));
 /** The choices of a regex written as ^(one|two)$. */
 const choices = ({ source }) => source.slice(2, -2).split('|');
+/** A Python or CLI default in seconds next to a JavaScript default in milliseconds. */
+const seconds = (ms) => [String(ms / 1000)];
+/** The timeout that a file gives the host for one hook script. */
+const hookTimeout = (file, script = 'dashclaw_pretool(?:_hermes)?') => text(file, new RegExp(`${script}\\.py[^}]*?timeout"?: (\\d+)`));
+/** A default of a method that waits, in both SDKs. */
+const sdkWait = (node, python, before = 'timeout=') => [
+  js(JS_SDK, new RegExp(`async ${node}\\(\\w+, \\{ ${before.replaceAll('=', ' = ')}`), seconds),
+  py(PY_SDK, new RegExp(`def ${python}\\(self, \\w+, ${before}`)),
+];
+const PAUSE = 'timeout=\\d+, interval=';
 const devices = ({ source }) => source.match(/[a-z]{2,}(?=\\d|\[a-z\])/g);
 const scrubTable = (file, pairs, keyValue) => together(py(file, pairs, scrubSteps), py(file, keyValue, lastScrubStep(5)));
 /** The last part of a purchase URL. The hook matches whole URLs and the server matches paths. */
@@ -289,12 +302,67 @@ const PAIRS = [
     js('app/api/actions/route.ts', name), js('app/api/actions/[actionId]/route.ts', name),
   ] })),
 
+  // Defaults. The Node SDK counts in milliseconds and the Python SDK in seconds.
+  { holds: 'how long an approval may take', sides: [
+    ...sdkWait('waitForApproval', 'wait_for_approval'),
+    js(APPROVALS, 'DEFAULT_APPROVAL_WAIT_SECONDS'),
+    text(JS_SDK, /approval_wait_seconds: (\d+)/),
+    text(PY_SDK, /"approval_wait_seconds": (\d+)/),
+    text(MCP_TOOLS, /input\.approval_wait_seconds : (\d+)/),
+    text(MCP_TOOLS, /input\.timeout_seconds \?\? (\d+)/),
+    text(MCP_TOOLS, /timeout_seconds: \{[^}]*\(default (\d+)\)/),
+  ] },
+  { holds: 'how often a waiting SDK asks for the approval', sides: sdkWait('waitForApproval', 'wait_for_approval', PAUSE) },
+  { holds: 'how often the MCP server asks for the approval', sides: [
+    text(MCP_TOOLS, /input\.poll_interval_seconds \?\? (\d+)/), text(MCP_TOOLS, /poll_interval_seconds: \{[^}]*\(default (\d+)\)/),
+  ] },
+  { holds: 'how long a plan review may take', sides: sdkWait('waitForPlanReview', 'wait_for_plan_review') },
+  { holds: 'how often a waiting SDK asks for the plan review', sides: sdkWait('waitForPlanReview', 'wait_for_plan_review', PAUSE) },
+  { holds: 'how long a pairing may take', sides: [
+    ...sdkWait('waitForPairing', 'wait_for_pairing'), js(MCP_TOOLS, /const deadline = Date\.now\(\) \+ /, seconds),
+  ] },
+  { holds: 'how often a waiting client asks for the pairing', sides: [
+    ...sdkWait('waitForPairing', 'wait_for_pairing', PAUSE), text(MCP_TOOLS, /setTimeout\(r, (\d+)\)/, seconds),
+  ] },
+  { holds: 'the pairing algorithm', sides: [
+    text(JS_SDK, /algorithm = '([^']+)'/), text(PY_SDK, /algorithm="([^"]+)"/), text(MCP_TOOLS, /algorithm: '([^']+)'/),
+  ] },
+  { holds: 'the time limit of one SDK request', sides: [js(JS_SDK, /this\.timeoutMs = timeoutMs \|\| /, seconds), py(PY_SDK, /urllib\.request\.urlopen\(req, timeout=(?=\d)/)] },
+  { holds: 'how many pending approvals the SDKs list', sides: [
+    text(JS_SDK, /getPendingApprovals\(limit = (\d+, offset) = (\d+)/, (list) => list), text(PY_SDK, /def get_pending_approvals\(self, limit=(\d+, offset)=(\d+)/, (list) => list),
+  ] },
+  { holds: 'the contained actions the SDKs list', sides: [
+    text(JS_SDK, /const \{ status = '(\w+)', limit \} = opts/), text(PY_SDK, /def list_contained\(self, status="(\w+)"/),
+  ] },
+  { holds: 'the time after which the same goal is a new action, in milliseconds', sides: [
+    text(JS_SDK, /ts_bucket: Math\.floor\(Date\.now\(\) \/ (\d+)\)/),
+    text(PY_SDK, /"ts_bucket": int\(time\.time\(\) \/\/ (\d+)\)/, ([s]) => [String(s * 1000)]),
+    js(MCP_TOOLS, /return Math\.floor\(Date\.now\(\) \/ /),
+  ] },
+  ...['approvalWaitMs', 'riskScoreDefault'].map((name) => ({ holds: `the default of ${name} in the OpenClaw plugin`, sides: [
+    js(OPENCLAW, new RegExp(`numberFromConfig\\(cfg\\.${name}, `)),
+    text(OPENCLAW_MANIFEST, new RegExp(`"${name}": \\{[^}]*?"default": (\\d+)`)),
+    text('packages/openclaw-plugin/README.md', new RegExp(`\`${name}\` \\| number \\| \`(\\d+)\``)),
+  ] })),
+  { holds: 'the name of the timeout in a Codex hook', sides: [
+    text(CODEX_INSTALL, /'(timeout\w*) = \d+'/),
+    text('app/guides/codex/page.tsx', /\n(timeout\w*) = \d+/),
+  ] },
+  { holds: 'settings of the MCP server that its registry entry shows', sides: [
+    text('mcp-server/src/server.ts', /process\.env\.(DASHCLAW_\w+)/), text('mcp-server/server.json', /"name": "(DASHCLAW_\w+)"/),
+  ] },
+  { holds: 'settings the MCP server cannot work without', sides: [
+    text('mcp-server/src/dashclaw/client.ts', /"(DASHCLAW_\w+) is required/), text('mcp-server/server.json', /"isRequired": true[^}]*"name": "(\w+)"/),
+  ] },
+
   // Text one side writes and another side looks for.
   { holds: 'the mark of a denied approval', sides: [
     text(APPROVALS, /(\[HITL Decision: )\$\{decisionUpper\}( by )/, ([before, after]) => [`${before}DENY${after}`]),
     text(APPROVALS, /(\[HITL Decision: )' \|\| \$\{decision\.toUpperCase\(\)\} \|\| '( by )/, ([before, after]) => [`${before}DENY${after}`]),
     text('app/lib/repositories/loosening.repository.ts', /reasoning LIKE '%([^%]+)%'/, ([mark]) => [`${mark} by `]),
     text('app/lib/repositories/policy-tuning.repository.ts', /reasoning LIKE '%([^%]+)%'/, ([mark]) => [`${mark} by `]),
+    text('scripts/mine-calibration-candidates.mjs', /reasoning LIKE '%([^%]+)%'/, ([mark]) => [`${mark} by `]),
+    text('scripts/lib/fleet-replay.mjs', /\.includes\('(\[HITL[^']+)'\)/, ([mark]) => [`${mark} by `]),
     py(PRETOOL, '_HITL_DENY_MARKER'),
     py(PY_SDK, '_HITL_DENY_MARKER'),
     ...[JS_SDK, MCP_TOOLS, OPENCLAW].map((file) => js(file, 'HITL_DENY_MARKER')),
@@ -341,6 +409,54 @@ const PAIRS = [
   { holds: 'how an instance becomes part of a file name', sides: [PRETOOL, POSTTOOL, STOP].map((file) => (
     text(file, /_INSTANCE_STATE_SUFFIX = ([^\n]+)/, members)
   )) },
+  // A script that waits for a word, or that hides it, does nothing once the other side says it differently.
+  { holds: 'what the hook says when the guard is down', sides: [
+    text(PRETOOL, /state = "(unreachable|unavailable)/), text(PROBE, /"(\w+)" in held\[1\]\["stderr"\]/),
+  ] },
+  { holds: 'how the hook marks a call it only observes', sides: [text(PRETOOL, /log\("\[DashClaw\] (\[\w+\]) /), text(PROBE, /"(\[\w+\])" in r\["stderr"\]/)] },
+  { holds: 'hook log tags', sides: [
+    together(text(POSTTOOL, /_log(?:_always)?\("(\w+)"/), text(STOP, /_log_hook_error\("(\w+) "/)),
+    partOf(text('scripts/diagnose-hooks.mjs', /e\.tag === '(\w+)'/)),
+  ] },
+  { holds: 'secrets the setup prints, which the up smoke test takes out of its log', sides: [
+    together(text('cli/lib/up/index.js', /Dashboard (admin password): \$\{/), text('cli/lib/up/index.js', /\/(login\?ott=)\$\{/), text('scripts/setup.mjs', /`(oc_live_)\$\{/)),
+    text('.github/workflows/up-smoke.yml', /grep -viE '([^']+)' up\.log/, ([group]) => group.replace('\\', '').split('|')),
+  ] },
+  { holds: 'the start of a refused bot check', sides: [
+    text('app/api/hosted/workspaces/route.ts', /error: `(\w+) verification failed/),
+    text('scripts/live-canary.mjs', /text\.toLowerCase\(\)\.includes\('(\w+)'\)/),
+    text('scripts/smoke-hosted.mjs', /status === 400 && \/(\w+)\/i/),
+  ] },
+  { holds: 'the part of a refused MCP call that names where to sign in', sides: [
+    text('middleware.js', /`Bearer (\w+)="/), text('scripts/live-canary.mjs', /challenge\.includes\('(\w+)'\)/),
+  ] },
+  { holds: 'the link to a hosted trial', sides: [
+    js('app/components/HostedTrialCTA.tsx', 'PUBLIC_HOSTED_TRIAL_URL'), text('scripts/live-canary.mjs', /text\.includes\('([^']+\/[^']+)'\)/, ([link]) => [`https://${link}`]),
+  ] },
+  { holds: 'the place of the live demo on the home page', sides: [
+    text('app/components/LiveDemo.tsx', /<section\s+id="([\w-]+)"/),
+    text('middleware.demo.js', /'\/#([\w-]+)'/),
+    text('scripts/live-canary.mjs', /loc\.includes\('#([\w-]+)'\)/),
+  ] },
+  { holds: 'the id of the first action card, which the policy smoke test must not find', sides: [
+    text('app/connect/FirstGovernedActionCard.jsx', /\sid="([\w-]+)"/), text('scripts/policy-smoke.mjs', /!html\.includes\('id="([\w-]+)"'\)/),
+  ] },
+  { holds: 'the address of a closed trial, which the policy smoke test must not find', sides: [
+    text('middleware.js', /'\/connect\?(\w+=\w+)'/), text('scripts/policy-smoke.mjs', /!loc\.includes\('(\w+=\w+)'\)/),
+  ] },
+  { holds: 'the page that the demo opens', sides: [
+    text('scripts/demo-agent.mjs', /\$\{BASE_URL\}\/(\w+)\/\$\{recordedId\}/), text('scripts/demo-entrypoint.mjs', /agentOutput\.match\(\/\\\/(\w+)\\\//),
+  ] },
+  { holds: 'the name of the catastrophe floor in a reason', sides: [
+    text(POLICY, /reason: `(Catastrophe floor):/, ([name]) => [name.toLowerCase()]), text('scripts/catastrophe-floor-probe.mjs', /data\.reason\?\.toLowerCase\(\)\.includes\('([^']+)'\)/),
+  ] },
+  { holds: 'policies of a new install that the Windows drill looks for', sides: [
+    text('app/lib/guardrails/packs/catastrophe-only/policies.yml', /description: "Catastrophe Pack \S ([^"]+)"/),
+    partOf(text('scripts/drills/windows-sandbox/drill.ps1', /'((?:Hold|Rate-Limit) [^']+)'/)),
+  ] },
+  { holds: 'what derive says when it keeps an old build', sides: [
+    text('scripts/release/steps/ts-lib.mjs', /ctx\.log\(`([^,`]+),/), text('cli/lib/local-doctor.js', /\/(typescript [^/]+)\/\.test/),
+  ] },
   { holds: 'plan review end states', sides: [py(PY_SDK, '_PLAN_REVIEW_TERMINAL_STATUSES'), js(JS_SDK, 'PLAN_REVIEW_TERMINAL_STATUSES')] },
   { holds: 'fields the guard call can record by itself', sides: [py(PY_SDK, 'record_fields'), js(JS_SDK, 'recordFields')] },
   { holds: 'host names that may use plain http', sides: [
@@ -481,6 +597,45 @@ for (const { holds, sides: [reference, ...others] } of PAIRS) {
     }
   });
 }
+
+/**
+ * A limit, in seconds, that has to leave time for every wait it covers. If it is
+ * shorter, the host ends the hook first and nobody can still approve the call.
+ */
+const LIMITS = [
+  { covers: 'the longest approval wait of a project, and one request', waits: [py(SETTINGS, '_LONGEST_APPROVAL_WAIT'), py(SETTINGS, '_LONGEST_REQUEST')], limits: [
+    hookTimeout('hooks/settings.json'),
+    hookTimeout('plugins/dashclaw/hooks/hooks.json'),
+    hookTimeout('scripts/install-hooks.mjs'),
+    hookTimeout(CLAUDE_INSTALL),
+    hookTimeout('app/guides/claude-code/page.tsx'),
+    hookTimeout('.claude/skills/dashclaw-agent/setup-dashclaw/SKILL.md'),
+    text(CODEX_INSTALL, /'timeout = (\d+)'/),
+  ] },
+  { covers: 'the default approval wait', waits: [py(PRETOOL, /"DASHCLAW_APPROVAL_TIMEOUT", /)], limits: [py(SETTINGS, '_LONGEST_APPROVAL_WAIT')] },
+  { covers: 'the approval wait that the CLI writes', waits: [text(CLAUDE_INSTALL, /approvalTimeout (?:=|\?\?) (\d+)/)], limits: [py(SETTINGS, '_LONGEST_APPROVAL_WAIT')] },
+  { covers: 'the guard call and the default approval wait', waits: [py(PRETOOL, /"DASHCLAW_GUARD_TIMEOUT", /), py(PRETOOL, /"DASHCLAW_APPROVAL_TIMEOUT", /)], limits: [
+    py(HERMES_PRETOOL, 'DELEGATE_TIMEOUT_SECONDS'),
+  ] },
+  { covers: 'the Hermes adapter, which has to answer first', waits: [py(HERMES_PRETOOL, 'DELEGATE_TIMEOUT_SECONDS')], limits: [
+    hookTimeout('plugins/dashclaw/.hermes-plugin/hermes_config_snippet.yaml'), hookTimeout('app/guides/hermes/page.tsx'),
+  ] },
+  { covers: 'the Hermes adapter after a call', waits: [text('.hermes/hooks/dashclaw_posttool_hermes.py', /"DASHCLAW_POSTTOOL_TIMEOUT"\) or "(\d+)"/)], limits: [
+    hookTimeout('plugins/dashclaw/.hermes-plugin/hermes_config_snippet.yaml', 'dashclaw_posttool_hermes'), hookTimeout('app/guides/hermes/page.tsx', 'dashclaw_posttool_hermes'),
+  ] },
+  { covers: 'the approval wait of the OpenClaw plugin, and the read of the note', waits: [
+    js(OPENCLAW, /numberFromConfig\(cfg\.approvalWaitMs, /, seconds), js(OPENCLAW, 'DENY_NOTE_FETCH_MS', seconds),
+  ], limits: [text(OPENCLAW_MANIFEST, /kills calls at ~(\d+)s/)] },
+];
+
+describe.each(LIMITS)('there is time for $covers', ({ waits, limits }) => {
+  it.each(limits.map((limit) => [limit.file, limit]))('in %s', (_file, limit) => {
+    const needed = waits.reduce((sum, wait) => sum + Math.max(...read(wait)), 0);
+    expect(Math.min(...read(limit))).toBeGreaterThan(needed);
+    // Milliseconds by mistake: a timer cannot count that far, so the host ends the hook at once.
+    expect(Math.max(...read(limit)) * 1000).toBeLessThan(2 ** 31);
+  });
+});
 
 describe('a scan that finds nothing fails', () => {
   it.each([

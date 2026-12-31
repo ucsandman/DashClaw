@@ -43,6 +43,16 @@ describe('typed versions in markdown', () => {
     ['releases up to today', 'Releases up to 5.40.4 are supported.'],
     ['a marker without a reason', 'Protocol 1.4.2 <!-- typed-number-ok: -->'],
     ['the allow comment, which only code may use', 'Release 5.40.4 <!-- version-hardcode-allowed -->'],
+    ['our number after a foreign one', 'Works with Foo 3.23.8 and the CLI 0.14.0.'],
+    ['a unit that is moved', 'Upgrade the CLI to 0.15.2.'],
+    ['our plugin for another product', 'The Claude Code plugin 3.7.0 wires the hooks.'],
+    ['an adjective in front', 'Verified with the published version 3.2.0.'],
+    ['a number like ours behind a word nobody knows', 'Harnesses carry 5.45.0.'],
+    ['a short number like ours', "What's new in v5.46"],
+    ['a kind of our SDK', 'Python SDK 5.45.0'],
+    ['our API', 'The server speaks API version 5.45.0.'],
+    ['our own release page', 'https://github.com/ucsandman/DashClaw/releases/tag/v4.72.1'],
+    ['what a command prints', '`dashclaw --version` prints 0.14.0'],
   ])('flags %s', (_, text) => {
     expect(scan('sdk/README.md', text)).toEqual(['literal']);
   });
@@ -75,6 +85,13 @@ describe('typed versions in markdown', () => {
     ['a container tool', 'You need Docker 27.3.1 and Docker Compose v2.29.7.'],
     ['an image tag', 'Built on `node:20.11.1`.'],
     ['a third party package by name', 'The server uses zod 3.23.8 and `some-package` 1.4.2.'],
+    ['a library nobody listed', 'Foo 3.23.8 has the same bug, foo 3.24.0 and 3.24.1 do not.'],
+    ['an upgrade of a library', 'We upgraded foo to 1.2.3 and bumped drizzle-orm from 0.44.1 to 0.45.2.'],
+    ['an SDK and a CLI of others', 'The OpenAI SDK 4.56.0 and the Stripe CLI 1.21.0 do the same.'],
+    ['a flag of another tool', 'helm install vault hashicorp/vault --version 0.28.1'],
+    ['a page of another project', 'See https://github.com/foo/bar/releases/tag/v1.4.2.'],
+    ['a major we have not reached', 'Runs on Kafka (7.6.1).'],
+    ['the version of an API specification', 'An OpenAPI 3.1.0 document, checked with JSON Schema. The MCP spec 1.2.0 names it.'],
     ['a reason on the line', 'Protocol 1.4.2 <!-- typed-number-ok: the protocol, not our release -->'],
     ['a reason on the line above', '<!-- typed-number-ok: the protocol, not our release -->\nProtocol 1.4.2 is spoken.'],
     ['a dynamic badge', '![npm](https://img.shields.io/npm/v/dashclaw)'],
@@ -116,6 +133,18 @@ describe('typed versions in code', () => {
     ['a template', 'const t = `platform 5.40.4 on ${host}`;'],
     ['a comparison', "if (version === '5.40.4') return;"],
     ['a comment', '// The SDK is at 5.40.4'],
+    ['a returned value', "return '3.7.0';"],
+    ['x.y in a field', "const card = { name, version: '5.40' };"],
+    ['x.y in a constant', "export const SDK_VERSION: string = '5.4';"],
+    ['x.y as a fallback', "const version = process.env.X_VERSION || '3.2';"],
+    ['x.y in a comparison', "if (health.version === '5.40') return;"],
+    ['x.y in a prop', "<Footer version={'5.40'} />"],
+    ['x.y from a function', "const cliVersion = () => '0.14';"],
+    ['x.y in a header', "res.setHeader('X-DashClaw-Version', '5.40');"],
+    ['x.y that a method returns', "version() {\n  return '5.40';\n}"],
+    ['x.y in Python', '__version__ = "5.40"'],
+    ['x.y as a Python fallback', 'version = os.environ.get("V") or "5.40"'],
+    ['x.y in a typed Python field', 'VERSION: str = "5.40"'],
   ])('flags %s', (_, text) => {
     expect(scan('app/page.tsx', text)).toEqual(['literal']);
   });
@@ -125,6 +154,14 @@ describe('typed versions in code', () => {
     ['an IP address', "const hosts = ['127.0.0.1', '10.0.0.8'];"],
     ['a marked line', "const ENGINE = '0.1.0'; // version-hardcode-allowed"],
     ['a spec section', '// OAuth 2.1 §4.1.3: the code is bound to the client.'],
+    ['a section by name', '// RFC 9110 section 5.6.2 and HTML spec 4.10.5: a token may not be empty.'],
+    ['sections of a standard', '// See RFC 7519 sections 4.1.1 and 4.1.4, and WCAG 2.1.1.'],
+    ['a library in a comment', '// Works around a bug in undici 5.28.4.'],
+    ['the version of a specification', "const doc = { openapi: '3.1.0', info };"],
+    ['a protocol, a schema and an API', "const a = { protocolVersion: '1.0', schema_version: '2.1' }; const API_VERSION = '2.0';"],
+    ['a runtime', 'python_version = "3.12"'],
+    ['an XML declaration and an SVG', '`<?xml version="1.0"?><svg version="1.1">`'],
+    ['a word that only sounds like it', "const conversion = '1.25';"],
     ['a wrapped comment', ' * a hold that was fixed in\n * v4.72.1 for good'],
     ['decimals', 'const scale = [0.5, 1.25, 12.5];'],
   ])('accepts %s', (_, text) => {
@@ -142,6 +179,33 @@ describe('typed versions in code', () => {
   });
 });
 
+describe('versions read from a manifest', () => {
+  const show = '\nexport const V = () => <b>{pkg.version}</b>;';
+  it.each([
+    ['app/page.tsx', `import pkg from '../package.json';${show}`],
+    ['app/page.tsx', `import pkg from '@/plugins/dashclaw/.claude-plugin/plugin.json' with { type: 'json' };${show}`],
+    ['app/api/a/route.ts', "const v = process.env.V || require('../../../package.json').version;"],
+    ['app/lib/a.ts', "const { version } = JSON.parse(readFileSync(join(process.cwd(), 'mcp-server/server.json'), 'utf8'));"],
+    ['app/lib/a.ts', "const file = 'sdk-python/pyproject.toml';\nconst version = /version = (.*)/.exec(readFileSync(file, 'utf8'))[1];"],
+    ['app/lib/a.ts', 'const v = process.env.npm_package_version;'],
+    ['next.config.js', "const { version } = require('./package.json');"],
+    ['cli/lib/a.js', "const { version } = require('../../package.json');"],
+    ['mcp-server/src/a.ts', "const { version } = require('../../sdk/package.json');"],
+  ])('flags %s: %j', (file, text) => {
+    expect(scan(file, text)).toEqual(['manifest']);
+  });
+
+  it.each([
+    ['cli/lib/version.js', "const { version } = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));"],
+    ['mcp-server/src/a.ts', "const { version } = require('../package.json');"],
+    ['packages/x/src/a.ts', "import { version } from '../package.json';"],
+    ['app/a.tsx', '<Card version={v} manifest="plugins/dashclaw/.claude-plugin/plugin.json" />'],
+    ['app/lib/a.ts', "const config = JSON.parse(readFileSync('openclaw.plugin.json', 'utf8')).plugins;"],
+  ])('accepts %s: %j', (file, text) => {
+    expect(scan(file, text)).toEqual([]);
+  });
+});
+
 describe('files that are neither docs nor source', () => {
   it.each([
     ['install-mac.sh', 'echo "DashClaw 5.40.4"', 'literal'],
@@ -150,6 +214,9 @@ describe('files that are neither docs nor source', () => {
     ['Dockerfile', 'RUN npm i -g dashclaw@5.40.4', 'pin'],
     ['examples/a/requirements.txt', 'dashclaw==5.40.4', 'pin'],
     ['public/embed.html', '<p>DashClaw 5.40.4</p>', 'literal'],
+    ['public/a.svg', '<svg><text>DashClaw <tspan>v5.40.4</tspan></text></svg>', 'literal'],
+    ['media/a.svg', '<svg><text>version</text><text\n  x="3">5.40</text></svg>', 'literal'],
+    ['install-mac.sh', 'DASHCLAW_VERSION="5.40"', 'literal'],
     ['app/page.tsx', '<code>npm i dashclaw<b>@5.40.4</b></code>', 'pin'],
     ['app/page.tsx', '<code>pip install dashclaw{"=="}5.40.4</code>', 'pin'],
     ['glama.json', '{\n  "name": "dashclaw",\n  "version": "5.40.4"\n}', 'field'],
@@ -166,6 +233,7 @@ describe('files that are neither docs nor source', () => {
     ['examples/a/requirements.txt', 'dashclaw>=4.8.0\ncrewai==1.11.0'],
     ['Dockerfile', 'FROM node:20.11.1-alpine'],
     ['openapi.yaml', 'info:\n  title: x'],
+    ['public/a.svg', '<svg version="1.1" viewBox="0 0 28.5.1 5.40"><path\n  d="M12 .297C5.373.297 0 5.67 0 12.297s.13-1.43.35-2.09"/><text x="1.2.3">Dash</text></svg>'],
   ])('accepts %s: %j', (file, text) => {
     expect(scan(file, text)).toEqual([]);
   });

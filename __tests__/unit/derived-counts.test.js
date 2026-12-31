@@ -87,6 +87,23 @@ describe('findCounts', () => {
     'You can call 41 tools over MCP.',
     'The downloads page lists 41 tools.',
     'across 6 groups',
+    'DashClaw has five tools.',
+    'The server gives your agent seven tools.',
+    'There are nine routes.',
+    'Seven MCP tools let an agent ask for approval.',
+    'When all ten tools are on, nothing slips through.',
+    '## 9 tools',
+    'Nine tools, one server',
+    'Work orders: 8 methods (create, list, close)',
+    '17 tools plus 3 read-only resources',
+    'four of 17 tools',
+    'dashclaw_guard and 16 other tools',
+    'If you connect it, your agent sees 17 tools.',
+    'A team that installs DashClaw gets 17 tools.',
+    'The sample app calls all 17 MCP tools.',
+    'Your server has 140 routes.',
+    'Your DashClaw project has 140 routes.',
+    'Codex sees 17 DashClaw tools.',
   ])('catches %j', (text) => {
     expect(findCounts(text)).not.toEqual([]);
   });
@@ -120,6 +137,17 @@ describe('findCounts', () => {
     '1. Open the tools\n2. Pick a route\n3. Read the resources',
     'timeout: 60\n\npost_tool_call: true',
     '| Tools | 80% |',
+    'We compared it with three other governance tools.',
+    'If two policy types match, the stricter one wins.',
+    'When two routes answer the same path, the first one is used.',
+    'The sample app has three routes.',
+    'An example store with 12 routes shows the pattern.',
+    'Picture a team with 40 endpoints behind a proxy.',
+    'Your API has 25 endpoints and one of them deletes data.',
+    'It maps five Windsurf tools and three Gemini CLI tools.',
+    'We moved two endpoints behind the admin check.',
+    'Pick two or three tools to start with.',
+    'These two methods return the same shape.',
   ])('accepts %j', (text) => {
     expect(findCounts(text)).toEqual([]);
   });
@@ -168,7 +196,7 @@ describe('findHandKeptCounts', () => {
       const read = [
         '.claude-plugin/marketplace.json', 'README.md', 'app/page.tsx', 'docs/a-new-guide.md', 'examples/demo/main.py',
         'glama.json', 'hooks/a.py', 'install-mac.sh', 'mcp-server/server.json', 'plugins/dashclaw/.hermes-plugin/plugin.yaml',
-        'plugins/dashclaw/skills/dashclaw-governance/SKILL.md', 'public/embed.html', 'sdk-python/pyproject.toml', 'sdk/README.md',
+        'plugins/dashclaw/skills/dashclaw-governance/SKILL.md', 'public/a.svg', 'public/embed.html', 'sdk-python/pyproject.toml', 'sdk/README.md',
       ];
       for (const file of read) put(file, file.endsWith('.tsx') ? '\n<p>17 MCP tools</p>' : '\n"17 MCP tools"');
       put('app/marked.tsx', '\n// typed-number-ok: another product\nexport const T = "17 MCP tools";');

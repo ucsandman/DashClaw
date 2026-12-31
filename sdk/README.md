@@ -234,6 +234,7 @@ re-verifiable receipt.
 ```javascript
 const decision = await claw.guard({
   action_type: 'message',
+  declared_goal: 'Tell the customer about the refund',
   content: 'Hi Jane — your refund of $1,500.00 will arrive by June 1, 2026.',
   sourceOfTruth: {
     allowedFacts: [
@@ -500,7 +501,7 @@ console.log(pairing.id); // pair_...
 ### Wait for Pairing Approval
 
 ```javascript
-const approved = await claw.waitForPairing(pairing.id, { timeout: 300 });
+const approved = await claw.waitForPairing(pairing.id, { timeout: 300000 });
 ```
 
 ### Get Pairing
@@ -629,16 +630,6 @@ dashclaw doctor --fix           # apply safe fixes, re-check, report what change
 dashclaw doctor --json          # CI/machine-readable
 dashclaw doctor --category database,config
 ```
-
-**Managed secrets (memory-only delivery):**
-
-```bash
-dashclaw env -- npm start            # run a command with delivery-enabled secrets injected
-dashclaw env --agent worker-1 -- node job.js
-dashclaw env                         # list secret NAMES + count only — values are never printed
-```
-
-The bundle from `GET /api/secrets/env` is merged into the child's environment in memory and never written to a file or echoed (there is deliberately no `--print`). If the fetch fails, the child is **not** run (fail-closed).
 
 Config resolution order: env vars (`DASHCLAW_BASE_URL`, `DASHCLAW_API_KEY`, optional `DASHCLAW_AGENT_ID`) → `~/.dashclaw/config.json` (`600`, persisted after interactive prompt) → first-run prompt. `dashclaw logout` removes saved config.
 
@@ -795,7 +786,7 @@ const idempotency_key = claw.deriveIdempotencyKey({
   scope: 'prod-us-east',
   request_id: requestId, // your own attempt discriminator
 });
-await claw.createAction({ /* ... */, idempotency_key });
+await claw.createAction({ action_type: 'deploy', declared_goal: 'Deploy to production', idempotency_key });
 ```
 
 ### Artifacts

@@ -94,7 +94,7 @@ DashClaw computes 17 signal types (`computeSignals` in `app/lib/signals.ts`). Th
 
 ### 4. Stale Open Loops
 **Trigger:** Unresolved dependencies >48 hours old
-**Fix:** Resolve or cancel open loops: `claw.resolveOpenLoop(loopId, 'resolved', 'Fixed')`.
+**Fix:** Loops come from older clients. No current SDK opens or resolves one.
 
 ### 5. Assumption Drift
 **Trigger:** ≥2 invalidated assumptions in 7 days
@@ -102,7 +102,7 @@ DashClaw computes 17 signal types (`computeSignals` in `app/lib/signals.ts`). Th
 
 ### 6. Stale Assumptions
 **Trigger:** Unvalidated assumptions >14 days old
-**Fix:** Validate or invalidate old assumptions: `claw.validateAssumption(id, true/false, reason)`.
+**Fix:** Validate or invalidate old assumptions: `PATCH /api/assumptions/:id` with `{ "validated": true }`, or with `{ "validated": false, "invalidated_reason": "..." }`.
 
 ### 7. Stale Running Actions
 **Trigger:** Actions with status `running` for >1 hour
@@ -121,7 +121,7 @@ For ad-hoc closure of a single action: `claw.updateOutcome(actionId, { status: '
 
 ### 8. Agent Silent
 **Trigger:** Agent heartbeat lost >10 minutes
-**Fix:** Ensure agent sends heartbeats: `claw.heartbeat({ status: 'online' })`.
+**Fix:** Heartbeats come from older clients. No current SDK sends one, so look at the last action of the agent on `/fleet` instead.
 
 ## Diagnostic Tools
 

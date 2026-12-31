@@ -154,7 +154,7 @@ function card(body: Json[], actions?: Json[]): Json {
   return {
     type: 'AdaptiveCard',
     $schema: 'http://adaptivecards.io/schemas/adaptive-card.json',
-    version: '1.4',
+    version: '1.4', // typed-number-ok: the Adaptive Cards schema
     body,
     ...(actions ? { actions } : {}),
   };

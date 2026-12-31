@@ -52,13 +52,13 @@ const decision = await claw.guard({
 ```
 
 ```python
-decision = claw.guard(
-    action_type="deploy",
-    declared_goal="Deploy v2",
-    risk_score=85,
-    systems_touched=["production"],
-    reversible=False
-)
+decision = claw.guard({
+    "action_type": "deploy",
+    "declared_goal": "Deploy v2",
+    "risk_score": 85,
+    "systems_touched": ["production"],
+    "reversible": False
+})
 ```
 
 **decision values:** `allow`, `warn`, `block`, `require_approval`
@@ -98,11 +98,11 @@ await claw.recordAssumption({
 ```
 
 ```python
-claw.record_assumption(
-    action_id="ar_abc123",
-    assumption="CI tests passed",
-    source="ci-pipeline"
-)
+claw.record_assumption({
+    "action_id": "ar_abc123",
+    "assumption": "CI tests passed",
+    "source": "ci-pipeline"
+})
 ```
 
 ### 4. updateOutcome(actionId, outcome) — Record Result
@@ -139,7 +139,7 @@ try {
 
 ```python
 try:
-    claw.wait_for_approval("ar_abc123", timeout=300000)
+    claw.wait_for_approval("ar_abc123", timeout=300)  # seconds
 except ApprovalDeniedError as e:
     print(f"Denied: {e}")
 ```
@@ -151,19 +151,14 @@ except ApprovalDeniedError as e:
 const action = await claw.getAction('ar_abc123');
 ```
 
-### getPendingApprovals(options)
+### getPendingApprovals(limit, offset)
 ```javascript
-const pending = await claw.getPendingApprovals({ limit: 50, offset: 0 });
+const pending = await claw.getPendingApprovals(50, 0);
 ```
 
 ### approveAction(actionId, decision, reasoning)
 ```javascript
-await claw.approveAction('ar_abc123', 'approved', 'Reviewed and safe');
-```
-
-### registerOpenLoop(actionId, type, description)
-```javascript
-await claw.registerOpenLoop('ar_abc123', 'dependency', 'Waiting for DB migration');
+await claw.approveAction('ar_abc123', 'allow', 'Reviewed and safe'  /* or 'deny' */);
 ```
 
 ### getSignals()
@@ -171,24 +166,20 @@ await claw.registerOpenLoop('ar_abc123', 'dependency', 'Waiting for DB migration
 const signals = await claw.getSignals();
 ```
 
-### heartbeat(options)
-```javascript
-await claw.heartbeat({ status: 'online', metadata: { version: '1.0.0' } });
-```
-
 ## Error Types
 
 ### GuardBlockedError
-Thrown when guard blocks an action (guardMode='enforce'):
+Thrown by `runGoverned()` when policy blocks the action. `guard()` itself returns the decision:
 ```javascript
 try {
-  await claw.guard({ ... });
+  await claw.runGoverned({ kind: 'shell', command: 'npm run deploy' }, {
+    action_type: 'deploy',
+    declared_goal: 'Deploy build #402'
+  }, () => deploy());
 } catch (err) {
   if (err instanceof GuardBlockedError) {
-    console.log(err.decision);        // 'block'
-    console.log(err.reasons);         // ['Risk too high']
-    console.log(err.riskScore);       // 85
-    console.log(err.matchedPolicies); // [{ name: 'high-risk-blocker' }]
+    console.log(err.message);           // the reason
+    console.log(err.decision.decision); // 'block', next to every other field that guard() returns
   }
 }
 ```

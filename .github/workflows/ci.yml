@@ -90,6 +90,11 @@ jobs:
       - name: Run MCP server typecheck
         run: npm run typecheck --prefix mcp-server
 
+      # Packs what this commit would publish, installs it as a user does and
+      # starts it. Without this, a broken package shows only after its release.
+      - name: Published packages install and start
+        run: npm run install:check
+
       # `npm run derive` compiles this package without looking at its types, and
       # its npm tarball holds what derive compiled.
       - name: Run OpenClaw plugin typecheck

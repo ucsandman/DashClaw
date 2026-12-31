@@ -118,11 +118,15 @@ The checks have limits:
 
 ## Is the package itself in order?
 
-Some mistakes used to surface only when somebody ran the publish. `packages.test.js` finds them in the pull request instead. Every package in the repository that is not marked `private` must be a unit in `release.json`. Each one must ship the files that its manifest points at, that its code imports and that its code reads, built and not source. It must declare every package it imports, and it must name this repository, which npm requires for provenance.
+Some mistakes used to surface only when somebody ran the publish. `packages.test.js` finds them in the pull request instead. Every package in the repository that is not marked `private` must be a unit in `release.json`. Each one must ship the files that its manifest points at, that its code imports and that its code reads, built and not source. It must declare every package it imports, accept every Node or Python version we support, and name this repository, which npm requires for provenance.
 
-Two more tests stand beside it. `unit-paths.test.js` asks git whether a change to each shipped file would give its unit a new version, and names the line to change in `release.json` if not. `plugin-config.test.js` checks that every script, folder and npm package named in the plugin's config exists.
+CI then does what a user does. `npm run install:check` packs each package, installs it into an empty folder with its install scripts on, starts its command, and imports every public entry point. The list of public entry points and names is at the top of `scripts/release/install-check.mjs`, so taking one away is a decision and not an accident.
 
-The platform guide shows real responses that were captured once. CI starts a server on every push and asks it the same questions. An example whose call, status, sample code or shape has changed fails the run, and the message says how to capture it again.
+Two more tests stand beside it. `unit-paths.test.js` asks git whether a change to each shipped file would give its unit a new version, and names the line to change in `release.json` if not. `plugin-config.test.js` checks that every script, folder and npm package named in the plugin's config exists, and every file that its skills and docs point to.
+
+`sdk-types.test.js` compares the types of the Node SDK with its code, and checks every SDK call in the current docs against them. A Python test does the same for the Python examples.
+
+The platform guide shows real responses that were captured once. CI starts a server on every push and asks it the same questions. An example whose call, status, sample code, shape or decision has changed fails the run, and the message says how to capture it again.
 
 ## The switch and the one click path
 

@@ -68,8 +68,14 @@ describe('scanPython', () => {
     expect(py('open(os.path.join(os.getcwd(), "x.json"))  # Path(__file__).parent / "y.json"\n').paths).toEqual([]);
   });
 
-  it('finds the imports that always run, and none in text', () => {
-    const text = '"""\nimport a\n"""\nimport os, yaml as y\nfrom .client import C\ntry:\n    import b\nexcept ImportError:\n    b = None\ndef f():\n    import c\n';
-    expect(py(text).imports).toEqual(['os', 'yaml', '.client']);
+  it('finds the imports that have to work, and none in text', () => {
+    const text = '"""\nimport a\n"""\nimport os, yaml as y\nfrom .client import C\ndef f():\n    import c.d\n    importlib.import_module("e")\n';
+    expect(py(text).imports).toEqual(['os', 'yaml', '.client', 'c.d', 'e']);
+  });
+
+  it('leaves out an import inside try, and one for type checkers', () => {
+    expect(py('def f():\n  try:\n    if x:\n      import a\n  except ImportError:\n    pass\nif TYPE_CHECKING:\n    from b import B\n').imports).toEqual([]);
+    expect(py('try:\n    import a\nexcept ImportError:\n    import b\nelse:\n    import c\n').imports).toEqual(['b', 'c']);
+    expect(py('try:\n    x()\nfinally:\n    y()\nif z:\n    import a\n').imports).toEqual(['a']);
   });
 });

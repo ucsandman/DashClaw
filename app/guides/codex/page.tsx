@@ -39,7 +39,7 @@ matcher = "Bash|Edit|Write|MultiEdit"
 [[hooks.PreToolUse.hooks]]
 type = "command"
 command = "python /Users/<you>/.codex/hooks/dashclaw/dashclaw_pretool.py"
-timeoutSec = 3600
+timeout = 3600
 
 [[hooks.PostToolUse]]
 matcher = "Bash|Edit|Write|MultiEdit"

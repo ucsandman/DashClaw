@@ -94,8 +94,9 @@ export const CATALOG = 'app/guides/platform/guide-source.json';
 const CODE_DIRS = /^(?:app|cli\/(?:bin|lib)|hooks|mcp-server\/(?:bin|src)|packages\/[^/]+\/(?:bin|src)|plugins|sdk|sdk-python\/dashclaw)\//;
 const TEST = /(?:^|\/)(?:tests?|__tests__)\/|\.test\./;
 
-/** Scripts and pages that people run or open as they are: installers, image recipes, requirements, static HTML. */
+/** Files that people run or open as they are: installers, image recipes, requirements, static HTML, SVG images. */
 export function isPlainAsset(file) {
+  if (/\.svg$/i.test(file)) return !isRecord(file);
   if (TEST.test(file) || /^(?:docs|marketing|media)\//.test(file)) return false;
   return /\.(?:sh|ps1|bat|cmd)$|(?:^|\/)(?:[\w.-]*Dockerfile|requirements[\w.-]*\.txt|(?:docker-)?compose[\w.-]*\.ya?ml)$|^public\/.*\.(?:html?|webmanifest)$/i.test(file);
 }

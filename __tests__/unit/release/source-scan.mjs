@@ -154,17 +154,33 @@ function inlineConstants(code) {
   return code;
 }
 
+const indentOf = (line) => /^[ \t]*/.exec(line)[0].length;
+/** Whether the code expects this line to fail, because it is inside `try`, or never runs it, because it is for type checkers. */
+function isOptional(lines, at) {
+  let indent = indentOf(lines[at]);
+  for (let i = at - 1; i >= 0 && indent > 0; i -= 1) {
+    if (!lines[i].trim() || indentOf(lines[i]) >= indent) continue;
+    if (/^\s*(?:try|if\s+(?:typing\.)?TYPE_CHECKING)\s*:/.test(lines[i])) return true;
+    indent = indentOf(lines[i]);
+  }
+  return false;
+}
+
 /**
  * Scan Python.
  *
- * @returns {{ imports: string[], paths: string[] }} the modules that are always imported
- *   (one inside `try`, `if` or a function is indented, so it is optional), and repository paths
+ * @returns {{ imports: string[], paths: string[] }} the modules that have to be there, also
+ *   when only one function imports them, and repository paths
  */
 export function scanPython(file, text) {
   // A string is matched before a comment, so a `#` inside a string does not start one.
   let code = text.replace(/("""|''')[\s\S]*?\1|("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|#.*/g, (_, triple, string) => string ?? '');
-  const imports = [...code.matchAll(/^(?:from\s+([\w.]+)\s+import\b|import\s+([^\n;]+))/gm)]
-    .flatMap(([, from, list]) => (from ? [from] : list.split(',').map((name) => name.trim().split(/\s/)[0])));
+  const lines = code.split('\n');
+  const imports = lines.flatMap((line, at) => {
+    const [, from, list] = /^\s*(?:from\s+([\w.]+)\s+import\b|import\s+([^;]+))/.exec(line) ?? /\b(?:import_module|__import__)\(\s*["']([\w.]+)["']/.exec(line) ?? [];
+    if (!(from || list) || isOptional(lines, at)) return [];
+    return from ? [from] : list.split(',').map((name) => name.trim().split(/\s/)[0]);
+  });
   const folder = known(posix.dirname(file));
   code = code
     .replace(/(?<![\w.])__file__\b/g, known(file))

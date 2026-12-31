@@ -5,14 +5,10 @@ import { NextResponse } from 'next/server';
 import { getSql } from '../../lib/db';
 import { getRealtimeHealth } from '../../lib/events';
 import { checkCoreTables } from '../../lib/schemaCheck';
-import { createRequire } from 'module';
 
-const require = createRequire(import.meta.url);
-// Inlined at build time by next.config.js from the release resolver. The
-// manifest is only a fallback for code paths that bypass the Next build
-// (unit tests): on main it holds a placeholder, not a real version.
-const version: string = process.env.NEXT_PUBLIC_DASHCLAW_VERSION
-  || require('../../../package.json').version;
+// Inlined at build time by next.config.js from the release resolver. It is
+// missing only outside the Next build, in unit tests.
+const version = process.env.NEXT_PUBLIC_DASHCLAW_VERSION || 'unknown';
 
 /**
  * Health check endpoint for DashClaw

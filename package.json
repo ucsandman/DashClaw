@@ -74,6 +74,7 @@
     "db:push": "drizzle-kit push",
     "calibration:mine": "node --import tsx scripts/mine-calibration-candidates.mjs",
     "calibration:add": "node --import tsx scripts/add-calibration-vector.mjs",
+    "install:check": "node scripts/release/install-check.mjs",
     "release:plan": "node scripts/release/plan.mjs",
     "release:verify": "node scripts/release/verify.mjs",
     "pre-commit": "node scripts/run-pre-commit-checks.mjs",

@@ -378,9 +378,34 @@ oldest Node we support before a push, not on the newest one at hand.
 5.41.2, 5.42.0 and 5.43.0 then shipped by hand and are merged in. Each took the
 planned start number again. 5.44.0 is prepared by hand too, with plugin 3.6.0,
 so the platform and the SDKs now start at 5.45.0 and the plugin at 3.7.0. Those
-numbers are free whichever of the two is merged first. The recheck by the
-separate agent on the fixed branch was cut off by a usage limit. Until it runs,
-the 36 gaps count as fixed by my own tests and not as confirmed.
+numbers are free whichever of the two is merged first.
+
+The third run of the hidden test has the same score on the 42: no miss. Of the
+36 that went through before, 30 are stopped. Then the agent wrote 25 new ones,
+and 19 went through. Half of its ordinary edits were blocked by mistake. The
+lesson of the second run holds: the past is covered, and a new kind of mistake
+is found by doing what a user does, not by one more comparison of files. One
+more round of fixes followed, from the kinds alone:
+
+- Nothing installed the packages. A missing install script or a command that no
+  shell can start passed every check and would have broken `npm install` for
+  everybody. CI packs, installs and starts each package now
+  (`npm run install:check`).
+- The release starts when the workflow named CI ends. Renaming CI would have
+  stopped every release without a word. A test ties the two names together, and
+  others tie each timeout to the wait it has to cover.
+- The SDK calls in the docs are checked against the SDKs. That found docs for
+  methods that are gone, a pairing timeout a thousand times too short, a
+  LangChain snippet on `/connect` with an import that does not exist, and a
+  Muse guide that called two methods nobody has. The Codex guide named the hook
+  timeout in a way that Codex ignores.
+- The Hermes adapter ended the hook after 30 seconds, and the guard call and the
+  approval wait together may take 35.
+- The version check knows whose a number is from the word in front of it, so the
+  long list of other products is gone. The count check lets small numbers and
+  other people's tools pass.
+
+These fixes are proven by my own tests. The agent has not run its cases on them.
 
 The 5.43.0 merge tested the checks from the other side. The version check
 stopped three true comments about what older releases did, and it reads such

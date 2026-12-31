@@ -20,6 +20,14 @@ describe('shapeDiff', () => {
     expect(shapeDiff('plain text', { error: 'x' })).toEqual(['response is a string in the guide and a object on the server']);
   });
 
+  it('names another decision or status, except in a list of rows and in the health of the server', () => {
+    expect(shapeDiff({ decision: 'allowed', action: { status: 'running' } }, { decision: 'allow', action: { status: 'completed' } })).toEqual([
+      'decision is allowed in the guide and allow on the server',
+      'action.status is running in the guide and completed on the server',
+    ]);
+    expect(shapeDiff({ status: 'healthy', actions: [{ outcome_status: 'pending' }] }, { status: 'degraded', actions: [{ outcome_status: 'completed' }] })).toEqual([]);
+  });
+
   it('counts an optional key once for the whole list', () => {
     expect(shapeDiff([{ id: 1 }, { id: 2, note: 'x' }], [{ id: 3, note: 'y' }, { id: 4 }])).toEqual([]);
   });
@@ -39,7 +47,7 @@ describe('exampleDiff', () => {
     id: 'guard', method: 'POST', path: '/api/guard', status: '201', keyKind: 'agent', capturedAt: '2026-11-25',
     command: 'curl.exe -X POST "http://127.0.0.1:3001/api/guard" -d \'{"agent_id":"guide-capture-agent","action_id":"act_<UUID>"}\'',
     request: '{"agent_id":"guide-capture-agent","action_id":"act_<UUID>"}',
-    response: '{"decision":"allow"}',
+    response: '{"decision":"allow","risk_score":55}',
   };
 
   it('accepts another server, agent, id, day and value', () => {
@@ -49,7 +57,7 @@ describe('exampleDiff', () => {
       capturedAt: '2026-12-29',
       command: `curl.exe -X POST "http://localhost:3000/api/guard" -d '{"agent_id":"guide-check-1798","action_id":"${real}"}'`,
       request: `{"agent_id":"guide-check-1798","action_id":"${real}"}`,
-      response: '{"decision":"block"}',
+      response: '{"decision":"allow","risk_score":60}',
     };
     expect(exampleDiff(example, fresh)).toEqual([]);
     expect(exampleDiff({ id: 'a', tool: 't', request: { a: 1 }, response: '{}' }, { id: 'a', tool: 't', request: { a: 1 }, response: '{}' })).toEqual([]);
@@ -68,6 +76,6 @@ describe('exampleDiff', () => {
   });
 
   it('still compares the shape of the answer', () => {
-    expect(exampleDiff({ ...example, response: '{"verdict":"allow"}' }, example)).toHaveLength(2);
+    expect(exampleDiff({ ...example, response: '{"verdict":"allow","risk_score":55}' }, example)).toHaveLength(2);
   });
 });

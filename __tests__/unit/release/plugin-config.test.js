@@ -107,6 +107,25 @@ describe('the config of the plugin for Claude Code, Codex and Hermes', () => {
   });
 });
 
+/** The local files that a markdown text names: relative links, and paths in code that start with a folder of ours. */
+const pointers = (markdown) => [...markdown.matchAll(/\]\((?!\w+:|#)([^)\s#]+)|`((?:\.\.?|references|scripts|assets|hooks|skills|commands|docs|plugins|mcp-server|\.\w+-plugin)\/[^`\s]*)`/g)]
+  .map((m) => m[1] ?? m[2]);
+
+describe('the skills and the docs of the plugin', () => {
+  const named = authored.filter((f) => f.startsWith(`${PLUGIN}/`) && f.endsWith('.md')).flatMap((file) => pointers(read(file)).map((word) => {
+    const skill = /^.*\/skills\/[^/]+/.exec(file)?.[0];
+    // A skill is installed without the rest of the repository. Name another file there by its web address.
+    const bases = skill ? [posix.dirname(file), skill] : word.startsWith('.') ? [posix.dirname(file)] : [posix.dirname(file), PLUGIN, '.'];
+    const at = bases.map((base) => posix.join(base, word).replace(/\/$/, ''));
+    return { file, word, exists: at.some((path) => holds(present, path) && (!skill || path.startsWith(`${skill}/`))) };
+  }));
+
+  it('name only files that are there', () => {
+    expect(named.filter((n) => n.file.includes('/skills/')).map((n) => n.word)).toContain('references/governance-patterns.md');
+    expect(named.filter((n) => !n.exists).map((n) => `${n.file}: ${n.word}`)).toEqual([]);
+  });
+});
+
 describe('reading a config', () => {
   it('finds a script next to its launcher, in one string or in a list of arguments', () => {
     const launcher = '${CLAUDE_PLUGIN_ROOT}/hooks/run_hook.cjs';

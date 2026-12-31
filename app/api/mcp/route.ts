@@ -5,15 +5,13 @@ import { NextResponse } from 'next/server';
 import { DashClawClient } from '../../../mcp-server/lib/client.js';
 import { TOOL_DEFINITIONS, createToolHandlers } from '../../../mcp-server/lib/tools.js';
 import { RESOURCE_DEFINITIONS, createResourceHandlers } from '../../../mcp-server/lib/resources.js';
-// The MCP server version is inlined at build time by next.config.js from the
-// release resolver. The manifest is only a fallback outside the Next build
-// (unit tests): on main it holds a placeholder. Never hardcode a version here.
-import mcpServerPkg from '../../../mcp-server/package.json' with { type: 'json' };
 import { DEFAULT_CONNECTOR_AGENT_ID } from '../../lib/oauth/connectorIdentity';
 
 const SERVER_INFO = {
   name: '@dashclaw/mcp-server',
-  version: process.env.DASHCLAW_MCP_SERVER_VERSION || mcpServerPkg.version,
+  // Inlined at build time by next.config.js from the release resolver. It is
+  // missing only outside the Next build, in unit tests.
+  version: process.env.DASHCLAW_MCP_SERVER_VERSION || 'unknown',
 };
 
 const PROTOCOL_VERSION = '2025-03-26';

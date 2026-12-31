@@ -55,7 +55,6 @@ claw = DashClaw(
     api_key="your-api-key",            # Required (v2)
     agent_id="my-python-agent",        # Required (v2)
     agent_name="My Python Agent",      # Optional (v2) — stored in audit trail
-    auto_recommend="warn",             # v1 only: off | warn | enforce
     hitl_mode="wait",                  # v1 only: automatically wait for human approval
 )
 

@@ -6,8 +6,13 @@
  * either side says nothing about the shape, so it matches anything. List items
  * that name their type (signals do) are compared with items of the same type:
  * two types may carry different keys, and two databases hold different ones.
+ * The few answers in SAME_VALUE follow from the request, so they must be equal.
  */
 const kind = (v) => (v === null || v === undefined ? 'nothing' : Array.isArray(v) ? 'list' : typeof v);
+
+// One word out of a fixed set, the same on every database. Not in a list, which
+// holds other rows, and not the status of a server, which depends on the machine.
+const SAME_VALUE = /^(?:[^[]*\.)?(?:decision|action_type|derived_action_type|intent_source|verification_status|outcome_status|close_source|reversible|action\.status)$/;
 
 /** One object with the keys of every object in a list, so an optional key counts once. */
 const merged = (list) => Object.assign({}, ...list.filter((v) => kind(v) === 'object').reverse());
@@ -24,7 +29,7 @@ const EXACT = ['method', 'path', 'command', 'request', 'status', 'keyKind', 'too
 
 /**
  * Compare a captured example with a fresh one: the call word for word, and the
- * response by its shape.
+ * response by its shape and the values in SAME_VALUE.
  * @returns {string[]} one line per difference
  */
 export function exampleDiff(example, fresh) {
@@ -56,7 +61,7 @@ export function shapeDiff(captured, live, path = '') {
       return same.length ? shapeDiff(merged(captured.filter((v) => v.type === type)), merged(same), `${path}[${type}]`) : [];
     });
   }
-  if (a !== 'object') return [];
+  if (a !== 'object') return SAME_VALUE.test(path) && captured !== live ? [`${path} is ${captured} in the guide and ${live} on the server`] : [];
   const at = (key) => (path ? `${path}.${key}` : key);
   return [
     ...Object.keys(captured).filter((k) => !(k in live)).map((k) => `${at(k)} is in the guide and not on the server`),

@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { load as parse } from 'js-yaml';
 
@@ -79,6 +79,33 @@ describe('release workflows keep power and package code apart', () => {
     expect(wf.jobs.verify.steps.at(-1).with.units).toBe(inRelease.map(([name]) => name).join(','));
     expect(wf.jobs['publish-pypi'].needs).toBe('build-pypi');
     expect(wf.jobs['build-pypi'].if).toContain(units.sdk.tagPrefix);
+  });
+
+  // GitHub reports no error for a name that matches nothing: nothing starts.
+  it('names only workflows that exist and can be started', () => {
+    const files = readdirSync('.github/workflows');
+    const all = files.map(load);
+    const awaited = all.flatMap((wf) => wf.on.workflow_run?.workflows ?? []);
+    expect(awaited).toContain('CI');
+    expect(awaited.filter((name) => !all.some((wf) => wf.name === name))).toEqual([]);
+    expect(load('ci.yml').on.push.branches).toEqual(expect.arrayContaining(load('release-on-merge.yml').on.workflow_run.branches));
+    const text = files.map((file) => readFileSync(`.github/workflows/${file}`, 'utf8')).join('\n');
+    const named = (re) => [...text.matchAll(re)].map((m) => m[1]);
+    const started = named(/gh workflow run (\S+)/g);
+    const asked = named(/actions\/workflows\/([^/\s]+)\/runs/g);
+    expect(started).toContain('release.yml');
+    expect(asked).toContain('ci.yml');
+    expect(started.filter((file) => !files.includes(file) || !('workflow_dispatch' in load(file).on))).toEqual([]);
+    expect(asked.filter((file) => !files.includes(file))).toEqual([]);
+  });
+
+  it('gives a job more time than the wait inside it', () => {
+    const waits = jobs.flatMap((j) => [
+      ...[...j.script.matchAll(/--wait (\d+)/g)].map((m) => [j, m[1]]),
+      ...[...j.script.matchAll(/seq 1 (\d+)\)[^]*?sleep (\d+)/g)].map((m) => [j, m[1] * m[2]]),
+    ]);
+    expect(waits.length).toBeGreaterThan(2);
+    expect(waits.filter(([j, seconds]) => j.job['timeout-minutes'] * 60 <= seconds).map(([j]) => j.id)).toEqual([]);
   });
 
   it('puts no workflow expression inside a script', () => {

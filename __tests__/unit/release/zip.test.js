@@ -1,5 +1,8 @@
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { buildZip, crc32, sha256 } from '../../../scripts/release/lib/zip.mjs';
+import { manifest } from './shipped.mjs';
 
 /** Minimal central-directory reader: enough to check what buildZip claims. */
 function readZip(buf) {
@@ -83,5 +86,28 @@ describe('buildZip', () => {
   it('rejects duplicate names, including ones that differ only by separator', () => {
     expect(() => buildZip([file('a', '1'), file('a', '2')])).toThrow(/duplicate entry/);
     expect(() => buildZip([file('a/b', '1'), file('a\\b', '2')])).toThrow(/duplicate entry/);
+  });
+});
+
+/**
+ * verify.mjs builds a release again with the same filter, so it cannot see that
+ * the filter drops a file. Here git lists the files, and release.json the folders.
+ */
+describe('what a download and a copy hold', () => {
+  const tracked = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).split('\0').filter((f) => f && existsSync(f));
+  const inside = (folder, files) => files.filter((f) => f.startsWith(folder)).map((f) => f.slice(folder.length));
+  const derived = (step) => manifest.derived.filter((d) => d.step === step);
+  const copies = derived('mirrors').flatMap(({ path, from }) => (path.endsWith('/**') ? inside(from, tracked).map((f) => path.slice(0, -2) + f) : [path]));
+
+  it.each(derived('bundles'))('$path holds every file of $from', ({ path, from }) => {
+    const wanted = inside(from, [...tracked, ...copies]);
+    expect(wanted.length).toBeGreaterThan(1);
+    const names = readZip(readFileSync(path)).map((e) => e.name.slice(e.name.indexOf('/') + 1));
+    expect(names.sort()).toEqual(wanted.sort());
+  });
+
+  it('every copy of a folder holds every file of it', () => {
+    expect(copies).toContain('plugins/dashclaw/hooks/dashclaw_agent_intel/__init__.py');
+    expect(copies.filter((f) => !existsSync(f))).toEqual([]);
   });
 });

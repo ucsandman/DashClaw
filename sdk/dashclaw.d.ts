@@ -40,6 +40,40 @@ export interface GuardContext extends JsonObject {
   approval_wait_seconds?: number;
   approval_window_seconds?: number;
   task_id?: string;
+  session_id?: string;
+  swarm_id?: string;
+  trigger?: string;
+  metadata?: JsonObject;
+  /** Outbound text that a `non_fabrication` policy checks against `sourceOfTruth`. */
+  content?: string;
+  /** The facts that `content` may state. The API takes `source_of_truth` too. */
+  sourceOfTruth?: SourceOfTruth;
+  source_of_truth?: SourceOfTruth;
+}
+
+export interface SourceOfTruth {
+  allowedFacts: { value: string; label?: string }[];
+  requiredFacts: { value: string; label: string; slot?: { prefix?: string; suffix?: string } }[];
+  forbiddenPatterns?: { pattern: string; label: string; flags?: string }[];
+  extract?: {
+    money?: boolean;
+    dates?: boolean;
+    percentages?: boolean;
+    patterns?: { pattern: string; label: string }[];
+  };
+}
+
+/** What `createAction` stores beyond the fields that `guard` reads. */
+export interface ActionInput extends GuardContext {
+  parent_action_id?: string;
+  reasoning?: string;
+  authorization_scope?: string;
+  input_summary?: string;
+  status?: string;
+  model?: string;
+  tokens_in?: number;
+  tokens_out?: number;
+  cost_estimate?: number;
 }
 
 export interface GuardDecision extends JsonObject {
@@ -95,6 +129,16 @@ export interface ActionOutcome extends JsonObject {
   elapsed_ms?: number | null;
 }
 
+export interface Pairing extends JsonObject {
+  id: string;
+  status: string;
+}
+
+export interface PlanResponse extends JsonObject {
+  plan: JsonObject & { plan_id: string; status: string; plan_hash: string };
+  steps: JsonObject[];
+}
+
 export interface DashClawOptions {
   baseUrl: string;
   apiKey: string;
@@ -104,7 +148,7 @@ export interface DashClawOptions {
   timeoutMs?: number;
 }
 
-export interface RunGovernedParams extends GuardContext {
+export interface RunGovernedParams extends ActionInput {
   wait?: boolean;
 }
 
@@ -138,7 +182,7 @@ export class DashClaw {
   readonly agentId: string;
 
   guard(context: GuardContext, options?: { record?: boolean }): Promise<GuardDecision>;
-  createAction(action: GuardContext): Promise<ActionResponse>;
+  createAction(action: ActionInput): Promise<ActionResponse>;
   runGoverned<T>(act: Act, params: RunGovernedParams, fn: () => T | Promise<T>): Promise<T>;
   resumeGoverned<T>(actionId: string, act: Act, context: GuardContext, fn: () => T | Promise<T>): Promise<T>;
   guardedFetch(url: string | URL, init?: RequestInit, params?: Partial<RunGovernedParams> & { approval_window_seconds?: never }): Promise<Response>;
@@ -163,8 +207,8 @@ export class DashClaw {
     recordAssumption(assumption: JsonObject): Promise<JsonObject>;
     updateOutcome(outcome: JsonObject): Promise<JsonObject>;
   };
-  createPairing(publicKeyPem: string, options?: { algorithm?: string; agentName?: string }): Promise<JsonObject>;
-  waitForPairing(pairingId: string, options?: { timeout?: number; interval?: number }): Promise<JsonObject>;
+  createPairing(publicKeyPem: string, options?: { algorithm?: string; agentName?: string }): Promise<{ pairing: Pairing; pairing_url: string }>;
+  waitForPairing(pairingId: string, options?: { timeout?: number; interval?: number }): Promise<Pairing>;
   scanPromptInjection(text: string, options?: { source?: string }): Promise<JsonObject>;
   createSession(agentId: string, workspace?: string, branch?: string | null): Promise<JsonObject>;
   getSession(sessionId: string): Promise<JsonObject>;
@@ -184,9 +228,9 @@ export class DashClaw {
   appendTeamTaskEvent(taskId: string, event: JsonObject): Promise<JsonObject>;
   updateTeamTask(taskId: string, patch: JsonObject): Promise<JsonObject>;
   submitPlan(plan: JsonObject): Promise<JsonObject>;
-  getPlan(planId: string): Promise<JsonObject>;
+  getPlan(planId: string): Promise<PlanResponse>;
   attestPlan(planId: string, planHash: string): Promise<JsonObject>;
   listPlans(options?: JsonObject): Promise<JsonObject>;
   resolvePlan(planId: string, verdict: string, options?: JsonObject): Promise<JsonObject>;
-  waitForPlanReview(planId: string, options?: { timeout?: number; interval?: number }): Promise<JsonObject>;
+  waitForPlanReview(planId: string, options?: { timeout?: number; interval?: number }): Promise<PlanResponse>;
 }

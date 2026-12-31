@@ -796,12 +796,12 @@ cp -r public/downloads/dashclaw-governance ~/.claude/skills/
               example={
                 <DocsCodeTabs
                   nodeSnippet={`// A blocked response throws. Do not catch it and continue.
-const { action, action_id } = await claw.createAction({ action_type: 'deploy' });
+const { action, action_id } = await claw.createAction({ action_type: 'deploy', declared_goal: 'Deploy to staging' });
 if (action?.status === 'pending_approval') {
   // gate execution on waitForApproval — see the method below
 }`}
                   pythonSnippet={`# A blocked response raises. Do not catch it and continue.
-created = claw.create_action(action_type="deploy")
+created = claw.create_action(action_type="deploy", declared_goal="Deploy to staging")
 if created.get("action", {}).get("status") == "pending_approval":
     claw.wait_for_approval(created["action_id"])`}
                 />
@@ -814,11 +814,11 @@ if created.get("action", {}).get("status") == "pending_approval":
               example={
                 <DocsCodeTabs
                   nodeSnippet={`// Correct — wait on createAction's action_id
-const { action, action_id } = await claw.createAction({ action_type: 'deploy' });
+const { action, action_id } = await claw.createAction({ action_type: 'deploy', declared_goal: 'Deploy to staging' });
 if (action?.status === 'pending_approval') {
   await claw.waitForApproval(action_id, { timeout: 600_000 });
 }`}
-                  pythonSnippet={`created = claw.create_action(action_type="deploy")
+                  pythonSnippet={`created = claw.create_action(action_type="deploy", declared_goal="Deploy to staging")
 if created.get("action", {}).get("status") == "pending_approval":
     claw.wait_for_approval(created["action_id"], timeout=600)`}
                 />
@@ -1111,6 +1111,7 @@ if not result["clean"]:
 const claw = new DashClaw({
   baseUrl: process.env.DASHCLAW_BASE_URL,
   apiKey: process.env.DASHCLAW_API_KEY,
+  agentId: 'deploy-agent',
   authToken: agentJwt,          // OIDC bearer token minted by your IdP
 });
 

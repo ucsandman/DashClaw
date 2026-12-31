@@ -73,7 +73,7 @@ try {
 
 ```python
 try:
-    claw.wait_for_approval(decision["action_id"], timeout=300000)
+    claw.wait_for_approval(decision["action_id"], timeout=300)  # seconds
     print("Approved — proceeding")
 except ApprovalDeniedError as e:
     print(f"Denied: {e}")
@@ -87,13 +87,13 @@ except ApprovalDeniedError as e:
 curl -X POST "$DASHCLAW_BASE_URL/api/approvals/act_abc123" \
   -H "x-api-key: $DASHCLAW_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"decision": "approved", "reasoning": "Reviewed and safe"}'
+  -d '{"decision": "allow", "reasoning": "Reviewed and safe"}'
 
 # Deny
 curl -X POST "$DASHCLAW_BASE_URL/api/approvals/act_abc123" \
   -H "x-api-key: $DASHCLAW_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"decision": "denied", "reasoning": "Risk too high"}'
+  -d '{"decision": "deny", "reasoning": "Risk too high"}'
 ```
 
 ## Full Approval Flow Architecture
@@ -138,7 +138,7 @@ If approval times out or is denied, pretool exits 2 (enforce mode) and the tool 
 
 ```javascript
 // SDK
-const pending = await claw.getPendingApprovals({ limit: 50, offset: 0 });
+const pending = await claw.getPendingApprovals(50, 0);
 
 // API
 // GET /api/actions?status=pending_approval&limit=50

@@ -359,7 +359,7 @@ EdDSA (Ed25519), RS256/384/512, ES256/384/512.
 ## SDK usage
 
 ```javascript
-import DashClaw from 'dashclaw';
+import { DashClaw } from 'dashclaw';
 
 const dashclaw = new DashClaw({
   baseUrl: 'https://dashclaw.example.com',
@@ -371,7 +371,7 @@ const dashclaw = new DashClaw({
   authToken: '<your-jwt-from-your-idp>',
 });
 
-const result = await dashclaw.guard({ action_type: 'deploy' });
+const result = await dashclaw.guard({ action_type: 'deploy', declared_goal: 'Deploy to staging' });
 console.log(result.verification_status); // 'verified' | 'unverified' | ...
 ```
 

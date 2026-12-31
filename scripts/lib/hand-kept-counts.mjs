@@ -52,7 +52,7 @@ const PATTERNS = [
   // "43 stable, 18 beta, 75 experimental"
   String.raw`${LEADING}${S}+(?:stable|beta|experimental)(?=${S}*(?:$|\n|[|),.;:/·&]|and\b))`,
   // The groups of the tool list, and an SDK's own total: "Retrospection (4)", "Python SDK 61"
-  String.raw`\b(?:agent identity|core governance|plans|retrospection|(?:Node|Python) SDK|team tasks)${S}*[(:]?${S}*${NUMBER}${END}`,
+  String.raw`\b(?:agent identity|core governance|plans|retrospection|(?:Node|Python) SDK|team tasks)(?:${S}|[(:])+${NUMBER}${END}`,
   String.raw`\b(?:across|in)${S}+${NUMBER}${S}+(?:tool${S}+)?groups\b`,
   // "the SDK has 41 functions"
   String.raw`\b(?:API|MCP|SDK)\b(?! keys?\b)[^.\n|]{0,40}?${LEADING}${S}+(?:[\w-]+${S}+)?${CALLS}\b`,
@@ -91,22 +91,49 @@ function columnCounts(text) {
   return found;
 }
 
-// A number of tools that says nothing about how many we have: what an agent did
-// ("used 12 tools"), a limit ("at most 50 resources per page"), a list window
-// ("the last 10 tools"), or somebody else's tools ("three file tools").
+// Numbers that say nothing about how many we have, whatever their size: what an
+// agent did ("used 12 tools"), a limit ("at most 50 resources per page"), a list
+// window ("the last 10 tools"), and somebody else's tools or endpoints.
 const ACTIVITY = /\b(?:called|hit|invoked|made|needed|opened|picked|ran|touched|tried|used|using) (?:(?:about|almost|around|at least|just|only|over|roughly|up to) )?$/i;
 const PAGE = /\b(?:a|each|every|one) (?:batch|page|request|response) (?:can |may )?(?:contains?|has|holds?|returns?|takes?) (?:(?:at most|up to) )?$/i;
 const LIMIT = /\b(?:at (?:least|most)|batch(?:es)? of|first|fewer than|last|limit(?:ed)?(?: is| of| to)?|max(?:imum)?(?: is| of)?|next|page(?:s)? of|top) $/i;
 const PER = /^ (?:at (?:a time|once)|(?:in (?:a single|one)|per|each|every) (?:batch|call|minute|page|query|request|response|run|second|session|step|turn))\b/i;
-const FOREIGN = /\b(?:agent's|browser|Claude Code|Codex|edit|file|Hermes|host|shell) tools?$/i;
+const THEIR_KIND = /\b(?:agent's|browser|edit|file|host|shell) tools?$/i;
+// "five Windsurf tools": a name in front of a noun in lower case. "Seven Core Tools" is a title.
+const THEIR_NAME = /(?<![\w-])(?!(?:DashClaw|Governance|Node|Python)\b)[A-Z]\w*[a-z]\w*\b.* [a-z]+$/;
+const THEIRS = new RegExp([
+  String.raw`\b(?:another|demo|example|sample|test|their|toy|your)(?: [\w-]+){0,2} (?:API|app|application|backend|codebase|company|framework|product|project|repo|service|shop|site|store|team)`,
+  String.raw`\b(?:an?|one|some)(?: [\w-]+){0,2} (?:agency|bank|business|company|competitor|customer|developer|enterprise|firm|organi[sz]ation|shop|startup|team|vendor)s?`,
+].map((p) => String.raw`${p} (?:that |which )?(?:exposes?|ha[ds]|have|maintains?|of|offers?|owns?|runs?|serves?|ships?|with)(?: [\w-]+){0,2} $`).join('|'), 'i');
+
+// Two to ten of a thing is not our total, because we have many more. It is a claim
+// only behind a word of totality, on its own like a label, or in front of a name of ours.
+const NUMBERS = new RegExp(String.raw`(?<![\w.])${NUMBER}`, 'gi');
+const SMALL = new RegExp(`^(?:[2-9]|10|${ONES}|ten)$`, 'i');
+const ALL = /\ball (?:of )?(?:our |the )?$/i;
+const CONDITION = /\b(?:if|in case|once|suppose|unless|until|when|whenever|where|whether|while)\b[^.,;:!?|\n]{0,60}$/i;
+const CLAIM = /\b(?:adds?|contains?|exposes?|features?|gets?|gives?|has|have|includes?|lists|offers?|our|provides?|ships?|there are|total|(?<!\b(?:along|compared?|deals?|starts?|works?)(?: \w+)? )with)(?: [\w'-]+){0,2} $/i;
+const IN_TOTAL = /^ (?:altogether|in all|in total|of them)\b/i;
+const LABEL_START = /(?:^|[\n|(·•:;–—]|[.!?] )[\s#>"'-]*$/;
+const LABEL_END = /^\s*(?:$|[|(),.:;·•&+/]|and\b)/;
+const OURS = /\b(?:beta|DashClaw|experimental|governance|governed|groups|MCP|resources?|safety|SDK|shields?|stable)\b/i;
 
 function saysNothingAboutUs(source, { index, end }) {
-  const before = source.slice(Math.max(0, index - 60), index).replace(/\s+/g, ' ');
-  const match = source.slice(index, end).replace(/\s+/g, ' ');
-  const after = source.slice(end, end + 40).replace(/\s+/g, ' ');
-  if (FOREIGN.test(match) || PER.test(after)) return true;
-  // "DashClaw used 41 tools" would still be about us, but no doc speaks that way.
-  return ACTIVITY.test(before) || PAGE.test(before) || (LIMIT.test(before) && !/\b(?:exposes?|has|have|offers?|provides?|ships?|with) [^.]{0,30}$/i.test(before));
+  const match = source.slice(index, end);
+  const number = [...match.matchAll(NUMBERS)].pop(); // "4 of 12 tools" counts to 12
+  const noun = match.slice(number.index + number[0].length).replace(/\s+/g, ' ');
+  const at = index + number.index;
+  const before = source.slice(Math.max(0, at - 80), at).replace(/[^\S\n]+/g, ' ');
+  const after = source.slice(end, end + 40).replace(/[^\S\n]+/g, ' ');
+  if (THEIR_KIND.test(noun) || THEIR_NAME.test(noun) || PER.test(after) || ACTIVITY.test(before) || PAGE.test(before)) return true;
+  if (LIMIT.test(before) && !/\b(?:exposes?|has|have|offers?|provides?|ships?|with) [^.]{0,30}$/i.test(before)) return true;
+  const theirs = THEIRS.exec(before)?.[0];
+  if (theirs && !OURS.test(theirs + noun)) return true;
+
+  if (!SMALL.test(number[0]) || !/[a-z]/i.test(noun) || ALL.test(before)) return false;
+  if (CONDITION.test(before)) return true;
+  if (CLAIM.test(before) || IN_TOTAL.test(after) || (LABEL_START.test(before) && LABEL_END.test(after))) return false;
+  return / other /i.test(noun) || !OURS.test(noun);
 }
 
 /** Every typed count in `text`: { index, match }. */

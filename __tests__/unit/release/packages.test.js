@@ -25,6 +25,12 @@ const packs = await packAll();
 const paths = (value) => (typeof value === 'string' ? [value] : value && typeof value === 'object' ? Object.values(value).flatMap(paths) : []);
 const clean = (path) => posix.normalize(path);
 
+/** `>=20.1` as a number that can be compared. A range that also excludes something newer is Infinity. */
+const lowest = (range) => {
+  const [, major, minor = 0, patch = 0] = /^>=(\d+)(?:\.(\d+))?(?:\.(\d+))?$/.exec(range) ?? [];
+  return major === undefined ? Infinity : major * 1e6 + minor * 1e3 + Number(patch);
+};
+
 const scan = (file) => (file.endsWith('.py') ? scanPython : scanScript)(file, read(file));
 /**
  * Files and folders that code finds from its own place, and that are in the
@@ -36,7 +42,7 @@ function unshipped(code, ships, moved = (path) => path) {
     .map((p) => `${file} reads ${p}`));
 }
 
-/** Imports of Python code below `root` that are not in Python, in `files` or declared. */
+/** Imports of Python code below `root`, outside `try`, that are not in Python, in `files` or declared. */
 function undeclaredPython(root, files, declared = []) {
   const inRoot = (path) => files.includes(`${path}.py`) || files.includes(`${path}/__init__.py`);
   return files.filter((f) => f.endsWith('.py')).flatMap((file) => scan(`${root}/${file}`).imports.filter((name) => {
@@ -111,6 +117,18 @@ describe.each(npmTargets.map((t) => [t.name, t]))('npm package %s', (_name, { na
     expect(wanted.filter((f) => /\.tsx?$/.test(f) && !f.endsWith('.d.ts'))).toEqual([]);
   });
 
+  it('starts each command with Node', () => {
+    // npm repairs a line that ends in CRLF, other package managers do not. A checkout on Windows may have CRLF everywhere.
+    const eol = process.platform === 'win32' ? /\r?\n/ : '\n';
+    const wrong = paths(pkg.bin).map(clean).filter((f) => read(`${dir}/${f}`).split(eol, 1)[0] !== '#!/usr/bin/env node');
+    expect(wrong, 'the first line has to be #!/usr/bin/env node, with a plain line feed at its end').toEqual([]);
+  });
+
+  it('accepts every Node that DashClaw supports', () => {
+    expect(lowest(pkg.engines?.node ?? '>=0'), `"engines" in ${dir}/package.json is only a lower bound, and not above the one in package.json`)
+      .toBeLessThanOrEqual(lowest(json('package.json').engines.node));
+  });
+
   it('ships every folder and file that its manifest lists', () => {
     const listed = pkg.files.map((f) => clean(f).replace(/\/$/, ''));
     expect(listed.filter((l) => !files.some((f) => f === l || f.startsWith(`${l}/`)))).toEqual([]);
@@ -154,6 +172,11 @@ describe('the Python package', () => {
   const { project } = parseToml(read(`${dir}/pyproject.toml`));
   const files = pythonFiles(dir);
 
+  it('accepts every Python that the readme promises', () => {
+    const [, promised] = /Python (3\.\d+)\+/.exec(read('README.md'));
+    expect(lowest(project['requires-python']), `requires-python in ${dir}/pyproject.toml is only a lower bound, and not above the one in README.md`).toBeLessThanOrEqual(lowest(`>=${promised}`));
+  });
+
   it('ships every module, with its name and its readme', () => {
     expect(project.name).toBe(name);
     expect(present).toContain(`${dir}/${project.readme?.file ?? project.readme}`);
@@ -167,10 +190,10 @@ describe('the Python package', () => {
     expect(unshipped(code, files.map((f) => `${dir}/${f}`)), `the build takes only .py files by itself. Add the others to [tool.setuptools.package-data] in ${dir}/pyproject.toml`).toEqual([]);
   });
 
-  it('declares every package that its code always imports', () => {
+  it('declares every package that its code needs', () => {
     const MODULE_OF = { pyyaml: 'yaml', 'python-dateutil': 'dateutil', pyjwt: 'jwt' };
     const declared = (project.dependencies ?? []).map((d) => /^[\w.-]+/.exec(d)[0].toLowerCase()).map((d) => MODULE_OF[d] ?? d.replaceAll('-', '_'));
-    expect(undeclaredPython(dir, files, declared), `add the package to "dependencies" in ${dir}/pyproject.toml, or import it inside try or inside the function that needs it. If its module has another name than the package, add it to MODULE_OF in this test`).toEqual([]);
+    expect(undeclaredPython(dir, files, declared), `add the package to "dependencies" in ${dir}/pyproject.toml, or import it inside try. If its module has another name than the package, add it to MODULE_OF in this test`).toEqual([]);
   });
 });
 
