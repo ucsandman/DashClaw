@@ -7,6 +7,7 @@
 import type { GuardSql, GuardEvalContext } from './types';
 import { loadOrgRiskTemplates } from './caches';
 import { computeAutoRisk } from './riskTemplates';
+import type { EffectPreviewOutcome } from './effect-preview';
 
 const ACTION_TYPE_BASE_SCORES = {
   deploy: 75, security: 80, migrate: 70, apply: 60, sync: 40,
@@ -164,6 +165,14 @@ export interface RiskBreakdown {
   final: number;
   /** Evidence-derived sibling term (null when no valid act was classified). */
   evidence_derived?: EvidenceDerivedBreakdown | null;
+  /**
+   * Effect preview outcome (RFC 2026-12-29): what the hook reported observing
+   * and whether that raised or lowered the verdict. Written by
+   * applyEffectPreview. A forensic sibling like `_containment`: it never
+   * changes a score and NEVER enters any hashed or signed vector
+   * (score-provenance invariant, see the note above `EvidenceDerivedBreakdown`).
+   */
+  _effect_preview?: EffectPreviewOutcome;
 }
 
 // Coerce a risk_templates row into computeAutoRisk's template shape (rules is

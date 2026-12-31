@@ -32,6 +32,7 @@ const FORMS = {
   deviation_response: { name: 'Deviation', type: 'deviation_response', deviationOnKind: { act_substitution: 'require_approval', goal_drift: 'warn' }, deviationMinSeverity: 'low', escalateAction: 'require_approval', agentIds: ['agent-1'] },
   assumption_hold: { name: 'Stale Assumption', type: 'assumption_hold', windowMinutes: 120, minRiskScore: 40, escalateAction: 'require_approval', agentIds: ['agent-1'] },
   catastrophe_floor: { name: 'Floor', type: 'catastrophe_floor', actionTypes: ['delete', 'destroy'], floorMinRisk: 85, floorRequireIrreversible: true, action: 'require_approval', ungrantable: true, agentIds: [] },
+  effect_preview_pass: { name: 'Preview pass', type: 'effect_preview_pass', agentIds: [] },
   verification_contract: { name: 'Contract', type: 'verification_contract', actionTypes: ['deploy'], floorMinRisk: 0, requireContract: false, onViolation: 'block', onUncheckedTestTier: 'block', onInsufficientSpec: 'require_approval', escalateAction: 'require_approval', agentIds: [] },
 };
 

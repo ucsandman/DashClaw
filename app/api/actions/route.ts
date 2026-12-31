@@ -22,6 +22,7 @@ import { redactAny } from '../../lib/security';
 import { actionProvenance } from '../../lib/repositories/actions.repository.shared';
 import { incrementTrialActionCount } from '../../lib/repositories/hosted-workspace.repository';
 import { describeAction } from '../../lib/plain-language';
+import { normalizeObservedEffect, withheldObservedEffect } from '../../lib/guard/effect-preview';
 import { buildApprovalPreview } from '../../lib/plain-language/approval-preview';
 import {
   createActionRecord,
@@ -112,6 +113,14 @@ export async function enrichWithPlainLanguage(
         ? { id: redactAny(taskId, []), revision: redactAny(taskRevision, []) }
         : null,
       gating_reason: review.reason,
+      // Effect preview (RFC 2026-12-29): what the hook observed the command do
+      // in a throwaway snapshot. Re-normalized on read so the card only ever
+      // renders the contract shape; null when the call carried no observation.
+      // Its sentences can name files, so a reader who may not see the evidence
+      // gets the fixed wording instead.
+      observed_effect: canReviewEvidence
+        ? normalizeObservedEffect(context?.observed_effect)
+        : withheldObservedEffect(context?.observed_effect),
       ...(xv
         ? {
             external_verdict: {

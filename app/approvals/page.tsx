@@ -29,6 +29,7 @@ import ApprovalFloodBanner from '../components/ApprovalFloodBanner';
 import ApprovalPauseBanner from '../components/ApprovalPauseBanner';
 import ObserveModeBanner from '../components/ObserveModeBanner';
 import { RISK_HIGH_MIN } from '../lib/riskThresholds';
+import ObservedEffect from './_components/ObservedEffect';
 import { ACTION_STATE_LABELS, isActionState, nextStates, statusForDecision } from '../lib/action-lifecycle';
 import DontAskAgainPanel, { type PermissionMode, type PermissionPreview } from './_components/DontAskAgainPanel';
 import ActiveGrantsStrip, { type GrantRow } from './_components/ActiveGrantsStrip';
@@ -717,7 +718,17 @@ export default function ApprovalsPage() {
                                 className="font-mono text-[11px] text-tertiary"
                               />
                             </div>
+                            {/* Effect preview (RFC 2026-12-29). Observed harm
+                                outranks every predicted line on the card, so it
+                                reads first; any other observation sits under
+                                the evidence it qualifies. */}
+                            {action.observed_effect?.verdict === 'harmful' && (
+                              <ObservedEffect effect={action.observed_effect} className="mb-3" />
+                            )}
                             <ActionReviewEvidence preview={review} boundActLabel={action.act_content_hash ? 'Bound act' : undefined} requestLabel="Recorded request" restricted={!isAdmin && !isDemo} />
+                            {action.observed_effect && action.observed_effect.verdict !== 'harmful' && (
+                              <ObservedEffect showPassPolicy={isAdmin} effect={action.observed_effect} className="mt-3" />
+                            )}
                           </div>
                           <div className="shrink-0 text-right">
                             <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-tertiary">

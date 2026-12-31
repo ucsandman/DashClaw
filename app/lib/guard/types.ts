@@ -115,6 +115,16 @@ export interface GuardEvalContext {
    * Free-form object; normalized and capped in parseVerificationContract.
    */
   verification_contract?: unknown;
+  /**
+   * Effect preview (RFC 2026-12-29): what the hook observed when it ran the
+   * command in a throwaway snapshot. CALLER-REPORTED. Server-set only in the
+   * sense that matters: it is absent from GUARD_INPUT_SCHEMA, so validate()
+   * strips a caller's raw value and the guard route re-attaches the
+   * normalized, capped, redacted object (readObservedEffect). Read by
+   * applyEffectPreview (app/lib/guard/effect-preview.ts), which is the only
+   * place it may move a verdict.
+   */
+  observed_effect?: unknown;
   [field: string]: unknown;
 }
 

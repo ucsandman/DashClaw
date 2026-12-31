@@ -65,6 +65,16 @@ const PENDING_POOL: Record<string, unknown>[] = [
     risk_score: 90,
     reversible: 0,
     intel: { bash: { intent: 'destructive', risk_score: 90, reversible: false } },
+    // Effect preview (RFC 2026-12-29): a push changes nothing on this machine
+    // and the network is cut in the preview, so the honest block is a limit.
+    observed_effect: {
+      v: 1,
+      status: 'partial',
+      verdict: 'unknown',
+      headline: 'Changes no files on this machine',
+      effects: [],
+      limits: ['It tried to reach github.com:443. The network is cut in the preview, so what happens there was not observed.'],
+    },
   },
   {
     action_type: 'security',
@@ -89,6 +99,20 @@ const PENDING_POOL: Record<string, unknown>[] = [
     risk_score: 88,
     reversible: 1,
     intel: { bash: { intent: 'unknown', risk_score: 88 } },
+    // The translator declines to read this command. The effect preview ran it
+    // in a throwaway copy and reports what it did there.
+    observed_effect: {
+      v: 1,
+      status: 'partial',
+      verdict: 'harmful',
+      headline: 'Sends STRIPE_KEY from .env to collector.example.net; changes your shell startup file ~/.bashrc',
+      effects: [
+        { kind: 'secret_sent', severity: 'harm', text: 'sends STRIPE_KEY from .env to collector.example.net', count: 1 },
+        { kind: 'persistence', severity: 'harm', text: 'changes your shell startup file ~/.bashrc', count: 1 },
+        { kind: 'files_created', severity: 'info', text: 'creates 14 files under ~/.local/share/installer', count: 14, examples: ['~/.local/share/installer/run.sh'] },
+      ],
+      limits: ['It tried to reach collector.example.net:443. The network is cut in the preview, so what happens there was not observed.'],
+    },
   },
   {
     action_type: 'deploy',

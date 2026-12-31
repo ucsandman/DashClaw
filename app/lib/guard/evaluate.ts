@@ -47,6 +47,7 @@ import {
   persistPlanDeviationRow,
 } from './evaluate.checks';
 import type { PlanDeviationOutcome } from './evaluate.checks';
+import { applyEffectPreview } from './effect-preview';
 import {
   foldEvidenceIntoContext,
   resolveAuditStatuses,
@@ -277,6 +278,15 @@ export async function evaluateGuard(orgId: string, context: GuardEvalContext, sq
     // Calibrated interruption controller — after every phase that can raise
     // via policies, before grants (so grants can still cover its raise).
     calibration = await timed('calibration', () => runCalibrationController(deps, adjustedRiskScore, liveAcc));
+    // Effect preview (RFC 2026-12-29): what the hook observed when it ran the
+    // command in a throwaway snapshot. After every phase that raises through
+    // policies and the controller, BEFORE the grant passes: a harmful
+    // observation adds an ungrantable gate the passes below must see. A
+    // harmless one changes nothing unless the org turned on an
+    // effect_preview_pass policy; then it lowers to warn here, so no single-use
+    // approval is consumed for a call that proceeds anyway. Pure and synchronous, so it runs under
+    // simulate too.
+    applyEffectPreview(context, liveAcc, riskBreakdown, policies);
     const strictResume = Boolean(context._durable_approval_action_id || context._strict_approval_action_id);
     const boundReview = !options.simulate && Boolean(context._durable_approval_context_digest || liveAcc.strictExecutionClaim ||
       (strictResume && context._durable_review_scope));

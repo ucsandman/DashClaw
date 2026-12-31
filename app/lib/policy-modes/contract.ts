@@ -192,6 +192,9 @@ export function buildContract(
         else view.interrupts.push(s(txt));
         break;
       }
+      case 'effect_preview_pass':
+        view.silent.push(s('a preview saw the whole effect of a command and nothing harmful (runs without asking)'));
+        break;
       case 'allow_grant': {
         const at = String(rules.action_type ?? '');
         const tp = rules.target_prefix == null ? null : String(rules.target_prefix);

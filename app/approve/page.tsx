@@ -10,6 +10,7 @@ import { useRealtime } from '../hooks/useRealtime';
 import { useEffectiveRole } from '../hooks/useEffectiveRole';
 import { isDemoMode } from '../lib/isDemoMode';
 import { EntityLink } from '../components/context-menu/EntityLink';
+import ObservedEffect from '../approvals/_components/ObservedEffect';
 import type { ApprovalEvidence } from '../lib/plain-language/approval-preview';
 import LinkApproval, { LINK_OPENED_MARKER, LINK_SESSION_KEY } from './LinkApproval';
 import PushControl from './PushControl';
@@ -499,6 +500,12 @@ function ApproveQueue() {
                       {risk}
                     </div>
                   </div>
+
+                  {/* Effect preview (RFC 2026-12-29): what the command was
+                      observed to do, directly under the request it qualifies. */}
+                  {action.observed_effect && (
+                    <ObservedEffect effect={action.observed_effect} className="mt-3" />
+                  )}
 
                   <div className="mt-3 flex items-center gap-2">
                     <span className="inline-flex min-w-0 items-center rounded-md border border-border-hover bg-white/[0.02] px-2 py-0.5 font-mono text-xs font-medium text-secondary [overflow-wrap:anywhere]">

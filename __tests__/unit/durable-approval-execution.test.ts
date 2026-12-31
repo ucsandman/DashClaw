@@ -112,6 +112,22 @@ describe('durable approval authority', () => {
     }));
   });
 
+  it('carries harm the reviewer saw into the resume, and drops a harmless observation', async () => {
+    const seen = { v: 1, status: 'observed', verdict: 'harmful', headline: 'Deletes 3 files', effects: [], limits: [] };
+    evaluateGuard.mockResolvedValue({ decision: 'allow', decision_id: 'new-allow' });
+    claimActionExecution.mockResolvedValue({ execution_claimed_at: new Date(0) });
+    for (const [verdict, kept] of [['harmful', true], ['harmless', false]] as const) {
+      evaluateGuard.mockClear();
+      getExecutionCandidate.mockResolvedValue({
+        execution_protocol: 2,
+        guard_context: { observed_effect: { ...seen, verdict }, _durable_approval_context_digest: durableIntentDigest(intent) },
+      });
+      await authorizeActionExecutionDetailed(sql, liveClaim);
+      expect(evaluateGuard).toHaveBeenCalledOnce();
+      expect('observed_effect' in evaluateGuard.mock.calls[0]![1]).toBe(kept);
+    }
+  });
+
   it('blocks legacy fail-open when reevaluation discovers a strict decision', async () => {
     getExecutionCandidate.mockResolvedValue({ execution_protocol: 1, guard_context: intent });
     evaluateGuard.mockResolvedValue({ decision: 'require_approval', decision_id: 'new-hold', strict_execution_claim: true });

@@ -14,6 +14,7 @@ import AssumptionGraph from '../../components/AssumptionGraph';
 import ExecutionGraph from '../../components/ExecutionGraph';
 import ArtifactsTab from '../../components/ArtifactsTab';
 import RiskBreakdownPanel from '../../components/RiskBreakdownPanel';
+import ObservedEffect from '../../approvals/_components/ObservedEffect';
 import { buildTimelineEvents, getRiskColor } from './_components/helpers';
 import ChronologicalTimeline from './_components/ChronologicalTimeline';
 import CausalTimeline from './_components/CausalTimeline';
@@ -434,6 +435,18 @@ export default function DecisionReplayPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* ═══ Effect preview (RFC 2026-12-29): what the command was observed
+          to do in a throwaway copy, and whether that observation raised the
+          ask or let the call pass ("Passed after preview"). ═══ */}
+      {action.context?.observed_effect && (
+        <div className="mb-6">
+          <ObservedEffect
+            effect={action.context.observed_effect}
+            outcome={guardDecision?.risk_breakdown?._effect_preview?.action ?? null}
+          />
+        </div>
+      )}
 
       {/* ═══ Risk derivation (from the correlated guard decision) ═══ */}
       {guardDecision?.risk_breakdown && (

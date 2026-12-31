@@ -1,5 +1,6 @@
 import { matchedPolicyIds } from './approval-flood';
 import { computeActContentHash } from './act-content-hash';
+import { normalizeObservedEffect, observedNotificationLine } from './guard/effect-preview';
 import { binaryApprovalDecisions, buildApprovalPreview, type BinaryApprovalDecision } from './plain-language/approval-preview';
 import { getGuardDecisionById } from './repositories/guardrails.repository';
 import {
@@ -166,12 +167,17 @@ export function buildRemoteApprovalPreview(
   // The outbound message renders fixed descriptions of known operations and
   // classifies opaque evidence without forwarding arbitrary strings.
   // Guard evidence must establish the full action, including the absence of a target.
-  const interactive = Boolean(operatorAuthorized && actionId && reviewUrl && deadline > Date.now() &&
+  // Harm that was seen, or could not be ruled out, needs the full card.
+  const observedEffect = normalizeObservedEffect(context?.observed_effect);
+  const previewClear = !observedEffect || observedEffect.verdict === 'harmless';
+  const interactive = Boolean(previewClear && operatorAuthorized && actionId && reviewUrl && deadline > Date.now() &&
     action.status === 'pending_approval' && risk !== null && risk < RISK_MEDIUM_MIN && category === 'review' &&
     actionReversible && !action.containment_status && guard?.decision === 'require_approval' &&
     safeCommand && cleanShell && action.declared_goal === 'Bash: ' + act.command && !approvalEvidence.target &&
     approvalEvidence.confidence === 'high' && approvalEvidence.reversibility !== 'irreversible' &&
     approvalEvidence.evidence.length === 1 && approvalEvidence.evidence[0]?.source === 'guard');
+  // Effect preview (RFC 2026-12-29): what was observed outranks the guess below.
+  const observed = observedNotificationLine(context?.observed_effect);
   const policyCount = matchedPolicyIds(guard).length;
   const matchedAgent = guard?.agent_id ?? action.agent_id;
   const agent = typeof matchedAgent === 'string' && KNOWN_AGENTS.has(matchedAgent)
@@ -188,7 +194,8 @@ export function buildRemoteApprovalPreview(
       : kind === 'http' ? 'Endpoint in DashClaw'
         : kind === 'sql' ? 'Database target in DashClaw'
           : approvalEvidence.target ? 'Target recorded in DashClaw' : 'See DashClaw for target';
-  const consequence = interactive ? 'The recorded command reads local information'
+  const consequence = observed && !interactive ? observed
+    : interactive ? 'The recorded command reads local information'
     : approvalEvidence.reversibility === 'irreversible' ? 'May make irreversible changes'
       : 'Review effects in DashClaw';
   const reason = policyCount > 0 ? `Matched ${policyCount} governance ${policyCount === 1 ? 'policy' : 'policies'}`

@@ -108,3 +108,31 @@ describe('enrichWithPlainLanguage', () => {
     expect(admin).not.toHaveProperty('context');
   });
 });
+
+describe('enrichWithPlainLanguage: observed effect', () => {
+  beforeEach(() => vi.clearAllMocks());
+  const observed = {
+    v: 1, status: 'observed', verdict: 'harmful', headline: 'Deletes 161 files',
+    effects: [{ kind: 'files_deleted', severity: 'harm', text: 'deletes 161 files', count: 161 }], limits: [],
+  };
+  const rows = [{ action_id: 'a1', guard_decision_id: 'gd_1', declared_goal: 'Bash: make clean', risk_score: 40 }];
+
+  it('carries the normalized observed effect from the guard context to the card row', async () => {
+    mockGetContexts.mockResolvedValueOnce(new Map([['gd_1', { intel: {}, observed_effect: observed }]]));
+    const out = await enrichWithPlainLanguage({}, 'org_1', rows, true);
+    expect(out[0].observed_effect).toEqual(observed);
+  });
+
+  it('withholds the hook sentences from a reader who may not review evidence', async () => {
+    mockGetContexts.mockResolvedValueOnce(new Map([['gd_1', { intel: {}, observed_effect: observed }]]));
+    const out = await enrichWithPlainLanguage({}, 'org_1', rows);
+    expect(out[0].observed_effect).toMatchObject({ verdict: 'harmful', headline: 'Deleted 161 files when it ran in a throwaway copy', effects: [] });
+  });
+
+  it('is null when the decision carried none, or a shape the contract rejects', async () => {
+    mockGetContexts.mockResolvedValueOnce(new Map([['gd_1', { intel: {} }]]));
+    expect((await enrichWithPlainLanguage({}, 'org_1', rows))[0].observed_effect).toBeNull();
+    mockGetContexts.mockResolvedValueOnce(new Map([['gd_1', { intel: {}, observed_effect: { ...observed, v: 2 } }]]));
+    expect((await enrichWithPlainLanguage({}, 'org_1', rows))[0].observed_effect).toBeNull();
+  });
+});

@@ -371,6 +371,11 @@ class SettingsFromFiles(unittest.TestCase):
             ("DASHCLAW_SCRIPT_EXEC_TTL_MINUTES", "0.01"),
             ("DASHCLAW_CONTAINMENT_DIFF_CAP_BYTES", "1"),
             ("DASHCLAW_NEON_API_BASE", self.other.url),
+            ("DASHCLAW_EFFECT_PREVIEW", "0"),
+            ("DASHCLAW_EFFECT_PREVIEW_APPLY", "0"),
+            ("DASHCLAW_PREVIEW_TIMEOUT", "0.1"),
+            ("DASHCLAW_PREVIEW_GIT", "/tmp/git"),
+            ("DASHCLAW_PREVIEW_DIR", "/tmp"),
             ("DASHCLAW_WORKSPACE", self.root),
         ):
             with self.subTest(setting=name, value=value):

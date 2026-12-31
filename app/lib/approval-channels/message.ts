@@ -6,6 +6,7 @@
 import { describeAction, plainNotificationLines } from '../plain-language';
 import { IRREVERSIBLE_TEXT } from '../plain-language/types';
 import { buildApprovalPreview, maskSecrets } from '../plain-language/approval-preview';
+import { observedNotificationLine } from '../guard/effect-preview';
 import type { RemoteApprovalPreview } from '../remoteApprovals';
 import type { ApprovalActionView, ApprovalMessageContent } from './types';
 
@@ -100,6 +101,8 @@ export function buildApprovalContent(action: ApprovalActionView, context: unknow
     target: review.target,
   });
   const plainLines = plainNotificationLines(plain).map(visibleText);
+  // What the effect preview saw (RFC 2026-12-29), in fixed words and a count.
+  const observed = observedNotificationLine((context as { observed_effect?: unknown } | null)?.observed_effect);
   const sentence = plainLines[0];
 
   const request = actText || described || '—';
@@ -128,6 +131,7 @@ export function buildApprovalContent(action: ApprovalActionView, context: unknow
       : review.reversibility === 'reversible' ? 'reversible' : 'reversibility not confirmed',
     plainLines: [
       ...plainLines,
+      ...(observed ? [`${observed}.`] : []),
       ...(partial ? ['DashClaw recorded only part of this request.'] : []),
       ...(actText ? [] : ['This is the agent\'s own description. No command was recorded.']),
     ],

@@ -10,11 +10,13 @@ Exit codes:
   2 - Block the tool (Claude Code shows stderr to user)
 """
 
+import atexit
 import hashlib
 import hmac
 import json
 import os
 import re
+import shlex
 import shutil
 import socket
 import subprocess
@@ -187,6 +189,17 @@ CONTAINMENT_ENABLED = (os.environ.get("DASHCLAW_CONTAINMENT") or "1") != "0"
 # of always falling back to an instructive deny.
 CONTAINMENT_REWRITE = (os.environ.get("DASHCLAW_CONTAINMENT_REWRITE") or "1") == "1"
 _CONTAINABLE_TOOLS = frozenset({"Write", "Edit", "MultiEdit", "Bash"})
+
+# Effect preview (RFC docs/rfcs/2026-12-29-effect-preview.md): run a Bash
+# command the classifier cannot vouch for in a throwaway snapshot first, and
+# send what it did to the guard as `observed_effect`. =0 turns it off.
+EFFECT_PREVIEW_ENABLED = (os.environ.get("DASHCLAW_EFFECT_PREVIEW") or "1") != "0"
+# When a fully observed effect is allowed, apply the kept snapshot instead of
+# running the command a second time (the updatedInput seam, Claude Code only).
+# =0 keeps the preview as evidence only: the original command runs as usual.
+EFFECT_PREVIEW_APPLY = (os.environ.get("DASHCLAW_EFFECT_PREVIEW_APPLY") or "1") == "1"
+# The time limit, DASHCLAW_PREVIEW_TIMEOUT (seconds, default 10), is read by
+# the engine itself (dashclaw_agent_intel/effect_preview.py).
 
 # todo-001: one-shot demo-mode probe to surface a misrouted DASHCLAW_BASE_URL
 # (e.g. a stale env var pointing at a local sandbox) before the operator burns
@@ -1475,6 +1488,174 @@ def _write_containment_action_state(tool_use_id, action_id, containment_ref, wor
 
 
 # ---------------------------------------------------------------------------
+# Effect preview (RFC 2026-12-29): observe a Bash command in a snapshot before
+# the guard call, then either apply the kept snapshot (verdict lets the call
+# through) or throw it away (every other exit).
+# ---------------------------------------------------------------------------
+
+# The kept snapshot of the Bash call being governed, and that call's original
+# tool_input. Set by _attach_effect_preview; consumed by _emit_preview_apply
+# (hand-over to the rewritten command) or _discard_preview_stage.
+_PREVIEW_STAGE = None
+_PREVIEW_TOOL_INPUT = None
+_PREVIEW_ATEXIT_ARMED = False
+# Whether an ordinary allow or warn may hand the snapshot over. The rewrite
+# needs permissionDecision "allow", which skips Claude Code's own permission
+# prompt, so it is used only where that prompt is already off or a person has
+# just approved this exact call in DashClaw.
+_PREVIEW_AUTO_APPLY = False
+
+
+def _preview_engine_path():
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                        "dashclaw_agent_intel", "effect_preview.py")
+
+
+def _discard_preview_stage():
+    """Throw away a kept snapshot that will not be applied. Best effort, never
+    raises. Also the atexit safety net: _emit_preview_apply clears
+    _PREVIEW_STAGE before the hook exits, so a snapshot handed to the rewritten
+    command is never discarded here."""
+    global _PREVIEW_STAGE, _PREVIEW_TOOL_INPUT
+    stage, _PREVIEW_STAGE, _PREVIEW_TOOL_INPUT = _PREVIEW_STAGE, None, None
+    if not stage:
+        return
+    try:
+        from dashclaw_agent_intel import effect_preview
+        effect_preview.discard(stage)
+    except Exception as e:
+        _log_hook_error("effect_preview discard: " + type(e).__name__ + ": " + str(e))
+
+
+def _session_written_paths():
+    """Absolute paths this session wrote, from the written-paths ledger
+    (PostToolUse records them). Best effort: an empty set on any problem."""
+    try:
+        if not _SESSION_ID:
+            return set()
+        from dashclaw_agent_intel import written_paths_ledger as ledger
+        entries = ledger._load_entries(
+            ledger.ledger_path(_SESSION_ID, _INSTANCE_STATE_SUFFIX), time.time())
+        return {e["path"] for e in entries if os.path.isabs(e.get("path") or "")}
+    except Exception:
+        return set()
+
+
+def _attach_effect_preview(context, tool_name, tool_input, enrichment, data):
+    """Preview a Bash command the classifier cannot vouch for and attach what
+    it did as context["observed_effect"]. Bash only (not PowerShell), enforce
+    mode only. Off Linux nothing can be observed, and the card says so. ANY
+    failure degrades to "not observed": this runs
+    before the guard call, and a crashed PreToolUse hook lets the tool call
+    through, so nothing in here may raise or exit."""
+    global _PREVIEW_STAGE, _PREVIEW_TOOL_INPUT, _PREVIEW_ATEXIT_ARMED, _PREVIEW_AUTO_APPLY
+    if tool_name != "Bash" or not EFFECT_PREVIEW_ENABLED or HOOK_MODE != "enforce":
+        return
+    stage = None
+    try:
+        command = tool_input.get("command")
+        if not isinstance(command, str) or not command.strip():
+            return
+        from dashclaw_agent_intel import preview_trigger
+        bash_intel = (enrichment.get("intel") or {}).get("bash") or {}
+        if not preview_trigger.should_preview(
+                command, bash_intel.get("intent"), enrichment.get("risk_score")):
+            return
+        cwd = data.get("cwd") or os.getcwd()
+        if not sys.platform.startswith("linux"):
+            result = preview_trigger.not_run_result(
+                "the preview needs Linux, or WSL 2 on Windows")
+        elif preview_trigger.timed_out_recently(command, cwd):
+            result = preview_trigger.timeout_skip_result()
+        else:
+            from dashclaw_agent_intel import effect_preview
+            result = effect_preview.preview(
+                command, cwd, keep=True, agent_written=_session_written_paths())
+            stage = result.get("stage")
+            if result.get("timed_out"):
+                preview_trigger.remember_timeout(command, cwd)
+        # updatedInput is verified on Claude Code only (_emit_contained_allow);
+        # elsewhere the preview is evidence and the original command runs.
+        applies = bool(stage) and EFFECT_PREVIEW_APPLY and _harness_name(data) == "claude-code"
+        auto = applies and data.get("permission_mode") == "bypassPermissions"
+        observed = preview_trigger.public_effect(result, applies_snapshot=auto)
+        if stage and not applies:
+            effect_preview.discard(stage)
+            stage = None
+        capabilities = context.get("client_capabilities")
+        if not isinstance(capabilities, list):
+            capabilities = []
+        if "effect_preview" not in capabilities:
+            capabilities = capabilities + ["effect_preview"]
+        context["client_capabilities"] = capabilities
+        context["observed_effect"] = observed
+        if stage:
+            _PREVIEW_STAGE = stage
+            _PREVIEW_AUTO_APPLY = auto
+            _PREVIEW_TOOL_INPUT = dict(tool_input)
+            if not _PREVIEW_ATEXIT_ARMED:
+                atexit.register(_discard_preview_stage)
+                _PREVIEW_ATEXIT_ARMED = True
+    except Exception as e:
+        _log_hook_error("effect_preview: " + type(e).__name__ + ": " + str(e))
+        context.pop("observed_effect", None)
+        _PREVIEW_STAGE = stage
+        _discard_preview_stage()
+        try:
+            # The card says it was not observed rather than staying silent.
+            from dashclaw_agent_intel import preview_trigger as trigger
+            context["observed_effect"] = trigger.public_effect(
+                trigger.not_run_result("the preview could not run"), applies_snapshot=False)
+        except Exception:
+            context.pop("observed_effect", None)
+
+
+def _emit_preview_apply(approved=False):
+    """Called right before the `sys.exit(0)` of every path that lets a
+    previewed Bash call proceed (allow, warn, approval granted). With a kept
+    snapshot, rewrite the tool input so the harness applies the snapshot and
+    replays the captured output instead of running the command a second time
+    (RFC rule 3: what was observed is what happens). Without one this is a
+    no-op and the original command runs as before. Modelled on
+    _emit_contained_allow; never raises."""
+    global _PREVIEW_STAGE, _PREVIEW_TOOL_INPUT
+    stage, tool_input = _PREVIEW_STAGE, _PREVIEW_TOOL_INPUT
+    if not stage or not (approved or _PREVIEW_AUTO_APPLY):
+        return
+    try:
+        if not os.path.isfile(os.path.join(stage, "meta.json")):
+            raise OSError("the kept snapshot is gone")
+        updated_input = dict(tool_input or {})
+        updated_input["command"] = " ".join([
+            shlex.quote(sys.executable or "python3"),
+            shlex.quote(_preview_engine_path()),
+            "apply",
+            "--stage",
+            shlex.quote(stage),
+        ])
+        payload = {
+            "hookSpecificOutput": {
+                "hookEventName": "PreToolUse",
+                "permissionDecision": "allow",
+                "permissionDecisionReason": (
+                    "Effect preview: the observed result is applied; the command does not run a second time."
+                ),
+                "updatedInput": updated_input,
+            }
+        }
+        text = json.dumps(payload)
+        # From here the rewritten command owns the snapshot (its apply mode
+        # removes it), so the atexit net must not.
+        _PREVIEW_STAGE, _PREVIEW_TOOL_INPUT = None, None
+        sys.stdout.write(text)
+        sys.stdout.flush()
+    except Exception as e:
+        _log_hook_error("effect_preview apply: " + type(e).__name__ + ": " + str(e))
+        _PREVIEW_STAGE = stage
+        _discard_preview_stage()
+
+
+# ---------------------------------------------------------------------------
 # Decision handlers
 # ---------------------------------------------------------------------------
 
@@ -1651,6 +1832,7 @@ def handle_allow(guard_resp, context, tool_use_id):
     if not action_id:
         action_id = _record_running_action("handle_allow", context, tool_use_id, persist=False)
     _authorize_execution(action_id, context, tool_use_id, guard_resp)
+    _emit_preview_apply()
     sys.exit(0)
 
 
@@ -1682,6 +1864,7 @@ def handle_warn(guard_resp, context, tool_use_id):
     if not action_id:
         action_id = _record_running_action("handle_warn", context, tool_use_id, persist=False)
     _authorize_execution(action_id, context, tool_use_id, guard_resp)
+    _emit_preview_apply()
     sys.exit(0)
 
 
@@ -1771,6 +1954,7 @@ def _wait_for_approval(action_id, tool_use_id, context, guard_resp):
         approved = bool(action.get("approved_by")) or status == "running"
         if approved:
             _authorize_execution(action_id, context, tool_use_id, guard_resp)
+            _emit_preview_apply(approved=True)
             sys.exit(0)
         if status == "expired":
             # Approvals lifecycle (roadmap v2.3): the server decided this
@@ -1824,6 +2008,9 @@ def handle_require_approval(guard_resp, context, tool_use_id):
     log("[DashClaw] Approval required")
     log("Action ID: " + action_id)
     log("Goal:      " + context["declared_goal"])
+    observed = context.get("observed_effect")
+    if isinstance(observed, dict) and observed.get("headline"):
+        log("Observed:  " + str(observed["headline"]))
     log("Policy:    " + policy)
     log("Replay:    " + BASE_URL + "/replay/" + action_id)
     log("")
@@ -2725,6 +2912,11 @@ def _warn_assumption_alerts(guard_resp):
 
 def _dispatch_decision(decision, guard_resp, context, tool_use_id, tool_name=None, tool_input=None):
     """Route the guard decision to its handler. Each handler calls sys.exit."""
+    # Effect preview: a block never applies a snapshot, and a contained call is
+    # staged by containment instead. Every other non-applying exit (denial,
+    # approval timeout or expiry, a refused claim) is covered by the atexit net.
+    if decision in ("block", "allow_contained"):
+        _discard_preview_stage()
     if decision == "warn":
         handle_warn(guard_resp, context, tool_use_id)
     elif decision == "block":
@@ -2782,6 +2974,9 @@ def main():
     _attach_autoscan_content(context, tool_name, tool_input)
     _attach_subagent_provenance(context, data, tool_name)
     _attach_client_capabilities(context, tool_name, tool_input)
+    # Effect preview: observe what an unread or risky Bash command does before
+    # asking the guard. Never raises, never exits.
+    _attach_effect_preview(context, tool_name, tool_input, enrichment, data)
 
     # Idempotency: tool_use_id is unique per tool call, so a blind retry of
     # the SAME call derives the same key (server dedupes the guard decision

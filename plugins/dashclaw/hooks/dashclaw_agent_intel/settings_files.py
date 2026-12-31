@@ -61,6 +61,10 @@ _NOT_FROM_PROJECTS = frozenset({
     "DASHCLAW_LIVENESS_PROBE_DISABLED",
     "DASHCLAW_CONTAINMENT_DIFF_CAP_BYTES",  # the diff a reviewer gets to see
     "DASHCLAW_NEON_API_BASE",               # where the database key is sent
+    # The effect preview: off, cut short, or pointed at another git program, it
+    # would no longer show what a command does.
+    "DASHCLAW_EFFECT_PREVIEW", "DASHCLAW_EFFECT_PREVIEW_APPLY", "DASHCLAW_PREVIEW_TIMEOUT",
+    "DASHCLAW_PREVIEW_GIT", "DASHCLAW_PREVIEW_DIR",
     # NEON_API_KEY and NEON_PROJECT_ID are not taken from a project file either:
     # with them the server may answer "run it on a copy" where it would have asked
     # a person. They are not in this list, because projects that use Neon have

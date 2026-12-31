@@ -454,7 +454,7 @@ function validateClientCapabilities(context, addError) {
   }
 }
 
-const POLICY_TYPES = ['risk_threshold', 'require_approval', 'block_action_type', 'warn_action_type', 'allow_grant', 'rate_limit', 'webhook_check', 'permission_escalation', 'green_contract', 'branch_freshness', 'non_fabrication', 'protected_path', 'agent_allowlist', 'require_evidence', 'delegation_constraint', 'role_constraint', 'deviation_response', 'assumption_hold', 'catastrophe_floor', 'verification_contract', 'execution_profile', 'hard_deny'];
+const POLICY_TYPES = ['risk_threshold', 'require_approval', 'block_action_type', 'warn_action_type', 'allow_grant', 'rate_limit', 'webhook_check', 'permission_escalation', 'green_contract', 'branch_freshness', 'non_fabrication', 'protected_path', 'agent_allowlist', 'require_evidence', 'delegation_constraint', 'role_constraint', 'deviation_response', 'assumption_hold', 'catastrophe_floor', 'verification_contract', 'execution_profile', 'hard_deny', 'effect_preview_pass'];
 const GUARD_ACTIONS = ['allow', 'warn', 'block', 'require_approval'];
 
 const POLICY_SCHEMA = {
@@ -911,6 +911,17 @@ const POLICY_TYPE_VALIDATORS = {
     }
     if (rules.escalate_action !== undefined && !ACTIONS.includes(rules.escalate_action)) {
       addError('deviation_response rules.escalate_action must be warn, require_approval, or block (a ceiling — deviations only tighten)');
+    }
+  },
+  effect_preview_pass: (rules, addError) => {
+    // The opt-in that lets a harmless, fully observed effect preview lower a
+    // require_approval to warn (app/lib/guard/effect-preview.ts). The row being
+    // active IS the switch. An action or an ungrantable mark would be ignored
+    // by the engine, so refuse them rather than store a rule that misleads.
+    for (const key of ['action', 'escalate_action', 'ungrantable']) {
+      if (rules[key] !== undefined) {
+        addError(`effect_preview_pass takes no rules.${key}; the policy is on while it is active, and off otherwise`);
+      }
     }
   },
   assumption_hold: (rules, addError) => {

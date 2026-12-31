@@ -2,6 +2,7 @@ import { computeActContentHash } from '../act-content-hash';
 import { cancelAction, claimActionExecution, ExecutionPolicyChangedError, getActionCancelFacts, getExecutionCandidate } from '../repositories/actions.repository.execution';
 import type { SqlTag } from '../types/db';
 import { evaluateGuard } from './evaluate';
+import { normalizeObservedEffect } from './effect-preview';
 import { invalidateGuardPolicyCache, invalidateGuardSettingsCache, invalidateGuardRiskTemplateCache } from './caches';
 import type { GuardEvalContext } from './types';
 import { durableIntentDigest, DURABLE_APPROVAL_PROTOCOL } from './durable-approval';
@@ -93,7 +94,11 @@ export async function authorizeActionExecutionDetailed(sql: SqlTag, input: {
         return { claim: null, reason: 'decision_not_permissive', strict: true };
       }
     }
-    context = { ...input.liveContext, _durable_approval_action_id: input.actionId,
+    // Harm the reviewer saw on the card stays part of the act on resume. A
+    // harmless observation is not carried: its snapshot is long gone.
+    const seen = normalizeObservedEffect(original.observed_effect);
+    context = { ...input.liveContext, ...(seen?.verdict === 'harmful' && { observed_effect: seen }),
+      _durable_approval_action_id: input.actionId,
       _durable_approval_context_digest: original._durable_approval_context_digest,
       _durable_review_scope: original._durable_review_scope };
   }
