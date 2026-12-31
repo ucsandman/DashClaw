@@ -124,10 +124,26 @@ class ActMaskingTests(unittest.TestCase):
                 with self.subTest(name, text=row["text"]):
                     self.assertEqual(mask(row["text"]), row["masked"])
 
+    def test_the_names_in_the_input_of_a_tool_call_are_read(self):
+        def mask(text):
+            return scrub_act({"tool": {"input_excerpt": text}})["tool"]["input_excerpt"]
+
+        for row in VECTORS["named"]["masked"]:
+            with self.subTest(row["text"]):
+                self.assertEqual(mask(row["text"]), row["masked"])
+        for text in VECTORS["named"]["visible"]:
+            with self.subTest(text):
+                self.assertEqual(mask(text), text)
+        started = time.perf_counter()
+        for unit in ("{", '{"token":', '{"token":"', '"', "\\", '{"a_key":[', '\\"', '["a",'):
+            mask("{" + unit * (65536 // len(unit)))
+        self.assertLess(time.perf_counter() - started, 10)
+
     def test_the_mask_stays_fast_on_long_repeated_input(self):
         for name, mask in FIELDS.items():
             started = time.perf_counter()
-            for unit in ('token="', "token='", 'token="a" ', "token ", "|", "$a", "'", "\\", "\n ", ";a=", ";a=b ", ";env -a ", "$token;"):
+            for unit in ('token="', "token='", 'token="a" ', "token ", "|", "$a", "'", "\\", "\n ", ";a=", ";a=b ", ";env -a ", "$token;",
+                         "a=(", "a=( ", "\\\n", '"a://', ";rm ", 'token="a1b2c3d4e5f6g7h8" '):
                 mask(unit * (65536 // len(unit)))
             with self.subTest(name):
                 self.assertLess(time.perf_counter() - started, 10)

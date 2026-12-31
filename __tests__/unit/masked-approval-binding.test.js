@@ -379,9 +379,20 @@ describe('client masks', () => {
     }
   });
 
+  it('both Node masks read the names in the input of a tool call', () => {
+    for (const scrub of [scrubAct, cjs.scrubAct]) {
+      const mask = (text) => scrub({ tool: { input_excerpt: text } }).tool.input_excerpt;
+      for (const { text, masked } of vectors.named.masked) expect(mask(text)).toBe(masked);
+      for (const text of vectors.named.visible) expect(mask(text)).toBe(text);
+      const started = performance.now();
+      for (const unit of ['{', '{"token":', '{"token":"', '"', '\\', '{"a_key":[', '\\"', '["a",']) mask(`{${unit.repeat(65536 / unit.length)}`);
+      expect(performance.now() - started).toBeLessThan(5000);
+    }
+  });
+
   it.each(FIELDS)('%s stays fast on long repeated input', (_name, mask) => {
     const started = performance.now();
-    for (const unit of ['token="', "token='", 'token="a" ', 'token ', '|', '$a', "'", '\\', '\n ', ';a=', ';a=b ', ';env -a ', '$token;']) mask(unit.repeat(65536 / unit.length));
+    for (const unit of ['token="', "token='", 'token="a" ', 'token ', '|', '$a', "'", '\\', '\n ', ';a=', ';a=b ', ';env -a ', '$token;', 'a=(', 'a=( ', '\\\n', '"a://', ';rm ', 'token="a1b2c3d4e5f6g7h8" ']) mask(unit.repeat(65536 / unit.length));
     expect(performance.now() - started).toBeLessThan(5000);
   });
 

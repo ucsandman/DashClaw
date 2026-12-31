@@ -55,10 +55,11 @@ const UNCLEAR_QUOTES_RE = /\/\*|<#|\$\w*\$|[\u2018-\u201e]/;
 // A value that is itself a command stays visible, and so does one the text runs
 // later through its variable: `token="rm -rf ~"; $token`. In a here document a
 // variable at the start of a line is only text, so there the second rule is off.
-const DESTRUCTIVE_TEXT_RE = /\brm\s+-|\b(?:drop|truncate)\s+(?:table|database|schema)\b|\bdelete\s+from\b|\bgit\s+push\b|\bmkfs|\bcurl\s|\bwget\s/i;
+const DESTRUCTIVE_TEXT_RE = /(?:^|[;&|\n({`'"])\s{0,20}(?:(?:sudo|doas|env|exec|nohup|time|xargs|then|do|else|timeout\s{1,9}\w{1,9}|\w{1,64}=[^\s;&|]{0,200})\s{1,9}(?:-[^\s;&|]{1,40}\s{1,9}){0,4}){0,4}(?:[\w.~/-]{0,200}\/)?(?:rm\s+-|(?:drop|truncate)\s+(?:table|database|schema)\b|delete\s+from\b|git\s+push\b|mkfs|curl\s|wget\s)/i;
 const RUN_VARIABLE_RE = /(?:^|[\n;&|]|(?<![\w=])\(|[{!][ \t\n])[ \t]*(?:\w{1,64}=(?:[^\s"'`(]{0,200}|"[^"\n]{0,200}"|'[^'\n]{0,200}')[ \t]+){0,4}(?:(?:then|do|else|if|while|until|sudo|doas|nohup|exec|command|time|env|nice|xargs|timeout[ \t]+\w{1,9})[ \t]+(?:-\S{1,40}[ \t]+){0,4}){0,4}"?(?:\$\{?|%)(\w{0,64}(?:password|token|secret))\b/gi;
-// PowerShell runs a string only after `&` or `.`; a bare `$token` just prints it.
-const RUN_VARIABLE_PS_RE = /(?:&|(?:^|[\s;])\.)[ \t]*\$\{?(?:env:)?(\w{0,64}(?:password|token|secret))\b/gi;
+// PowerShell runs a string only after `&`, or `.` at the start of a command; a bare
+// `$token` just prints it, and in `"x" . $token` the dot joins two texts.
+const RUN_VARIABLE_PS_RE = /(?:&|(?:^|[\n;{(|&}=]|\breturn)[ \t]*\.)[ \t]*\$\{?(?:env:)?(\w{0,64}(?:password|token|secret))\b/gi;
 const VARIABLE_HEAD_RE = /(\$\{?(?:\w{1,16}:)?)?(\w*)$/;
 
 /**
@@ -85,13 +86,64 @@ function quoteTracker(text) {
   };
 }
 
+// Places where a variable stands behind `&` or at the start of a line and is only a
+// value: a quoted web address, and the elements of an array.
+const NOT_RUN_RE = /"[a-z][a-z0-9+.-]{0,30}:\/\/(?:[^"\s`\\$]|\$(?![({]))*"|[A-Za-z0-9_]\+?=\((?:[\sA-Za-z0-9_./:=@%+,{}-]|\$[A-Za-z0-9_]+|\$\{[A-Za-z0-9_]+\}|"(?:[^"`$\\\n]|\$[A-Za-z0-9_]+|\$\{[A-Za-z0-9_]+\})*"|'[^'\n]*')*/g;
+const GENERATED_RE = /^(?!\.{0,2}\/|-|(?:.*\/)?[a-z]{3,}(?:\/|$))[A-Za-z0-9+/=_.-]{16,}$/;
+
+/**
+ * A long value with mixed characters, such as a key or a hash. It is always masked:
+ * no person reads a command in it. A path made of words is not one.
+ */
+function looksGenerated(value) {
+  if (!GENERATED_RE.test(value)) return false;
+  let mixed = 0;
+  for (const run of value.match(/[A-Za-z0-9+/]{8,}/g) ?? []) {
+    const size = run.length;
+    const dense = (run.match(/[a-z]+|[A-Z]+|[0-9]+|[+/]/g).length - 1) * 10 >= size * 3;
+    const upper = (run.match(/[A-Z]/g) ?? []).length * 4;
+    if (dense && ((run.match(/[0-9]/g) ?? []).length >= 2 || (size >= 20 && upper >= size && upper <= size * 3))) mixed += size;
+  }
+  return mixed >= 12;
+}
+
+/** The text without the places NOT_RUN_RE names, and with the lines joined that end in a backslash. */
+function textThatRuns(text) {
+  if (text.includes('<<')) return '';
+  const outsideQuotes = quoteTracker(text);
+  let out = '';
+  let last = 0;
+  for (const match of text.matchAll(NOT_RUN_RE)) {
+    if (!outsideQuotes(match.index)) continue;
+    out += text.slice(last, match.index) + (match[0][0] === '"' ? '""' : match[0].replaceAll('\n', ' '));
+    last = match.index + match[0].length;
+  }
+  const lines = (out + text.slice(last)).split('\n');
+  const joined = [lines[0]];
+  for (let i = 1; i < lines.length; i++) {
+    const before = lines[i - 1];
+    let end = before.length;
+    while (before[end - 1] === '\\') end -= 1;
+    // In a comment the backslash means nothing. cmd has another sign for it, so a
+    // `%name%` keeps its line.
+    if ((before.length - end) % 2 && !before.includes('#') && !lines[i].includes('%')) {
+      joined[i - 1] = joined[i - 1].slice(0, -1);
+      joined.push(` ${lines[i]}`);
+    } else joined.push(`\n${lines[i]}`);
+  }
+  return joined.join('');
+}
+
 /** Tell whether a quoted value is something the text runs. */
 function codeInValues(text) {
   let run;
   return (start, keyword, value) => {
     if (DESTRUCTIVE_TEXT_RE.test(value)) return true;
-    run ??= [RUN_VARIABLE_RE, RUN_VARIABLE_PS_RE].map((pattern) =>
-      new Set(text.includes('<<') ? [] : [...text.matchAll(pattern)].map((match) => match[1].toLowerCase())));
+    if (!run) {
+      const running = textThatRuns(text);
+      run = [RUN_VARIABLE_RE, RUN_VARIABLE_PS_RE].map((pattern) =>
+        new Set([...running.matchAll(pattern)].map((match) => match[1].toLowerCase())));
+    }
     const [, powershell, head] = VARIABLE_HEAD_RE.exec(text.slice(Math.max(0, start - 64), start));
     return run[powershell ? 1 : 0].has((head + keyword).toLowerCase());
   };
@@ -100,10 +152,11 @@ function codeInValues(text) {
 /**
  * Mask quoted secret values whole. In `echo 'token='; reboot; echo ' done'` the
  * quote after `=` closes a string and reboot runs, so a value is masked only when
- * its quote surely opens it. In doubt the text stays as it is.
+ * its quote surely opens it. In doubt the text stays as it is, unless the value
+ * looks generated.
  */
 function scrubQuotedValues(text) {
-  if (RUNS_STRINGS_RE.test(text)) return text;
+  const runsStrings = RUNS_STRINGS_RE.test(text);
   const unclear = text.search(UNCLEAR_QUOTES_RE);
   const outsideQuotes = quoteTracker(text);
   const isCode = codeInValues(text);
@@ -113,8 +166,9 @@ function scrubQuotedValues(text) {
   QUOTED_SECRET_RE.lastIndex = 0;
   while ((match = QUOTED_SECRET_RE.exec(text))) {
     const valueAt = match.index + match[1].length;
-    const shown = isCode(match.index, match[1].replace(/[ \t=]+$/, ''), match[0].slice(match[1].length + 1, -1));
-    if (shown || (unclear !== -1 && unclear < valueAt) || !outsideQuotes(match.index)) {
+    const value = match[0].slice(match[1].length + 1, -1);
+    if (!looksGenerated(value) && (runsStrings || isCode(match.index, match[1].replace(/[ \t=]+$/, ''), value)
+      || (unclear !== -1 && unclear < valueAt) || !outsideQuotes(match.index))) {
       QUOTED_SECRET_RE.lastIndex = valueAt;
       continue;
     }
@@ -157,6 +211,71 @@ function scrubCommandText(text) {
     .replace(COMMAND_SECRET_RE, (match, variable, key) => (variable ? match : `${key}=[REDACTED]`));
 }
 
+// Names of arguments that hold a secret. A copy of the rules of the hook, see
+// _is_secret_name in hooks/dashclaw_agent_intel/secret_scan.py.
+const SECRET_NAME_RE = /(?:pass(?:word|wd|phrase|code)s?|(?:^|[^a-z]|db|user|root|admin|smtp|redis|mysql)pass|pwd|secrets?|api_?keys?|access_?keys?|private_?keys?|credentials?|creds|(?:encryption|signing|master|session|service|deploy|account|storage)_?key|authorization|bearer|token|jwt|cookies?|(?:^|_)(?:otp|totp|cvv|cvc))$|(?:secret|token|password|api_?key|private_?key|access_?key)_/i;
+const SECRET_TOKENS_RE = /(?:api|access|refresh|auth|bot|bearer|session|secret|personal|deploy)_tokens$/i;
+const NOT_SECRET_NAME_RE = /^(?:next|prev|previous|page|continuation|pagination|sync|resume|start|end|max|min|num|total|input|output|prompt|completion|cache|csrf)(?:_?page)?_?tokens?$|tokens$|_(?:count|limit|type|budget|usage|id|ids|name|names|arn|path|file|version|url|uri|endpoint|header|field|param|env|var|prefix|length|expiry|expires|expires_in|ttl|scopes?|stdin|policy|reset|rotation|manager|store|hint|strength|rules?|required|enabled|status|mode|format|algorithm|provider|engine|symbol|address|decimals|amount|index|in|out|at)$/i;
+const ENV_KEY_NAME_RE = /^(?!.*(?:PUBLIC|PUBLISHABLE|ANON|PRIMARY|FOREIGN|SORT|CACHE|PARTITION|ISSUE|OBJECT|HOT|ROW)_KEY$)[A-Z][A-Z0-9_]{0,80}_KEY$/;
+const JSON_TOKEN_RE = /"((?:[^"\\]|\\[^])*)("|\\?$)([ \t\r\n]*:)?|-?[0-9][0-9.eE+-]*|[{}[\]]/g;
+const REFERENCE_RE = /^(?:\$[A-Za-z0-9_]+|\$\{[A-Za-z0-9_]+\}|\[REDACTED\])?$/;
+const JSON_TYPE_NAMES = ['string', 'object', 'number', 'integer', 'boolean', 'array', 'null'];
+
+function namesASecret(raw) {
+  let key = raw;
+  try { key = JSON.parse(`"${raw}"`); } catch { /* cut or not JSON: the text as it is */ }
+  const name = key.replace(/(?<=[a-z0-9])(?=[A-Z])/g, '_').replaceAll('-', '_').replace(/^[_ $@]+/, '').replace(/(?<![_ $@])[_ $@]+$/, '');
+  if (SECRET_TOKENS_RE.test(name)) return true;
+  if (!name || NOT_SECRET_NAME_RE.test(name)) return false;
+  return SECRET_NAME_RE.test(name) || ENV_KEY_NAME_RE.test(key);
+}
+
+/**
+ * Mask every value below a secret-named key in JSON text, which may be cut. Works
+ * on the text, so what is not masked stays as it is written. Null, true, false and a
+ * reference such as $TOKEN stay. A cut value stays cut.
+ */
+function scrubNamedValues(text) {
+  let out = '';
+  let last = 0;
+  let depth = 0;
+  let maskedFrom = 0;
+  let key = '';
+  let secret = false;
+  for (const match of text.matchAll(JSON_TOKEN_RE)) {
+    const [token, value, end, colon] = match;
+    if (colon) {
+      key = value;
+      secret = namesASecret(key);
+      continue;
+    }
+    if (token === '{' || token === '[') {
+      depth += 1;
+      if (secret && !maskedFrom) maskedFrom = depth;
+    } else if (token === '}' || token === ']') {
+      if (depth === maskedFrom) maskedFrom = 0;
+      depth = Math.max(0, depth - 1);
+    } else if (secret || maskedFrom) {
+      const shown = value !== undefined
+        && (REFERENCE_RE.test(value) || (maskedFrom && key === 'type' && JSON_TYPE_NAMES.includes(value)));
+      if (!shown) {
+        out += `${text.slice(last, match.index)}"[REDACTED]${value === undefined || end === '"' ? '"' : ''}`;
+        last = match.index + token.length;
+      }
+    }
+    secret = false;
+  }
+  return out + text.slice(last);
+}
+
+/**
+ * The mask for the arguments of a tool call, which are JSON. They can hold a command
+ * or a statement, so the rest gets the mask that swallows none.
+ */
+function scrubToolInput(text) {
+  return scrubCommandText(/^[ \t\r\n]*[{[]/.test(text) ? scrubNamedValues(text) : text);
+}
+
 function scrubAct(act) {
   if (!act || typeof act !== 'object') return act;
   const clone = JSON.parse(JSON.stringify(act));
@@ -180,8 +299,7 @@ function scrubAct(act) {
   if (clone.file && typeof clone.file === 'object' && typeof clone.file.content_excerpt === 'string') {
     clone.file.content_excerpt = scrubActText(clone.file.content_excerpt);
   }
-  // A tool's input can hold a command or a statement, so it gets the mask that swallows none.
-  if (typeof clone.tool?.input_excerpt === 'string') clone.tool.input_excerpt = scrubCommandText(clone.tool.input_excerpt);
+  if (typeof clone.tool?.input_excerpt === 'string') clone.tool.input_excerpt = scrubToolInput(clone.tool.input_excerpt);
   return clone;
 }
 

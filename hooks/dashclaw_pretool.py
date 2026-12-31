@@ -102,7 +102,7 @@ _IGNORED_SETTINGS, _UNREAD_FILES = settings_files.load(__file__)
 
 from dashclaw_agent_intel import classify_bash, scan_file_operation, classify_tool, McpHealthMonitor
 from dashclaw_agent_intel.bash_classifier import is_bounded_rm, is_regenerable_artifact_rm
-from dashclaw_agent_intel.command_mask import DESTRUCTIVE_TEXT, RUNS_STRINGS, CodeInValues, scrub_command_text
+from dashclaw_agent_intel.command_mask import DESTRUCTIVE_TEXT, RUNS_STRINGS, CodeInValues, looks_generated, scrub_command_text
 from dashclaw_agent_intel.secret_scan import (
     _CURL_RE,
     _MYSQL_RE,
@@ -2987,6 +2987,8 @@ def _quoted_value_may_run(match, group, code):
     if match.group(2) or match.group(3).strip() != "=":
         return False
     text, value = match.string, match.group(group)
+    if looks_generated(value):
+        return False
     if _STARTS_WITH_SEPARATOR_RE.match(value):
         return True  # echo 'token='; reboot; echo ' done'
     if value.endswith("\\") and not _token_like(value[:-1]):
