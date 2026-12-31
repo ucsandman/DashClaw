@@ -133,6 +133,13 @@ describe('validateGuardInput — attestation passthrough', () => {
 });
 
 describe('validateActionRecord', () => {
+  it('keeps the list of files a call changes, for the rules about paths', () => {
+    const record = { agent_id: 'a', action_type: 'apply', declared_goal: 'patch', write_paths: ['.env', 'a.txt'] };
+    expect(validateActionRecord(record).data.write_paths).toEqual(['.env', 'a.txt']);
+    expect(validateActionRecord({ ...record, write_paths: Array(1000).fill('a') }).valid).toBe(true);
+    expect(validateActionRecord({ ...record, write_paths: Array(1001).fill('a') }).valid).toBe(false);
+  });
+
   it('should validate a correct action record', () => {
     const validRecord = {
       agent_id: 'agent-123',

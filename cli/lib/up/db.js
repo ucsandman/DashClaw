@@ -444,7 +444,7 @@ export async function provisionDatabase({
   checkVcRuntime = missingVcRuntime, installVc = installVcRedist,
   provisionServer = provisionEmbedded,
   loadEmbeddedBinaries = loadBinaries, createDatabase = createDashclawDatabase,
-  unsupported = embeddedUnsupported, env = process.env,
+  unsupported = embeddedUnsupported, env = process.env, onStart,
 }) {
   let preferredPort = DEFAULT_DB_PORT;
   if (savedDatabaseUrl) {
@@ -488,7 +488,7 @@ export async function provisionDatabase({
       pickPort: (preferred) => pickDbPort({ preferred, isFree, logger }),
       user: localDb.username, password: localDb.password,
       initdbFlags: INITDB_FLAGS, version: EMBEDDED_PG_VERSION,
-      bins: await loadEmbeddedBinaries({ baseDir, logger }), logger,
+      bins: await loadEmbeddedBinaries({ baseDir, logger }), logger, onStart,
     });
     await createDatabase({ port: started.port, localDb });
   } catch (e) {

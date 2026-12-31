@@ -18,6 +18,7 @@ import {
 
 const quietLogger = { error: () => {}, log: () => {} };
 const NOBODY = { name: 'nobody', uid: 65534, gid: 65534 };
+const ROOTS_FOLDER = () => ({ isDirectory: () => true, uid: 0 });
 const BINS = {
   initdb: '/root/.npm/_npx/abc/node_modules/@embedded-postgres/linux-x64/native/bin/initdb',
   pg_ctl: '/root/.npm/_npx/abc/node_modules/@embedded-postgres/linux-x64/native/bin/pg_ctl',
@@ -126,6 +127,7 @@ describe('pickRuntimeRoot', () => {
     const got = pickRuntimeRoot(NOBODY, {
       candidates: ['/ro', '/hidden', '/ok'],
       mkdir: (d) => { if (d === '/ro') throw new Error('EROFS'); },
+      lstat: ROOTS_FOLDER,
       chmod: () => {},
       enter: (d) => d === '/ok',
     });
@@ -133,7 +135,17 @@ describe('pickRuntimeRoot', () => {
   });
 
   test('null when nothing works', () => {
-    assert.equal(pickRuntimeRoot(NOBODY, { candidates: ['/a'], mkdir: () => {}, chmod: () => {}, enter: () => false }), null);
+    assert.equal(pickRuntimeRoot(NOBODY, { candidates: ['/a'], mkdir: () => {}, lstat: ROOTS_FOLDER, chmod: () => {}, enter: () => false }), null);
+  });
+
+  test('a folder somebody else made first, or a link, is not used', () => {
+    const lstat = (dir) => ({ isDirectory: () => dir !== '/link', uid: dir === '/theirs' ? 1000 : 0 });
+    const touched = [];
+    const got = pickRuntimeRoot(NOBODY, {
+      candidates: ['/theirs', '/link', '/ours'], mkdir: () => {}, lstat, chmod: (dir) => touched.push(dir), enter: () => true,
+    });
+    assert.equal(got, '/ours');
+    assert.deepStrictEqual(touched, ['/ours']);
   });
 });
 

@@ -731,6 +731,56 @@ describe('runUp — Docker picked automatically but unable to start', () => {
   });
 });
 
+describe('the built in Postgres and more than one terminal', () => {
+  const EMBEDDED = { pgCtl: '/rt/bin/pg_ctl', dataDir: '/rt/data' };
+  const args = { yes: true, db: 'embedded', noBrowser: true };
+
+  test('a run stopped during the first download leaves a database that `down` can stop', async () => {
+    const baseDir = tempBase();
+    let saved;
+    const { deps } = makeDeps({
+      provisionDatabase: async ({ onStart }) => {
+        onStart(EMBEDDED);
+        saved = loadInstance(baseDir); // all that is left when the process ends here
+        return { databaseUrl: 'postgresql://x', stop: async () => {}, embedded: EMBEDDED };
+      },
+    });
+    await runUp({ args, baseDir, deps });
+    assert.deepStrictEqual(saved.embedded, EMBEDDED);
+    saveInstance(baseDir, { dbMode: undefined, pid: null });
+    const stopped = [];
+    await runDown({ baseDir, logger: { log() {}, error() {} }, stopEmbedded: (l) => { stopped.push(l); return true; } });
+    assert.deepStrictEqual(stopped, [EMBEDDED]);
+  });
+
+  test('Ctrl+C in a second terminal leaves the database of the first alone', async () => {
+    const baseDir = tempBase();
+    const { deps, calls } = makeDeps();
+    const first = await runUp({ args, baseDir, deps });
+    const second = await runUp({ args, baseDir, deps: { ...deps, processAlive: () => true } });
+    assert.deepStrictEqual([first.reusedServer, second.reusedServer], [false, true]);
+    await second.stopDb();
+    assert.strictEqual(calls.stopDb, 0);
+    await first.stopDb();
+    assert.strictEqual(calls.stopDb, 1);
+  });
+
+  test('an update waits for the database of the server it stopped', async () => {
+    const baseDir = tempBase();
+    saveInstance(baseDir, { completed: [...STEPS], pid: 4242, appDir: '/old', version: '1.0.0', dbMode: 'embedded', embedded: EMBEDDED });
+    const events = [];
+    const { deps } = makeDeps({
+      processAlive: () => !events.includes('server stopped'),
+      stopServer: async () => { events.push('server stopped'); },
+      stopEmbedded: (l) => { events.push(['database stopped', l]); },
+    });
+    const provision = deps.provisionDatabase;
+    deps.provisionDatabase = async (opts) => { events.push('database started'); return provision(opts); };
+    await runUp({ args: { ...args, update: true }, baseDir, deps });
+    assert.deepStrictEqual(events, ['server stopped', ['database stopped', EMBEDDED], 'database started']);
+  });
+});
+
 describe('runDown — detached embedded Postgres', () => {
   test('stops the recorded server', async () => {
     const baseDir = tempBase();

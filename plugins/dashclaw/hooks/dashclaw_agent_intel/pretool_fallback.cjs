@@ -20,7 +20,7 @@ const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 const tls = require('node:tls');
-const { maskCommand, maskText, maskValues } = require('./command_mask.cjs');
+const { maskCommand, maskEditValues, maskFileValues, maskText, maskValues } = require('./command_mask.cjs');
 const files = require('./settings_files.cjs');
 
 const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
@@ -65,6 +65,7 @@ function readSettings(hooksDir, argv) {
     agentId: agentArg || env.DASHCLAW_AGENT_ID || 'claude-code',
     mode: env.DASHCLAW_HOOK_MODE || 'enforce',
     workspace: path.resolve(env.DASHCLAW_WORKSPACE || process.cwd()),
+    permissionMode: env.DASHCLAW_PERMISSION_MODE || 'danger',
     guardTimeout: seconds('DASHCLAW_GUARD_TIMEOUT', 5),
     connectTimeout: seconds('DASHCLAW_GUARD_CONNECT_TIMEOUT', 2),
     guardRetries: /^\s*\+?\d+\s*$/.test(env.DASHCLAW_GUARD_RETRIES || '') ? Number(env.DASHCLAW_GUARD_RETRIES) : 0,
@@ -229,6 +230,7 @@ const TOOL_ALIASES = {
   write_file: 'Write', write: 'Write', edit: 'Edit', patch: 'Edit', apply_patch: 'Edit',
 };
 const PATCH_FIELDS = { patch: ['patch'], apply_patch: ['input', 'command', 'patch'] };
+const EDIT_FIELDS = new Set(['oldText', 'newText', 'old_string', 'new_string', 'replace_all', 'replaceAll']);
 const canonicalName = (name) => (Object.hasOwn(TOOL_ALIASES, name) ? TOOL_ALIASES[name] : name);
 
 function lookupTool(reportedName) {
@@ -247,56 +249,243 @@ function governance(category) {
   return { governed: chosen.includes(category), ungoverned: files.DEFAULT_CATEGORIES.filter((c) => !chosen.includes(c)) };
 }
 
+// Writing to one of these changes nothing on the machine. "-" is standard output.
+const NO_FILE = /^(?:-|&.*|\/dev\/(?:null|stdout|stderr|tty)|nul|\$null)$/is;
+const COPIES_DESCRIPTOR = /&[ \t]*(?:[0-9]+|-)(?=$|[ \t\r\n;|&()])/y;
+const HERE_DOCUMENT = /<<(-?)[ \t]*((?:[^ \t\n'"\\<>|;&()]|'[^'\n]*'|"[^"\n]*"|\\[^\n])+)/y;
+const MARK_QUOTES = /'([^']*)'|"([^"]*)"|\\(.)/gs;
+const MAX_NESTING = 3;
+const MAX_OPEN_DOCUMENTS = 20; // looking for ends that are not there must not take long
+const matchAt = (pattern, text, at) => {
+  pattern.lastIndex = at;
+  return pattern.exec(text);
+};
+
+// The entries of the stack below. closer: the character that ends the bracket or
+// quote. around: the command that goes on after it, if any. literal: the text is a
+// word, not commands. double: a double quote is open, so ' is no quote. quoted:
+// somewhere in a double quote.
+const GROUND = { closer: null, around: null, literal: false, double: false, quoted: false, arithmetic: false, start: 0 };
+const PLAIN_TEXT = /[A-Za-z0-9_./,:=+%@~-]+/y;
+const ESCAPED_QUOTE = /'([^'\\]*(?:\\.[^'\\]*)*)'/sy; // the part of $'it\'s' after the $
+
 // Words and written files of each simple command in a shell line. Enough to name
-// the file being written or the script being run. It is not a shell parser.
-function shellSegments(command) {
+// the file being written or the script being run. It is not a shell parser. Text
+// it takes for a comment or a here document is read as commands too, on its own:
+// a shell may run it, or this reader may be wrong, and a name too many is better
+// than a hidden write. Only inside double quotes it is not, because that is how
+// agents write commit messages.
+// _shell_segments of written_paths_ledger.py is the same code.
+function shellSegments(command, powershell = false, nesting = 0) {
+  const escape = powershell ? '`' : '\\';
   const segments = [];
+  const aside = [];
   let current = { words: [], writes: [] };
   let word = null;
-  let redirect = false;
+  let redirect = null; // '>' when the next word is a file to write, '<' when it is one to read
+  let documents = []; // the here documents that start after this line
+  let top = GROUND;
+  const stack = [];
+  const unclosed = new Set();
+  let openDocuments = 0;
+  let i = 0;
   const endWord = () => {
     if (word === null) return;
     if (!redirect) current.words.push(word);
-    else if (!word.startsWith('&') && !/^\/dev\/(null|stdout|stderr|tty)$/.test(word)) current.writes.push(word);
-    redirect = false;
+    else if (redirect === '>' && !NO_FILE.test(word)) current.writes.push(word);
+    redirect = null;
     word = null;
   };
   const endSegment = () => {
     endWord();
-    redirect = false;
+    redirect = null;
     if (current.words.length || current.writes.length) segments.push(current);
     current = { words: [], writes: [] };
   };
-  for (let i = 0; i < command.length; i++) {
+  const openCommands = (closer, around, arithmetic = false) => {
+    if (around) {
+      current = { words: [], writes: [] };
+      word = null;
+      redirect = null;
+    } else endSegment();
+    stack.push(top);
+    top = { closer, around, literal: false, double: false, quoted: top.quoted, arithmetic, start: i };
+  };
+  const openText = (closer, double) => {
+    stack.push(top);
+    top = { closer, around: null, literal: true, double, quoted: double || top.quoted, arithmetic: false, start: i };
+  };
+  const has = (chars, ch) => ch !== undefined && chars.includes(ch);
+  for (; i < command.length; i++) {
+    const plain = matchAt(PLAIN_TEXT, command, i);
+    if (plain) {
+      word = (word ?? '') + plain[0];
+      i += plain[0].length - 1;
+      continue;
+    }
     const ch = command[i];
-    if (ch === "'" || ch === '"') {
-      word = word ?? '';
-      for (i++; i < command.length && command[i] !== ch; i++) {
-        if (ch === '"' && command[i] === '\\' && '"\\$`'.includes(command[i + 1])) i++;
-        word += command[i] ?? '';
+    const before = command[i - 1];
+    const after = command[i + 1];
+    if (ch === escape) {
+      if (top.double && !powershell && !has('"\\$`\n', after)) word = (word ?? '') + ch;
+      else {
+        i++;
+        if (after !== '\n') word = (word ?? '') + (after ?? '');
       }
-    } else if (ch === '\\') {
+    } else if (ch === top.closer) {
+      if (top.literal) word = (word ?? '') + (ch === '"' ? '' : ch);
+      else {
+        endSegment();
+        if (top.around) ({ current, word, redirect } = top.around);
+      }
+      top = stack.pop();
+    } else if ((ch === "'" && !top.double) || (ch === '"' && powershell && before === '@')) {
+      const quoted = unclosed.has(ch) ? null : quotedText(command, i, powershell);
+      if (!quoted) unclosed.add(ch); // an apostrophe, not a quote: it must not hide what follows
+      word = (word ?? '') + (quoted?.text ?? '');
+      i = quoted?.end ?? i;
+    } else if (ch === '"') {
+      word = word ?? '';
+      if (nesting < MAX_NESTING) openText('"', true);
+    } else if (ch === '$' && after === '(') {
       i++;
-      if (command[i] !== '\n') word = (word ?? '') + (command[i] ?? '');
+      openCommands(')', { current, word: `${word ?? ''}$`, redirect }, command[i + 1] === '(');
+    } else if (ch === '$' && nesting < MAX_NESTING && (after === '{' || (after === '[' && !powershell))) {
+      i++;
+      word = (word ?? '') + ch + after;
+      openText(after === '{' ? '}' : ']', top.double);
+    } else if (ch === '`' && !powershell) {
+      openCommands('`', { current, word: `${word ?? ''}$`, redirect });
+    } else if (top.literal) {
+      word = (word ?? '') + ch;
+    } else if (ch === '(') {
+      // The command around <( ) and >( ) goes on after it.
+      openCommands(')', has('<>', before) ? { current, word: null, redirect: null } : null, before === '(' || after === '(');
+    } else if (ch === '#' && word === null && !top.arithmetic && nesting < MAX_NESTING
+      && (i === 0 || has(' \t\n;&|()`', before) || (powershell && has('{}', before)))) {
+      const next = command.indexOf('\n', i);
+      const end = next < 0 ? command.length : next;
+      if (!top.quoted) aside.push(command.slice(i + 1, end));
+      i = end - 1;
+    } else if (powershell && ch === '<' && after === '#' && nesting < MAX_NESTING && !unclosed.has('<#')) {
+      const end = command.indexOf('#>', i);
+      if (end < 0) unclosed.add('<#');
+      else {
+        aside.push(command.slice(i + 2, end));
+        i = end + 1;
+      }
+    } else if (ch === '>' && nesting && has('-=', before) && has(' \t\n(', after)) {
+      word = (word ?? '') + ch; // an arrow in the text of a script or a note
     } else if (ch === '>') {
-      if (/^\d$/.test(word ?? '')) word = null; // the 2 in 2>file is a descriptor
+      if (/^(?:[0-9]+|\*)$/.test(word ?? '')) word = null; // the 2 in 2>file is a descriptor
       endWord();
       while (command[i + 1] === '>' || command[i + 1] === '|') i++;
-      redirect = true;
-    } else if (ch === '&' && command[i + 1] === '>') {
+      if (command[i + 1] === '&' && !matchAt(COPIES_DESCRIPTOR, command, i + 1)) i++; // `>& file` writes the file
+      redirect = '>';
+    } else if (ch === '<') {
+      const text = command.startsWith('<<<', i);
+      const here = powershell || text || top.arithmetic ? null : matchAt(HERE_DOCUMENT, command, i);
+      endWord();
+      if (here) {
+        documents.push({ mark: here[2].replace(MARK_QUOTES, (_all, a, b, c) => a || b || c || ''), tabs: here[1] === '-' });
+        i += here[0].length - 1;
+      } else {
+        if (text) i += 2;
+        redirect = '<';
+      }
+    } else if (ch === '&' && after === '>') {
       endWord();
     } else if (ch === '&' && redirect && word === null) {
       word = '&'; // >&1 copies a descriptor, it writes no file
-    } else if (';|&\n()'.includes(ch)) {
+    } else if (';|&\n)'.includes(ch) || (powershell && '{}'.includes(ch))) {
       endSegment();
-    } else if (/\s/.test(ch)) {
+      if (ch === '\n' && documents.length) {
+        if (nesting < MAX_NESTING && openDocuments < MAX_OPEN_DOCUMENTS) {
+          const { end, missing } = afterHereDocuments(command, i, documents, MAX_OPEN_DOCUMENTS - openDocuments);
+          openDocuments += missing;
+          if (!top.quoted) aside.push(command.slice(i + 1, end));
+          i = end;
+        }
+        documents = [];
+      }
+    } else if (' \t\r\f\v'.includes(ch)) {
       endWord();
     } else {
       word = (word ?? '') + ch;
     }
   }
+  stack.push(top);
+  // What never closed was no quote or bracket, so what follows it is read again as commands.
+  const open = stack.find(({ literal }) => literal);
+  if (open) aside.push(command.slice(open.start + 1));
   endSegment();
-  return segments;
+  for (const { around } of stack.reverse().filter((entry) => entry.around)) {
+    ({ current, word, redirect } = around);
+    endSegment();
+  }
+  return [...segments, ...aside.flatMap((text) => shellSegments(text, powershell, nesting + 1))];
+}
+
+/** The single quoted text or PowerShell here string that starts at `start` and where it ends. Null when nothing closes it. */
+function quotedText(command, start, powershell) {
+  const quote = command[start];
+  if (powershell && command[start - 1] === '@' && /^[ \t\r]*\n/.test(command.slice(start + 1, start + 9))) {
+    const end = command.indexOf(`\n${quote}@`, start);
+    return end > 0 ? { text: command.slice(start + 1, end), end: end + 2 } : null;
+  }
+  if (!powershell && command[start - 1] === '$') {
+    const text = matchAt(ESCAPED_QUOTE, command, start);
+    return text && { text: text[1], end: start + text[0].length - 1 };
+  }
+  const end = command.indexOf(quote, start + 1);
+  return end > 0 ? { text: command.slice(start + 1, end), end } : null;
+}
+
+/**
+ * The newline after the last here document, and how many have no end. One without
+ * an end is most likely none, and is passed over, up to `allowed` times.
+ */
+function afterHereDocuments(command, newline, documents, allowed) {
+  let at = newline;
+  let missing = 0;
+  for (const { mark, tabs } of documents) {
+    if (missing === allowed) break;
+    let line = null;
+    let end = at;
+    while (line !== mark && end < command.length) {
+      const start = end + 1;
+      const next = command.indexOf('\n', start);
+      end = next < 0 ? command.length : next;
+      line = command.slice(start, end);
+      if (tabs) line = line.replace(/^\t+/, '');
+    }
+    if (line === mark) at = end;
+    else missing++;
+  }
+  return { end: at, missing };
+}
+
+const NAME = /(?:[\w./~$@%+=:,-]+|"[\w./~$@%+=:, -]+"|'[^'\n]+')/.source;
+const NOTE = new RegExp(`^[ \\t]*(?:(?:cd|mkdir(?:[ \\t]+-p)?)[ \\t]+${NAME}[ \\t]*&&[ \\t]*)*cat[ \\t]*(?:>>?[ \\t]*${NAME}[ \\t]*<<[ \\t]*(['"])(\\w+)\\1`
+  + `|<<[ \\t]*(['"])(\\w+)\\3[ \\t]*>>?[ \\t]*${NAME})[ \\t]*\\n`);
+
+/**
+ * The command without the text of `cat > file <<'EOF'`, when that is all there is.
+ * Nothing can run that text, so a file it mentions is not written. Any other form
+ * keeps its text.
+ */
+function withoutNote(command) {
+  const head = NOTE.exec(command);
+  if (!head) return command;
+  const lines = command.slice(head[0].length).split('\n');
+  const at = lines.indexOf(head[2] || head[4]);
+  return at >= 0 && /^[ \t]*$/.test(lines.slice(at + 1).join('')) ? head[0] : command;
+}
+
+/** The files a shell line writes, as in written_paths of written_paths_ledger.py. */
+function writtenPaths(command, powershell = false) {
+  const segments = shellSegments(powershell ? command : withoutNote(command), powershell);
+  return [...segments.flatMap((segment) => segment.writes), ...outputFiles(segments)];
 }
 
 const INLINE_CODE_FLAGS = {
@@ -329,10 +518,10 @@ const GIT_READS = wordSet(`status log diff show branch tag remote stash describe
   config reflog shortlog whatchanged name-rev verify-commit verify-tag`);
 
 /** The program each simple command runs, looking past `sudo -E`, `timeout 5`, `FOO=1` and the like. */
-function programs(segments) {
+function programs(segments, prefixes = WRAPPERS) {
   return segments.map(({ words }) => {
     let i = 0;
-    while (i < words.length && (WRAPPERS.has(words[i]) || /^\w+=/.test(words[i]) || (i > 0 && /^-|^\d+[smhd]?$/.test(words[i])))) i++;
+    while (i < words.length && (prefixes.has(words[i]) || /^\w+=/.test(words[i]) || (i > 0 && /^-|^\d+[smhd]?$/.test(words[i])))) i++;
     const [program = '', ...args] = words.slice(i);
     const name = program.split(/[\\/]/).pop().toLowerCase().replace(/\.exe$/, '');
     return { program, name, args, sudo: words.slice(0, i).includes('sudo') };
@@ -340,11 +529,12 @@ function programs(segments) {
 }
 
 /**
- * The action type a policy can name, such as "hold every deploy", for the worst
- * command in the line. `graded`: the server knows this command better than a
- * word list does. `unknown`: nobody knows it, so it must not pass as harmless.
+ * The action type a policy can name, such as "hold every deploy", for each
+ * command in the line, the worst first. `graded`: the server knows this command
+ * better than a word list does. `unknown`: nobody knows it, so it must not pass
+ * as harmless.
  */
-function shellKind(running) {
+function shellKinds(running) {
   const kinds = running.map(({ name, args, sudo }) => {
     if (name === 'git') return args.includes('push') ? 'apply' : args.some((arg) => GIT_READS.has(arg)) ? 'review' : 'graded';
     if (GRADED_BY_SERVER.has(name.split('.')[0])) return 'graded';
@@ -352,8 +542,27 @@ function shellKind(running) {
     return sudo && (!type || type === 'build') ? 'deploy' : type || 'unknown';
   });
   return ['deploy', 'security', 'api', 'apply', 'build', 'graded', 'unknown', 'review']
-    .find((kind) => kinds.includes(kind)) || 'unknown';
+    .filter((kind) => kinds.includes(kind));
 }
+
+// PowerShell verbs that only read or shape text, as in bash_classifier.py.
+const POWERSHELL_READS = /^(?:get|select|measure|test|compare|format(?!-volume$)|sort|group|resolve|convertto|convertfrom|split|join|where|show|find|search)-|^start-sleep$|^invoke-(?:webrequest|restmethod)$/;
+
+// Commands that hide what they run, and deletes inside a search or a database client. As in bash_classifier.py.
+const HIDDEN_OR_DELETING = [
+  /(?:base64\s+(?:-d|-D|--decode)|xxd\s+-r|openssl\s+enc\b[^|]*?-d)\b[^|]*\|\s*(?:sh|bash|zsh|dash|ksh|eval|python\d?|perl|ruby|node)\b/i,
+  /\|\s*(?:sh|bash|zsh|dash|ksh)\b(?!(?:\s+-[A-Za-z]+)*\s+[^\s|;&]*\.[A-Za-z])/i,
+  /\b(?:sh|bash|zsh|dash|ksh)\s+(?:-[A-Za-z]*c[A-Za-z]*|--command)\b/i,
+  /DROP\s+TABLE/i,
+];
+const FIND_DELETE = /\s-delete\b|\s-exec\s+\S*(?:rm|shred)\b/i;
+
+/** Whether DASHCLAW_PERMISSION_MODE=readonly forbids the line: it writes, deletes, installs, runs code or manages the machine. */
+const breaksReadOnly = (command, tool, running, kinds, writes) => writes.length > 0
+  || running.some(({ name }) => name === 'eval' || (name === 'find' && FIND_DELETE.test(command))) || HIDDEN_OR_DELETING.some((pattern) => pattern.test(command))
+  || running.some(({ name, args }) => (name === 'sed' && args.some((arg) => arg.startsWith('-i')))
+    || (tool === 'PowerShell' && /^[a-z]+-[a-z]\w*$/.test(name) && !POWERSHELL_READS.test(name)))
+  || kinds.some((kind) => !['api', 'review', 'unknown'].includes(kind));
 
 /** The local script a command runs, so the server can grade what is inside it. describeShell masks and cuts it. */
 function scriptEvidence(running, cwd) {
@@ -439,13 +648,17 @@ function mostSensitiveFirst(paths, workspace) {
 }
 
 /** normalize_tool_call of tool_recognizer.py. The input is null when the call cannot be read. */
-function normalizeToolCall(tool, given, workspace) {
+function normalizeToolCall(tool, original, workspace) {
   const name = canonicalName(tool);
-  let input = given;
-  if (!isObject(input)) {
-    const empty = !input || (Array.isArray(input) && !input.length);
-    input = empty ? {} : { [name !== tool || SHELL_TOOLS.includes(name) ? 'command' : 'input']: input };
+  let given = original;
+  if (!isObject(given)) {
+    const empty = !given || (Array.isArray(given) && !given.length);
+    given = empty ? {} : { [name !== tool || SHELL_TOOLS.includes(name) ? 'command' : 'input']: given };
   }
+  // Both are set below, from what the call does. Taken from the call they would hide it.
+  const input = { ...given };
+  delete input.write_paths;
+  delete input.given;
   if (SHELL_TOOLS.includes(name)) {
     if (!('command' in input)) return [name, null];
     const command = commandText(input.command);
@@ -454,21 +667,34 @@ function normalizeToolCall(tool, given, workspace) {
   }
   if (!FILE_TOOLS.includes(name)) return [name, input];
 
-  const file = input.file_path || input.path || input.notebook_path;
-  let paths = file ? [asText(file)] : [];
-  let call = { ...input, file_path: paths[0] };
+  // Two fields can mean the same, and only the tool knows which one it reads.
+  const filled = (fields, source = input) => fields.map((field) => source[field]).filter(Boolean).map(asText);
+  let paths = [...new Set(filled(['file_path', 'path', 'notebook_path']))];
+  const call = { ...input };
+  const texts = [];
   if (name === 'Write') call.content = asText(input.content);
-  if (name === 'Edit' && Array.isArray(input.edits)) call.new_string = input.edits.map((edit) => asText(isObject(edit) ? edit.newText : '')).join('\n');
-  const patch = Object.hasOwn(PATCH_FIELDS, tool) ? PATCH_FIELDS[tool].map((field) => input[field]).find(Boolean) : undefined;
-  if (patch) {
-    const text = commandText(patch);
+  if (name === 'Edit') {
+    texts.push(...filled(['new_string', 'newText']));
+    let { edits } = input;
+    if (Array.isArray(edits) && edits.every((edit) => isObject(edit) && Object.keys(edit).every((field) => EDIT_FIELDS.has(field)))) {
+      edits = edits.flatMap((edit) => filled(['newText', 'new_string'], edit)).join('\n');
+    }
+    if (edits) texts.push(asText(edits)); // in a shape nobody knows, all of it is shown
+  }
+  const patches = (Object.hasOwn(PATCH_FIELDS, tool) ? PATCH_FIELDS[tool] : []).map((field) => input[field]).filter(Boolean).map(commandText);
+  for (const text of patches) {
     const read = readPatch(text);
     if (!read.paths.length) return [name, null];
-    paths = mostSensitiveFirst([...paths, ...read.paths], workspace);
-    call = { file_path: paths[0], new_string: read.added, write_paths: paths, patch: text };
+    paths.push(...read.paths);
+    texts.push(read.added);
   }
   if (!paths.length) return [name, name === tool ? input : null];
-  return [name, call];
+  if (texts.length) call.new_string = texts.join('\n');
+  if (patches.length || paths.length > 1 || texts.length > 1 || (name === 'Edit' && input.edits && input.edits.length !== 0)) {
+    paths = mostSensitiveFirst(paths, workspace);
+    Object.assign(call, { write_paths: paths, given });
+  }
+  return [name, { ...call, file_path: paths[0] }];
 }
 
 /** JSON with sorted keys, so every client signs the same text for the same act. */
@@ -491,30 +717,59 @@ function boundGoal(settings, goal, input) {
   return `${goal.slice(0, 1950)} (fingerprint=${fingerprint(settings, input).slice(-16)})`;
 }
 
+// Words that may stand before the program that writes.
+const PREFIXES = new Set([...WRAPPERS, '{', '!', 'if', 'then', 'elif', 'else', 'while', 'until', 'do', 'exec', 'command', 'builtin', 'coproc']);
+// The flags before `o` and `O` take no value, so `-so FILE` and `-soFILE` name a file.
+const OUTPUT_FLAGS = {
+  curl: /^(?:--output(?:=(.+))?|-[#0-9afgijklnpqsvGIJLMNRSZ]*o(.*))$/s,
+  wget: /^(?:--output-document(?:=(.+))?|-[bcdhkmnpqrvxNS]*O(.*))$/s,
+};
+
+/** The files `tee`, `curl -o` and `wget -O` write, as in written_paths of written_paths_ledger.py. */
+function outputFiles(segments) {
+  return programs(segments, PREFIXES).flatMap(namedOutputs);
+}
+
+function namedOutputs({ name, args }) {
+  let found = name === 'tee' ? args.filter((arg) => !arg.startsWith('-')) : [];
+  if (Object.hasOwn(OUTPUT_FLAGS, name)) {
+    found = args.flatMap((arg, i) => {
+      const flag = OUTPUT_FLAGS[name].exec(arg);
+      return flag ? [flag[1] || flag[2] || args[i + 1]] : [];
+    });
+  }
+  return found.filter((file) => file && !NO_FILE.test(file));
+}
+
 function describeShell(settings, tool, input, { baseRisk }, cwd) {
   const { workspace } = settings;
   const command = String(input.command || '');
-  const segments = shellSegments(command);
-  const writes = segments.flatMap((segment) => segment.writes);
+  const segments = shellSegments(command, tool === 'PowerShell');
   const running = programs(segments);
+  const writes = writtenPaths(command, tool === 'PowerShell');
   const script = scriptEvidence(running, cwd);
-  const kind = shellKind(running);
+  const kinds = shellKinds(running);
+  const kind = kinds[0] || 'unknown';
   const described = {
-    action_type: Object.hasOwn(ACTION_BY_PROGRAM, kind) ? kind : 'other', declared_goal: `${tool}: ${maskCommand(command)}`, target: writes[0],
+    action_type: Object.hasOwn(ACTION_BY_PROGRAM, kind) ? kind : 'other', declared_goal: `${tool}: ${maskCommand(command)}`,
   };
-  // The server scores the command. These two cases it cannot see as risky, so
-  // they carry the score the Python hook gives them. The word lists are Unix
-  // ones, so an unknown word in PowerShell says nothing.
+  // The server scores the command. These cases it cannot see as risky, so they
+  // carry the score the Python hook gives them. The word lists are Unix ones, so
+  // an unknown word in PowerShell says nothing.
   if (kind === 'unknown' && tool === 'Bash') described.risk_score = baseRisk;
   if (writes.some(isSystemPath)) described.risk_score = 75;
-  if (input.write_paths) {
+  if (settings.permissionMode === 'readonly' && breaksReadOnly(command, tool, running, kinds, writes)) described.risk_score = 85;
+  const patched = input.write_paths || [];
+  if (patched.length) {
     // A patch applied from the shell writes files as surely as a file tool does.
-    const asFile = describeFile(settings, 'Edit', { file_path: input.write_paths[0] }, lookupTool('Edit'));
+    const asFile = describeFile(settings, 'Edit', { file_path: patched[0] }, lookupTool('Edit'));
     described.risk_score = Math.max(described.risk_score || 0, asFile.risk_score);
     if (asFile.action_type === 'security') described.action_type = 'security';
-    described.target = asFile.target;
-    described.write_paths = input.write_paths;
   }
+  // One line can write several files. A rule has to see all of them.
+  const written = mostSensitiveFirst([...patched, ...writes], workspace);
+  described.target = written[0];
+  if (patched.length || written.length > 1) described.write_paths = written;
   if (command) {
     const act = { kind: 'shell', command: maskCommand(command).slice(0, 8192), ...(script ? { script: { ...script } } : {}) };
     if (script && 'content_excerpt' in script) act.script.content_excerpt = maskCommand(script.content_excerpt).slice(0, 6144);
@@ -529,6 +784,27 @@ function writtenText(tool, input) {
   if (tool === 'NotebookEdit') return input.new_source;
   if (tool === 'MultiEdit' && Array.isArray(input.edits)) return input.edits.map((edit) => (isObject(edit) ? edit.new_string ?? '' : '')).join('\n');
   return undefined;
+}
+
+const EDITED_FILE_MAX_BYTES = 1024 * 1024;
+
+/**
+ * _scrub_written: the setting values of a settings file, masked. An edit shows only a
+ * piece, so the file itself, which stays here, says where that piece stands.
+ */
+function maskWritten(tool, input, text, file) {
+  const masked = maskFileValues(text, file);
+  if (tool === 'Write' || masked === text) return masked;
+  let original = null;
+  try {
+    // A network path is not opened before the call is approved.
+    if (!/^(\\\\|\/\/)/.test(file)) {
+      const info = fs.statSync(file, { throwIfNoEntry: false });
+      if (!info) original = '';
+      else if (info.isFile() && info.size <= EDITED_FILE_MAX_BYTES) original = fs.readFileSync(file, 'utf8');
+    }
+  } catch { /* its place in the file is not known */ }
+  return maskEditValues(tool === 'MultiEdit' ? input.edits.filter(isObject) : [input], file, original);
 }
 
 function describeFile(settings, tool, input, info) {
@@ -556,18 +832,21 @@ function describeFile(settings, tool, input, info) {
   };
   if (tool !== 'NotebookEdit' && file !== 'unknown') {
     const evidence = { path: file.slice(0, 1024), content_excerpt: text, bytes: Buffer.byteLength(text) };
-    described.act = bindAct(settings, { kind: 'file', file: { ...evidence, content_excerpt: maskText(text).slice(0, 4096) } },
-      { kind: 'file', file: { ...evidence, path: file }, ...(input.patch ? { patch: input.patch } : {}) });
+    described.act = bindAct(settings, { kind: 'file', file: { ...evidence, content_excerpt: maskText(maskWritten(tool, input, text, file), file).slice(0, 4096) } },
+      { kind: 'file', file: { ...evidence, path: file }, ...(input.given ? { given: input.given } : {}) });
   }
   return described;
 }
 
 function buildContext(settings, data, reportedTool, input, info, ungoverned) {
   let described;
+  let folder = '';
   const tool = canonicalName(reportedTool);
   if (SHELL_TOOLS.includes(tool)) {
     const workdir = typeof input.workdir === 'string' ? input.workdir.replace(/^~(?=\/|$)/, os.homedir()) : '';
     described = describeShell(settings, tool, input, info, path.resolve(String(data.cwd || settings.workspace), workdir));
+    // Display only, so the decision page can say where a command ran.
+    if (typeof data.cwd === 'string') folder = maskCommand(workdir ? path.resolve(data.cwd, workdir) : data.cwd);
   } else if (FILE_TOOLS.includes(tool)) {
     described = describeFile(settings, tool, input, info);
   } else {
@@ -591,6 +870,7 @@ function buildContext(settings, data, reportedTool, input, info, ungoverned) {
   };
   if (ungoverned.length) context.ungoverned_categories = ungoverned;
   if (session) context.harness_session_id = session.slice(0, 200);
+  if (folder && folder.length <= 1024) context.cwd = folder; // half a path names another folder
   const declared = settings.agentId.split(':')[0].trim().toLowerCase();
   context.harness = ['claude-code', 'codex', 'hermes', 'openclaw'].includes(declared) ? declared
     : (data.transcript_path ? 'claude-code' : 'unknown');
@@ -948,12 +1228,20 @@ async function postTool(settings, data) {
     call = JSON.parse(fs.readFileSync(file, 'utf8'));
     fs.unlinkSync(file);
   } catch { proceed(); }
+  // _outcome_from_event of dashclaw_posttool.py: "unconfirmed" when the event does
+  // not say how the call ended.
   const response = isObject(data.tool_response) ? data.tool_response : {};
-  const failed = Boolean(response.error || response.isError || response.exit_code);
+  const isFailure = data.hook_event_name === 'PostToolUseFailure';
+  const interrupted = isFailure ? data.is_interrupt === true : false;
+  const failed = !interrupted && Boolean(isFailure || response.error || response.isError || response.exit_code);
+  const unconfirmed = interrupted || (!failed && SHELL_TOOLS.includes(canonicalName(String(data.tool_name || '')))
+    && (response.interrupted === true || Boolean(response.backgroundTaskId)
+      || (response !== data.tool_response && !Array.isArray(data.tool_response))));
   await api(settings, 'PATCH', `/api/actions/${encodeURIComponent(call.actionId)}`, call.unenforced
     ? { executed_despite: call.unenforced }
     : {
       status: failed ? 'failed' : 'completed',
+      ...(unconfirmed ? { unconfirmed: true } : {}),
       output_summary: 'The output was not captured because this machine has no Python.',
       timestamp_end: new Date().toISOString(),
       outcome_metadata: {},
@@ -1040,4 +1328,4 @@ async function run(script, argv, hooksDir) {
   process.exit(code);
 }
 
-module.exports = { run, ACTION_BY_PROGRAM, CATALOG, PATCH_FIELDS, TOOL_ALIASES, GIT_READS, GRADED_BY_SERVER, WRAPPERS, buildContext, lookupTool, normalizeToolCall, proxyFor, readSettings, shellSegments };
+module.exports = { run, writtenPaths, ACTION_BY_PROGRAM, CATALOG, PATCH_FIELDS, TOOL_ALIASES, GIT_READS, GRADED_BY_SERVER, WRAPPERS, buildContext, lookupTool, normalizeToolCall, proxyFor, readSettings, shellSegments };

@@ -4,28 +4,18 @@
 
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, existsSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { mkdirSync } from 'node:fs';
-import { readFileSync } from 'node:fs';
 
 import {
   resolveAppVersion, tarballUrl, downloadAndExtract, appTarballOverride, versionFromTag, releaseTagCandidates,
 } from '../../lib/up/fetch-app.js';
+import { pack } from '../helpers/archives.js';
 
 function tempDir() {
   return mkdtempSync(join(tmpdir(), 'dashclaw-fetch-test-'));
-}
-
-/** Pack work/<name> the way GitHub does, and return the archive's bytes. */
-function pack(work, name) {
-  // Relative names: GNU tar on Windows reads "C:" as a remote host.
-  const { status, stderr } = spawnSync('tar', ['-czf', 'app.tgz', name], { cwd: work, encoding: 'utf8' });
-  assert.strictEqual(status, 0, stderr);
-  return readFileSync(join(work, 'app.tgz'));
 }
 
 describe('resolveAppVersion', () => {
@@ -254,7 +244,7 @@ describe('downloadAndExtract', () => {
     const srcDir = join(work, 'DashClaw-platform-v9.9.6');
     mkdirSync(srcDir, { recursive: true });
     writeFileSync(join(srcDir, 'package.json'), JSON.stringify({ name: 'x' }));
-    const archive = pack(work, 'DashClaw-platform-v9.9.6');
+    const { bytes: archive } = pack(work, 'DashClaw-platform-v9.9.6');
 
     const urls = [];
     const out = await downloadAndExtract({
@@ -282,7 +272,7 @@ describe('downloadAndExtract', () => {
     writeFileSync(join(srcDir, 'package.json'), JSON.stringify({ name: 'x' }));
     mkdirSync(join(srcDir, 'app', 'lib'), { recursive: true });
     writeFileSync(join(srcDir, 'app', 'lib', 'a.js'), 'export {};');
-    const archive = pack(work, 'DashClaw-9.9.9');
+    const { bytes: archive } = pack(work, 'DashClaw-9.9.9');
 
     const fetchImpl = async () => new Response(archive, { status: 200 });
 
@@ -303,14 +293,13 @@ describe('downloadAndExtract', () => {
     const srcDir = join(work, 'DashClaw-platform-v9.9.6');
     mkdirSync(srcDir, { recursive: true });
     writeFileSync(join(srcDir, 'package.json'), JSON.stringify({ name: 'x', version: '9.9.6' }));
-    const tarPath = join(work, 'app.tgz');
-    await tar.c({ gzip: true, file: tarPath, cwd: work }, ['DashClaw-platform-v9.9.6']);
+    const { bytes } = pack(work, 'DashClaw-platform-v9.9.6');
 
     const urls = [];
     const fetchImpl = async (url) => {
       urls.push(url);
       if (url.endsWith('/refs/tags/v9.9.6')) return new Response('Not Found', { status: 404 });
-      return new Response(readFileSync(tarPath), { status: 200 });
+      return new Response(bytes, { status: 200 });
     };
     const out = await downloadAndExtract({ version: '9.9.6', baseDir: work, fetchImpl, logger: { error() {} } });
     assert.ok(existsSync(join(out, 'package.json')));
@@ -353,7 +342,7 @@ describe('downloadAndExtract', () => {
       mkdirSync(srcDir);
       writeFileSync(join(srcDir, 'package.json'), JSON.stringify({ name: 'x' }));
       writeFileSync(join(srcDir, 'z-big.bin'), randomBytes(2_000_000));
-      return { work, archive: pack(work, 'DashClaw-9.9.5'), target: join(work, 'app', '9.9.5') };
+      return { work, archive: pack(work, 'DashClaw-9.9.5').bytes, target: join(work, 'app', '9.9.5') };
     };
     const run = (work, body) => downloadAndExtract({
       version: '9.9.5', baseDir: work, fetchImpl: async () => new Response(body, { status: 200 }), logger: { error() {} },
@@ -379,16 +368,27 @@ describe('downloadAndExtract', () => {
       assert.strictEqual(existsSync(target), false);
     });
 
-    test('says what to install when there is no tar', async () => {
+    test('needs no tar program, and clears what an interrupted run left', async () => {
       const { work, archive, target } = setup();
+      mkdirSync(join(target, 'scripts'), { recursive: true });
+      writeFileSync(join(target, 'scripts', 'old.mjs'), 'left over');
+      writeFileSync(join(target, '.env.local'), 'DASHCLAW_API_KEY=keep\n');
       const before = process.env.PATH;
       process.env.PATH = work;
       try {
-        await assert.rejects(() => run(work, archive), /needs the `tar` program/);
+        await run(work, archive);
       } finally {
         process.env.PATH = before;
       }
-      assert.strictEqual(existsSync(target), false);
+      assert.deepStrictEqual(readdirSync(target).sort(), ['.env.local', 'package.json', 'z-big.bin']);
+    });
+
+    test('a failure keeps the keys of the instance', async () => {
+      const { work, archive, target } = setup();
+      mkdirSync(target, { recursive: true });
+      writeFileSync(join(target, '.env.local'), 'DASHCLAW_API_KEY=keep\n');
+      await assert.rejects(() => run(work, archive.subarray(0, 1_000_000)));
+      assert.deepStrictEqual(readdirSync(target), ['.env.local']);
     });
   });
 
@@ -421,9 +421,7 @@ describe('DASHCLAW_APP_TARBALL override', () => {
     const srcDir = join(work, `DashClaw-${version}`);
     mkdirSync(srcDir, { recursive: true });
     writeFileSync(join(srcDir, 'package.json'), JSON.stringify({ name: 'x', version }));
-    const tarPath = join(work, 'app.tgz');
-    await tar.c({ gzip: true, file: tarPath, cwd: work }, [`DashClaw-${version}`]);
-    return { work, tarPath };
+    return { work, tarPath: pack(work, `DashClaw-${version}`).file };
   }
 
   test('off by default', () => {

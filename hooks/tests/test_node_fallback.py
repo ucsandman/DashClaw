@@ -7,10 +7,12 @@ stderr nobody sees, so the person believed they were governed and was not.
 
 import json
 import os
+import random
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -23,6 +25,7 @@ import dashclaw_pretool as pretool  # noqa: E402
 from dashclaw_agent_intel import bash_classifier as classifier  # noqa: E402
 from dashclaw_agent_intel.command_parser import WRAPPERS  # noqa: E402
 from dashclaw_agent_intel.tool_recognizer import TOOL_CATALOG  # noqa: E402
+from dashclaw_agent_intel.written_paths_ledger import written_paths  # noqa: E402
 from hook_stub import (  # noqa: E402
     API_KEY, HOOKS_DIR, NODE, StubServer, hook_env, payload, run_node_hook, run_python_hook,
 )
@@ -446,6 +449,81 @@ class NodeFallbackTests(unittest.TestCase):
             self.assertEqual(node["act"], python["act"], text)
             act = node["act"]
             self.assertEqual(act["command"] if act["kind"] == "shell" else act["file"]["content_excerpt"], masked)
+
+    def test_a_written_file_is_masked_as_in_python(self):
+        with open(VECTORS, encoding="utf-8") as handle:
+            vectors = json.load(handle)
+        texts = {row["text"] for kind in ("files", "data", "commands") for row in vectors["calls"][kind]}
+        texts |= {row["text"] for row in vectors["text"]} | set(vectors["backticks"]["visible"]) | set(vectors["settings"]["visible"])
+        texts |= {row["text"] for kind in ("masked", "bare", "only") for row in vectors["settings"][kind]}
+        paths = ["/w/a.sh", "/w/a.py", "/w/.env", "C:\\w\\.env.local", "/w/a.ini", "/w/a.toml", "/w/a.properties"]
+        calls = [("Write", {"file_path": path, "content": text}) for path in paths for text in sorted(texts)]
+        calls += [("Bash", {"command": row["text"]}) for row in vectors["calls"]["commands"]]
+        folder = os.path.realpath(self.home)
+        bodies = {"cmd.ini": 'command=sh -c "npm start"\n', "db.ini": "[db]\npassword= old\n", "a.properties": "run=a; \\\nnpm start\n",
+                  "b.toml": "[db]\npassword= 'old'\n", "c.toml": "run = \'\'\'\nnpm start\n\'\'\'\n", "two.ini": 'npm start\nrun=sh "npm start"\n'}
+        for name, body in bodies.items():
+            with open(os.path.join(folder, name), "w", encoding="utf-8") as handle:
+                handle.write(body)
+        for name in [*bodies, "missing.ini"]:
+            for old, new in (("npm start", "token= reboot"), ("password= old", "password= abc"), ("password= 'old'", "password= 'abc'"), ("", "password= abc")):
+                edit = {"old_string": old, "new_string": new}
+                path = os.path.join(folder, name)
+                calls += [("Edit", {"file_path": path, **edit}), ("MultiEdit", {"file_path": path, "edits": [edit, {"old_string": "x", "new_string": "y"}]})]
+        found = self.contexts(*calls)
+        for (node, python), call in zip(found, calls):
+            with self.subTest(call):
+                self.assertEqual(node["act"], python["act"])
+        self.assertIn("password= [REDACTED]", [node["act"].get("file", {}).get("content_excerpt") for node, _ in found[-50:]])
+
+    def test_an_outcome_nobody_saw_is_not_called_completed(self):
+        cases = [
+            ("Bash", {"tool_response": {"stdout": "ok", "interrupted": False}}, "completed", None),
+            ("Bash", {"tool_response": {"stdout": "", "interrupted": True}}, "completed", True),
+            ("Bash", {"tool_response": {"stdout": "", "backgroundTaskId": "b1"}}, "completed", True),
+            ("Bash", {"tool_response": "plain text from Codex"}, "completed", True),
+            ("terminal", {"extra": {"result": '{"output": "x", "exit_code": 0}'}}, "completed", None),
+            ("terminal", {"extra": {"result": '{"output": "x", "exit_code": 2}'}}, "failed", None),
+            ("Write", {"tool_response": "done"}, "completed", None),
+            ("Bash", {"hook_event_name": "PostToolUseFailure", "error": "Exit code 1"}, "failed", None),
+            ("Bash", {"hook_event_name": "PostToolUseFailure", "error": "x", "is_interrupt": True}, "completed", True),
+        ]
+        for script in (run_node_hook, run_python_hook):
+            for i, (tool, extra, status, unconfirmed) in enumerate(cases):
+                with self.subTest(script.__name__, tool=tool, extra=extra):
+                    stub = StubServer({"POST /api/guard": (200, verdict("allow")), "PATCH /api/actions/act_1": (200, {})})
+                    self.addCleanup(stub.close)
+                    env = hook_env(self.home, stub.url)
+                    call = {**payload(tool=tool), "tool_use_id": "outcome-%s-%d" % (script.__name__, i)}
+                    call["tool_input"] = {"command": "ls"} if tool != "Write" else {"file_path": "a", "content": "b"}
+                    script(env, call, "dashclaw_pretool.py")
+                    script(env, {**{k: v for k, v in call.items() if k != "tool_response"}, **extra}, "dashclaw_posttool.py")
+                    sent = [r["body"] for r in stub.requests if r["method"] == "PATCH" and "status" in r["body"]]
+                    self.assertEqual([(b["status"], b.get("unconfirmed")) for b in sent], [(status, unconfirmed)])
+
+    def test_written_files_are_found_as_in_python(self):
+        """Random shell lines, because the two readers are the same code twice."""
+        chance = random.Random(7)
+        names = ["f1", ".env", "d/f3", "'f 4'", '"f5"', "f\\ 6", "$X"]
+        parts = ["echo x", "tee ", "tee -a ", "sudo -n tee ", "curl -so ", "curl --output=", "wget -qO ", "$(echo x)", "`echo x`", "( echo x )",
+                 "cat <<EOF", "cat <<'EOF'", "cat <<-E1", "bash <<EOF", "\\", "#", "'a > b'", '"$(x)"', '"', "'", "$(", ")", "${", "}", "$[", "]", "((", "))", ">(", "<(", "{", "`", ";", " && ", " | ", "\n", "\n", "\nEOF\n", "\n\tE1\n",
+                 " & ", "\\\n", ">", ">>", ">|", ">&", "&>", "2>", " 3> ", "> ", "<", "<<<", " 2>&1 ", ">&2", "2>&-", "*>", "-", " "]
+        lines = ["".join(chance.choice(parts if chance.random() < 0.6 else names) for _ in range(chance.randint(2, 14))) for _ in range(4000)]
+        script = """const { writtenPaths: found } = require(process.argv[1]);
+          console.log(JSON.stringify(JSON.parse(require('fs').readFileSync(0, 'utf8')).map((line) => [found(line), found(line, true)])));"""
+        out = subprocess.run([NODE, "-e", script, FALLBACK], input=json.dumps(lines).encode(), stdout=subprocess.PIPE, check=True).stdout
+        for line, node in zip(lines, json.loads(out)):
+            self.assertEqual([written_paths(line), written_paths(line, True)], node, line)
+
+    def test_reading_the_written_files_stays_fast(self):
+        """An agent may let the call run when the hook runs out of time."""
+        lines = ["cat " + "<<a" * 8000 + "\n" * 24000, "cat <<E\n" * 6000, '"$(' * 8000, "${" * 12000, "'\"" * 12000, "#\n" * 24000]
+        script = "const { writtenPaths } = require(process.argv[1]); JSON.parse(require('fs').readFileSync(0, 'utf8')).map((line) => writtenPaths(line));"
+        started = time.monotonic()
+        for line in lines:
+            written_paths(line)
+        subprocess.run([NODE, "-e", script, FALLBACK], input=json.dumps(lines).encode(), check=True)
+        self.assertLess(time.monotonic() - started, 20)
 
     def test_two_different_calls_never_look_the_same(self):
         patch = "*** Begin Patch\n*** Update File: a.txt\n-%s\n+new\n*** Delete File: %s\n*** End Patch"

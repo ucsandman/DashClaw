@@ -19,7 +19,7 @@ import { join } from 'node:path';
 import { Readable } from 'node:stream';
 
 import { releaseTagCandidates } from './fetch-app.js';
-import { saveArchive, unpackArchive } from './unpack.js';
+import { discard, saveArchive, unpackArchive } from './unpack.js';
 
 const REPO = 'ucsandman/DashClaw';
 
@@ -323,7 +323,8 @@ export async function fetchPrebuiltApp({
   if (!candidate) return null;
 
   const fallBack = (why) => {
-    rmSync(target, { recursive: true, force: true });
+    discard(join(target, 'package.json')); // first, because an app folder with one counts as complete
+    discard(target);
     logger.error(`[note] Not using the prebuilt bundle (${why}). Building from source instead.`);
     return null;
   };
@@ -349,7 +350,7 @@ export async function fetchPrebuiltApp({
   } catch (e) {
     return fallBack(e.message);
   } finally {
-    rmSync(file, { force: true });
+    discard(file);
   }
 
   const extracted = detectPrebuilt(target, expect);

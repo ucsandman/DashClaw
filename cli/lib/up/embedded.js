@@ -23,7 +23,7 @@ import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import {
-  chmodSync, chownSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync,
+  chmodSync, chownSync, existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync,
 } from 'node:fs';
 import { spawn as spawnChild, spawnSync } from 'node:child_process';
 
@@ -92,13 +92,17 @@ export function canEnter(dir, account, { spawn = spawnSync } = {}) {
 /**
  * First candidate root directory that can be created and that the account can
  * enter. Root-owned and 0755: the account traverses it, only root writes it.
+ * Anyone can make a folder of that name in /tmp first, and what lies in it is
+ * run later, so one that is a link or belongs to somebody else is passed over.
  */
 export function pickRuntimeRoot(account, {
-  candidates = ROOT_RUNTIME_DIRS, mkdir = mkdirSync, chmod = chmodSync, enter = canEnter,
+  candidates = ROOT_RUNTIME_DIRS, mkdir = mkdirSync, lstat = lstatSync, chmod = chmodSync, enter = canEnter,
 } = {}) {
   for (const dir of candidates) {
     try {
       mkdir(dir, { recursive: true });
+      const found = lstat(dir);
+      if (!found.isDirectory() || found.uid !== 0) continue;
       chmod(dir, 0o755);
       if (enter(dir, account)) return dir;
     } catch { /* read-only or forbidden: try the next one */ }
@@ -185,6 +189,7 @@ export async function provisionEmbedded({
   root = runningAsRoot(),
   account = root ? pickAccount({ pgDir }) : null,
   runtimeRoots = ROOT_RUNTIME_DIRS,
+  onStart = () => {},           // told how to stop the server just before it starts
   fs = { exists: existsSync, mkdir: mkdirSync, chown: chownSync, chmod: chmodSync, write: writeFileSync, rm: rmSync },
 }) {
   if (root && !account) {
@@ -263,6 +268,7 @@ export async function provisionEmbedded({
   // to the next free port a few times before giving up.
   const PORT_ATTEMPTS = 4;
   let port = await pickPort(preferredPort);
+  onStart(lifecycle);
   try {
     if (!fs.exists(join(dataDir, 'PG_VERSION'))) {
       const pwFile = join(dirname(dataDir), `.pw-${process.pid}`);

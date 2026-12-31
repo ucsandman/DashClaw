@@ -4,9 +4,8 @@
 //
 // The archives hold thousands of small files, and on Windows the virus scanner
 // looks at each one while it is written: this is the longest step of a first
-// run there. One thread writing without pauses was faster than tar's normal
-// mode, and four or eight threads were slower than one (measured on Windows
-// runners). Off the main thread, `up` can start the database meanwhile.
+// run there. One thread writing without pauses was the fastest way, and four or
+// eight threads were slower than one (measured on Windows runners). Off the main thread, `up` can start the database meanwhile.
 
 import { createHash } from 'node:crypto';
 import { copyFileSync, createWriteStream, existsSync, rmSync } from 'node:fs';
@@ -19,9 +18,8 @@ import { Worker } from 'node:worker_threads';
  * Written under another name until everything else is there, in this order. A
  * folder with a package.json counts as a finished unpack everywhere in `up`.
  */
-const LAST = ['dashclaw-prebuilt.json', 'package.json'];
+export const LAST = ['dashclaw-prebuilt.json', 'package.json'];
 export const HELD_SUFFIX = '.unpacking';
-export const heldBack = (path) => LAST.includes(path.split('/').slice(1).join('/'));
 
 /** Streams an archive to `file` and returns what was written. */
 export async function saveArchive(source, file) {
@@ -53,4 +51,9 @@ export async function unpackArchive({ file, target, skip = null }) {
     copyFileSync(held, join(target, name)); // a rename fails while the scanner has the file open
     rmSync(held, { force: true, maxRetries: 3 });
   }
+}
+
+/** Removes a download or what was unpacked of it. A virus scanner may hold a file on Windows, and a left over is no reason to fail. */
+export function discard(path) {
+  try { rmSync(path, { recursive: true, force: true, maxRetries: 3 }); } catch { /* the next run clears it or writes over it */ }
 }

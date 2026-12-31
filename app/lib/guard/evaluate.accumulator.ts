@@ -162,10 +162,10 @@ export function computeActBindingBlockReason(context: GuardEvalContext, orgId: s
 }
 
 // SECURITY: do not store raw secrets in guard decision context.
-export function redactContextForLog(context: GuardEvalContext, nonFabStripPaths: Set<string>): unknown {
+export function redactContextForLog(context: GuardEvalContext, nonFabStripPaths: Set<string>, stored = true): unknown {
   const dlpFindings: unknown[] = [];
   const safeContextForLog = redactAny(context, dlpFindings);
-  if (dlpFindings.length > 0) {
+  if (stored && dlpFindings.length > 0) {
     console.warn(`[Guard] Redacted ${dlpFindings.length} sensitive pattern(s) from guard_decisions.context before storing.`);
   }
   for (const p of nonFabStripPaths) redactByPath(safeContextForLog, p, '[redacted:non_fabrication_input]');

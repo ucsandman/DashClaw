@@ -3,21 +3,22 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import * as tar from 'tar';
 import { linkLibraries, loadBinaries, pgRuntimeDir, platformPackage, PG_VERSION } from '../../lib/up/pg-runtime.js';
+import { pack } from '../helpers/archives.js';
 
 const temp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'dashclaw-pg-'));
 const binaries = '@embedded-postgres/linux-x64';
 const logger = { error: () => {} };
 
 /** Stands in for `npm pack`: leaves an archive laid out like the published ones. */
-function fakePack(asked = []) {
+function fakePack(asked = [], leftOut = '') {
   return async (spec, dir) => {
     asked.push(spec);
     const from = temp();
     for (const [name, body] of Object.entries({
       'package.json': '{}',
       'native/bin/initdb': 'program',
+      'native/bin/initdb.exe': 'program',
       'native/lib/libpq.so.5.18': 'library',
       'native/lib/postgresql/plpgsql.so': 'library',
       'native/lib/pkgconfig/libpq.pc': 'unused',
@@ -31,12 +32,11 @@ function fakePack(asked = []) {
       'native/share/locale/fr/LC_MESSAGES/initdb.mo': 'unused',
       'native/pg-symlinks.json': JSON.stringify([{ source: 'native/lib/libpq.so.5.18', target: 'native/lib/libpq.so.5' }]),
     })) {
+      if (leftOut && name.startsWith(leftOut)) continue;
       fs.mkdirSync(path.dirname(path.join(from, 'package', name)), { recursive: true });
       fs.writeFileSync(path.join(from, 'package', name), body);
     }
-    const file = path.join(dir, 'embedded-postgres.tgz');
-    tar.c({ file, cwd: from, gzip: true, sync: true }, ['package']);
-    return file;
+    return pack(from, 'package').file;
   };
 }
 
@@ -65,6 +65,13 @@ describe('the built in Postgres', () => {
     const baseDir = temp();
     const { pg_ctl } = await loadBinaries({ baseDir, logger, binaries, platform: 'win32', pack: fakePack() });
     assert.equal(path.basename(pg_ctl), 'pg_ctl.exe');
+  });
+
+  test('a package without the programs is not taken for an installed one', async () => {
+    const baseDir = temp();
+    await assert.rejects(loadBinaries({ baseDir, logger, binaries, pack: fakePack([], 'native/bin') }), /holds no initdb/);
+    const { initdb } = await loadBinaries({ baseDir, logger, binaries, pack: fakePack() });
+    assert.ok(fs.existsSync(initdb));
   });
 
   test('a failed fetch says why, and the next run starts over', async () => {

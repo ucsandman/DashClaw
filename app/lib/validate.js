@@ -38,6 +38,9 @@ const ACTION_RECORD_SCHEMA = {
   // Context
   trigger:              { type: 'string', maxLength: 1000 },
   systems_touched:      { type: 'array', maxItems: 50 },
+  // Every file of a call that changes several. This route judges the call itself,
+  // so a rule about paths has to see here what it saw at POST /api/guard.
+  write_paths:          { type: 'array', maxItems: 1000 },
   input_summary:        { type: 'string', maxLength: 4000 },
   // Action
   status:               { type: 'string', enum: ACTION_STATUSES },
@@ -316,7 +319,7 @@ const GUARD_INPUT_SCHEMA = {
   // object / string-array — passed through, not deep-validated.
   intel:           { type: 'object' },
   tool:            { type: 'object' },
-  write_paths:     { type: 'array', maxItems: 100 },
+  write_paths:     { type: 'array', maxItems: 1000 },
   // ?record=true parity: the hook's two-call flow persisted these on the
   // action record (subagent provenance + session swarm grouping). Accepted
   // here so the in-guard record keeps them; harmless without the param.

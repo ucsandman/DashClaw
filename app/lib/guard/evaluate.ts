@@ -467,7 +467,7 @@ export async function evaluateGuard(orgId: string, context: GuardEvalContext, sq
 
   const evaluatedAt = new Date().toISOString();
   const decisionId = `act_gd_${randomUUID().replace(/-/g, '').slice(0, 16)}`;
-  const safeContextForLog = redactContextForLog(context, acc.nonFabStripPaths);
+  const safeContextForLog = redactContextForLog(context, acc.nonFabStripPaths, !options.simulate);
   const evidenceJson = acc.nonFabEvidence.length > 0 ? JSON.stringify(acc.nonFabEvidence) : null;
   const statuses = resolveAuditStatuses(context);
 

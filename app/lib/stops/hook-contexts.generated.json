@@ -643,6 +643,7 @@
         "systems_touched": [
           "shell"
         ],
+        "target": "install.sh",
         "tool": {
           "category": "execution",
           "name": "Bash",

@@ -13,7 +13,7 @@ import { spawn as nodeSpawn } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { winSafeSpawnArgs } from './run.js';
-import { unpackArchive } from './unpack.js';
+import { discard, unpackArchive } from './unpack.js';
 
 export const PG_VERSION = '18.4.0-beta.17';
 
@@ -77,6 +77,7 @@ export async function loadBinaries({
 }) {
   if (!binaries) throw new Error(`no built in Postgres is published for ${platform} ${process.arch}`);
   const dir = pgRuntimeDir(baseDir);
+  const program = (name) => join(dir, 'native', 'bin', platform === 'win32' ? `${name}.exe` : name);
   const marker = join(dir, 'installed');
   if (!existsSync(marker)) {
     logger.error('-> Installing the built in Postgres (about 40 MB)');
@@ -85,13 +86,13 @@ export async function loadBinaries({
     try {
       const archive = await pack(`${binaries}@${PG_VERSION}`, dir);
       await unpackArchive({ file: archive, target: dir, skip: UNUSED });
-      rmSync(archive, { force: true, maxRetries: 3 });
+      discard(archive);
       linkLibraries(dir);
+      if (!existsSync(program('initdb'))) throw new Error('the package holds no initdb');
     } catch (e) {
       throw new Error(`The built in Postgres could not be installed: ${e.message}`);
     }
     writeFileSync(marker, '');
   }
-  const program = (name) => join(dir, 'native', 'bin', platform === 'win32' ? `${name}.exe` : name);
   return { initdb: program('initdb'), pg_ctl: program('pg_ctl'), postgres: program('postgres') };
 }

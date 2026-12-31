@@ -611,6 +611,7 @@ export function realDeps() {
     processAlive: defaultProcessAlive,
     stopServer: stopOwnedServer,
     stopStartedServer: stopProcess,
+    stopEmbedded: stopRecordedEmbedded,
     stopStaleServer,
     choosePort,
     syncEnvLocalPort,
@@ -686,6 +687,9 @@ export async function runUp({ args, baseDir = join(homedir(), '.dashclaw'), deps
         expectedVersion: instanceServedVersion(inst),
         baseUrl: `http://localhost:${previousPort}`,
       });
+      // The terminal that ran that server now stops its database. Finish that
+      // here, or this run could find the database up and lose it a moment later.
+      if (inst.embedded) deps.stopEmbedded?.(inst.embedded);
     }
     updatePrevious = inst.appDir ? {
       previousVersion: inst.version ?? null,
@@ -760,6 +764,9 @@ export async function runUp({ args, baseDir = join(homedir(), '.dashclaw'), deps
   const provision = (mode) => deps.provisionDatabase({
     mode, baseDir, promptFn: deps.promptFn, logger,
     savedDatabaseUrl: inst.databaseUrl,
+    // The built in Postgres runs detached, so it outlives this process when that
+    // is stopped at any moment from here on; `dashclaw down` needs this to stop it.
+    onStart: (embedded) => { inst = saveInstance(baseDir, { embedded }); },
   });
   // Docker was picked FOR the user (first run, --yes, no --db flag): if it
   // cannot start a container after all (image pull blocked, socket
@@ -807,8 +814,7 @@ export async function runUp({ args, baseDir = join(homedir(), '.dashclaw'), deps
   if (db && !(inst.pid && deps.processAlive(inst.pid))) stopUnusedDb = db.stop;
   const failed = both.find((step) => step.status === 'rejected');
   if (failed) throw failed.reason;
-  // The built in Postgres runs detached, so it outlives this process when that
-  // is killed hard; record how to stop it so `dashclaw down` can.
+  // One that was already running may be recorded by an older CLI, or not at all.
   if (db.embedded && JSON.stringify(db.embedded) !== JSON.stringify(inst.embedded ?? null)) {
     inst = saveInstance(baseDir, { embedded: db.embedded });
   }
@@ -1019,7 +1025,8 @@ export async function runUp({ args, baseDir = join(homedir(), '.dashclaw'), deps
   for (const line of lines) logger.log(line);
 
   if (args.update) inst = saveInstance(baseDir, { update: null });
-  return { child, stopDb: db.stop, baseUrl, reusedServer };
+  // A server started in another terminal still needs the database when this one ends.
+  return { child, stopDb: reusedServer ? async () => {} : db.stop, baseUrl, reusedServer };
   } catch (error) {
     // Best effort: the failure being reported is the one that matters.
     try { await stopUnusedDb?.(); } catch { /* `dashclaw down` can still stop it */ }
@@ -1101,7 +1108,7 @@ export async function runDown({
     dockerStop('dashclaw-pg');
     logger.log('[ok] Stopped Docker Postgres (container dashclaw-pg).');
   }
-  if (inst.dbMode === 'embedded' && inst.embedded) {
+  if (inst.embedded) {
     // The server runs detached (see embedded.js), so it has to be stopped explicitly.
     if (stopEmbedded(inst.embedded)) logger.log('[ok] Stopped embedded Postgres.');
   } else if (inst.dbMode === 'embedded' && process.platform === 'win32') {

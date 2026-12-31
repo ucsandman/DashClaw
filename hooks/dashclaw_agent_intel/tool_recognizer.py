@@ -412,6 +412,7 @@ TOOL_ALIASES: dict[str, str] = {
 }
 # Hermes, OpenClaw and Codex, in that order, name the patch text differently.
 _PATCH_FIELDS = {"patch": ("patch",), "apply_patch": ("input", "command", "patch")}
+_EDIT_FIELDS = frozenset({"oldText", "newText", "old_string", "new_string", "replace_all", "replaceAll"})
 
 _SHELL_PROGRAM_RE = re.compile(r"^(?:(?:ba|z|da|k)?sh|pwsh|powershell|cmd)(?:\.exe)?$", re.IGNORECASE)
 _POSIX_SHELL_RE = re.compile(r"sh(?:\.exe)?$", re.IGNORECASE)
@@ -464,7 +465,7 @@ def _read_patch(patch: str) -> tuple[list[str], str]:
     return paths, "\n".join(added)
 
 
-def _most_sensitive_first(paths: list[str], workspace: str) -> list[str]:
+def most_sensitive_first(paths: list[str], workspace: str) -> list[str]:
     def concern(file: str) -> int:
         scan = scan_file_operation(file, "", workspace=workspace)
         return -2 * scan["sensitive_path"] - (scan["outside_workspace"] or scan["traversal_detected"])
@@ -475,14 +476,22 @@ def _most_sensitive_first(paths: list[str], workspace: str) -> list[str]:
 def normalize_tool_call(tool_name: str, tool_input: Any, workspace: str = "/tmp") -> tuple[str, Any]:
     """The Claude Code tool that does the same thing, with input in its shape.
 
-    `write_paths` lists the files of a patch, the most sensitive one first. For
-    a file tool, `file_path` is that first one. The input is None when a shell call has no
-    command or another agent's file call has no path: that agent uses a field
-    this module does not know, and the call must not pass as if it had been read.
+    A call can fill two fields that mean the same, such as `path` and `file_path`,
+    and only the tool knows which one it reads. So all of them are graded and
+    shown, and `given` then holds the whole input, for the fingerprint.
+
+    `write_paths` lists the files of such a call or of a patch, the most sensitive
+    one first. For a file tool, `file_path` is that first one. The input is None
+    when a shell call has no command or another agent's file call has no path: that
+    agent uses a field this module does not know, and the call must not pass as if
+    it had been read.
     """
     name = TOOL_ALIASES.get(tool_name, tool_name)
     if not isinstance(tool_input, dict):
         tool_input = {"command" if name != tool_name or name in SHELL_TOOLS else "input": tool_input} if tool_input else {}
+    given = tool_input
+    # Set below, from what the call does. Taken from the call they would hide it.
+    tool_input = {k: v for k, v in given.items() if k not in ("write_paths", "given")}
 
     if name in SHELL_TOOLS:
         if "command" not in tool_input:
@@ -493,28 +502,39 @@ def normalize_tool_call(tool_name: str, tool_input: Any, workspace: str = "/tmp"
         # recent versions (0.180, not 0.170) report that patch as its own call.
         patched = _read_patch(command)[0] if "*** Begin Patch" in command else []
         if patched:
-            call["write_paths"] = _most_sensitive_first(patched, workspace)
+            call["write_paths"] = most_sensitive_first(patched, workspace)
         return name, call
 
     if name in FILE_TOOLS:
-        path = tool_input.get("file_path") or tool_input.get("path") or tool_input.get("notebook_path")
-        paths = [_as_text(path)] if path else []
-        call = {**tool_input, "file_path": paths[0]} if paths else {}
+        paths = list(dict.fromkeys(
+            _as_text(tool_input[f]) for f in ("file_path", "path", "notebook_path") if tool_input.get(f)))
+        call = dict(tool_input)
+        texts = []
         if name == "Write":
             call["content"] = _as_text(tool_input.get("content"))
-        elif name == "Edit" and isinstance(tool_input.get("edits"), list):
-            call["new_string"] = "\n".join(_as_text(e.get("newText")) for e in tool_input["edits"] if isinstance(e, dict))
-        patch = next((tool_input[f] for f in _PATCH_FIELDS.get(tool_name, ()) if tool_input.get(f)), None)
-        if patch:
-            text = command_text(patch)
+        elif name == "Edit":
+            texts = [_as_text(tool_input[f]) for f in ("new_string", "newText") if tool_input.get(f)]
+            edits = tool_input.get("edits")
+            if isinstance(edits, list) and all(isinstance(e, dict) and _EDIT_FIELDS.issuperset(e) for e in edits):
+                edits = "\n".join(_as_text(e[f]) for e in edits for f in ("newText", "new_string") if e.get(f))
+            if edits:
+                texts.append(_as_text(edits))  # in a shape nobody knows, all of it is shown
+        patches = [command_text(tool_input[f]) for f in _PATCH_FIELDS.get(tool_name, ()) if tool_input.get(f)]
+        for text in patches:
             patched, added = _read_patch(text)
             if not patched:
                 return name, None
-            paths = _most_sensitive_first(paths + patched, workspace)
-            call = {"file_path": paths[0], "new_string": added, "write_paths": paths, "patch": text}
-        if not paths and name == tool_name:
-            return name, tool_input  # Claude Code's own tool: sent as it is, without file evidence
-        return name, call if paths else None
+            paths += patched
+            texts.append(added)
+        if not paths:
+            # Claude Code's own tool: sent as it is, without file evidence.
+            return name, tool_input if name == tool_name else None
+        if texts:
+            call["new_string"] = "\n".join(texts)
+        if patches or len(paths) > 1 or len(texts) > 1 or (name == "Edit" and tool_input.get("edits")):
+            paths = most_sensitive_first(paths, workspace)
+            call.update(write_paths=paths, given=given)
+        return name, {**call, "file_path": paths[0]}
 
     return name, tool_input
 
@@ -529,7 +549,7 @@ def tool_result(data: dict) -> Any:
     """What the tool returned. Hermes puts it in `extra.result`, as JSON text."""
     extra = data.get("extra")
     if data.get("tool_response") is not None or not isinstance(extra, dict):
-        return data.get("tool_response") or {}
+        return data.get("tool_response")
     result = extra.get("result")
     if isinstance(result, str):
         try:
@@ -537,7 +557,7 @@ def tool_result(data: dict) -> Any:
         except ValueError:
             return result
         return parsed if isinstance(parsed, (dict, list)) else result
-    return result or {}
+    return result
 
 
 # ---------------------------------------------------------------------------

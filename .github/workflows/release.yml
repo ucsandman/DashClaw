@@ -142,7 +142,9 @@ jobs:
   # --- Prebuilt server bundle -------------------------------------------------
 
   prebuilt-build:
-    if: ${{ github.ref_type == 'tag' || inputs.prebuilt_tag != '' }}
+    # A manual run needs `prebuilt_tag`, also when it is started on a tag:
+    # the bundle of a finished release is never replaced by accident.
+    if: ${{ (github.event_name == 'push' && github.ref_type == 'tag') || inputs.prebuilt_tag != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:

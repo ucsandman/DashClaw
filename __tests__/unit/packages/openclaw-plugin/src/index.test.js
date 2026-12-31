@@ -377,6 +377,32 @@ describe('@dashclaw/openclaw-plugin', () => {
     assert.equal(JSON.stringify(guard.body).includes('do-not-copy'), false);
   });
 
+  it('reports every file of a call, whichever field names it', async () => {
+    const calls = installFetchMock();
+    const { api } = await registerPlugin();
+    const patch = (...files) => ['*** Begin Patch', ...files.flatMap((f) => [`*** Update File: ${f}`, '+x']), '*** End Patch'].join('\n');
+    const cases = [
+      ['apply_patch', { input: patch('src/a.ts', 'infra/main.tf', 'config/.env') }, ['config/.env', 'src/a.ts', 'infra/main.tf']],
+      ['apply_patch', { input: patch('config/.env'), path: 'notes.md' }, ['config/.env', 'notes.md']],
+      ['apply_patch', { input: patch('src/a.ts'), patch: patch('../b.ts'), file_path: 'src/a.ts' }, ['../b.ts', 'src/a.ts']],
+      ['write', { path: 'config/.env', file_path: 'notes.md', content: 'x' }, ['config/.env', 'notes.md']],
+      ['apply_patch', { input: patch('src/a.ts') }, undefined],
+      ['write', { path: 'src/a.ts', content: 'x' }, undefined],
+    ];
+    for (const [i, [toolName, params, files]] of cases.entries()) {
+      calls.length = 0;
+      await api.emit('before_tool_call', { toolName, params, toolCallId: `call_${i}`, runId: `run_${i}` });
+      const [guard, action] = ['/api/guard', '/api/actions'].map((route) => calls.find((c) => c.url.endsWith(route) && c.body?.act).body);
+      for (const body of [guard, action]) {
+        expect(body.write_paths).toEqual(files);
+        expect(body.act.file.path).toBe(files?.[0] ?? 'src/a.ts');
+        expect(Boolean(body.act.fingerprint)).toBe(Boolean(files) || toolName === 'apply_patch');
+        if (files) expect(body.declared_goal).toBe(`${toolName}: ${files[0]} (and ${files.length - 1} more: ${files.slice(1).join(', ')})`);
+      }
+      expect(guard.risk_score >= 85).toBe(Boolean(files?.[0].endsWith('.env')));
+    }
+  });
+
   it('never lets two patches of the same file share an approval', async () => {
     const calls = installFetchMock();
     const { api } = await registerPlugin();

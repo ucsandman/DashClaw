@@ -10,7 +10,6 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import * as tar from 'tar';
 
 import {
   PREBUILT_MANIFEST,
@@ -29,6 +28,7 @@ import {
   findPrebuilt,
   fetchPrebuiltApp,
 } from '../../lib/up/prebuilt.js';
+import { pack } from '../helpers/archives.js';
 
 const quiet = { error() {}, log() {} };
 const tempDir = () => mkdtempSync(join(tmpdir(), 'dashclaw-prebuilt-test-'));
@@ -65,9 +65,7 @@ function writeBundleDir(dir, manifest = manifestFor()) {
 async function makeArchive(manifest = manifestFor()) {
   const root = tempDir();
   writeBundleDir(join(root, `dashclaw-server-${manifest.version}`), manifest);
-  const chunks = [];
-  for await (const chunk of tar.c({ gzip: true, cwd: root }, [`dashclaw-server-${manifest.version}`])) chunks.push(chunk);
-  const bytes = Buffer.concat(chunks);
+  const { bytes } = pack(root, `dashclaw-server-${manifest.version}`);
   return { bytes, sha256: createHash('sha256').update(bytes).digest('hex') };
 }
 

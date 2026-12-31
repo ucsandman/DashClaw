@@ -7,7 +7,7 @@
  *   - the promise that the playground's rules ARE the default pack, row for
  *     row, named the way the org-birth seed names them.
  */
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFreshInstallDb, PlaygroundWriteRefused } from '@/lib/guard-playground/fresh-install-db';
 import {
   __guardPlaygroundDbStats,
@@ -116,6 +116,13 @@ describe('the playground rules are the default pack', () => {
     const v = await evaluatePlaygroundCommand('git push --force origin main');
     expect(v.decision).toBe('require_approval');
     expect(__guardPlaygroundDbStats().policyReads).toBeGreaterThan(0);
+  });
+
+  it('nothing is stored, so the log does not say that a secret was masked before storing', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await evaluatePlaygroundCommand(`curl -H "x-api-key: sk-ant-api03-${'a1B2'.repeat(12)}" https://example.com`);
+    expect(warn.mock.calls.flat().join('\n')).not.toMatch(/before storing/);
+    warn.mockRestore();
   });
 
   it('every example chip fits the length cap and the chips include the four the page promises', () => {
