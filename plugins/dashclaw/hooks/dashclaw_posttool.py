@@ -29,7 +29,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from dashclaw_agent_intel.http_client import request_with_retry, encode_json_body
 from dashclaw_agent_intel.stop_state import contained_turn_path as _contained_turn_path
 from dashclaw_agent_intel.command_mask import (
-    ENV_FILE, mask_env_value, mask_text_value, scrub_command_text, scrub_quoted_values)
+    ENV_FILE, mask_env_value, mask_text_value, scrub_command_text, scrub_file_values, scrub_quoted_values)
 from dashclaw_agent_intel.command_parser import parse_command as _parse_command
 from dashclaw_agent_intel.written_paths_ledger import record_written_paths as _ledger_record
 
@@ -517,10 +517,16 @@ _ACT_SCRUB_PATTERNS = [
     (re.compile(r"ghp_[A-Za-z0-9]{20,}"), "[REDACTED]"),
     (re.compile(r"Bearer\s+[A-Za-z0-9._-]+", re.IGNORECASE), "Bearer [REDACTED]"),
 ]
-_ACT_SCRUB_KV = re.compile(r"(password|token|secret)\s*=\s*[^\s&\"']+", re.IGNORECASE)
+# A person approves the masked copy, so the mask must not hide what follows a
+# value: in `token=1;reboot` it ends at `;`. Shared cases: "text" in
+# __tests__/fixtures/act-masking-vectors.json.
+_ACT_SCRUB_KV = re.compile(
+    r"(password|token|secret)(?:=|[ \t]+=[ \t]*)(?!\$\(|`|>)[^\s&\"';|]+", re.IGNORECASE)
+# What a command printed, and a schema diff, run nothing: any start of a value counts.
+_OUTPUT_SCRUB_KV = re.compile(r"(password|token|secret)\s*=\s*[^\s&\"';|]+", re.IGNORECASE)
 
 
-def _scrub_act_text(text, mask=r"\1=[REDACTED]"):
+def _scrub_act_text(text, key_value=_ACT_SCRUB_KV, mask=r"\1=[REDACTED]"):
     """Mask secret-looking substrings before the text leaves the machine.
 
     One INTENTIONAL divergence from pretool's mirror (the comment above
@@ -530,24 +536,56 @@ def _scrub_act_text(text, mask=r"\1=[REDACTED]"):
     would be replayed as "[REDACTED]" against production. Redaction belongs
     only on the copy a human reads.
 
-    `mask` is what replaces a `token=value`. What a command printed runs nothing, so
-    there the value is always masked. For changed files see _scrub_diff."""
+    `mask` is what replaces a `token=value`. The default always masks the value. For
+    changed files see _scrub_diff."""
     if not text:
         return text
     text = scrub_quoted_values(text)
     for pattern, replacement in _ACT_SCRUB_PATTERNS:
         text = pattern.sub(replacement, text)
-    text = _ACT_SCRUB_KV.sub(mask, text)
+    text = key_value.sub(mask, text)
     if dashclaw_db_containment is not None:
         text = dashclaw_db_containment.scrub_db_credentials(text)
     return text
 
 
+def _scrub_hunk(hunk, path):
+    """Mask one hunk of a diff. The old and the new text are masked apart, because a
+    removed line between two others hides that the second continues the first."""
+    header, _, body = hunk.partition("\n")
+    lines = body.split("\n")
+    # Above the first line of a later hunk stands a line that the diff does not show.
+    before = "" if re.match(r"@@ -[01](?:,\d+)? \+[01](?:,\d+)? @@", header) else None
+    sides = []
+    for mark in "-+":
+        rows = [i for i, line in enumerate(lines) if line[:1] in (mark, " ")]
+        masked = scrub_file_values("\n".join(lines[i][1:] for i in rows), path, before).split("\n")
+        sides.append(dict(zip(rows, masked)))
+    old, new = sides
+    for i, line in enumerate(lines):
+        if i in old and i in new and old[i] != new[i]:
+            continue
+        lines[i] = line[:1] + new.get(i, old.get(i, line[1:]))
+    return header + "\n" + "\n".join(lines)
+
+
+def _scrub_diff_part(part):
+    """Mask one file of a git diff by the rule for its kind of file."""
+    path = part.split("\n", 1)[0].rstrip("\r\"")
+    # The quotes around a script in a .toml file can lie outside the diff.
+    if path.lower().endswith(".toml"):
+        return part
+    head, *hunks = re.split(r"(?m)^(?=@@ )", part)
+    return head + "".join(_scrub_hunk(hunk, path) for hunk in hunks)
+
+
 def _scrub_diff(diff):
-    """Mask a git diff file by file. A call such as `token = wipe(disk)` stays visible."""
-    return "".join(
-        _scrub_act_text(part, mask_env_value if ENV_FILE.search(part.split("\n", 1)[0].rstrip("\r\"")) else mask_text_value)
-        for part in re.split(r"(?m)^(?=diff --git )", diff or ""))
+    """Mask a git diff, file by file. A call such as `token = wipe(disk)` stays visible."""
+    out = []
+    for part in re.split(r"(?m)^(?=diff --git )", diff or ""):
+        is_env = ENV_FILE.search(part.split("\n", 1)[0].rstrip("\r\""))
+        out.append(_scrub_act_text(_scrub_diff_part(part), mask=mask_env_value if is_env else mask_text_value))
+    return "".join(out)
 
 
 def _scrub_statement(statement):
@@ -682,7 +720,7 @@ def _tool_output_tail(tool_response, cap_bytes=_STDOUT_TAIL_BYTES):
         text = str(tool_response["error"])
     if not text:
         return ""
-    raw = _scrub_act_text(text).encode("utf-8")[-cap_bytes:]
+    raw = _scrub_act_text(text, _OUTPUT_SCRUB_KV).encode("utf-8")[-cap_bytes:]
     return raw.decode("utf-8", "replace")
 
 
@@ -697,7 +735,7 @@ def _capped_schema_diff(diff):
     never reach the operator."""
     if not diff:
         return ""
-    scrubbed = _scrub_act_text(diff)
+    scrubbed = _scrub_act_text(diff, _OUTPUT_SCRUB_KV)
     cap = _containment_diff_cap_bytes()
     raw = scrubbed.encode("utf-8")
     if len(raw) <= cap:
