@@ -14,7 +14,7 @@
 
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -27,10 +27,23 @@ import { installClaude } from '../claude/install.js';
 import { parseUpArgs } from './args.js';
 import { ask } from '../config.js';
 
+/** Every process below `pid`, parents before children. Empty when `ps` cannot be read. */
+function descendantPids(pid) {
+  const out = spawnSync('ps', ['-A', '-o', 'pid=,ppid='], { encoding: 'utf8', timeout: 10_000 });
+  const rows = String(out.stdout || '').split('\n').map((line) => line.trim().split(/\s+/).map(Number));
+  const tree = [Number(pid)];
+  for (let i = 0; i < tree.length; i++) {
+    for (const [child, parent] of rows) {
+      if (parent === tree[i] && !tree.includes(child)) tree.push(child);
+    }
+  }
+  return tree.slice(1);
+}
+
 /**
- * Kill a process and its entire child tree. On Windows, `process.kill` only
- * terminates the cmd.exe shell wrapper that `shell:true` spawns — taskkill /T
- * reaches the actual Next server underneath.
+ * Kill a process and its entire child tree. The recorded pid is a wrapper on
+ * every platform (cmd.exe on Windows, `npm exec` elsewhere); the Next server
+ * underneath holds the port and outlives it.
  */
 export function killTree(pid) {
   if (process.platform === 'win32') {
@@ -38,7 +51,12 @@ export function killTree(pid) {
     if (result.error) throw result.error;
     if (result.status !== 0) throw new Error(`taskkill failed for pid ${pid} (exit ${result.status}).`);
   } else {
+    // Read the tree before the first signal: an orphan no longer names its parent.
+    const children = descendantPids(pid);
     process.kill(pid);
+    for (const child of children) {
+      try { process.kill(child); } catch { /* already gone */ }
+    }
   }
 }
 
@@ -182,6 +200,18 @@ export function runSetupScriptReal({
       }
     });
   });
+}
+
+/**
+ * Every version lives in its own folder. Without the previous .env.local, setup
+ * mints a new ENCRYPTION_KEY, and settings saved with the old one can no longer
+ * be read. A file already in the new folder is never replaced.
+ */
+export function carryEnvFile(previousAppDir, appDir) {
+  if (!previousAppDir) return;
+  const from = join(previousAppDir, '.env.local');
+  const to = join(appDir, '.env.local');
+  if (existsSync(from) && !existsSync(to)) copyFileSync(from, to);
 }
 
 /**
@@ -398,6 +428,8 @@ export async function runUp({ args, baseDir = join(homedir(), '.dashclaw'), deps
   if (!done('app_fetched')) {
     const version = args.sourceDir ? 'source' : await deps.resolveAppVersion();
     appDir = args.sourceDir ?? await deps.downloadAndExtract({ version, baseDir, logger });
+    // inst.update covers an update that was interrupted and resumed by a plain `up`.
+    carryEnvFile(updatePrevious?.previousAppDir ?? inst.update?.previousAppDir, appDir);
     inst = saveInstance(baseDir, { version, appDir, port });
     inst = checkpoint(baseDir, 'app_fetched');
   }

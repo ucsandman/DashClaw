@@ -4,6 +4,7 @@
 // URLs normalize to their host; file paths group by their first two segments.
 
 import { RISK_HIGH_MIN } from './riskThresholds';
+import { pathInFolder, readScope, scopeFolder, scopeText } from './rule-scope';
 
 export interface ActionShape {
   action_type: string;
@@ -75,6 +76,15 @@ export function shapeIsGrantable(targetPrefix: string | null | undefined): boole
 // `github.com` and `api.stripe.com` match; `.next`, `C:`, `Users`, `..` do not.
 const HOST_SEGMENT_RE = /^[a-z0-9][a-z0-9-]*(\.[a-z0-9][a-z0-9-]*)+$/i;
 
+// A path segment that means "one folder up": two dots, also when encoded (even
+// more than once), padded with the dots and spaces that Windows drops, or
+// followed by a parameter that some web servers drop.
+const PARENT_SEGMENT_RE = /^\s*(?:\.|%(?:25)*2e){2}[.\s]*(?:;.*)?$/i;
+
+function stepsUp(path: string): boolean {
+  return path.split(/[\\/]|%(?:25)*(?:2f|5c)/i).some((segment) => PARENT_SEGMENT_RE.test(segment));
+}
+
 /**
  * Reduce a URL-ish path to `host/first-segment/` so deep trees group sanely.
  *
@@ -96,6 +106,8 @@ function pathPrefix(p: string): string {
   if (parts.length <= 2) return p;
   if (p.startsWith('/')) return p;
   if (!HOST_SEGMENT_RE.test(parts[0] ?? '')) return p;
+  // `my.dir/../x` shortened to two segments would name the folder above my.dir.
+  if (stepsUp(p)) return p;
   return `${parts[0]}/${parts[1]}/`;
 }
 
@@ -118,6 +130,7 @@ interface GrantContext {
   declared_action_type?: unknown;
   target?: unknown;
   write_paths?: unknown;
+  act?: unknown;
   /** SERVER-SET-ONLY (guard/types.ts). Never populated from request input. */
   evidence_flags?: unknown;
 }
@@ -207,18 +220,196 @@ export function prefixMatches(prefix: string, candidate: string): boolean {
   return candidate.endsWith(`.${prefix}`);
 }
 
-/** Does this guard context's target (or any write path) match a target prefix? */
-export function targetPrefixMatches(prefix: string, context: GrantContext): boolean {
-  const candidates: string[] = [];
-  const t = normalizeTarget(typeof context.target === 'string' ? context.target : null);
-  if (t) candidates.push(t);
-  if (Array.isArray(context.write_paths)) {
-    for (const p of context.write_paths) {
-      const n = normalizeTarget(typeof p === 'string' ? p : null);
-      if (n) candidates.push(n);
-    }
+const WEB_ADDRESS_RE = /^\s*https?:\/\//i;
+// Any scheme, e.g. postgres. Two letters or more, so `C://Users` stays a path.
+const FULL_ADDRESS_RE = /^\s*[a-z][a-z0-9+.-]+:\/\//i;
+// An address without its scheme: localhost or a name with a dot, then a port or a folder.
+const BARE_ADDRESS_RE = /^\s*(?:localhost|[a-z0-9-]+(?:\.[a-z0-9-]+)+)\.?(?::\d+)?(?:[/?#]|\s*$)/i;
+
+/**
+ * Read a web address, or null when it cannot be read or when programs disagree
+ * about its host. With a backslash or a space before the first slash, or with
+ * two `@`, the host read here may not be the host the request reaches.
+ */
+function parseWebAddress(text: string): URL | null {
+  const authority = /^\s*https?:\/\/([^/?#]+)/i.exec(text)?.[1];
+  if (!authority || /[\\\s]/.test(authority) || authority.split('@').length > 2) return null;
+  try {
+    return new URL(text.trim());
+  } catch {
+    return null;
   }
-  return candidates.some((c) => prefixMatches(prefix, c));
+}
+
+/** The address of the request an http act carries. */
+function requestOf(context: GrantContext): unknown {
+  const act = context.act as { kind?: unknown; request?: { url?: unknown } | null } | null | undefined;
+  return act?.kind === 'http' ? act.request?.url : undefined;
+}
+
+/** A parsed host is lowercase, so the host in a prefix has to be too. */
+function lowerHost(prefix: string): string {
+  return prefix.replace(/^[^/]+/, (host) => host.toLowerCase());
+}
+
+// With more parts than this, nobody can say which one is the host.
+const MAX_HOST_PARTS = 32;
+
+interface AddressReading {
+  /** The host alone, and with each port it may stand for. */
+  hosts: string[];
+  path: string;
+}
+
+function withoutLastDots(host: string): string {
+  let end = host.length;
+  while (host[end - 1] === '.') end -= 1;
+  return host.slice(0, end);
+}
+
+/**
+ * Every host this address could reach, or null when there are too many to tell.
+ * When parseWebAddress cannot settle the host, every part of the address that
+ * could be the host is read.
+ */
+function readAddress(address: string): AddressReading[] | null {
+  const text = address.replace(/[\t\r\n]/g, '').trim();
+  // One slash at the start means a path on a host the address does not name.
+  if (/^\/(?![\\/])/.test(text)) return [];
+  const [start = '', authority = ''] = /^(?:https?:|[a-z][a-z0-9+.-]*:(?=[\\/]))?[\\/]*([^/?#]*)/i.exec(text) ?? [];
+  const parts = parseWebAddress(text) ? [] : [...new Set(authority.split(/[\\@\s]+/).filter(Boolean))];
+  if (parts.length > MAX_HOST_PARTS) return null;
+  // A rule may name the port that the address leaves out. An address without a
+  // scheme could use either.
+  const usualPorts = /^(?:https|wss):/i.test(text) ? [443] : /^(?:http|ws):/i.test(text) ? [80] : [80, 443];
+  const rest = text.slice(start.length);
+  const readings: AddressReading[] = [];
+  for (const part of ['', ...parts]) {
+    const reading = part ? `http://${part}${rest}` : text;
+    if (!URL.canParse(reading)) {
+      if (part) readings.push({ hosts: [part.split(':')[0]!.toLowerCase()], path: '' });
+      continue;
+    }
+    const url = new URL(reading);
+    const host = withoutLastDots(url.hostname);
+    // The parts are read as http, where URL drops a port 80 that was written.
+    const ports = url.port || /:0*80$/.test(part) ? [url.port || 80] : usualPorts;
+    readings.push({ hosts: [host, ...ports.map((port) => `${host}:${port}`)], path: url.pathname });
+  }
+  return readings;
+}
+
+/**
+ * Could this request reach the host, or the folder of a host, that one of these
+ * scopes names?
+ *
+ * For rules that RESTRICT, so doubt counts as yes.
+ */
+function requestMatches(scopes: string[], address: unknown): boolean {
+  if (typeof address !== 'string') return false;
+  const readings = readAddress(address);
+  return readings === null || scopes.map(lowerHost).some((scope) => readings.some(({ hosts, path }) =>
+    // Only a scope with a folder is about the path. Without this, a host rule
+    // would fire on a path that ends like the host.
+    hosts.some((host) => prefixMatches(scope, scope.includes('/') ? `${host}${path}` : host))));
+}
+
+/**
+ * Does this guard context's target, any write path or the request in its act
+ * match a target prefix?
+ *
+ * For rules that RESTRICT. One match is reason enough for a rule to fire. Never
+ * use it to permit something: see targetPrefixCovers.
+ */
+export function targetPrefixMatches(prefix: string, context: GrantContext): boolean {
+  // The scope as it is written, then what it says when it is read as a host.
+  const scope = readScope(prefix);
+  const asText = [...new Set([prefix, scopeText(prefix), ...(scope?.isHost ? [scope.address] : [])])];
+  const asAddress = [...new Set([...asText, ...(scope ? [scope.address] : [])])];
+  const folder = scopeFolder(prefix);
+
+  return requestMatches(asAddress, requestOf(context)) || namesIn(context).some((name) => {
+    const text = normalizeTarget(name) ?? '';
+    if (asText.some((reading) => prefixMatches(reading, text))) return true;
+    if (FULL_ADDRESS_RE.test(name)) return requestMatches(asAddress, name);
+    return (folder !== null && pathInFolder(folder, name)) || (BARE_ADDRESS_RE.test(name) && requestMatches(asText, name));
+  });
+}
+
+/** Everything a call says it touches: its target and its write paths. */
+function namesIn(context: GrantContext): string[] {
+  const paths = Array.isArray(context.write_paths) ? context.write_paths : [];
+  return [context.target, ...paths].filter((name): name is string => typeof name === 'string');
+}
+
+/**
+ * Does the part of a target below the prefix step back up?
+ *
+ * prefixMatches compares text, so it cannot tell that such a path may end up
+ * outside the folder. Resolving the steps would not settle it either, because a
+ * folder on the way can be a link. Steps inside the prefix itself are fine: the
+ * person agreed to that text.
+ */
+function stepsUpBelow(prefix: string, target: string): boolean {
+  if (target === prefix) return false;
+  return stepsUp(target.startsWith(prefix) ? target.slice(prefix.length) : target);
+}
+
+/** Is this one target or write path inside a grant's prefix? */
+function entryCovered(prefix: string, entry: unknown): boolean {
+  if (!prefix || typeof entry !== 'string') return false;
+  const name = entry.trim();
+  if (WEB_ADDRESS_RE.test(name)) {
+    const url = parseWebAddress(name);
+    // Reducing an address to its host hides steps up in the rest of it. As a
+    // request that is harmless, as a file path it is not, and the entry does
+    // not say which of the two it is.
+    return url !== null && !stepsUp(name) && prefixMatches(prefix, url.hostname);
+  }
+  // prefixMatches lets a host cover its subdomains. A file name has dots too,
+  // so without a web address around it only the exact name is covered.
+  if (!prefix.includes('/')) return name === prefix;
+  return prefixMatches(prefix, name) && !stepsUpBelow(prefix, name);
+}
+
+/** Is the request an http act carries inside a grant's prefix? */
+function requestCovered(prefix: string, address: unknown): boolean {
+  if (typeof address !== 'string') return false;
+  const url = parseWebAddress(address);
+  if (!url) return entryCovered(prefix, address);
+  const permitted = lowerHost(prefix);
+  // `host` is the hostname with a port that is not the default.
+  return prefixMatches(permitted, url.hostname) || permitted === url.host
+    || [url.hostname, url.host].some((host) => entryCovered(permitted, `${host}${url.pathname}`));
+}
+
+/**
+ * Is EVERYTHING this guard context touches inside a target prefix?
+ *
+ * For grants, which PERMIT. A grant names what a person agreed to, so one file
+ * inside it says nothing about the other files in the same call. Until
+ * 2026-12-30 grants used targetPrefixMatches, and "don't ask again" for one
+ * file cleared the approval for every file written alongside it. An entry
+ * nobody can read is not covered, and neither is a call that names nothing or
+ * a path that steps back up below the prefix.
+ *
+ * The request in an http act counts as well. The target beside it is only what
+ * the caller calls it. A file act needs no such check, because the guard adds
+ * its path to write_paths.
+ */
+export function targetPrefixCovers(prefix: string, context: GrantContext): boolean {
+  const request = requestOf(context);
+  const sendsRequest = (context.act as { kind?: unknown } | null | undefined)?.kind === 'http';
+  if (sendsRequest && !requestCovered(prefix, request)) return false;
+  const target = context.target ?? '';
+  const paths = context.write_paths ?? [];
+  if (!Array.isArray(paths)) return false;
+  if (!paths.every((path) => entryCovered(prefix, path))) return false;
+  if (typeof target === 'string' && !target.trim()) return paths.length > 0;
+  // The guard copies the request into an empty target. There a step up in the
+  // address is harmless, because it cannot be a file path.
+  if (typeof request === 'string' && target === request) return prefixMatches(prefix, normalizeTarget(request) ?? '');
+  return entryCovered(prefix, target);
 }
 
 /** Does an allow_grant's shape match this guard context? */
@@ -248,7 +439,21 @@ export function grantMatches(rules: GrantRules, context: GrantContext): boolean 
     return precedentGrantMatches(rules.precedent_flags, context);
   }
   if (rules.target_prefix === undefined || rules.target_prefix === null) return true;
-  return targetPrefixMatches(String(rules.target_prefix), context);
+  return targetPrefixCovers(String(rules.target_prefix), context);
+}
+
+/**
+ * Does this grant name something in the call, but not all of it? Only used to
+ * say so in the decision record. Without it the operator sees a live grant, a
+ * matching file, and an approval request that nothing explains.
+ */
+export function grantCoversOnlyPart(rules: GrantRules, context: GrantContext): boolean {
+  return typeof rules.target_prefix === 'string'
+    // The request alone does not count, or a call with nothing else in it
+    // would be described as partly covered.
+    && namesIn(context).some((name) => prefixMatches(rules.target_prefix as string, normalizeTarget(name) ?? ''))
+    && !grantMatches(rules, context)
+    && grantMatches({ ...rules, target_prefix: undefined }, context);
 }
 
 // ── Precedent grants ────────────────────────────────────────────────────────

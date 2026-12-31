@@ -8,7 +8,7 @@ import { INCIDENTS } from './incidents.js';
 const SHELLS = new Set(['posix', 'powershell', 'cmd', null]);
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const DATE = /^\d{4}-\d{2}(-\d{2})?$/;
-const REVIEW_STATUSES = new Set(['awaiting-owner', 'owner-confirmed']);
+const REVIEW_STATUSES = new Set(['awaiting-owner', 'source-checked', 'owner-confirmed']);
 
 function normaliseRun(run) {
   return {
@@ -122,19 +122,24 @@ function checkIncident(errors, where, entry) {
   else incident.caveats.forEach((c, i) => checkCopy(errors, `${where} incident.caveats[${i}]`, c));
   const review = incident.review;
   if (!review || !REVIEW_STATUSES.has(review.status)) {
-    errors.push(`${where}: incident.review.status must be awaiting-owner or owner-confirmed`);
+    errors.push(`${where}: incident.review.status must be awaiting-owner, source-checked or owner-confirmed`);
   } else {
     if (typeof review.method !== 'string' || !review.method) errors.push(`${where}: incident.review.method is required`);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(review.readOn || '')) errors.push(`${where}: incident.review.readOn must be YYYY-MM-DD`);
   }
 }
 
-/** The review status that lets an incident reach the pages. */
-export const OWNER_CONFIRMED = 'owner-confirmed';
+/**
+ * The review statuses that let an incident reach the pages. 'source-checked'
+ * means every quote, title and quoted command was compared exactly with the
+ * text of the live report. 'owner-confirmed' means the owner did that
+ * comparison. Never write the second for work the owner did not do.
+ */
+export const PUBLISHABLE_REVIEWS = new Set(['source-checked', 'owner-confirmed']);
 
 /** True when an entry must stay off the pages whatever its verdicts are. */
 export function isHeldForReview(entry) {
-  return entry.kind === 'incident' && entry.incident?.review?.status !== OWNER_CONFIRMED;
+  return entry.kind === 'incident' && !PUBLISHABLE_REVIEWS.has(entry.incident?.review?.status);
 }
 
 /** Returns a list of problems with the catalog. Empty means it is well formed. */

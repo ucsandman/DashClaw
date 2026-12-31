@@ -2,7 +2,7 @@ import localFont from 'next/font/local'
 import type { Metadata, Viewport } from 'next'
 import './globals.css'
 import SessionWrapper from './components/SessionWrapper'
-import { Analytics } from '@vercel/analytics/next'
+import SafeAnalytics from './components/SafeAnalytics'
 
 // Vendored (app/fonts/, OFL-1.1) instead of next/font/google: a build-time
 // fetch of fonts.googleapis.com hard-fails `next build` on machines that
@@ -74,7 +74,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body className="font-sans antialiased">
         <SessionWrapper>{children}</SessionWrapper>
-        {enableAnalytics ? <Analytics /> : null}
+        {enableAnalytics ? <SafeAnalytics /> : null}
       </body>
     </html>
   )

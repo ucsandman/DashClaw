@@ -2,7 +2,24 @@ import { RISK_HIGH_MIN, RISK_MEDIUM_MIN } from './riskThresholds';
 
 export const REMOTE_APPROVAL_ROUTING_KEY = 'REMOTE_APPROVAL_ROUTING';
 
-export type RemoteApprovalDestination = 'telegram' | 'discord' | 'both' | 'dashboard';
+/** Every place outside the dashboard a request can be sent to. */
+export const REMOTE_APPROVAL_CHANNELS = [
+  'telegram', 'discord', 'slack', 'teams', 'email', 'sms', 'pagerduty', 'push',
+] as const;
+export type RemoteApprovalChannel = (typeof REMOTE_APPROVAL_CHANNELS)[number];
+
+/** 'both' predates the other channels and still means Telegram and Discord. */
+export type RemoteApprovalDestination = RemoteApprovalChannel | 'both' | 'all' | 'dashboard';
+
+export const REMOTE_APPROVAL_DESTINATIONS: readonly RemoteApprovalDestination[] = [
+  'dashboard', 'all', 'both', ...REMOTE_APPROVAL_CHANNELS,
+];
+
+export function destinationIncludes(destination: RemoteApprovalDestination, channel: RemoteApprovalChannel): boolean {
+  if (destination === 'all') return true;
+  if (destination === 'both') return channel === 'telegram' || channel === 'discord';
+  return destination === channel;
+}
 
 export interface RemoteApprovalRule {
   agent?: string;
@@ -24,7 +41,7 @@ export function parseRemoteApprovalRouting(value: unknown): RemoteApprovalRule[]
   const fields = ['agent', 'environment', 'category', 'risk', 'policy'] as const;
   for (const rule of parsed) {
     if (!rule || typeof rule !== 'object' || Array.isArray(rule)) return null;
-    if (!['telegram', 'discord', 'both', 'dashboard'].includes(rule.destination)) return null;
+    if (!REMOTE_APPROVAL_DESTINATIONS.includes(rule.destination)) return null;
     if (Object.keys(rule).some((key) => key !== 'destination' && !fields.some((field) => field === key))) return null;
     if (fields.some((field) => rule[field] !== undefined &&
       (typeof rule[field] !== 'string' || !/^[\w.:-]{1,128}$/.test(rule[field])))) return null;

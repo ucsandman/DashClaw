@@ -39,6 +39,8 @@ describe('typed versions in markdown', () => {
     ['our package beside a tool name', 'the npm 5.40.4 package'],
     ['a dated line about today', 'As of 2026-12-29 the latest release is 5.40.4.'],
     ['one of our units in code marks', 'The `sdk` 5.40.4 has it.'],
+    ['support that ends at a release', 'Supports releases up to 5.40.4 on Windows.'],
+    ['releases up to today', 'Releases up to 5.40.4 are supported.'],
     ['a marker without a reason', 'Protocol 1.4.2 <!-- typed-number-ok: -->'],
     ['the allow comment, which only code may use', 'Release 5.40.4 <!-- version-hardcode-allowed -->'],
   ])('flags %s', (_, text) => {
@@ -53,6 +55,8 @@ describe('typed versions in markdown', () => {
     ['wording that wraps', '> The legacy subpath was removed in\n> v5.0.0 as promised.'],
     ['a past event', 'In v4.72.1 a hook timeout was set in the wrong unit.'],
     ['older than', 'Instances older than v4.61.0 answer 401.'],
+    ['what older releases did', '// Releases up to 5.42.0 encoded it twice.'],
+    ['what older releases may have done', '* a value that releases up to 5.42.0 may have encoded twice'],
     ['pre', 'This restores the pre-5.10.1 answer.'],
     ['a named incident', 'The v4.72.1 incident is why the probe exists.'],
     ['a range', 'Needs `next` `^16.1.6` or `>=16.1.6`.'],

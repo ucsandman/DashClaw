@@ -487,7 +487,8 @@ export function derivePrecedentProposals(
 // from any engine, and the operator disabled the entire policy set.
 //
 // This rule reads the one signal that survives an operator who has given up:
-// how often the policy fired. No join, no rate, no clicks.
+// how often the policy asked without being told no. It needs no rate and no
+// clicks, and an ask a person denied does not count toward it.
 //
 // It is a DEFECT REPORT, not an authorization. Volume says a rule is
 // miscalibrated; it never says the underlying act is safe. So the enforcement
@@ -500,6 +501,7 @@ export function derivePrecedentProposals(
 
 export const INTERRUPTION_BUDGET_DEFAULTS = {
   /** Interruptions per rolling window past which a policy is over budget.
+   *  An ask a person denied is not counted, at either grain.
    *  ~2/hour sustained. Wes's org ran at 251/day against this. */
   perWindow: 50,
   /** Rolling evidence window. */
@@ -622,7 +624,7 @@ export function deriveBudgetProposals(
       title: `"${policyName}" is interrupting ${overBy}× faster than you can answer`,
       summary:
         `${fired} ${plural(fired, 'interruption', 'interruptions')} in the last ${windowHours}h ` +
-        `against a budget of ${budget}. ` +
+        `against a budget of ${budget}, not counting the ones you denied. ` +
         (ungrantable
           ? 'This rule is marked ungrantable, so nothing was relaxed automatically — ' +
             'a rule that can be disarmed by firing it is not a rule. Deactivate it here, ' +
@@ -658,17 +660,21 @@ export interface OverBudgetShape {
  * groups differently from the enforcement would describe relief the operator
  * is not getting, which is worse than no UI at all.
  *
+ * An ask a person denied is not counted. Repeating a command until the limit
+ * is reached must not be a way past the person who keeps saying no.
+ *
  * `shapeKeyOf` is injected rather than imported so this stays pure and the
  * caller controls the normalizer version.
  */
 export function deriveOverBudgetShapes(
-  goals: Array<{ declared_goal?: unknown }>,
+  goals: Array<{ declared_goal?: unknown; denied?: unknown }>,
   shapeKeyOf: (goal: unknown) => string | null,
   budget: number = INTERRUPTION_BUDGET_DEFAULTS.shapePerWindow,
 ): OverBudgetShape[] {
   if (!Number.isFinite(budget) || budget <= 0) return [];
   const counts = new Map<string, number>();
   for (const g of goals) {
+    if (g?.denied === true) continue;
     const key = shapeKeyOf(g?.declared_goal);
     if (!key) continue; // an unreadable goal is never budgeted
     counts.set(key, (counts.get(key) ?? 0) + 1);
@@ -706,6 +712,8 @@ export interface MisfireRow {
   matched_policies?: unknown;
   declared_goal?: unknown;
   created_at?: unknown;
+  /** A person answered this hold with Deny. */
+  denied?: unknown;
 }
 
 /**
@@ -764,9 +772,10 @@ function safeJsonArray(raw: string): unknown {
  * whole list: a WATCH line that co-matched the same decision did not stop
  * anyone, so blaming it for the hold would report a defect in the wrong rule.
  *
- * The rows carry no approval outcome (the shape-evidence query deliberately
- * does not join action_records, because the operator who is drowning is the
- * one who stops clicking). `approvals`/`denials` are therefore 0 and the
+ * A hold a person denied is not a misfire: the line stopped something they did
+ * not want, so it must not earn a "stop asking" button. That is the only
+ * outcome read here. The operator who is drowning is the one who stops
+ * clicking, so an unanswered hold counts, `approvals`/`denials` stay 0, and the
  * evidence line is volume alone: "3 holds in 24h".
  */
 export function deriveMisfires(
@@ -783,6 +792,7 @@ export function deriveMisfires(
   for (const row of rows) {
     const key = shapeKeyOf(row?.declared_goal);
     if (!key) continue; // an unreadable goal is never a misfire
+    if (row.denied === true) continue; // the hold did its job
     if (wasRelieved(row.matched_policies)) continue; // relief already answered this one
     const at = typeof row.created_at === 'string' ? row.created_at : String(row.created_at ?? '');
     const atMs = Date.parse(at);

@@ -183,4 +183,26 @@ describe('ExternalVerdictPanel', () => {
     // keeps the stored secret. An empty string here would DELETE the URL.
     expect(postedBody(fetchFn, 'EXTERNAL_VERDICT_PROVIDER_URL').value).toBe('••••••••dict');
   });
+
+  it('asks for an unreadable URL again and never overwrites it with a blank', async () => {
+    const settings = CONFIGURED.map((r) =>
+      r.key === 'EXTERNAL_VERDICT_PROVIDER_URL' ? { ...r, value: null, unreadable: true } : r);
+    const fetchFn = makeFetch(settings);
+    global.fetch = fetchFn;
+    render(<ExternalVerdictPanel />);
+    await screen.findByText(/saved provider URL can't be read/);
+
+    fireEvent.click(screen.getByText('Save provider'));
+    await screen.findByText(/Saved — applies/);
+    expect(postedBody(fetchFn, 'EXTERNAL_VERDICT_POSTURE')).toBeTruthy();
+    expect(postedBody(fetchFn, 'EXTERNAL_VERDICT_PROVIDER_URL')).toBeNull();
+    expect(screen.getByText(/saved provider URL can't be read/)).toBeTruthy();
+
+    fireEvent.change(screen.getByPlaceholderText('https://provider.example.com/verdict'), {
+      target: { value: 'https://new.example.com/v' },
+    });
+    fireEvent.click(screen.getByText('Save provider'));
+    await waitFor(() => expect(postedBody(fetchFn, 'EXTERNAL_VERDICT_PROVIDER_URL')?.value).toBe('https://new.example.com/v'));
+    await waitFor(() => expect(screen.queryByText(/saved provider URL can't be read/)).toBeNull());
+  });
 });

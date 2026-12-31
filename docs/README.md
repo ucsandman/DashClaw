@@ -52,11 +52,12 @@ You connected an agent. Now you are the operator.
 
 | Read | What it covers |
 |---|---|
-| [Operating DashClaw](./operations.md) | The operator's day: policies, approvals across five surfaces, the decisions ledger, posture, the emergency halt, and doctor. |
+| [Operating DashClaw](./operations.md) | The operator's day: policies, approvals on every surface, the decisions ledger, posture, the emergency halt, and doctor. |
 | [Local approval workflow](./local-approval-workflow.md) | Review evidence, scoped grants, restrictive policies, and durable worker resumption. |
 | [Policy modes](./policy-modes.md) | Named policy packs (Claude Code starter, SOC 2 alignment, Enterprise Strict…) that compile to guard policies. |
 | [OpenClaw embedded-codex governance](./openclaw-codex-governance.md) | Replace per-command approval pings with risk-tiered guard enforcement for `agentRuntime: codex` gateway agents. |
-| [Telegram approvals](./telegram-setup.md) | Inline Approve/Reject buttons in an admin chat. |
+| [Approval channels](./approval-channels.md) | Receive approvals in Slack, Teams, email, SMS, PagerDuty, Telegram, Discord or a phone notification, and decide what each channel may answer. |
+| [Telegram approvals](./telegram-setup.md) | Approval summaries in a private chat, with buttons for the requests a linked admin may answer there. |
 | [Troubleshooting](./troubleshooting.md) | The errors you will actually see (`503 SCHEMA_NOT_INITIALIZED`, `410 APPROVAL_EXPIRED`, the two-action-id footgun) and their fixes. |
 
 ## 5. Deploy and secure

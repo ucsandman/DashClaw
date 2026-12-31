@@ -203,6 +203,9 @@ marketing/assets/**/.score-work/
 marketing/assets/**/public/
 marketing/assets/**/cache.json
 
+# Mobile acceptance harness evidence bundles and local stack state (scripts/mobile-acceptance)
+artifacts/mobile-acceptance/
+
 # >>> derived files (managed from release.json: node scripts/release/gitignore.mjs --write) >>>
 # Built by `npm run derive` from the sources named in release.json. Never commit
 # these on main; the release workflow commits them only on the release commit.

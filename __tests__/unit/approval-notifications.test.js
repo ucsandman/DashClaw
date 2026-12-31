@@ -73,6 +73,31 @@ describe('clearApprovalNotifications', () => {
     expect(mockMarkCleared).toHaveBeenCalled();
   });
 
+  it.each([
+    ['allow', 'Approved in DashClaw.'],
+    ['deny', 'Denied in DashClaw.'],
+    ['resolved', 'This approval is closed. View the outcome in DashClaw.'],
+  ])('removes the buttons and names nobody after %s', async (decision, text) => {
+    mockListOpen.mockResolvedValue(twoChannels());
+    await clearApprovalNotifications(sql, { orgId: 'o1', actionId: 'act_1', decision, resolvedBy: 'sms:+15551230000' });
+    const [discord, telegram] = global.fetch.mock.calls.map(([, init]) => JSON.parse(init.body));
+    expect(discord).toEqual({ content: text, embeds: [], components: [], allowed_mentions: { parse: [] } });
+    expect(telegram).toEqual({ chat_id: 'tc', message_id: 42, text, reply_markup: { inline_keyboard: [] } });
+  });
+
+  it.each([
+    ['refuse', { ok: false, status: 500 }, []],
+    ['answer 400 for another reason', { ok: false, status: 400, json: async () => ({ description: 'Bad Request: chat not found' }) }, []],
+    ['say the text is already there', { ok: false, status: 400, json: async () => ({ description: 'Bad Request: message is not modified: ...' }) }, ['2']],
+    ['say the message is gone', { ok: false, status: 404, json: async () => ({ description: 'Bad Request: message to edit not found' }) }, ['1']],
+  ])('keeps a message open until its edit is done: when both %s', async (_name, response, cleared) => {
+    mockListOpen.mockResolvedValue(twoChannels());
+    global.fetch.mockResolvedValue(response);
+    await clearApprovalNotifications(sql, { orgId: 'o1', actionId: 'act_1', decision: 'allow', resolvedBy: 'usr_1' });
+    if (cleared.length === 0) expect(mockMarkCleared).not.toHaveBeenCalled();
+    else expect(mockMarkCleared).toHaveBeenCalledWith(sql, 'o1', 'act_1', cleared);
+  });
+
   it('is a no-op when nothing is open', async () => {
     mockListOpen.mockResolvedValue([]);
     await clearApprovalNotifications(sql, { orgId: 'o1', actionId: 'act_1', decision: 'allow', resolvedBy: 'x' });
@@ -85,5 +110,24 @@ describe('clearApprovalNotifications', () => {
     await expect(
       clearApprovalNotifications(sql, { orgId: 'o1', actionId: 'a', decision: 'allow', resolvedBy: 'x' }),
     ).resolves.toBeUndefined();
+  });
+
+  it.each([
+    ['http://127.0.0.1:4010', 'http://127.0.0.1:4010/discord/api/v10', 'http://127.0.0.1:4010/telegram'],
+    ['http://evil.example:4010', 'https://discord.com/api/v10', 'https://api.telegram.org'],
+  ])('with emulator URL %s edits go to %s and %s', async (emulator, discord, telegram) => {
+    vi.stubEnv('DASHCLAW_CHANNEL_EMULATOR_URL', emulator);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      mockListOpen.mockResolvedValue(twoChannels());
+      await clearApprovalNotifications(sql, { orgId: 'o1', actionId: 'act_1', decision: 'expire', resolvedBy: 'system:expiry', resolvedVia: 'expiry' });
+      expect(global.fetch.mock.calls.map((c) => c[0])).toEqual([
+        `${discord}/channels/dc/messages/dm`,
+        `${telegram}/bottg-token/editMessageText`,
+      ]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

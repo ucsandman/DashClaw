@@ -88,6 +88,7 @@ const VERSION_VARIABLES = {
     'app/api/health/route.ts',
     'app/api/self-governance/route.ts',
     'app/components/Sidebar.tsx',
+    'app/lib/approval-channels/endpoints.ts', // Discord wants a version in the user agent
     'app/settings/page.tsx',
   ],
   // The plugin card on the downloads page shows the plugin's own version.
@@ -124,6 +125,9 @@ const HISTORY_BEFORE = new RegExp([
 ].map((p) => String.raw`${p}(?: the)?(?: (?:builds?|CLI|DashClaw|platform|plugin|release|SDK|server|version)){0,2} $`).concat(String.raw`\bpre-$`).join('|'), 'i');
 const EVENT_BEFORE_BRACKET = new RegExp(String.raw`\b${EVENT} \($`, 'i');
 const HISTORY_AFTER = new RegExp(String.raw`^ (?:ceilings?|cull|failure|fix|incident|${EVENT})\b`, 'i');
+// "Releases up to v2.13.3 encoded it twice" stays true. "Supports releases up to v2.13.3" does not.
+const UP_TO_BEFORE = /\b(?:builds|releases|versions) (?:through|up to) $/i;
+const UP_TO_AFTER = /^ (?:(?:could|may|might) have|did|had|kept|sent|was|were|wrote|[a-z]+ed)\b/i;
 const PAST_TENSE = /^[^.;:!?]{0,80}?\b(?:was|were|had|did)\b/i;
 const RANGE_BEFORE = /(?:[<>]=|[≤≥^~]|[\s(][<>]) ?$/;
 const RANGE_AFTER = /^ (?:or|and) (?:above|earlier|higher|later|newer|older|up)\b/i;
@@ -162,6 +166,7 @@ function cannotGoStale(text, start, end, value) {
   const clause = before.split(/[.;:!?]\s|[|()]/).pop();
   if (CURRENT.test(clause) || CURRENT_AFTER.test(after)) return false;
   if (HISTORY_BEFORE.test(clause) || EVENT_BEFORE_BRACKET.test(before) || HISTORY_AFTER.test(after)) return true;
+  if (UP_TO_BEFORE.test(clause) && UP_TO_AFTER.test(after)) return true;
   return /^\W*In $/.test(clause) && PAST_TENSE.test(after);
 }
 

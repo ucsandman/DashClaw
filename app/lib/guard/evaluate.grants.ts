@@ -5,7 +5,7 @@
 
 import { computeActContentHash } from '../act-content-hash';
 import { isUnboundMaskedAct, UNBOUND_MASKED_ACT_REASON } from '../act-fingerprint';
-import { grantMatches, grantIsExpired, grantCoversRisk, grantMaxRisk, commandShapeKey } from '../policy-shapes';
+import { grantMatches, grantCoversOnlyPart, grantIsExpired, grantCoversRisk, grantMaxRisk, commandShapeKey } from '../policy-shapes';
 import { INTERRUPTION_BUDGET_DEFAULTS } from '../posture/loosening';
 import type { GuardEvalContext, PolicyRow, PolicyRules } from './types';
 import { evaluatePolicy, isKnownPolicyType } from './policy';
@@ -16,6 +16,7 @@ import type { GuardPhaseDeps } from './evaluate.types';
 import { permissionBinding, permissionMode, permissionRiskCovered, permissionTask, samePermissionBinding } from './scoped-permissions';
 import type { TaskRevision } from './scoped-permissions';
 import { getActivePermissionTask } from '../repositories/scoped-permissions.repository';
+import { ruleScopeProblem } from '../rule-scope';
 
 // A policy that is ACTIVE but cannot run is a silent-enforcement gap: the
 // operator sees it listed as on while it governs nothing. Surface it on every
@@ -62,7 +63,12 @@ export async function runLocalPolicies(
     }
 
     const result = await evaluatePolicy(policy, rules, context, sql, orgId, adjustedRiskScore);
-    if (!result) continue;
+    if (!result) {
+      // The agent reads this warning, so it does not repeat the scope: an
+      // address can hold a password. /policies shows the text and the reason.
+      if (ruleScopeProblem(policy.policy_type, rules)) notePolicyUnenforceable(acc, policy, 'its host or folder cannot be read. Correct it on /policies');
+      continue;
+    }
     applyResult(result, policy, acc);
     if (result.nonFabrication) {
       acc.nonFabEvidence.push(result.nonFabrication);
@@ -143,6 +149,10 @@ export function applyAllowGrants(
       acc.highestDecision = 'allow';
       acc.reasons.length = 0; // gating reasons no longer apply
       return;
+    }
+    // Announced for the same reason as the risk ceiling above.
+    if (grantCoversOnlyPart(rules, context)) {
+      acc.warnings.push(`${policy.name}: grant does not cover everything this action touches`);
     }
   }
 }
@@ -290,6 +300,8 @@ export async function applyApprovalPause(deps: GuardPhaseDeps, acc: GuardAccumul
  *    disarm BY FIRING IT is not a rule; catastrophe and control-plane
  *    interruptions keep reaching a human however noisy they get. Those surface
  *    as a proposal on /policies instead, where one click deactivates them.
+ *  - It never counts an ask a person denied. Being told no is an answer, so
+ *    repeating a denied command cannot earn the downgrade.
  *  - It never demotes when ANY gating policy is under budget. One healthy rule
  *    on the same action keeps the interrupt: relief is only ever as wide as
  *    the defect.
@@ -364,7 +376,7 @@ export async function applyInterruptionBudget(deps: GuardPhaseDeps, acc: GuardAc
     demote(
       'builtin:shape_budget',
       `"${shapeKey}" has asked for approval more than ${INTERRUPTION_BUDGET_DEFAULTS.shapePerWindow}× ` +
-      `in ${INTERRUPTION_BUDGET_DEFAULTS.windowHours}h`,
+      `in ${INTERRUPTION_BUDGET_DEFAULTS.windowHours}h without being denied`,
     );
   } catch (err) {
     // Fail closed: an unreadable budget leaves require_approval standing.

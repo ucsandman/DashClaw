@@ -52,7 +52,7 @@ The generated API inventory marks every route as **stable**, **beta**, or **expe
 
 | Surface | Path | Purpose |
 |:---|:---|:---|
-| Approvals inbox | `/approvals` | The one primary human surface: what your agent just tried, what is frozen and waiting on you, and per item — allow, deny, or "don't ask again". That third button approves the action, mints a target-scoped `allow_grant` on a lease you pick (default 24h), and releases the pending approvals the grant covers; it is withheld at or above risk 70, where a grant could not apply anyway, and every live grant is listed above the queue with a countdown and a Revoke button. Every pending item leads with a plain-English sentence for what the command does (`app/lib/plain-language/`), an irreversibility band when the classifier reports the act cannot be undone, and the exact command underneath; an unreadable command renders an honest "not translated" card rather than a guess. Multi-select inline + bulk approve/deny over a capped, SSE-live event stream; a flood banner collapses approval storms with pause-rule and bulk-resolve controls, and pending approvals are never auto-resolved. |
+| Approvals inbox | `/approvals` | The one primary human surface: what your agent just tried, what is frozen and waiting on you, and per item — allow, deny, or "don't ask again". That third button approves the action, mints a target-scoped `allow_grant` on a lease you pick (default 24h), and releases the pending approvals the grant covers (a grant covers a call only when the target, every file the call writes and any HTTP request in its act are inside it); it is withheld at or above risk 70, where a grant could not apply anyway, and every live grant is listed above the queue with a countdown and a Revoke button. Every pending item leads with a plain-English sentence for what the command does (`app/lib/plain-language/`), an irreversibility band when the classifier reports the act cannot be undone, and the exact command underneath; an unreadable command renders an honest "not translated" card rather than a guess. Multi-select inline + bulk approve/deny over a capped, SSE-live event stream; a flood banner collapses approval storms with pause-rule and bulk-resolve controls, and pending approvals are never auto-resolved. |
 | Decisions | `/decisions` | Visual ledger of governed actions with risk composition, matched policies, approver, outcome status, and replay links. |
 | Replay | `/replay/[actionId]` | Action-level evidence view for a single governed decision. |
 | Policies | `/policies — the Short List + Needs your call + Calibration section` | Interruption-contract cockpit: the Short List (at most ten hard-capped rules permitted to interrupt an unattended run — BLOCK/HOLD/WATCH, ungrantable by default), a "Needs your call" review feed of silently-recorded warns (Fine / Always allow / Tighten, plus retrospective Yes/No verdicts and the MISFIRE queue), policy generation, simulation, import/proof surfaces, and a below-the-fold Calibration section (anchor `#calibration`) — the calibrated interruption controller: operator sets a target false-interruption rate; an online adaptive-conformal threshold learns from approve/deny verdicts (distribution-free bound) plus weighted retrospective warn-review verdicts, with anytime-valid per-agent e-process alarms. Shadow ("Preview") mode records what it would do on every decision (`_calibration` sibling); `relief` ("Fewer interruptions") mode runs the demote arm only (a policy's `require_approval` below the calibrated threshold becomes a recorded `warn`, bounded by `reliefCeiling` — the riskiest action the operator approved and has not since denied at or above — and never for an `ungrantable` rule, an alarmed agent, or a `block`); `active` ("Fewer and more interruptions") runs both arms. No arm ever reaches `allow` or edits a policy row; standing policy changes still route to the `/policies` proposal rails. Default shadow; admin-gated `POST /api/calibration/controller`. Theory: `docs/architecture/governance-core-theory.md`. |
@@ -80,7 +80,7 @@ These routes define the minimum DashClaw category. They are stable or runtime-cr
 | `/api/actions/:actionId/graph` | Execution graph | Nodes and edges around an action, assumptions, and trace data. |
 | `/api/actions/:actionId/containment` | Operator promote/discard verdict on a contained action | `POST { verdict: 'promote' \| 'discard' }` (operator-authenticated, mirrors approvals auth). Promote creates a governed `containment_promote` action that merges the staged worktree diff (file basis) or replays the original statement on production (database basis, Neon branch). Backs the `allow_contained` guard verdict — see `docs/architecture/runtime-api.md` and `docs/rfcs/2026-09-04-database-containment.md`. |
 | `/api/approvals/:actionId` | Human approval decision | Also reachable via legacy rewrite `/api/actions/:id/approve`. |
-| `/api/approvals/:actionId/grant` | Preview or mint a scoped `allow_grant` from an approval card | `GET ?ttl_hours=…` previews the exact server-derived target and matching pending approvals; `POST { ttl_hours: 1 \| 24 \| 168 \| 720 }` repeats that validation, enforces the risk-70 ceiling, unscoped-grant rejection, expiry, separation of duties, and `ungrantable` gate, then returns up to 200 `release_ids` plus `truncated`. The route approves nothing itself. The UI releases each id over `/api/approvals/:actionId` and reports partial failures, preserving one approval/audit path. |
+| `/api/approvals/:actionId/grant` | Preview or mint a scoped `allow_grant` from an approval card | `GET ?ttl_hours=…` previews the exact server-derived target and matching pending approvals; `POST { ttl_hours: 1 \| 24 \| 168 \| 720 }` repeats that validation, enforces the risk-70 ceiling, unscoped-grant rejection, refusal when the grant would not cover the action it came from, expiry, separation of duties, and `ungrantable` gate, then returns up to 200 `release_ids` plus `truncated`. The route approves nothing itself. The UI releases each id over `/api/approvals/:actionId` and reports partial failures, preserving one approval/audit path. |
 | `/api/assumptions` | Reasoning integrity records | Assumption tracking linked to actions. |
 | `/api/signals` | Runtime/anomaly signals | Signal listing and detection outputs. |
 | `/api/policies` | Policy CRUD | Guard policy management across all policy types, from `non_fabrication` to `assumption_hold` (hold the next consequential action after an operator invalidates one of the agent's assumptions, 2026-09-05), `catastrophe_floor` (hold irreversible destructive action types at or above a risk floor, 2026-09-08) and `verification_contract` (block a failed or unrun check, hold when the spec never settled an obligation, 2026-09-15). |
@@ -190,11 +190,33 @@ DashClaw is intentionally multi-surface. Claude Code hooks are one strong integr
 | Hermes Agent plugin | Per-turn governance context injection, secret redaction, and session-lifecycle hooks | `.hermes/hooks/`, `plugins/dashclaw/.hermes-plugin/`, `scripts/install-hermes-plugin.{sh,ps1}` |
 | OpenClaw plugin | OpenClaw lifecycle-native governance | `packages/openclaw-plugin/` |
 | REST API | Custom frameworks and direct integrations | `app/api/**/route.ts`, generated inventory/OpenAPI docs |
-| Webhooks and approvals | Operator notification and external systems | Slack/Discord/Telegram adapters, webhook routes, approval bridges |
+| Webhooks and approvals | Operator notification and external systems | Slack, Teams, email, SMS, PagerDuty, Telegram and Discord approval channels, phone web push, webhook routes |
 
 Webhook delivery formats per destination host: `*.logic.azure.com` gets the Teams Workflows envelope, and `hooks.slack.com`, `discord.com`, and `events.pagerduty.com` get platform-native payloads; every other destination receives the generic byte-identical JSON payload.
 
 Framework examples exist for OpenAI, Anthropic, LangGraph, CrewAI, AutoGen, Claude Managed Agents custom tools, Claude Managed Agents MCP, and Claude Managed Agents MCP plus Governance Skill. See `examples/README.md`.
+
+## Approval channels
+
+Seven channels carry a pending approval to a person: Slack, Microsoft Teams, email, SMS, PagerDuty, Telegram and Discord. The `/approve` PWA can also send Web Push. These are approval surfaces for operators, not tools for agents: a channel never executes anything and grants nothing the dashboard does not. Setup is in [`docs/approval-channels.md`](docs/approval-channels.md).
+
+Every channel is strict by default. Its message is a bounded summary in fixed words, and only a request `buildRemoteApprovalPreview()` finds safe can be answered there, by an approver who is linked to a current DashClaw admin and did not create the request. Everything else is a link to the full review in the inbox. A signed in admin can let one channel answer any request (`DASHCLAW_APPROVALS_ANY_<CHANNEL>`). An API key can only turn that off.
+
+| Piece | Where | Role |
+|:---|:---|:---|
+| Channel library | `app/lib/approval-channels/` | One adapter per channel (Slack, Teams, email, SMS, PagerDuty, push), dispatch, link and button tokens, replay guard, and one resolver that every channel decision goes through. |
+| Channel gate | `app/lib/approval-channels/policy.ts`, `policy-settings.ts`, `approver-accounts.ts` | One gate decides what a channel may show and who may answer there. It is asked when a request is sent and again when an answer arrives. The switch, the approver links and the routing rules come from org settings only. |
+| Eligibility and routing | `app/lib/remoteApprovals.ts`, `app/lib/remoteApprovalRouting.ts` | The bounded preview that decides which requests are safe to answer outside the dashboard, and the rules that pick a request's channels. |
+| Inbound route | `POST /api/approval-channels/[channel]` (`slack`, `teams`, `sms`, `pagerduty`, `link`) | Public. Each provider or signed link proves itself. |
+| Status route | `GET, POST /api/approval-channels` | Admin. Channel readiness, what each channel may answer, its approvers and their linked admins, and "send test approval". |
+| Push route | `GET, POST, DELETE /api/push/subscriptions` | Authenticated. VAPID public key and the device's subscription. |
+| Existing callbacks | `POST /api/telegram/webhook`, `POST /api/discord/interactions` | Telegram and Discord keep their own routes and share the gate and the resolver. |
+| Tables | `approval_channel_tokens`, `push_subscriptions` | Added by `drizzle/0083_approval_channels.sql`. |
+| Acceptance harness | `scripts/mobile-acceptance/` | Mobile acceptance harness and the provider emulator hub. `npm run test:mobile -- <scenario>` runs a scenario; `npm run channels:demo` starts DashClaw with every emulator. |
+
+`/approve?link=<token>` renders the single approval confirm page without a session. The token is the credential.
+
+The Slack, Teams, email, SMS, PagerDuty and push wire formats are proven against the local emulators only, not against the live providers.
 
 ## SDK surface area
 
@@ -273,6 +295,7 @@ Release-readiness passes may additionally run SDK integration checks, startup sm
 | `app/lib/notification-adapters/` | Slack, Discord, Linear, GitHub, Email notification adapters. |
 | `app/lib/telegramApprovals.ts` | Telegram approval messages and inline callbacks. |
 | `app/lib/discordApprovals.ts` | Discord approval messages and interaction bridge. |
+| `app/lib/approval-channels/` | Slack, Teams, email, SMS, PagerDuty and web push approval adapters and the shared resolver. |
 | `app/lib/capability-invoke.ts` | Governed HTTP capability invocation (the `dashclaw_invoke` seam). |
 | `app/lib/template-vars.ts` | Template variable substitution. |
 | `app/lib/billing.ts` | Token-cost pricing helpers (backs guard cost estimation). |

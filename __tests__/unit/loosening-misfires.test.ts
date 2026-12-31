@@ -42,6 +42,20 @@ describe('deriveMisfires', () => {
     expect(MISFIRE_THRESHOLD).toBe(3);
   });
 
+  it('does not report holds a person denied, however many there are', () => {
+    const denied = Array.from({ length: 20 }, () => ({ ...row('p_hold', 'Bash: git push --force'), denied: true }));
+    expect(deriveMisfires(denied, commandShapeKey, shortList, NOW)).toEqual([]);
+    const two = [row('p_hold', 'Bash: git push --force'), row('p_hold', 'Bash: git push --force')];
+    expect(deriveMisfires([...denied, ...two], commandShapeKey, shortList, NOW)).toEqual([]);
+  });
+
+  it('counts only the holds nobody denied', () => {
+    const open = { ...row('p_hold', 'Bash: git push origin', minutesAgo(30)), denied: false };
+    const denied = { ...row('p_hold', 'Bash: git push --force', minutesAgo(1)), denied: true };
+    const [m] = deriveMisfires([denied, open, open, open], commandShapeKey, shortList, NOW);
+    expect(m).toMatchObject({ shape_key: 'git push', count: 3, sample_goal: 'Bash: git push origin', latest_at: minutesAgo(30) });
+  });
+
   it('does not report two holds of the same shape', () => {
     const rows = [row('p_hold', 'Bash: git log -1'), row('p_hold', 'Bash: git log -2')];
     expect(deriveMisfires(rows, commandShapeKey, shortList, NOW)).toEqual([]);

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { computeActContentHash } from '../../app/lib/act-content-hash';
 import type { SqlTag } from '../../app/lib/types/db';
 
 const mocks = vi.hoisted(() => ({
@@ -6,7 +7,11 @@ const mocks = vi.hoisted(() => ({
   record: vi.fn(),
   expire: vi.fn(),
   overdue: vi.fn(),
-  prepared: vi.fn(),
+  action: vi.fn(),
+  settings: vi.fn(),
+  guard: vi.fn(),
+  team: vi.fn(),
+  supersede: vi.fn(),
   open: vi.fn(),
   cleared: vi.fn(),
   sent: vi.fn(),
@@ -16,12 +21,15 @@ const mocks = vi.hoisted(() => ({
   calibration: vi.fn(),
 }));
 
-vi.mock('../../app/lib/remoteApprovals', async (load) => ({
-  ...await load<typeof import('../../app/lib/remoteApprovals')>(),
-  prepareRemoteApproval: mocks.prepared,
-}));
+// The real gate runs here: only what it reads from the database is faked.
+vi.mock('../../app/lib/repositories/settings.repository', () => ({ getSettings: mocks.settings }));
+vi.mock('../../app/lib/repositories/guardrails.repository', () => ({ getGuardDecisionById: mocks.guard }));
+vi.mock('../../app/lib/repositories/orgsTeam.repository', () => ({ getTeamOrgAndMembers: mocks.team }));
+vi.mock('../../app/lib/repositories/approval-channel-tokens.repository', () => ({ supersedeTokensForAction: mocks.supersede }));
 vi.mock('../../app/lib/repositories/actions.repository', () => ({
   getActionStatus: mocks.status,
+  getActionRecord: mocks.action,
+  getActionSummary: async () => ({ action_id: 'act_1', agent_id: 'codex', risk_score: 10 }),
   recordApproval: mocks.record,
   expireOverdueApproval: mocks.expire,
   isApprovalOverdue: mocks.overdue,
@@ -45,6 +53,12 @@ const tracked = [
   { id: 'second', channel: 'telegram', message_id: '300', channel_ref: '400' },
   { id: 'reminder', channel: 'discord', message_id: '101', channel_ref: '200' },
 ];
+const act = { kind: 'shell', command: 'pwd' };
+const eligible = {
+  action_id: 'act_1', status: 'pending_approval', action_type: 'review', agent_id: 'codex', risk_score: 10, reversible: 1,
+  declared_goal: 'Bash: pwd', act_content_hash: computeActContentHash(act), guard_decision_id: 'gd_1',
+  approval_expires_at: '2099-09-01T00:00:00Z', created_by: 'usr_requester',
+};
 const input = {
   orgId: 'org_1', actionId: 'act_1', channel: 'discord', messageId: '100',
   channelRef: '200', providerUserId: '12', decision: 'allow',
@@ -57,10 +71,18 @@ beforeEach(() => {
   vi.stubEnv('TELEGRAM_BOT_TOKEN', '<telegram-token>');
   vi.stubEnv('DISCORD_APPROVER_USER_ID', '12');
   vi.stubEnv('DISCORD_APPROVER_ORG_ID', 'org_1');
+  vi.stubEnv('DISCORD_PUBLIC_KEY', '<public-key>');
+  vi.stubEnv('DISCORD_APPROVER_DASHCLAW_USER_ID', 'usr_admin');
   vi.stubEnv('DASHCLAW_ALERTS_DISCORD', 'true');
+  vi.stubEnv('NEXTAUTH_URL', 'https://dashclaw.example');
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
   mocks.open.mockResolvedValue(tracked);
   mocks.status.mockResolvedValue({ status: 'pending_approval' });
-  mocks.prepared.mockResolvedValue({ operatorId: 'usr_admin', preview: { choices: ['allow', 'deny'] } });
+  mocks.action.mockResolvedValue(eligible);
+  mocks.settings.mockResolvedValue([]);
+  mocks.guard.mockResolvedValue({ decision: 'require_approval', agent_id: 'codex', context: { act } });
+  mocks.team.mockResolvedValue({ org: null, members: [{ id: 'usr_admin', role: 'admin' }] });
+  mocks.audit.mockResolvedValue(undefined);
   mocks.record.mockResolvedValue({ status: 'running' });
   fetchMock.mockResolvedValue({ ok: true });
 });
@@ -80,11 +102,28 @@ it('requires both the configured provider identity and a tracked org, channel, a
 });
 
 it('requires current remote eligibility and a DashClaw operator', async () => {
-  mocks.prepared.mockResolvedValueOnce({ operatorId: 'usr_admin', preview: { choices: [] } });
-  mocks.prepared.mockResolvedValueOnce({ operatorId: null, preview: { choices: ['allow', 'deny'] } });
+  mocks.action.mockResolvedValueOnce({ ...eligible, risk_score: 40 });
   expect(await resolveRemoteApproval(sql, input)).toBe('review');
+  mocks.team.mockResolvedValueOnce({ org: null, members: [{ id: 'usr_admin', role: 'member' }] });
+  expect(await resolveRemoteApproval(sql, input)).toBe('review');
+  vi.stubEnv('DISCORD_APPROVER_DASHCLAW_USER_ID', undefined);
   expect(await resolveRemoteApproval(sql, input)).toBe('review');
   expect(mocks.record).not.toHaveBeenCalled();
+});
+
+it('records nothing while the policy cannot be read', async () => {
+  mocks.settings.mockRejectedValue(new Error('db down'));
+  expect(await resolveRemoteApproval(sql, input)).toBe('failed');
+  expect(mocks.record).not.toHaveBeenCalled();
+});
+
+it('takes the answer from a reminder copy, and from an unlinked approver once the switch is on', async () => {
+  expect(await resolveRemoteApproval(sql, { ...input, messageId: '101' })).toBe('approved');
+  vi.stubEnv('DISCORD_APPROVER_DASHCLAW_USER_ID', undefined);
+  mocks.action.mockResolvedValue({ ...eligible, risk_score: 95, action_type: 'deploy', created_by: 'key_requester' });
+  mocks.settings.mockResolvedValue([{ key: 'DASHCLAW_APPROVALS_ANY_DISCORD', value: 'true' }]);
+  expect(await resolveRemoteApproval(sql, { ...input, decision: 'deny' })).toBe('denied');
+  expect(mocks.record.mock.calls.map((call) => call[3].userId)).toEqual(['usr_admin', 'discord:12']);
 });
 
 it('records one winner, emits one audit and webhook, and clears every tracked copy', async () => {
@@ -103,7 +142,9 @@ it('records one winner, emits one audit and webhook, and clears every tracked co
   expect(mocks.audit).toHaveBeenCalledTimes(1);
   expect(mocks.webhook).toHaveBeenCalledTimes(1);
   expect(mocks.cleared).toHaveBeenCalledWith(sql, input.orgId, input.actionId, ['first', 'second', 'reminder']);
-  expect(fetchMock).toHaveBeenCalledTimes(3);
+  expect(mocks.supersede).toHaveBeenCalledWith(sql, input.orgId, input.actionId);
+  const edits = fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body));
+  expect(edits.map((edit) => edit.content ?? edit.text)).toEqual(Array(3).fill('Approved in DashClaw.'));
 });
 
 it('expires a tracked overdue action without recording a decision', async () => {
@@ -125,4 +166,20 @@ it('clears a message that arrives after the action has already resolved', async 
   await recordSentApprovalNotification(sql, { ...input, channel: 'discord' });
   expect(mocks.sent).toHaveBeenCalled();
   expect(mocks.cleared).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  ['running', 'Approved in DashClaw.'],
+  ['failed', 'Denied in DashClaw.'],
+  ['expired', 'Expired'],
+  ['cancelled', 'This approval is closed.'],
+])('a message tracked after the request was already %s says what happened, on every channel', async (status, text) => {
+  mocks.status.mockResolvedValue({ status });
+  mocks.open.mockResolvedValue(tracked);
+  await recordSentApprovalNotification(sql, { orgId: 'org_1', actionId: 'act_1', channel: 'discord', messageId: '100', channelRef: '200' });
+  expect(fetchMock).toHaveBeenCalledTimes(3);
+  for (const [, init] of fetchMock.mock.calls) {
+    const body = JSON.parse(init.body);
+    expect(body.content ?? body.text).toContain(text);
+  }
 });

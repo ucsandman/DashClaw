@@ -5,6 +5,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -41,16 +42,19 @@ describe('appPlatformVersion', () => {
   });
 
   test('asks the release resolver in a checkout', () => {
-    const root = fileURLToPath(new URL('../..', import.meta.url));
     assert.match(appPlatformVersion(root), /^\d+\.\d+\.\d+/);
     assert.notStrictEqual(appPlatformVersion(root), '0.0.0-dev');
   });
 });
 
-// The published CLI does not ship packages/, so the pin cannot be read at run
-// time. This keeps the constant equal to the plugin manifest instead.
-const pluginManifest = new URL('../../packages/openclaw-plugin/package.json', import.meta.url);
+// `dashclaw install openclaw` installs one plugin version that was tried by hand.
+// Someone raises it on purpose, so it may trail the plugin and never lead it.
+const root = fileURLToPath(new URL('../..', import.meta.url));
+const resolver = join(root, 'scripts', 'release', 'lib', 'versions.cjs');
 
-test('OPENCLAW_PLUGIN_VERSION matches the plugin package', { skip: !existsSync(pluginManifest) }, () => {
-  assert.strictEqual(OPENCLAW_PLUGIN_VERSION, JSON.parse(readFileSync(pluginManifest, 'utf8')).version);
+test('OPENCLAW_PLUGIN_VERSION is a release the plugin has reached', { skip: !existsSync(resolver) }, () => {
+  assert.match(OPENCLAW_PLUGIN_VERSION, /^\d+\.\d+\.\d+$/);
+  const { openclaw } = createRequire(import.meta.url)(resolver).resolveVersions(root, { deepen: false }).versions;
+  const newest = [OPENCLAW_PLUGIN_VERSION, openclaw].sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).at(-1);
+  assert.strictEqual(newest, openclaw);
 });

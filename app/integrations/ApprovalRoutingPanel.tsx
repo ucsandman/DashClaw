@@ -80,7 +80,7 @@ export default function ApprovalRoutingPanel({ initialValue }: { initialValue?: 
           Requests stay in the Approvals inbox when no rule matches or when a destination is unavailable.
         </p>
         <p className="mb-4 text-sm text-tertiary">
-          {configured ? 'Custom routing is active.' : 'Default routing sends to configured Telegram and Discord direct messages.'}
+          {configured ? 'Custom routing is active.' : 'Default routing sends to every channel that is set up below.'}
         </p>
         <div className="space-y-3">
           {rules.map((rule, index) => (
@@ -109,6 +109,10 @@ export default function ApprovalRoutingPanel({ initialValue }: { initialValue?: 
                     <option value="dashboard">DashClaw inbox only</option>
                     <option value="telegram">Telegram</option><option value="discord">Discord</option>
                     <option value="both">Telegram and Discord</option>
+                    <option value="slack">Slack</option><option value="teams">Microsoft Teams</option>
+                    <option value="email">Email</option><option value="sms">SMS</option>
+                    <option value="pagerduty">PagerDuty</option><option value="push">Phone notification</option>
+                    <option value="all">Every channel that is set up</option>
                   </select>
                 </label>
               </div>

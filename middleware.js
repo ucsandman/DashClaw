@@ -50,6 +50,13 @@ const PUBLIC_ROUTES = [
   '/api/telegram/webhook',  // auth: x-telegram-bot-api-secret-token + chat-id allowlist (in route)
   '/api/webhooks/stripe',   // auth: stripe-signature verified over the raw body in the route (v5.14 checkout)
   '/api/discord/interactions',  // auth: Ed25519 signature + user_id allowlist (in route)
+  // Approval channel callbacks (app/api/approval-channels/[channel]). Listed one
+  // by one so the bare /api/approval-channels status route stays authenticated.
+  '/api/approval-channels/slack',      // auth: Slack request signature + user allowlist (in adapter)
+  '/api/approval-channels/teams',      // auth: Bot Framework JWT + tenant/user allowlist + signed card token (in adapter)
+  '/api/approval-channels/sms',        // auth: Twilio request signature + sender allowlist (in adapter)
+  '/api/approval-channels/pagerduty',  // auth: PagerDuty webhook signature + user allowlist (in adapter)
+  '/api/approval-channels/link',       // auth: signed single-use link token (in route)
   // Public read-only content endpoints
   '/api/docs/raw',
   // Integrity re-verification surfaces — must be reachable without an API key so
@@ -929,6 +936,16 @@ async function handlePageRequest(request, pathname, clearStaleDemoCookie) {
     return NextResponse.next();
   }
 
+  // A signed approval link (email, SMS) opens the phone approval
+  // page for someone who is not signed in on this device. The page shell holds
+  // no data; in link mode it talks only to /api/approval-channels/link, where
+  // the token itself is the credential. A signed-in visitor skips this and
+  // gets their normal session below.
+  if (pathname === '/approve' && request.nextUrl.searchParams.has('link') && !token) {
+    const hasOtherSession = (await getLocalAdminSession(request)) || (await authenticateTrialPage(request)).session;
+    if (!hasOtherSession) return NextResponse.next();
+  }
+
   // All other matched page routes — require session
   let session = token;
   let authKind = 'session';
@@ -1301,6 +1318,10 @@ async function authenticateProtectedApi(request, pathname, strippedApiRequestHea
   return handleDatabaseKey(request, pathname, requestHeaders, apiKey);
 }
 
+// Where a person's answer comes back in. Each one authenticates its own caller.
+const PROVIDER_CALLBACK_PATH = /^\/api\/(?:approval-channels\/(?:slack|teams|sms|pagerduty)|telegram\/webhook|discord\/interactions)$/;
+const APPROVAL_LINK_PATH = '/api/approval-channels/link';
+
 async function handleApiRequest(request, pathname) {
   // Handle CORS preflight
   if (request.method === 'OPTIONS') {
@@ -1315,7 +1336,14 @@ async function handleApiRequest(request, pathname) {
   // Rate-limit key includes pathname to prevent single-endpoint DoS while allowing
   // broader access to other routes. Contributed by Elpolini (elpolini/DashClaw commit dbf5463).
   const rateLimitKey = `${ip}:${pathname}`;
-  if (!(await checkRateLimit(rateLimitKey))) {
+  // An address does not tell a provider's callbacks from a stranger's. Slack,
+  // Twilio and the rest call for all their customers from the same addresses,
+  // and without TRUST_PROXY every caller is 'unknown'. Anyone could fill that
+  // bucket and lock the approvers out until the request expires. Those routes
+  // refuse unsigned requests on their own, so they skip it. A link is opened
+  // from the approver's own address, so it skips only the 'unknown' bucket.
+  const indistinct = PROVIDER_CALLBACK_PATH.test(pathname) || (ip === 'unknown' && pathname === APPROVAL_LINK_PATH);
+  if (!indistinct && !(await checkRateLimit(rateLimitKey))) {
     console.warn(`[SECURITY] Rate limit exceeded for ${ip}: ${pathname}`);
     return securedJson(request,
       { error: 'Rate limit exceeded. Please slow down.' },

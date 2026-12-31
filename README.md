@@ -54,7 +54,7 @@ npx dashclaw up      # no account, first caught action in minutes
 A 10-second capability scan before the dense sections:
 
 - **Fail-closed intercept at the execution seam.** The Claude Code, Codex, and Hermes hooks, the OpenClaw gateway, and `dashclaw_invoke` can cancel a blocked call before execution. Bare SDK, API, and ordinary MCP integrations are cooperative: the caller must honor the verdict.
-- **Remote review.** Review from the `/approvals` inbox and supported remote channels. Telegram and Discord require dashboard review when their compact preview cannot establish a safe decision.
+- **Remote review.** Every pending item is in the `/approvals` inbox, the CLI and the phone PWA. It can also reach you in Slack, Microsoft Teams, email, SMS, PagerDuty, Telegram, Discord or a phone notification. By default a channel carries a bounded summary and only answers what can be judged safely there; the rest is a link to the full review. An admin can let one channel answer any request.
 - **Approvals in plain English.** The inbox describes supported actions and shows recorded evidence, marking incomplete or redacted evidence rather than presenting it as complete.
 - **Scoped permission.** Approve one invocation, or preview an eligible task- or time-bounded grant for future matching actions. Standing grants remain visible and revocable; creating one does not automatically approve pending siblings.
 - **Verifiable recorded evidence.** Decision records, Ed25519 receipts where issued, and signed exports support later review. A receipt verifies its signed contents, not that an external effect happened. Authenticated identity and action-payload signing are shown separately.
@@ -258,7 +258,7 @@ The protocol-1 diagram above shows the current execution path. Eight points defi
 
 1. **Every action inside a mechanical integration's configured governance scope is evaluated against active policies before that integration releases it.** Cooperative SDK, API, and ordinary MCP callers receive the same verdict but remain responsible for honoring it. Policies are declarative. The builder ships with pre-built safety switches (Deploy Gate, Risk Threshold, Rate Limiter, Evidence Required, Protected Path, Subagent Constraint, and others across the guard policy types), an AI generator, YAML import, and a pack gallery at `/policies/packs` — curated packs (spend, outbound comms, unattended overnight runs, prod infra, subagent fleets, and more), each previewable against your own action history before a one-click install.
 2. **The default pack is narrowly scoped.** New self-hosted organizations receive the catastrophe pack. Its named rules hold protected-target destruction, force pushes, secret-file writes, and classified real-money purchases. Risk score alone does not trigger every hold, and ordinary project cleanup is not universally blocked. Review the [actual rules](app/lib/guardrails/packs/catastrophe-only/policies.yml) and your active Short List; additional policies can impose stricter decisions.
-3. **Sensitive actions require human approval, and the approval is one click.** Approvals route to `/approvals`, the CLI, the mobile PWA at `/approve`, Telegram, or Discord. When one policy blows its interruption budget, per-action pings collapse into one flood banner with bulk-resolve. A repeat interruption can be retired at the card with "Allow, don't ask again", which writes a target-scoped, expiring, revocable grant rather than silencing anything. Pending approvals are never auto-resolved.
+3. **Sensitive actions require human approval, and the approval is one click.** Approvals route to `/approvals`, the CLI, the mobile PWA at `/approve`, and any [approval channel](docs/approval-channels.md) you configure. When one policy blows its interruption budget, per-action pings collapse into one flood banner with bulk-resolve. A repeat interruption can be retired at the card with "Allow, don't ask again", which writes a target-scoped, expiring, revocable grant rather than silencing anything. Pending approvals are never auto-resolved.
 4. **Decisions are recorded and outcome transitions are durable.** A five-state finality machine distinguishes confirmed outcomes from `lost_confirmation`. Protocol-1 execution claims give one caller authority for one attempt, but they cannot prove whether an external effect completed after a response was lost. Unknown completion requires reconciliation or effect-specific idempotency before retry. Spec below and in [`docs/architecture/durable-execution-finality.md`](docs/architecture/durable-execution-finality.md).
 5. **Interruption precision is calibrated, not guessed.** A distribution-free controller ([`/policies#calibration`](docs/architecture/governance-core-theory.md), default preview) turns your approve/deny verdicts into a proven false-interruption bound. Shadow-first, then it loosens as well as tightens: below the calibrated threshold an approval request becomes a recorded warning instead, bounded by the riskiest action you have personally approved and retracted by a single deny. It never reaches `allow`, never touches a `block`, and never edits a policy — standing policy changes still route through human-ratified proposals.
 6. **Liveness checks test the installed seam.** A synthetic action tests whether the configured hook holds execution. Setup shows the result, reporting time, host-runtime version, and selected hook fingerprint. Missing or malformed reports remain unavailable. These client-reported checks do not establish continuous enforcement or resist a compromised same-user host.
@@ -316,9 +316,20 @@ Unknown grades are stored as `null`. Ordinary action outcomes alone cannot prove
 |---|---|---|
 | Dashboard (`/approvals`) | The primary inbox: what your agent tried, what waits on you, and per item — allow, deny (with an optional note the agent reads), or stop being asked about that exact target — each led by a plain-English sentence for what the command does. | None |
 | CLI (`@dashclaw/cli`) | Terminal inbox: `dashclaw approvals`, `dashclaw approve <id>`. | `npm i -g @dashclaw/cli` |
-| Mobile PWA (`/approve`) | Phone-first allow/deny with risk score and policy. Add to home screen. | None |
-| Telegram | Inline Approve/Reject in an admin chat. | `dashclaw install telegram` ([guide](docs/telegram-setup.md)) |
-| Discord | Inline Approve/Deny on DM embeds. | [`.env.example`](.env.example) |
+| Mobile PWA (`/approve`) | Phone-first allow/deny with risk score and policy. Add to home screen. Optional Web Push notifications. | None. Tap "Turn on notifications" for push |
+| Slack | Approve and Deny buttons in one channel. | [guide](docs/approval-channels.md#slack) |
+| Microsoft Teams | A card with buttons in each approver's chat with the bot. | [guide](docs/approval-channels.md#microsoft-teams) |
+| Email | Approve and Deny links, confirmed on a DashClaw page. | [guide](docs/approval-channels.md#email) |
+| SMS | Reply `YES` or `NO` with a code, or open the link. | [guide](docs/approval-channels.md#sms-twilio) |
+| PagerDuty | Add a note to the incident: `approve` or `deny` with the code. | [guide](docs/approval-channels.md#pagerduty) |
+| Telegram | Approve and Deny buttons in one admin's private chat with the bot. | `dashclaw install telegram` ([guide](docs/telegram-setup.md)) |
+| Discord | Approve and Deny buttons in a direct message to one admin. | [guide](https://www.dashclaw.io/guides/discord-approvals) |
+
+These are places a person answers, not tools for agents. A channel never executes anything and grants nothing the dashboard does not.
+
+The channels from Slack down are strict by default. The message says what kind of request is waiting and leaves out the agent's own words. The buttons, links and codes above appear only for a low risk, read-only request that DashClaw can judge from its own records, and only an approver linked to a DashClaw admin can use them. Everything else arrives as a link to the full review. On the Integrations page an admin can switch one channel to answer any request; it then receives the full request text.
+
+Slack, Teams, email, SMS, PagerDuty and Web Push are tested against local provider emulators and are not yet verified against the live providers. See [Approval channels](docs/approval-channels.md).
 
 <div align="center">
   <img src="docs/media/shot-decisions.png" alt="The decisions ledger: a stream of governed agent actions with risk scores, governance decisions, and outcomes" width="760" />
@@ -333,6 +344,7 @@ Unknown grades are stored as `null`. Ordinary action outcomes alone cannot prove
 - [Concepts](docs/concepts.md): the mental model, risk scoring, what "block" means per surface.
 - [Quick start](QUICK-START.md) · [Governing Claude Code](docs/integrations/claude-code.md) · [Governing agents over MCP](docs/integrations/mcp.md).
 - [Operating DashClaw](docs/operations.md): policies, approvals, the ledger, the emergency halt, doctor.
+- [Approval channels](docs/approval-channels.md): setup for Slack, Teams, email, SMS, PagerDuty and phone notifications.
 - [Troubleshooting](docs/troubleshooting.md): the errors you will actually see, with fixes.
 - [Node SDK](sdk/README.md) · [Python SDK](sdk-python/README.md) · [SDK parity matrix](docs/sdk-parity.md).
 - [Agent identity](docs/agent-identity.md): JWKS verification, replay protection, action binding.

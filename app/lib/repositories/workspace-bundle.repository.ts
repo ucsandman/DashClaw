@@ -20,6 +20,8 @@ import {
   agentIdentities,
 } from '../../../schema/schema.js';
 import type { SqlTag } from '../types/db';
+import { decodeStoredJson, toJsonbText } from '../jsonb';
+import { decodeStoredProgress } from './actions.repository.outcome';
 import { parseRules } from '../guardrails/short-list';
 import { GRANT_DEFAULT_TTL_DAYS } from '../policy-shapes';
 import { isValidWebhookUrl, validatePolicy } from '../validate';
@@ -102,6 +104,8 @@ function withoutRunStamp(value: unknown) {
   }
   return value;
 }
+
+const castType = (c: ColumnInfo) => (c.sqlType === 'jsonb' ? 'text::jsonb' : c.sqlType);
 
 function tableColumns(spec: BundleTableSpec): ColumnInfo[] {
   const denied = new Set([...BASE_DENY, ...spec.deny]);
@@ -360,9 +364,13 @@ export async function importWorkspaceBundle(
       const insertCols = ['org_id', ...present.map((c) => `"${c.name}"`)].join(', ');
       const values = present.map((c) => {
         if (spec.name === 'guard_decisions' && c.name === 'context') return withoutRunStamp(row.context);
-        return c.sqlType === 'jsonb' && row[c.name] !== null ? JSON.stringify(row[c.name]) : row[c.name];
+        if (c.sqlType !== 'jsonb') return row[c.name];
+        // An older instance can export a value it had encoded twice.
+        const decode = c.name === 'outcome_progress' ? decodeStoredProgress : decodeStoredJson;
+        return toJsonbText(decode(row[c.name]));
       });
-      // Explicit ::casts keep jsonb/timestamptz round-trips driver-agnostic.
+      // Explicit ::casts keep jsonb/timestamptz round-trips driver-agnostic
+      // (jsonb goes through text, see jsonb.ts).
       // Every declared placeholder must be referenced, so the two branches
       // lay out their params differently.
       let insertSql: string;
@@ -372,7 +380,7 @@ export async function importWorkspaceBundle(
         // last. ON CONFLICT covers a same-id re-import; the NOT EXISTS covers
         // the same org-scoped identity arriving under a foreign id.
         const valueExprs = ['$1', ...present.map((c, i) => {
-          const value = `$${i + 2}::${c.sqlType}`;
+          const value = `$${i + 2}::${castType(c)}`;
           // An imported action may reference imported history, never a live
           // local run. BEFORE INSERT triggers also fire on a skipped conflict.
           if (spec.name === 'action_records' && c.name === 'guard_decision_id') {
@@ -394,7 +402,7 @@ export async function importWorkspaceBundle(
         params = spec.orgUniqueKey ? [orgId, ...values, row[spec.orgUniqueKey]] : [orgId, ...values];
       } else {
         // $1 = org, $2 = dedupe key, values start at $3.
-        const valueExprs = ['$1', ...present.map((c, i) => `$${i + 3}::${c.sqlType}`)].join(', ');
+        const valueExprs = ['$1', ...present.map((c, i) => `$${i + 3}::${castType(c)}`)].join(', ');
         insertSql = `INSERT INTO ${spec.name} (${insertCols})
            SELECT ${valueExprs}
            WHERE NOT EXISTS (

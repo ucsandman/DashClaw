@@ -6,7 +6,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -304,6 +304,47 @@ describe('runUp — --update flag', () => {
     assert.strictEqual(inst.update.state, 'failed');
     assert.strictEqual(inst.update.previousVersion, '9.9.8');
     assert.strictEqual(inst.update.previousAppDir, previousAppDir);
+  });
+});
+
+describe('runUp — an update keeps the settings file', () => {
+  // Returns what the setup step finds in the new folder's .env.local.
+  async function update({ args = { update: true }, instance = {}, newEnv } = {}) {
+    const baseDir = tempBase();
+    const [oldDir, newDir] = ['9.9.8', '9.9.9'].map((v) => join(baseDir, 'app', v));
+    for (const dir of [oldDir, newDir]) mkdirSync(dir, { recursive: true });
+    writeFileSync(join(oldDir, '.env.local'), 'ENCRYPTION_KEY=old\nMY_OWN_SETTING=1\n');
+    if (newEnv) writeFileSync(join(newDir, '.env.local'), newEnv);
+    saveInstance(baseDir, {
+      version: '9.9.8', port: 3000, dbMode: 'embedded', appDir: oldDir, apiKey: 'oc_live_old',
+      completed: [...STEPS], ...instance,
+      ...(instance.update ? { update: { ...instance.update, previousAppDir: oldDir } } : {}),
+    });
+    let seen;
+    const { deps } = makeDeps({
+      runSetupScript: async ({ appDir }) => {
+        seen = readFileSync(join(appDir, '.env.local'), 'utf8');
+        return { ok: true, apiKey: 'oc_live_old' };
+      },
+    });
+    await runUp({ args: { yes: true, db: 'embedded', noBrowser: true, ...args }, baseDir, deps });
+    return { seen, old: readFileSync(join(oldDir, '.env.local'), 'utf8') };
+  }
+
+  test('setup finds the previous secrets and own lines, and the old file stays', async () => {
+    const { seen, old } = await update();
+    assert.strictEqual(seen, 'ENCRYPTION_KEY=old\nMY_OWN_SETTING=1\n');
+    assert.strictEqual(old, seen);
+  });
+
+  test('an interrupted update that a plain `up` resumes keeps them too', async () => {
+    const { seen } = await update({ args: {}, instance: { completed: [], update: { state: 'in_progress' } } });
+    assert.match(seen, /ENCRYPTION_KEY=old/);
+  });
+
+  test('a settings file already in the new folder is not replaced', async () => {
+    const { seen } = await update({ newEnv: 'ENCRYPTION_KEY=its-own\n' });
+    assert.strictEqual(seen, 'ENCRYPTION_KEY=its-own\n');
   });
 });
 

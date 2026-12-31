@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { fireEvent, render, waitFor, within } from '@testing-library/react';
 import ApprovalRoutingPanel from '../../app/integrations/ApprovalRoutingPanel';
+import { REMOTE_APPROVAL_DESTINATIONS } from '../../app/lib/remoteApprovalRouting';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -29,4 +30,11 @@ it('lets admins add, order and save routing rules using the settings API', async
     { destination: 'discord', agent: 'codex', environment: 'production', category: 'deploy', risk: 'high', policy: 'pol_release' },
     { destination: 'dashboard' },
   ]);
+});
+
+it('offers every destination the rules accept', () => {
+  const panel = render(<ApprovalRoutingPanel initialValue='[{"destination":"slack"}]' />);
+  const select = within(panel.getByRole('group', { name: 'Rule 1' })).getByLabelText<HTMLSelectElement>('Destination');
+  expect(select.value).toBe('slack');
+  expect([...select.options].map((option) => option.value).sort()).toEqual([...REMOTE_APPROVAL_DESTINATIONS].sort());
 });

@@ -5,6 +5,7 @@ import { spawn } from 'node:child_process';
 import {
   commandLooksLikeDashClawServer,
   defaultProcessAlive,
+  killTree,
   readProcessCommand,
   stopOwnedServer,
 } from '../../lib/up/index.js';
@@ -77,6 +78,29 @@ describe('update process ownership check', () => {
       assert.match(readProcessCommand(child.pid), /setInterval/);
     } finally {
       child.kill();
+    }
+  });
+});
+
+describe('killTree', () => {
+  // `npx next start` is npm > sh > next-server. Killing only npm left next-server
+  // on the port, and `dashclaw up --update` could not start the new version.
+  it('stops the server below the recorded wrapper', { skip: process.platform === 'win32' }, async () => {
+    const server = "console.log(process.pid); setInterval(() => {}, 1000)";
+    const start = "require('node:child_process').spawn(process.execPath, ['-e', process.argv[1]], { stdio: 'inherit' })";
+    const wrapper = spawn(process.execPath, ['-e', start, server], { stdio: ['ignore', 'pipe', 'ignore'] });
+    const serverPid = Number(await new Promise((resolve) => wrapper.stdout.once('data', resolve)));
+    try {
+      assert.notStrictEqual(serverPid, wrapper.pid);
+      killTree(wrapper.pid);
+      const deadline = Date.now() + 5000;
+      while ((defaultProcessAlive(serverPid) || defaultProcessAlive(wrapper.pid)) && Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      assert.strictEqual(defaultProcessAlive(wrapper.pid), false);
+      assert.strictEqual(defaultProcessAlive(serverPid), false);
+    } finally {
+      for (const pid of [serverPid, wrapper.pid]) if (defaultProcessAlive(pid)) process.kill(pid, 'SIGKILL');
     }
   });
 });

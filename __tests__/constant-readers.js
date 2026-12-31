@@ -95,7 +95,10 @@ export function jsReplacements(file, name) {
     return calls.sort((a, b) => a.end - b.end).map((call, i) => {
       const to = call.arguments[1];
       const written = ts.isArrowFunction(to) ? to.body.getText().slice(1, -1).replace('${key}', '$1') : jsValue(to);
-      return scrubStep(i, jsValue(call.arguments[0]), written);
+      const from = call.arguments[0];
+      const regex = jsValue(ts.isIdentifier(from) ? jsNode(file, from.text).initializer : from);
+      if (!(regex instanceof Regex)) throw new Error(`${file}: ${name} replaces ${from.getText()}, which is not a readable regex`);
+      return scrubStep(i, regex, written);
     });
   } };
 }

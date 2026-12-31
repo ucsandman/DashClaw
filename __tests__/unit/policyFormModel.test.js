@@ -225,9 +225,14 @@ describe('policyFormModel — full-type characterization', () => {
 
   it('compiles webhook_check (trims url, defaults timeout/on_timeout)', () => {
     expect(rulesOf({ type: 'webhook_check', webhookUrl: '  https://x.com/c  ', webhookTimeout: 3000, webhookOnTimeout: 'block', agentIds: [] }))
-      .toEqual({ url: 'https://x.com/c', timeout_ms: 3000, on_timeout: 'block' });
+      .toEqual({ url: 'https://x.com/c', timeout_ms: 3000, on_timeout: 'block', short_list: true });
     expect(rulesOf({ type: 'webhook_check', webhookUrl: 'https://y.com', agentIds: [] }))
-      .toEqual({ url: 'https://y.com', timeout_ms: 5000, on_timeout: 'require_approval' });
+      .toEqual({ url: 'https://y.com', timeout_ms: 5000, on_timeout: 'require_approval', short_list: true });
+  });
+
+  it('compiles the ungrantable choice on a webhook_check, which is always on the Short List', () => {
+    const rules = rulesOf({ type: 'webhook_check', webhookUrl: 'https://y.com', ungrantable: true, agentIds: [] });
+    expect(rules).toMatchObject({ short_list: true, ungrantable: true });
   });
 
   it('compiles permission_escalation', () => {
@@ -464,5 +469,19 @@ describe('assumption_hold', () => {
     expect(summary).toContain('risk ≥ 40');
     expect(summary).toContain('120 minutes');
     expect(summary).toContain('assumptions being invalidated');
+  });
+});
+
+describe('policyFormModel — the host or folder of a rule', () => {
+  it.each(['require_approval', 'block_action_type', 'warn_action_type'])('keeps it when a %s rule is edited', (policy_type) => {
+    const rules = { action_types: ['api'], target_prefix: 'pay.example.com' };
+    const form = decompilePolicyForm({ name: 'x', policy_type, rules: JSON.stringify(rules), agent_ids: null });
+    expect(JSON.parse(compilePolicyPayload(form).rules)).toMatchObject(rules);
+    expect(buildPolicySummary(form)).toContain('on pay.example.com');
+  });
+
+  it('leaves it out when the field is empty', () => {
+    const rules = JSON.parse(compilePolicyPayload({ name: 'x', type: 'block_action_type', actionTypes: ['api'], targetPrefix: ' ' }).rules);
+    expect(rules).toEqual({ action_types: ['api'], action: 'block' });
   });
 });
