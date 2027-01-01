@@ -45,6 +45,10 @@ token is configured, `authorization: Bearer <token>`:
 - `act` is the same evidence payload the guard evaluates (the evidence-first
   wire shape: shell/http/sql/file). It can be `null` when the caller attached
   no act.
+- A domain act your provider owns can use its own kind: a dotted name equal to
+  the call's `action_type`, such as `agent_memory.mutation`, with any other
+  fields, up to 16KB. DashClaw has no classifier for it, so the local result is
+  graded from the declared `action_type`, and the act reaches you unchanged.
 - `input_identity` digests exactly the tuple
   `{org_id, agent_id, action_type, declared_goal, act}`. You do **not** need
   to recompute it (the canonicalization is DashClaw-internal); you MUST echo

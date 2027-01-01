@@ -32,7 +32,7 @@ export interface PackPreview {
 export const PACK_PREVIEWS: Record<string, PackPreview> = {
   'enterprise-strict': {
     name: 'Enterprise Strict',
-    description: 'Maximum security — all external actions blocked or gated, zero autonomous risk',
+    description: 'A strict baseline: rules for outside messages, deletes, shell commands, secrets and unlisted domains. Starts in Watch: nothing in it can interrupt until you promote a rule.',
     recommended_for: 'Regulated industries, SOC 2, financial services',
     audience: 'baseline',
     strictness: 'strict',
@@ -75,7 +75,7 @@ export const PACK_PREVIEWS: Record<string, PackPreview> = {
   },
   'catastrophe-only': {
     name: 'Catastrophe Only',
-    description: 'The self-hosted default — holds mass-destructive operations, whole-project and database deletes, secret-file writes, force-pushes over protected branches, and real-money spend for approval, rate-limits runaways. Nothing is refused outright. Everything else runs.',
+    description: 'The self-hosted default — holds mass-destructive operations, whole-project and database deletes, server and mailbox deletes, secret-file writes, force-pushes over protected branches, and real-money spend for approval, rate-limits runaways. Nothing is refused outright. Everything else runs.',
     recommended_for: 'Every org. Seeded automatically for new self-hosted instances; import here to retrofit an existing one.',
     audience: 'baseline',
     strictness: 'permissive',

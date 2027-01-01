@@ -65,8 +65,9 @@ async function main() {
         if (openai) {
           console.log(`\nGenerating a simulated deployment status for ${serviceName}...`);
           const response = await openai.chat.completions.create({
-            model: 'gpt-4o-mini',
-            max_tokens: 100,
+            model: 'gpt-6-luna',
+            reasoning_effort: 'none',
+            max_completion_tokens: 100,
             messages: [
               { role: 'system', content: 'Return a short simulated deployment status. Do not perform a deployment.' },
               { role: 'user', content: `Simulate deploying ${serviceName} to ${deployTarget}. Respond in one sentence.` },

@@ -1339,10 +1339,13 @@ export default function Ledger({
               {simulate.result && !simulate.result.error && (
                 <>
                   <p style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
-                    {simulate.result.summary?.total ?? 0} actions &middot;{' '}
+                    {simulate.result.summary?.total ?? 0} sampled actions &middot;{' '}
                     <b>{simulate.result.summary?.matches ?? 0}</b> would match &middot;{' '}
                     {simulate.result.summary?.block ?? 0} block / {simulate.result.summary?.warn ?? 0} warn / {simulate.result.summary?.require_approval ?? 0} approval
                   </p>
+                  {!!simulate.result.evidence_missing && (
+                    <p className={styles.secHelp}>{simulate.result.evidence_missing} actions lack recorded classifier evidence. Match counts are a lower bound.</p>
+                  )}
                   {(simulate.result.matches?.length ?? 0) === 0 ? (
                     <p className={styles.secHelp} style={{ marginTop: 10 }}>{simulate.result.message || 'No recent actions would be affected.'}</p>
                   ) : (

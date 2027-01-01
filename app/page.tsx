@@ -76,11 +76,11 @@ const LOOP_STEPS = [
 ];
 
 const WEDGE_ROWS = [
-  { dim: 'Who it protects', native: 'You, while you watch each prompt', dashclaw: 'The run you walked away from' },
-  { dim: 'When you must be present', native: 'Each prompt, in real time', dashclaw: 'Only when a policy holds work; resolve from a phone' },
-  { dim: 'Policy scope', native: 'Per session, per machine allowlist', dashclaw: 'Shared policy service across integrated runtimes' },
-  { dim: 'Audit trail', native: 'No shared export', dashclaw: 'Replayable records with explicit signature status' },
-  { dim: 'Interruption rate', native: 'Fixed prompts, no tuning', dashclaw: 'Calibrated to a target false-block bound' },
+  { dim: 'What it covers', native: 'One agent and its own sessions', dashclaw: 'The supported runtimes you connect' },
+  { dim: 'When you are away', native: 'Depends on the agent; some can send prompts to your phone', dashclaw: 'The request stays open for 7 days; resolve from a phone' },
+  { dim: 'Policy scope', native: 'Each agent’s own settings', dashclaw: 'Shared policy service across integrated runtimes' },
+  { dim: 'Audit trail', native: 'Each agent’s own logs', dashclaw: 'Replayable records with explicit signature status' },
+  { dim: 'Interruption rate', native: 'Set by permission mode and allow rules', dashclaw: 'Calibrated to a target false-block bound' },
 ];
 
 const SUPPORT_SURFACES = [
@@ -188,9 +188,9 @@ export default function LandingPage() {
                   event="marketing_hero_cta_clicked"
                   className="px-8 py-3 rounded-lg bg-brand text-surface-primary text-sm font-bold hover:bg-brand-hover transition-all hover:scale-105 inline-flex items-center justify-center gap-2 shadow-xl shadow-brand/20 whitespace-nowrap"
                 >
-                  Install the runtime <ArrowRight size={18} aria-hidden="true" />
+                  Run it with one command <ArrowRight size={18} aria-hidden="true" />
                 </TrackedLink>
-                <InlineCopyCommand command="npx dashclaw up" className="px-4 py-2.5 text-sm" />
+                <InlineCopyCommand command="npx dashclaw up" placement="home_hero" className="px-4 py-2.5 text-sm" />
               </div>
               <p className="mt-3 text-xs text-text-tertiary max-w-xl">
                 Installs the runtime, provisions Postgres, mints your key, and
@@ -198,21 +198,15 @@ export default function LandingPage() {
                 caught action.
               </p>
 
-              <div className="mt-5 flex flex-col sm:flex-row sm:items-center gap-3">
-                <TrackedLink
-                  href="/connect"
-                  event="marketing_hero_plugin_clicked"
-                  className="px-6 py-2.5 rounded-lg bg-surface-tertiary border border-border-hover text-text-secondary text-sm font-medium hover:bg-surface-elevated hover:text-text-primary transition-colors inline-flex items-center gap-2 whitespace-nowrap"
-                >
-                  Governing Claude Code? Install the plugin <ArrowRight size={15} aria-hidden="true" />
-                </TrackedLink>
-                {trialConfigured ? <HostedTrialCTA variant="secondary" /> : null}
-              </div>
               {trialConfigured ? (
-                <p className="mt-3 text-xs text-text-tertiary">
-                  Rather not deploy yet? The hosted trial lets you see the
-                  Approvals inbox in your browser, no install.
-                </p>
+                <>
+                  <div className="mt-5 flex flex-col sm:flex-row sm:items-center gap-3">
+                    <HostedTrialCTA variant="secondary" label="Try it free, no server to run" placement="home_hero" />
+                  </div>
+                  <p className="mt-3 text-xs text-text-tertiary">
+                    Lasts 30 days or 10,000 actions. No account, just a quick human check.
+                  </p>
+                </>
               ) : null}
 
               <p className="mt-8 text-sm text-text-tertiary max-w-xl">
@@ -265,7 +259,7 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* ── 3. The wedge: native prompts protect you at the keyboard ── */}
+        {/* ── 3. The wedge: native checks cover one agent ── */}
         <section
           id="vs-alternatives"
           aria-labelledby="vs-alternatives-heading"
@@ -281,14 +275,14 @@ export default function LandingPage() {
                 id="vs-alternatives-heading"
                 className="text-2xl sm:text-3xl font-bold tracking-tight text-text-primary leading-tight [text-wrap:balance]"
               >
-                Native permission prompts protect you at the keyboard. DashClaw protects the runs you walk away from.
+                Native permission checks cover one agent. DashClaw gives the agents you connect one policy and one record.
               </h2>
               <p className="mt-4 text-text-secondary leading-relaxed">
-                Claude Code and Codex already ship permission prompts for the
-                at-keyboard user, for free. DashClaw does not compete with those.
-                It does the job those prompts structurally cannot, because they
-                need you present: it freezes the dangerous call and lets you
-                approve it minutes or hours later, from anywhere.
+                Claude Code and Codex already ship permission checks, for free,
+                and Claude Code can send its prompts to your phone. DashClaw does
+                not replace those. It adds a policy you write and host, one
+                approvals inbox for every agent you connect, and a record that
+                outlives the session.
               </p>
             </div>
 
@@ -301,7 +295,7 @@ export default function LandingPage() {
                         Dimension
                       </th>
                       <th scope="col" className="px-4 py-3 text-[10px] font-mono uppercase tracking-[0.18em] text-text-tertiary font-semibold">
-                        Native permission prompts
+                        Native permission checks
                       </th>
                       <th scope="col" className="px-4 py-3 text-[10px] font-mono uppercase tracking-[0.18em] text-brand font-semibold">
                         DashClaw
@@ -386,9 +380,9 @@ export default function LandingPage() {
                 </ol>
 
                 <div className="mt-8 flex flex-wrap gap-3">
-                  <InlineCopyCommand command="npm install dashclaw" className="px-3 py-1.5" />
-                  <InlineCopyCommand command="pip install dashclaw" className="px-3 py-1.5" />
-                  <InlineCopyCommand command="npx @dashclaw/mcp-server" className="px-3 py-1.5" />
+                  <InlineCopyCommand command="npm install dashclaw" placement="home_loop" className="px-3 py-1.5" />
+                  <InlineCopyCommand command="pip install dashclaw" placement="home_loop" className="px-3 py-1.5" />
+                  <InlineCopyCommand command="npx @dashclaw/mcp-server" placement="home_loop" className="px-3 py-1.5" />
                 </div>
                 <Link href="/docs" className="mt-5 inline-flex items-center gap-1.5 text-sm text-brand hover:text-brand-hover transition-colors">
                   Read the SDK and API docs <ArrowRight size={14} aria-hidden="true" />
@@ -620,7 +614,7 @@ export default function LandingPage() {
             </p>
             <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
               <Link href="/self-host" className="px-8 py-3 rounded-lg bg-brand text-surface-primary text-sm font-bold hover:bg-brand-hover transition-all hover:scale-105 inline-flex items-center gap-2 shadow-xl shadow-brand/20">
-                Install the runtime <ArrowRight size={18} aria-hidden="true" />
+                Run it with one command <ArrowRight size={18} aria-hidden="true" />
               </Link>
               {/* Same-page anchor, not <Link href="/demo">: the middleware 302
                   to /#live-demo loses its hash during client-side navigation

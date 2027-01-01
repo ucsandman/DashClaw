@@ -72,6 +72,10 @@ describe('estimateCost', () => {
     expect(estimateCost(1_000_000, 1_000_000, 'gpt-5.5-pro')).toBeCloseTo(210, 5);
   });
 
+  it('prices gpt-6-luna, so the provider budget cap sees its cost', () => {
+    expect(estimateCost(1_000_000, 1_000_000, 'gpt-6-luna')).toBeCloseTo(0.6, 5);
+  });
+
   it('prices the gpt-5.4 family with mini/nano/pro resolved before the base pattern', () => {
     expect(estimateCost(1_000_000, 1_000_000, 'gpt-5.4')).toBeCloseTo(17.5, 5);
     expect(estimateCost(1_000_000, 1_000_000, 'gpt-5.4-mini-2026-03-17')).toBeCloseTo(5.25, 5);

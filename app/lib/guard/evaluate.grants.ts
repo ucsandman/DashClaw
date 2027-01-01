@@ -284,6 +284,7 @@ export async function applyApprovalPause(deps: GuardPhaseDeps, acc: GuardAccumul
 const IRREVERSIBLE_FLAGS: ReadonlySet<string> = new Set([
   'destructive', 'interpreter_destructive', 'protected_target', 'device_write',
   'vcs_dangerous', 'ddl', 'whereless', 'remote_exec', 'shell_escape', 'spend',
+  'db_destroy', 'infra_destroy', 'bulk_delete',
 ]);
 
 /** A build folder that the next build makes again is not a loss. */

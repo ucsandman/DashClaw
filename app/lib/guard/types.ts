@@ -99,7 +99,7 @@ export interface GuardEvalContext {
   attested_model?: string;
   harness?: string;
   harness_version?: string;
-  /** The folder a shell command ran in, as the hook reports it. Shown on the decision page; a late or shared approval must match it. Never read by a grade. */
+  /** The folder a shell command ran in, as the hook reports it. Shown on the decision page; a late or shared approval must match it. It can raise a delete's grade to the whole project, and never lowers a grade. */
   cwd?: string;
   /**
    * The caller's verification contract for this action: the must_haves and

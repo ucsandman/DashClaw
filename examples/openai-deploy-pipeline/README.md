@@ -1,6 +1,6 @@
 # OpenAI Deploy Pipeline
 
-An OpenAI-powered agent simulating a CI/CD pipeline. It runs pre-flight checks, evaluates deployment readiness with GPT-4o-mini, and attempts to trigger a production deploy. The deploy step has `risk_score: 85` and `reversible: false`, so your policies may require approval or block it.
+An OpenAI-powered agent simulating a CI/CD pipeline. It runs pre-flight checks, evaluates deployment readiness with GPT-6 Luna, and attempts to trigger a production deploy. The deploy step has `risk_score: 85` and `reversible: false`, so your policies may require approval or block it.
 
 This is the "terminal-first DevOps" governance scenario. The entire approval flow happens in the terminal without opening a browser.
 
@@ -23,7 +23,7 @@ This is the "terminal-first DevOps" governance scenario. The entire approval flo
 - Node.js 20+
 - A running DashClaw instance (local or cloud)
 - `DASHCLAW_API_KEY` from your instance
-- (Optional) `OPENAI_API_KEY` for real GPT-4o-mini assessments. Without it, the agent uses simulated output.
+- (Optional) `OPENAI_API_KEY` for real GPT-6 Luna assessments. Without it, the agent uses simulated output.
 
 ## Setup
 
@@ -65,7 +65,7 @@ Terminal 1 detects the approval within 3 seconds, runs the simulated deploy, and
 |---|---|---|---|
 | DASHCLAW_BASE_URL | Yes | http://localhost:3000 | Your DashClaw instance |
 | DASHCLAW_API_KEY | Yes | none | Operator API key |
-| OPENAI_API_KEY | No | none | Enables real GPT-4o-mini assessment |
+| OPENAI_API_KEY | No | none | Enables real GPT-6 Luna assessment |
 | TARGET_ENV | No | production | Deploy target environment |
 | SERVICE_NAME | No | auth-service-v2 | Service being deployed |
 

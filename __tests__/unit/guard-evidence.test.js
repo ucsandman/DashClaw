@@ -719,6 +719,20 @@ describe('validateGuardInput — act payload caps', () => {
     expect(r.errors.some((e) => e.includes('act.kind must be one of'))).toBe(true);
   });
 
+  it('passes a domain act through whole when its dotted kind is the action_type, graded as declared', () => {
+    const act = { kind: 'agent_memory.mutation', memory_value: 'release branch main', proposal: { scope: 'project:x' } };
+    const r = validateGuardInput({ action_type: 'agent_memory.mutation', act });
+    expect(r.valid).toBe(true);
+    expect(r.data.act).toEqual(act);
+    expect(classifyAct(act)).toBeNull();
+  });
+
+  it('rejects a dotted kind under another action_type, and an undotted one under its own', () => {
+    const act = { kind: 'agent_memory.mutation', memory_value: 'x' };
+    expect(base(act).valid).toBe(false);
+    expect(validateGuardInput({ action_type: 'exec', act: { kind: 'exec' } }).valid).toBe(false);
+  });
+
   it('rejects a kind/payload family mismatch', () => {
     const r = base({ kind: 'shell', statement: 'SELECT 1' });
     expect(r.valid).toBe(false);

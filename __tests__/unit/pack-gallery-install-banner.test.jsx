@@ -112,3 +112,21 @@ describe('pack install banner', () => {
     expect(screen.queryByText(/dropped/)).toBeNull();
   });
 });
+
+describe('pack simulation evidence warning', () => {
+  it('shows incomplete evidence even when no confirmed policy match was found', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url) => {
+      if (String(url).startsWith('/api/policies/simulate')) return {
+        ok: true, status: 200, json: async () => ({
+          summary: { total: 3, matches: 0, allow: 1, inconclusive: 2 },
+          evidence_missing: 2, matches: [], window_days: 30,
+        }),
+      };
+      return { ok: true, status: 200, json: async () => ({ templates: [TEMPLATE] }) };
+    }));
+    render(<PackGallery />);
+    fireEvent.click(await screen.findByText('Read-only Analyst'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Preview against my history' }));
+    expect(await screen.findByText('2 actions lack recorded classifier evidence. Match counts are a lower bound.')).toBeTruthy();
+  });
+});

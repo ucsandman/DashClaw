@@ -108,4 +108,12 @@ describe.runIf(Boolean(DATABASE_URL))('hook outcomes (PostgreSQL)', () => {
     expect((await getPredictiveRisk(sql, orgId, agent, 'test', 10)).statistical).toMatchObject({ total_actions: 12, failure_rate: 0.33 });
     expect(await repeated()).toMatchObject([{ severity: 'amber', agent_id: agent }]);
   });
+
+  it('the risk history counts the last 30 days and nothing older', async () => {
+    const agent = `window-${run}`;
+    const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+    for (const days of [0, 29.9, 30.1, 31.9, 33, 400]) await insert({ agent_id: agent, timestamp_start: daysAgo(days) });
+    const { getPredictiveRisk } = await import('../../app/lib/predictive-risk');
+    expect((await getPredictiveRisk(sql, orgId, agent, 'test', 10)).statistical).toMatchObject({ total_actions: 2, velocity: 1 });
+  });
 });

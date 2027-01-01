@@ -571,6 +571,35 @@ class NodeFallbackTests(unittest.TestCase):
         subprocess.run([NODE, "-e", script, FALLBACK], input=json.dumps(lines).encode(), check=True)
         self.assertLess(time.monotonic() - started, 20)
 
+    def test_what_a_call_stands_for_is_sent_as_in_python(self):
+        for name, text in (("package.json", json.dumps({"scripts": {"db:push": "drizzle-kit push", "say": "deploy --token=Zx9Zx9Zx9"}})),
+                           (".env", "DATABASE_URL=postgres://app:Zx9Zx9Zx9@db.prod.example:5432/app\n")):
+            with open(os.path.join(self.home, name), "w", encoding="utf-8") as handle:
+                handle.write(text)
+        drop = {"project_id": "one", "query": "DROP TABLE users -- token=Zx9Zx9Zx9"}
+        with mock.patch.dict(os.environ):
+            for name in [n for n in os.environ if n.upper().endswith(("URL", "URI"))]:
+                del os.environ[name]
+            found = self.contexts(
+                ("Bash", {"command": "npm run db:push"}), ("PowerShell", {"command": "npm run db:push"}),
+                ("Shell", {"command": "npx prisma db push"}), ("Bash", {"command": "npm run say"}), ("Bash", {"command": "git status"}),
+                ("mcp__supabase__execute_sql", drop), ("mcp__supabase__execute_sql", {**drop, "project_id": "two"}),
+                ("mcp__supabase__execute_sql", {"query": "SELECT 1"}))
+        for node, python in found:
+            self.assertEqual(node.get("act"), python.get("act"))
+            self.assertEqual(node["declared_goal"], python["declared_goal"])
+        acts = [node.get("act") for node, _ in found]
+        self.assertNotIn("Zx9Zx9Zx9", json.dumps(acts))
+        self.assertNotIn("prod.example", json.dumps(acts))
+        for act in acts[:2]:
+            self.assertEqual(act, {"kind": "shell", "command": "npm run db:push", "package_script": "drizzle-kit push", "database_host": "remote"})
+        self.assertEqual(acts[2], {"kind": "shell", "command": "npx prisma db push", "database_host": "remote"})
+        self.assertEqual(acts[3]["package_script"], "deploy --token=[REDACTED]")
+        self.assertEqual(acts[4], {"kind": "shell", "command": "git status"})
+        self.assertEqual((acts[5]["kind"], acts[5]["statement"]), ("sql", acts[6]["statement"]))
+        self.assertNotEqual(acts[5]["fingerprint"], acts[6]["fingerprint"])  # another database, another approval
+        self.assertIsNone(acts[7])
+
     def test_two_different_calls_never_look_the_same(self):
         patch = "*** Begin Patch\n*** Update File: a.txt\n-%s\n+new\n*** Delete File: %s\n*** End Patch"
         pairs = {

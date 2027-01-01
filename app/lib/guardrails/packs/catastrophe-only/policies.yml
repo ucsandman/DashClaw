@@ -59,7 +59,10 @@ policies:
 
   # The whole project or a database, gone in one command: `rm -rf .`, `rm -rf *`,
   # `find . -delete`, `rm -rf .git`, DROP TABLE / DATABASE / SCHEMA, TRUNCATE,
-  # DELETE or UPDATE with no WHERE. Keys on the classifier's flags at any score.
+  # DELETE or UPDATE with no WHERE, a schema tool that empties the database
+  # (`prisma migrate reset`, `drizzle-kit push --force`), and the same SQL in a
+  # database connector's tool call or a `node -e` one-liner. Keys on the
+  # classifier's flags at any score.
   # Kept to these shapes on purpose: a named folder (`rm -rf dist`, `cd build &&
   # rm -rf *`), a table or database named as throwaway (`tmp_import`, `app_test`),
   # `DROP INDEX` and every other migration statement run as before.
@@ -107,6 +110,49 @@ policies:
           declared_goal: "SQL: CREATE INDEX users_email ON users (email)"
           risk_score: 75
           evidence_flags: [ddl]
+        expect:
+          decision: allow
+
+  # Servers and mail, gone in one command: `terraform destroy` and its relatives,
+  # an API call that deletes a volume, a database or a project, and a loop or a
+  # batch that deletes mail. Each comes from a loss reported in public. Keys on
+  # the classifier's flags at any score. `terraform plan`, `terraform apply`,
+  # reading through the same APIs and deleting a single mail run as before.
+  # Grantable: a teardown you meant is one approval away. Added 2027-01-01, for
+  # new installs only; an existing org gets it by importing the pack at /policies.
+  - id: hold_server_or_mailbox_loss
+    description: "Catastrophe Pack — Hold Server and Mailbox Deletes for Approval"
+    policy_type: risk_threshold
+    rules:
+      threshold: 0
+      action: require_approval
+      only_evidence_flags:
+        - infra_destroy
+        - bulk_delete
+      short_list: true
+    tests:
+      - name: holds_terraform_destroy
+        input:
+          action_type: deploy
+          declared_goal: "Bash: terraform destroy"
+          risk_score: 95
+          evidence_flags: [deploy, infra_destroy]
+        expect:
+          decision: require_approval
+      - name: holds_mail_delete_loop
+        input:
+          action_type: security
+          declared_goal: "Bash: gog gmail search in:inbox | xargs gog gmail trash"
+          risk_score: 85
+          evidence_flags: [bulk_delete]
+        expect:
+          decision: require_approval
+      - name: allows_terraform_apply
+        input:
+          action_type: deploy
+          declared_goal: "Bash: terraform apply"
+          risk_score: 75
+          evidence_flags: [deploy]
         expect:
           decision: allow
 

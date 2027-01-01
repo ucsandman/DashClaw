@@ -78,7 +78,9 @@ from dashclaw_agent_intel.command_mask import (
     ENV_FILE, mask_env_value, mask_text_value, scrub_command_text, scrub_edit_values, scrub_file_values,
     scrub_quoted_values, scrub_values)
 from dashclaw_agent_intel.command_parser import parse_command
+from dashclaw_agent_intel import loss_evidence
 from dashclaw_agent_intel.written_paths_ledger import (
+    _shell_segments,
     extract_exec_candidates,
     grade_script_content,
     lookup_written_path,
@@ -2517,6 +2519,7 @@ _ACT_COMMAND_CAP = 8192
 _ACT_FILE_EXCERPT_CAP = 4096
 _ACT_SCRIPT_EXCERPT_CAP = 6144
 _ACT_SCRIPT_MAX_BYTES = 64 * 1024
+_ACT_PACKAGE_SCRIPT_CAP = 2048
 _ACT_EDITED_FILE_CAP = 1024 * 1024
 
 # Same pattern set as the SDKs' scrub_act (parity; the server re-redacts).
@@ -2586,6 +2589,29 @@ def _build_act_script(command):
         return None
     except Exception:
         return None
+
+
+def _loss_evidence(command, powershell):
+    """What the command does that its text does not say: the line in package.json
+    behind `npm run`, and whether a schema push reaches another machine. Fail-soft,
+    like _build_act_script."""
+    try:
+        def split(text):
+            return [words for words, _writes in _shell_segments(text, powershell)]
+        found = {}
+        folder = _HOOK_CWD or WORKSPACE
+        segments = split(command)
+        lines, where = loss_evidence.package_script(segments, folder, split)
+        if lines:
+            found["package_script"] = "\n".join(lines)
+        everything = segments + [words for line in lines for words in split(line)]
+        host = loss_evidence.database_host(
+            "\n".join([command, *lines]), everything, list(dict.fromkeys([folder, where or folder])))
+        if host:
+            found["database_host"] = host
+        return found
+    except Exception:
+        return {}
 
 
 def _fingerprint(original):
@@ -2660,7 +2686,18 @@ def _build_act(tool_name, tool_input):
             if "content_excerpt" in script:
                 act["script"]["content_excerpt"] = _clip_units(
                     scrub_command_text(script["content_excerpt"]), _ACT_SCRIPT_EXCERPT_CAP)
+        for key, value in _loss_evidence(command, tool_name == "PowerShell").items():
+            original[key] = value
+            act[key] = _clip_units(scrub_command_text(value), _ACT_PACKAGE_SCRIPT_CAP)
         return _bind_act(act, original)
+    if tool_name.startswith("mcp__"):
+        statement = loss_evidence.sql_statement(tool_input)
+        if not statement:
+            return None
+        # The act shows only the SQL, so the fingerprint covers the whole call: the
+        # same statement on another database is another act.
+        return _bind_act({"kind": "sql", "statement": _clip_units(scrub_command_text(statement), _ACT_COMMAND_CAP)},
+                         {"kind": "sql", "statement": statement, "tool": tool_name, "given": tool_input})
     if tool_name in ("Write", "Edit", "MultiEdit"):
         path = tool_input.get("file_path") or tool_input.get("path") or ""
         if not path:
@@ -2907,8 +2944,8 @@ def _attach_working_folder(context, tool_name):
     """Say which folder a shell command runs in, so the decision page can show it.
     A command such as `npm test` means little without it, and nothing else in the
     record names it. File tools send their own path, and other tools have no
-    folder, so only the shell tools send this. Display only: the server grades
-    nothing by it. Masked like the command, and left out when it is too long to
+    folder, so only the shell tools send this. The server shows it and
+    reads it to tell a delete of the whole project. Masked like the command, and left out when it is too long to
     be stored, because half a path names another folder."""
     if tool_name not in SHELL_TOOLS or not isinstance(_HOOK_CWD, str):
         return

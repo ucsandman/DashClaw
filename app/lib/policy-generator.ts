@@ -216,7 +216,7 @@ export function parseGeneratedPolicies(rawContent: string | null | undefined): P
 const DEFAULT_STRATEGY_CONFIG = {
   primary: {
     provider: 'openai',
-    model: getDefaultProviderModel('openai', 'policy_generation') || 'gpt-4.1',
+    model: getDefaultProviderModel('openai', 'policy_generation') || 'gpt-6-luna',
   },
   fallback: [
     {

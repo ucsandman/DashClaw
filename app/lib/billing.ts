@@ -43,6 +43,7 @@ export const DEFAULT_PRICING: BillingPricingEntry[] = [
   { pattern: 'sonnet-4-6', label: 'Claude Sonnet 4.6', input: 3, output: 15, cache_write: 3.75, cache_read: 0.3 }, // claude-sonnet-4-6
   { pattern: 'sonnet-4-5', label: 'Claude Sonnet 4.5', input: 3, output: 15, cache_write: 3.75, cache_read: 0.3 }, // claude-sonnet-4-5-20250929
   { pattern: 'haiku-4-5', label: 'Claude Haiku 4.5', input: 1, output: 5, cache_write: 1.25, cache_read: 0.1 }, // claude-haiku-4-5-20251001
+  { pattern: 'gpt-6-luna', label: 'GPT-6 Luna', input: 0.1, output: 0.5, cache_write: 0.125, cache_read: 0.01 }, // gpt-6-luna
   { pattern: 'gpt-5.5-pro', label: 'GPT-5.5 Pro', input: 30, output: 180, cache_write: 0, cache_read: 3 }, // gpt-5.5-pro-2026-04-23
   { pattern: 'gpt-5.5', label: 'GPT-5.5', input: 5, output: 30, cache_write: 0, cache_read: 0.5 }, // gpt-5.5-2026-04-23
   { pattern: 'gpt-5.4-pro', label: 'GPT-5.4 Pro', input: 30, output: 180, cache_write: 0, cache_read: 3 }, // gpt-5.4-pro-2026-03-05
