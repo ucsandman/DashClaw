@@ -32,7 +32,7 @@ export interface PackPreview {
 export const PACK_PREVIEWS: Record<string, PackPreview> = {
   'enterprise-strict': {
     name: 'Enterprise Strict',
-    description: 'Maximum security — all external actions blocked or gated, zero autonomous risk',
+    description: 'A strict baseline: rules for outside messages, deletes, shell commands, secrets and unlisted domains. Starts in Watch: nothing in it can interrupt until you promote a rule.',
     recommended_for: 'Regulated industries, SOC 2, financial services',
     audience: 'baseline',
     strictness: 'strict',

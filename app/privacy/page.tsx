@@ -12,7 +12,7 @@ export const metadata: Metadata = marketingPageMetadata({
   path: '/privacy',
 });
 
-const LAST_UPDATED = '2026-12-29';
+const LAST_UPDATED = '2027-01-01';
 
 function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
   return (
@@ -87,7 +87,12 @@ export default function PrivacyPage() {
                 <span className="text-text-primary font-medium">Governance records your agents send.</span>{' '}
                 The product&apos;s purpose is to record what your AI agents do: action records,
                 guard decisions, sessions, assumptions, approvals, messages, and spend records.
-                These are scoped to your workspace and visible only to your workspace.
+                When an agent writes or edits a file, the hook also sends the text it writes, up
+                to 50,000 characters, so the server can check it for secrets. When an agent runs
+                a local script or a package.json script, the hook sends the start of it. When an
+                agent changes a database through a connected tool, the hook sends the SQL. This text
+                is stored with the decision, after the secrets that DashClaw recognizes are masked.
+                All of these records are scoped to your workspace and visible only to your workspace.
               </li>
               <li>
                 <span className="text-text-primary font-medium">Credentials.</span> API keys and
