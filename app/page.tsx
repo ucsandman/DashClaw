@@ -76,11 +76,11 @@ const LOOP_STEPS = [
 ];
 
 const WEDGE_ROWS = [
-  { dim: 'Who it protects', native: 'You, while you watch each prompt', dashclaw: 'The run you walked away from' },
-  { dim: 'When you must be present', native: 'Each prompt, in real time', dashclaw: 'Only when a policy holds work; resolve from a phone' },
-  { dim: 'Policy scope', native: 'Per session, per machine allowlist', dashclaw: 'Shared policy service across integrated runtimes' },
-  { dim: 'Audit trail', native: 'No shared export', dashclaw: 'Replayable records with explicit signature status' },
-  { dim: 'Interruption rate', native: 'Fixed prompts, no tuning', dashclaw: 'Calibrated to a target false-block bound' },
+  { dim: 'What it covers', native: 'One agent and its own sessions', dashclaw: 'The supported runtimes you connect' },
+  { dim: 'When you are away', native: 'Depends on the agent; some can send prompts to your phone', dashclaw: 'The request stays open for 7 days; resolve from a phone' },
+  { dim: 'Policy scope', native: 'Each agent’s own settings', dashclaw: 'Shared policy service across integrated runtimes' },
+  { dim: 'Audit trail', native: 'Each agent’s own logs', dashclaw: 'Replayable records with explicit signature status' },
+  { dim: 'Interruption rate', native: 'Set by permission mode and allow rules', dashclaw: 'Calibrated to a target false-block bound' },
 ];
 
 const SUPPORT_SURFACES = [
@@ -265,7 +265,7 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* ── 3. The wedge: native prompts protect you at the keyboard ── */}
+        {/* ── 3. The wedge: native checks cover one agent ── */}
         <section
           id="vs-alternatives"
           aria-labelledby="vs-alternatives-heading"
@@ -281,14 +281,14 @@ export default function LandingPage() {
                 id="vs-alternatives-heading"
                 className="text-2xl sm:text-3xl font-bold tracking-tight text-text-primary leading-tight [text-wrap:balance]"
               >
-                Native permission prompts protect you at the keyboard. DashClaw protects the runs you walk away from.
+                Native permission checks cover one agent. DashClaw gives the agents you connect one policy and one record.
               </h2>
               <p className="mt-4 text-text-secondary leading-relaxed">
-                Claude Code and Codex already ship permission prompts for the
-                at-keyboard user, for free. DashClaw does not compete with those.
-                It does the job those prompts structurally cannot, because they
-                need you present: it freezes the dangerous call and lets you
-                approve it minutes or hours later, from anywhere.
+                Claude Code and Codex already ship permission checks, for free,
+                and Claude Code can send its prompts to your phone. DashClaw does
+                not replace those. It adds a policy you write and host, one
+                approvals inbox for every agent you connect, and a record that
+                outlives the session.
               </p>
             </div>
 
@@ -301,7 +301,7 @@ export default function LandingPage() {
                         Dimension
                       </th>
                       <th scope="col" className="px-4 py-3 text-[10px] font-mono uppercase tracking-[0.18em] text-text-tertiary font-semibold">
-                        Native permission prompts
+                        Native permission checks
                       </th>
                       <th scope="col" className="px-4 py-3 text-[10px] font-mono uppercase tracking-[0.18em] text-brand font-semibold">
                         DashClaw

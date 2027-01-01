@@ -36,9 +36,12 @@ The whole product is one loop:
 2. **Decide** — the guard engine risk-scores the call against your policies
    into the decision lattice `allow < warn < allow_contained < require_approval < block`
    (join = max; blocks are absolute).
-3. **Approve** — `require_approval` freezes the action and pages a human, who
-   approves or denies **with one click, from anywhere** — the Approvals inbox,
-   a phone, not a terminal. Protocol-1 clients claim an attempt under current
+3. **Approve** — `require_approval` holds the action and puts a request in the
+   Approvals inbox, and on any approval channel you have set up. A human
+   approves or denies **with one click, from anywhere**: the Approvals inbox,
+   a phone, not a terminal. A hook waits a set time, then blocks the call; the
+   request stays open for 7 days, and a later approval can be used when the
+   agent asks again. Protocol-1 clients claim an attempt under current
    policy before execution; operator and plan authority is consumed atomically
    at that claim. Standing policy grants are separately scoped, leased, and
    revocable. A plan step without a submitted act is a goal-bound wildcard,
@@ -64,12 +67,13 @@ hour run, cannot watch every tool call, and is one bad run away from an agent
 that force-pushes over main, wipes a directory, drops a table, or reads a
 secret.
 
-**Where DashClaw fits:** local runtime permission prompts serve the operator
-who is at the keyboard. DashClaw focuses on unattended work and shared,
-remote governance:
+**Where DashClaw fits:** coding agents ship their own permission checks, and
+some can send a prompt to your phone. DashClaw does not replace them. It
+focuses on unattended work and on governance shared across agents:
 
-- **remote/async approval** — the agent freezes on the dangerous call and you
-  approve from wherever you are, minutes or hours later;
+- **remote/async approval** — the dangerous call is held and you answer from
+  wherever you are. The request outlives the agent's own wait, so an answer
+  hours later can be used when the agent asks again;
 - **one central policy** across supported runtimes and recorded sessions,
   instead of per-session allowlists;
 - **an auditable decision trail**, with signed evidence where issued, that
