@@ -7,6 +7,7 @@
  * mapping mirrors hooks/dashclaw_pretool.py's _INTENT_TO_ACTION so policies
  * behave consistently across surfaces.
  */
+import { findDataLosses, findHttpLoss, type DataLoss } from './data-loss';
 import { FolderTracker, isProtectedRoot, isWholeProject, resolveTarget } from './delete-targets';
 import { psqlSources, readShellCommands, type DatabaseSource } from './shell-reader';
 import { readSqlStatements, type SqlStatement } from './sql-reader';
@@ -19,6 +20,11 @@ export interface ActInput {
    *  read it. The command text `node buy.mjs x.com` names nothing; the script
    *  body is where the act lives (spend gap, 2026-09-04). */
   script?: { path?: unknown; content_excerpt?: unknown };
+  /** Shell only: what `npm run <name>` stands for, one command to a line. */
+  package_script?: unknown;
+  /** Shell only, on a schema push: 'remote' when the project's database address
+   *  names another machine, else 'local'. Never the address itself. */
+  database_host?: unknown;
   request?: { method?: unknown; url?: unknown; body_excerpt?: unknown };
   statement?: unknown;
   file?: { path?: unknown; content_excerpt?: unknown; bytes?: unknown };
@@ -498,6 +504,7 @@ const INDIRECT_CLIENT_RE = /\b(?:exec|xargs)\s+(?:-\S+\s+|\d+\s+)*(?:\S*[/\\])?(
 export const NON_DATABASE_EFFECT_FLAGS = [
   'destructive', 'secret_exposure', 'remote_exec', 'vcs_dangerous',
   'deploy', 'privilege', 'sensitive_path', 'device_write', 'protected_target', 'spend', 'shell_escape', 'indirect_client',
+  'infra_destroy', 'bulk_delete',
 ];
 
 /** The highest grade; the later one on a tie. */
@@ -918,6 +925,13 @@ function hostOf(url: string): string {
 }
 
 function classifyHttp(act: ActInput): EvidenceClassification {
+  const grade = classifyHttpRequest(act);
+  const { method, url, body_excerpt: body } = act.request ?? {};
+  const loss = findHttpLoss(typeof method === 'string' ? method : 'GET', typeof url === 'string' ? url : '', typeof body === 'string' ? body : '');
+  return loss ? withLosses(grade, [loss]) : grade;
+}
+
+function classifyHttpRequest(act: ActInput): EvidenceClassification {
   const req = act.request ?? {};
   const method = (typeof req.method === 'string' ? req.method : 'GET').toUpperCase();
   const url = typeof req.url === 'string' ? req.url : '';
@@ -1072,6 +1086,56 @@ function classifyFile(act: ActInput): EvidenceClassification {
   return { derived_action_type: 'apply', base_risk: 35, modifiers, reversible_hint: null, flags };
 }
 
+// ── losses that the patterns above do not name (data-loss.ts) ───────────────
+
+/** Adds what the act would take away for good. Only ever raises a grade. */
+function withLosses(grade: EvidenceClassification, losses: DataLoss[]): EvidenceClassification {
+  const added = losses.filter((loss) => !grade.flags.includes(loss.flag));
+  const worst = added.reduce<DataLoss | null>((a, b) => (a && a.base >= b.base ? a : b), null);
+  if (!worst) return grade;
+  const unnamed = grade.derived_action_type === 'other' || grade.derived_action_type === 'review';
+  const action = unnamed || grade.base_risk < worst.base ? worst.action : grade.derived_action_type;
+  const parts = new Map(evidenceParts(grade).map((part) => [part.action_type, part]));
+  for (const { action: type, base } of added) {
+    parts.set(type, { action_type: type, base_risk: Math.max(base, parts.get(type)?.base_risk ?? 0) });
+  }
+  return {
+    derived_action_type: action,
+    base_risk: Math.max(grade.base_risk, worst.base),
+    modifiers: [...grade.modifiers, ...added.map(({ reason, delta }) => ({ reason, delta }))],
+    reversible_hint: false,
+    flags: [...new Set([...grade.flags, ...added.map(({ flag }) => flag)])],
+    ...(parts.size > 1 ? { parts: [...parts.values()] } : {}),
+  };
+}
+
+/** A flag that says something is gone afterwards, or paid. */
+const PACKAGE_SCRIPT_FLAGS = new Set(['protected_target', 'project_root', 'db_destroy', 'whereless', 'infra_destroy', 'bulk_delete', 'spend']);
+
+function shellLosses(command: string, act: ActInput): DataLoss[] {
+  const { losses, sql } = findDataLosses(command, act.database_host);
+  // SQL that a program on the command line sends: `node -e "…query('DROP TABLE users')"`.
+  for (const text of sql) {
+    const { flags } = gradeSql(text, 0);
+    if (flags.includes('db_destroy') || flags.includes('whereless')) {
+      losses.push({ flag: 'db_destroy', reason: 'a program on the command line drops or empties tables', action: 'migrate', base: 75, delta: 10 });
+      break;
+    }
+  }
+  return losses;
+}
+
+function classifyShellAct(command: string, act: ActInput, folder: string | undefined): EvidenceClassification {
+  const script = act.script && typeof act.script === 'object' ? act.script : undefined;
+  const grade = withLosses(classifyShell(command, script, folder), shellLosses(command, act));
+  const packaged = typeof act.package_script === 'string' ? act.package_script.trim() : '';
+  if (!packaged) return grade;
+  // `npm run clean` deletes `dist` all day long. What its text says counts only
+  // when something would be lost for good.
+  const inner = withLosses(classifyShell(packaged, undefined, folder), shellLosses(packaged, act));
+  return inner.flags.some((flag) => PACKAGE_SCRIPT_FLAGS.has(flag)) ? foldParts([grade, inner]) : grade;
+}
+
 /**
  * Classify a caller-attached act, or return null when there is no gradeable
  * evidence (absent / malformed / empty payload). Never throws. `folder` is where a
@@ -1083,7 +1147,7 @@ export function classifyAct(act: unknown, folder?: unknown): EvidenceClassificat
   switch (a.kind) {
     case 'shell':
       return typeof a.command === 'string' && a.command.trim()
-        ? classifyShell(a.command, a.script && typeof a.script === 'object' ? a.script : undefined, projectFolder(folder))
+        ? classifyShellAct(a.command, a, projectFolder(folder))
         : null;
     case 'http':
       return a.request && typeof a.request === 'object' && typeof a.request.url === 'string' && a.request.url

@@ -89,8 +89,9 @@ export default function PrivacyPage() {
                 guard decisions, sessions, assumptions, approvals, messages, and spend records.
                 When an agent writes or edits a file, the hook also sends the text it writes, up
                 to 50,000 characters, so the server can check it for secrets. When an agent runs
-                a local script, the hook sends the start of that script. This text is stored with
-                the decision, after the secrets that DashClaw recognizes are masked.
+                a local script or a package.json script, the hook sends the start of it. When an
+                agent changes a database through a connected tool, the hook sends the SQL. This text
+                is stored with the decision, after the secrets that DashClaw recognizes are masked.
                 All of these records are scoped to your workspace and visible only to your workspace.
               </li>
               <li>

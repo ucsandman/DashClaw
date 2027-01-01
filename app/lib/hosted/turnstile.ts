@@ -1,5 +1,9 @@
 const SITEVERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
 
+// Cloudflare normally answers in well under a second. Without a bound, a stall
+// there held the visitor's request open until the platform killed it.
+const SITEVERIFY_TIMEOUT_MS = 5_000;
+
 export interface TurnstileResult {
   ok: boolean;
   reason?: string;
@@ -33,6 +37,7 @@ export async function verifyTurnstile(
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body,
+      signal: AbortSignal.timeout(SITEVERIFY_TIMEOUT_MS),
     });
     if (!res.ok) throw new Error(`siteverify HTTP ${res.status}`);
     const json = (await res.json()) as { success?: boolean; 'error-codes'?: unknown[] };
