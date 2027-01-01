@@ -142,6 +142,19 @@ const EXECUTED_BASIS_PREDICATE = `(status NOT IN ('blocked', 'pending_approval',
 const ROUTINE_TOOL_FAILURE_PREDICATE = `(harness_session_id IS NOT NULL AND outcome_status = 'failed')`;
 
 /**
+ * First day the history window can reach, as the text prefix timestamp_start
+ * starts with. timestamp_start is TEXT, so the ::timestamptz comparison below
+ * cannot use an index, and without this bound the read visits every action the
+ * agent ever took. Every write stores ISO UTC (validate.js), which sorts as
+ * text. The two spare days only make the index range wider than the window; the
+ * exact comparison still decides which rows count.
+ */
+const HISTORY_WINDOW_DAYS = 30;
+function historyWindowFloor(): string {
+  return new Date(Date.now() - (HISTORY_WINDOW_DAYS + 2) * 86_400_000).toISOString().slice(0, 10);
+}
+
+/**
  * Query historical action stats for this (org, agent, action_type).
  * Executed behavior only — see EXECUTED_BASIS_PREDICATE.
  */
@@ -161,9 +174,10 @@ async function queryHistoricalStats(
     WHERE org_id = $1
       AND agent_id = $2
       AND action_type = $3
-      AND timestamp_start::timestamptz > NOW() - INTERVAL '30 days'
+      AND timestamp_start >= $4
+      AND timestamp_start::timestamptz > NOW() - INTERVAL '${HISTORY_WINDOW_DAYS} days'
       AND ${EXECUTED_BASIS_PREDICATE}`,
-    [orgId, agentId, actionType]
+    [orgId, agentId, actionType, historyWindowFloor()]
   );
 
   const row = (rows[0] || {}) as {
