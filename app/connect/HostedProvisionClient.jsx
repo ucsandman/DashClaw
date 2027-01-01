@@ -244,13 +244,6 @@ export default function HostedProvisionClient({ turnstileSiteKey }) {
               them to /login. */}
           {state.data.session ? (
             <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
-              <a
-                href="/approvals"
-                className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-sm font-bold text-surface-primary transition-colors hover:bg-brand-hover"
-              >
-                Open your dashboard
-                <ArrowRight size={14} aria-hidden="true" />
-              </a>
               {/* The guided card is rendered server-side from the session cookie
                   set by this mint, so it needs a full page load. The mint
                   happens on /connect itself, where this href is only a
@@ -262,9 +255,17 @@ export default function HostedProvisionClient({ turnstileSiteKey }) {
                   window.location.hash = 'first-action';
                   window.location.reload();
                 }}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-sm font-bold text-surface-primary transition-colors hover:bg-brand-hover"
+              >
+                See a command get stopped
+                <ArrowRight size={14} className="shrink-0" aria-hidden="true" />
+              </a>
+              <a
+                href="/approvals"
                 className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface-tertiary px-4 py-2 text-sm font-semibold text-text-secondary transition-colors hover:border-border-hover hover:text-text-primary"
               >
-                Send your first governed action, no install
+                Open your dashboard
+                <ArrowRight size={14} aria-hidden="true" />
               </a>
               <p className="max-w-md text-xs leading-relaxed text-text-tertiary">
                 Your browser now holds a session for this workspace. Come back

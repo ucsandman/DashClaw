@@ -10,15 +10,41 @@
  *
  * Server-side import is harmless; the function checks for window before
  * touching browser APIs and is a no-op outside the browser.
+ *
+ * Clicks, copies and demo runs also go to Vercel Web Analytics, so they can be
+ * read next to the page views. Visit and section-view events stay here only:
+ * Vercel already counts page views. Where Web Analytics is not mounted (a self
+ * hosted install off Vercel) that second call does nothing.
  */
 
+import { track } from '@vercel/analytics';
+
 const ENDPOINT = '/api/marketing/event';
+
+type EventValue = string | number | boolean;
+
+/** Web Analytics takes flat values only. */
+function flatProperties(properties?: Record<string, unknown> | null): Record<string, EventValue> {
+  const flat: Record<string, EventValue> = {};
+  for (const [key, value] of Object.entries(properties ?? {})) {
+    if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') flat[key] = value;
+  }
+  return flat;
+}
 
 export function trackMarketingEvent(
   event: string,
   properties?: Record<string, unknown> | null,
 ): void {
   if (typeof window === 'undefined') return;
+
+  if (!/_(visited|viewed)$/.test(event)) {
+    try {
+      track(event, flatProperties(properties));
+    } catch {
+      // Same rule as below: telemetry never breaks the page.
+    }
+  }
 
   const body = JSON.stringify({
     event,

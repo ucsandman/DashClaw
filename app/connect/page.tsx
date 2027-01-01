@@ -23,6 +23,8 @@ import TrialWorkspaceCard from './TrialWorkspaceCard';
 import FirstGovernedActionCard from './FirstGovernedActionCard';
 import ShortListReceipt from './ShortListReceipt';
 import DemoHoldCard from '../components/DemoHoldCard';
+import HostedTrialCTA from '../components/HostedTrialCTA';
+import { hostedTrialCtaClassName } from '../components/hostedTrialStyles';
 import TrialExitNotice from './TrialExitNotice';
 import TrialEndsAtMarker from './TrialEndsAtMarker';
 import { getViewerContextFromCookieHeader } from '../lib/sessionViewer.mjs';
@@ -192,6 +194,8 @@ interface FullConnectGuideProps {
  * <nav aria-label="Breadcrumb">, to avoid two identically-named landmarks.
  */
 function FullConnectGuide({ showBreadcrumb = true, instanceUrl = null }: FullConnectGuideProps = {}) {
+  // Only the marketing build points at a hosted trial. A self-hosted instance has none to offer.
+  const trialConfigured = Boolean(process.env.NEXT_PUBLIC_HOSTED_TRIAL_URL);
   return (
     <>
       {/* Breadcrumb — omitted when a parent context already renders one */}
@@ -225,22 +229,18 @@ function FullConnectGuide({ showBreadcrumb = true, instanceUrl = null }: FullCon
                     <ShieldCheck size={18} className="text-brand" aria-hidden="true" />
                   </div>
                   <p className="text-sm text-text-secondary leading-relaxed">
-                    <span className="font-semibold text-text-primary">Before you start, you need a running DashClaw instance.</span>{' '}
-                    If you do not have one yet, stand it up first. Takes about 10 minutes on Vercel and Neon free tiers.
+                    <span className="font-semibold text-text-primary">You need a DashClaw server first.</span>{' '}
+                    {trialConfigured ? 'Start a free trial, or run ' : 'Run '}
+                    <code className="font-mono text-text-primary whitespace-nowrap">npx dashclaw up</code> on your computer.
                   </p>
                 </div>
                 <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
+                  {trialConfigured ? <HostedTrialCTA label="Start a free trial" placement="connect" /> : null}
                   <Link
                     href="/self-host"
-                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-brand text-surface-primary text-sm font-bold hover:bg-brand-hover transition-colors"
+                    className={hostedTrialCtaClassName(trialConfigured ? 'secondary' : 'primary')}
                   >
-                    Self host the runtime <ArrowRight size={14} aria-hidden="true" />
-                  </Link>
-                  <Link
-                    href="/#live-demo"
-                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-surface-secondary border border-border text-text-secondary text-sm font-medium hover:border-border-hover hover:text-text-primary transition-colors"
-                  >
-                    Explore the live demo <ArrowRight size={14} aria-hidden="true" />
+                    Run it myself <ArrowRight size={15} aria-hidden="true" />
                   </Link>
                 </div>
               </div>

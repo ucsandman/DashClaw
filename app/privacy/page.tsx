@@ -100,8 +100,9 @@ export default function PrivacyPage() {
               </li>
               <li>
                 <span className="text-text-primary font-medium">Marketing analytics.</span> Public
-                marketing pages (landing, docs, get-started) record anonymous page-view events so
-                we can tell which documentation works. Operational surfaces are not tracked.
+                marketing pages (landing, docs, get-started) record anonymous page-view and
+                button-click events so we can tell which pages and instructions work. Operational
+                surfaces are not tracked.
               </li>
               <li>
                 <span className="text-text-primary font-medium">The exit answer, if you give one.</span>{' '}

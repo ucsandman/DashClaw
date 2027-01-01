@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
+import { trackMarketingEvent } from '../lib/marketingTrack';
+import { hostedTrialCtaClassName } from './hostedTrialStyles';
 
 type Capacity = { full: boolean; active: number; max: number };
 
@@ -12,19 +14,7 @@ type Capacity = { full: boolean; active: number; max: number };
  */
 export const PUBLIC_HOSTED_TRIAL_URL = 'https://hosted.dashclaw.io/connect';
 
-/**
- * Shared button classes for every hosted trial link, so a wrapper that builds
- * its own href (app/components/stops/StopsTrialCta.tsx) stays visually
- * identical to this component.
- *
- * secondary keeps brand orange a signal (.impeccable #2): where the install
- * path is the one primary action, the hosted trial is the quiet second door.
- */
-export function hostedTrialCtaClassName(variant: 'primary' | 'secondary' = 'primary'): string {
-  return variant === 'secondary'
-    ? 'px-6 py-2.5 rounded-lg bg-surface-tertiary border border-border-hover text-text-secondary text-sm font-medium hover:bg-surface-elevated hover:text-text-primary transition-colors inline-flex items-center gap-2 whitespace-nowrap'
-    : 'px-8 py-3 rounded-lg bg-brand text-surface-primary text-sm font-bold hover:bg-brand-hover transition-all hover:scale-105 inline-flex items-center gap-2 shadow-xl shadow-brand/20 whitespace-nowrap';
-}
+export { hostedTrialCtaClassName };
 
 /**
  * Hosted-trial hero CTA. Two render modes:
@@ -41,7 +31,16 @@ export function hostedTrialCtaClassName(variant: 'primary' | 'secondary' = 'prim
  * On a self-hosted instance both are absent (capacity 404s) and this renders
  * nothing, leaving the existing hero untouched.
  */
-export default function HostedTrialCTA({ variant = 'primary' }: { variant?: 'primary' | 'secondary' }) {
+export default function HostedTrialCTA({
+  variant = 'primary',
+  label = 'Start a hosted trial',
+  placement = 'unknown',
+}: {
+  variant?: 'primary' | 'secondary';
+  label?: string;
+  /** Where on the site this button sits, for the click event only. */
+  placement?: string;
+}) {
   const trialUrl = process.env.NEXT_PUBLIC_HOSTED_TRIAL_URL || '';
   const [capacity, setCapacity] = useState<Capacity | null>(null);
 
@@ -64,11 +63,12 @@ export default function HostedTrialCTA({ variant = 'primary' }: { variant?: 'pri
   // Single-line label so the CTA row keeps one shared baseline; the trial
   // terms live in the caption the page renders under the whole row.
   const className = hostedTrialCtaClassName(variant);
+  const onClick = () => trackMarketingEvent('marketing_trial_clicked', { placement });
 
   if (trialUrl) {
     return (
-      <a href={trialUrl} className={className}>
-        Start a hosted trial <ArrowRight size={18} aria-hidden="true" />
+      <a href={trialUrl} onClick={onClick} className={className}>
+        {label} <ArrowRight size={18} aria-hidden="true" />
       </a>
     );
   }
@@ -88,8 +88,8 @@ export default function HostedTrialCTA({ variant = 'primary' }: { variant?: 'pri
   }
 
   return (
-    <a href="/connect" className={className}>
-      Start a hosted trial <ArrowRight size={18} aria-hidden="true" />
+    <a href="/connect" onClick={onClick} className={className}>
+      {label} <ArrowRight size={18} aria-hidden="true" />
     </a>
   );
 }

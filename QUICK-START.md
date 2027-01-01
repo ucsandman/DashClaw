@@ -37,7 +37,7 @@ npm i -g @dashclaw/cli
 dashclaw install claude --trial
 ```
 
-The installer opens the trial's `/connect` page, takes the API key you minted, preflights the instance, and wires the Claude Code hooks in **enforce mode** by default (pass `--observe` to log without holding). Trial workspaces are seeded with the catastrophe-only Short List, so your next Claude Code session is governed from the first tool call. To see a hold before you install anything, click **Send one your Short List holds** on the first-action card at `/connect`: it sends a simulated force-push over main, which the Short List holds for your approval. When a risky action is held, it lands in your Approvals inbox at `/approvals` and the paused tool call resumes the moment you approve. Full guide: [docs/integrations/claude-code.md](./docs/integrations/claude-code.md).
+The installer opens the trial's `/connect` page, takes the API key you minted, preflights the instance, and wires the Claude Code hooks in **enforce mode** by default (pass `--observe` to log without holding). Trial workspaces are seeded with the catastrophe-only Short List, so your next Claude Code session is governed from the first tool call. To see a hold before you install anything, click **Hold a force push (nothing is pushed)** on the first-action card at `/connect`: it sends a simulated force-push over main, which the Short List holds for your approval. When a risky action is held, it lands in your Approvals inbox at `/approvals` and the paused tool call resumes the moment you approve. Full guide: [docs/integrations/claude-code.md](./docs/integrations/claude-code.md).
 
 ## Door B: the 1-minute local demo
 
