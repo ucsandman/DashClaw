@@ -93,7 +93,7 @@ describe('predictive-risk', () => {
       expect(result.adjustment).toBe(12);
       expect(result.reasoning).toBe('High failure rate after hours');
       expect(mockExecuteCompletion.mock.calls[0][2]).toEqual({
-        primary: { provider: 'openai', model: 'gpt-4.1-mini' },
+        primary: { provider: 'openai', model: 'gpt-6-luna' },
         fallback: [{ provider: 'anthropic', model: 'claude-haiku-4-5' }],
         maxRetries: 1,
         maxBudgetUsd: 0.05,

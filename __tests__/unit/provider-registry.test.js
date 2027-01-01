@@ -5,6 +5,7 @@ import {
   getProviderApiStyle,
   getProviderBaseUrl,
   getProviderCredentialKey,
+  getProviderEntries,
   getProviderModelOptions,
   getProviderOptions,
   isSupportedProviderModel,
@@ -27,10 +28,18 @@ describe('providerRegistry', () => {
 
   it('returns provider defaults for specific use cases', () => {
     expect(getDefaultProviderModel('openai', 'workflow_drafting')).toBe('gpt-5.4');
-    expect(getDefaultProviderModel('openai', 'model_strategies')).toBe('gpt-4.1');
-    expect(getDefaultProviderModel('openai', 'policy_generation')).toBe('gpt-4.1');
-    expect(getDefaultProviderModel('openai', 'predictive_risk')).toBe('gpt-4.1-mini');
+    expect(getDefaultProviderModel('openai', 'model_strategies')).toBe('gpt-6-luna');
+    expect(getDefaultProviderModel('openai', 'policy_generation')).toBe('gpt-6-luna');
+    expect(getDefaultProviderModel('openai', 'predictive_risk')).toBe('gpt-6-luna');
     expect(getDefaultProviderModel('anthropic', 'predictive_risk')).toBe('claude-haiku-4-5');
+  });
+
+  it('every default is a listed, active model', () => {
+    for (const { id, defaults, models } of getProviderEntries()) {
+      for (const [useCase, model] of Object.entries(defaults)) {
+        expect(models.find((entry) => entry.id === model)?.status, `${id} ${useCase}`).toBe('active');
+      }
+    }
   });
 
   it('validates provider/model membership', () => {
