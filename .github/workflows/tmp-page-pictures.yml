@@ -1,0 +1,126 @@
+# Temporary. Takes pictures of the pages this branch changes, next to main.
+# No secrets and no live data: a demo build and a throwaway local trial.
+# Removed from this branch before it is merged.
+name: Temporary page pictures
+
+on:
+  push:
+    branches: [claude/clear-path-to-setup]
+    paths: [.github/workflows/tmp-page-pictures.yml, 'app/**']
+
+permissions:
+  contents: read
+
+jobs:
+  pages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [main, claude/clear-path-to-setup]
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      DASHCLAW_MODE: demo
+      NEXT_PUBLIC_HOSTED_TRIAL_URL: https://hosted.dashclaw.io/connect
+    steps:
+      - uses: actions/checkout@v7
+        with: { ref: '${{ matrix.ref }}', persist-credentials: false, fetch-depth: 0 }
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --no-audit --no-fund --prefer-offline
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/release/derive.mjs --quiet && npx next build
+      - name: Take the pictures
+        run: |
+          (npx next start -p 3600 -H 127.0.0.1 > server.log 2>&1 &)
+          for i in $(seq 1 60); do curl -sf -o /dev/null http://127.0.0.1:3600/ && break; sleep 1; done
+          cat > shoot.cjs <<'JS'
+          const { chromium } = require('playwright');
+          const fs = require('fs');
+          const base = 'http://127.0.0.1:3600';
+          const sizes = { phone: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }, computer: { viewport: { width: 1280, height: 850 } } };
+          const pages = { home: '/', 'get-started': '/self-host', connect: '/connect', privacy: '/privacy' };
+          (async () => {
+            fs.mkdirSync('pictures', { recursive: true });
+            const browser = await chromium.launch();
+            for (const [size, options] of Object.entries(sizes)) {
+              const context = await browser.newContext({ ...options, reducedMotion: 'reduce' });
+              await context.route('**/*', (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
+              for (const [name, url] of Object.entries(pages)) {
+                const page = await context.newPage();
+                await page.goto(base + url, { waitUntil: 'load' });
+                await page.waitForTimeout(1500);
+                await page.screenshot({ path: `pictures/${name}-${size}-top.png` });
+                const facts = await page.evaluate(() => {
+                  const w = document.documentElement.clientWidth;
+                  const wide = [...document.querySelectorAll('main a, main button, main h1, main h2, section a, section button')]
+                    .filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.right > w + 1 || r.left < -1); })
+                    .map((e) => e.textContent.trim().slice(0, 50));
+                  return { scrollWidth: document.documentElement.scrollWidth, clientWidth: w, height: document.documentElement.scrollHeight, wide };
+                });
+                console.log(size, name, JSON.stringify(facts));
+                for (let y = 0; y < facts.height; y += 600) { await page.evaluate((v) => window.scrollTo(0, v), y); await page.waitForTimeout(40); }
+                await page.evaluate(() => window.scrollTo(0, 0));
+                await page.screenshot({ path: `pictures/${name}-${size}-full.png`, fullPage: true });
+                await page.close();
+              }
+              await context.close();
+            }
+            await browser.close();
+          })().catch((e) => { console.error(e); process.exit(1); });
+          JS
+          node shoot.cjs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: "pages-${{ matrix.ref == 'main' && 'before' || 'after' }}", path: pictures, retention-days: 3 }
+
+  trial:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [main, claude/clear-path-to-setup]
+    steps:
+      - uses: actions/checkout@v7
+        with: { ref: '${{ matrix.ref }}', persist-credentials: false, fetch-depth: 0 }
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-python@v7
+        with: { python-version: '3.12' }
+      - run: npm ci --no-audit --no-fund --prefer-offline
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/release/derive.mjs --quiet
+      - name: Walk the trial with made up data and take the pictures
+        run: |
+          cat > patch.cjs <<'JS'
+          // Pictures at both sizes, with the throwaway key hidden.
+          const fs = require('fs');
+          const f = 'scripts/drills/hosted-local.mjs';
+          let s = fs.readFileSync(f, 'utf8');
+          const swap = (a, b) => { if (!s.includes(a)) throw new Error('not found: ' + a); s = s.replace(a, b); };
+          swap("const shot = async (page, name) => { if (args.shots) await page.screenshot({ path: path.join(args.shots, `${name}.png`) }); };",
+            `const shot = async (page, name) => {
+              const was = page.viewportSize();
+              await page.evaluate(() => {
+                const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+                while (w.nextNode()) { const n = w.currentNode; if (/oc_live_[0-9a-f]{8,}/.test(n.nodeValue)) n.nodeValue = n.nodeValue.replace(/oc_live_[0-9a-f]+/g, 'oc_live_EXAMPLE'); }
+              });
+              for (const [size, v] of [['computer', { width: 1280, height: 850 }], ['phone', { width: 390, height: 844 }]]) {
+                await page.setViewportSize(v);
+                await page.waitForTimeout(500);
+                await page.screenshot({ path: path.join(args.shots, name + '-' + size + '.png'), fullPage: true });
+                console.log('WIDTH', name, size, await page.evaluate(() => document.documentElement.scrollWidth + '/' + document.documentElement.clientWidth));
+              }
+              await page.setViewportSize(was);
+            };`);
+          s = s.replace(/(await desktop\.getByRole\('button', \{ name: \/(?:hold a force push|short list holds)\/i \}\))\.click\(\);/, "$1.waitFor(); await shot(desktop, '1b-card'); $1.click();");
+          if (!s.includes('1b-card')) throw new Error('card step not found');
+          fs.writeFileSync(f, s);
+          JS
+          node patch.cjs
+          npm run drill:hosted -- --local --shots "$PWD/pictures"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: "trial-${{ matrix.ref == 'main' && 'before' || 'after' }}", path: pictures, retention-days: 3 }
