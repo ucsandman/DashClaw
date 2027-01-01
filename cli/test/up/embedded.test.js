@@ -187,7 +187,8 @@ describe('provisionEmbedded', () => {
   test('HOME under /root: moves binaries and data where the account can reach them', async () => {
     // Nothing under /root is reachable by the account; the runtime root is.
     // pickRuntimeRoot and relocateBinaries touch the real filesystem, so the
-    // runtime root is a real temporary directory.
+    // runtime root is a real temporary directory. It belongs to whoever runs the
+    // tests, which is not root on CI, so its owner is stood in for.
     const realRoot = mkdtempSync(join(tmpdir(), 'dashclaw-rootrt-'));
     const m = machine({ reachable: (p) => p.startsWith(realRoot) });
     const spawn = (cmd, args, opts) => {
@@ -196,7 +197,7 @@ describe('provisionEmbedded', () => {
       return m.spawn(cmd, args, opts);
     };
     try {
-      const out = await provisionEmbedded({ ...base, spawn, run: spawn, fs: m.fs, runtimeRoots: [realRoot] });
+      const out = await provisionEmbedded({ ...base, spawn, run: spawn, fs: { ...m.fs, lstat: ROOTS_FOLDER }, runtimeRoots: [realRoot] });
       assert.equal(out.port, 5433);
       assert.equal(out.reused, false);
       assert.ok(out.pgDir.startsWith(join(realRoot, 'pg-data')), `data moved under the runtime root, got ${out.pgDir}`);

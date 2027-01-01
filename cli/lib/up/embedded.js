@@ -191,7 +191,7 @@ export async function provisionEmbedded({
   account = root ? pickAccount({ pgDir }) : null,
   runtimeRoots = ROOT_RUNTIME_DIRS,
   onStart = () => {},           // told how to stop the server just before it starts
-  fs = { exists: existsSync, mkdir: mkdirSync, chown: chownSync, chmod: chmodSync, write: writeFileSync, rm: rmSync },
+  fs = { exists: existsSync, mkdir: mkdirSync, chown: chownSync, chmod: chmodSync, lstat: lstatSync, write: writeFileSync, rm: rmSync },
 }) {
   if (root && !account) {
     throw new Error(
@@ -203,7 +203,9 @@ export async function provisionEmbedded({
   let runtimeRoot = null;
   const needRuntimeRoot = () => {
     if (!runtimeRoot) {
-      runtimeRoot = pickRuntimeRoot(account, { candidates: runtimeRoots });
+      runtimeRoot = pickRuntimeRoot(account, {
+        candidates: runtimeRoots, lstat: fs.lstat, enter: (dir, who) => canEnter(dir, who, { spawn }),
+      });
       if (!runtimeRoot) {
         throw new Error(
           `Postgres will not run as root, and none of ${runtimeRoots.join(', ')} can be used to hold it `
