@@ -311,8 +311,8 @@ export async function runLocalDrill(argv) {
 
     // 2. First held action, from the page, and approved in the same browser.
     await step('held-in-browser', async () => {
-      await desktop.getByText(/Send your first governed action, no install/).click();
-      await desktop.getByRole('button', { name: /short list holds/i }).click();
+      await desktop.getByText(/See a command get stopped/).click();
+      await desktop.getByRole('button', { name: /hold a force push/i }).click();
       await desktop.getByText('Needs approval').waitFor();
       await shot(desktop, '2-held');
       return '2 more clicks to the first held action';
@@ -413,8 +413,8 @@ export async function runLocalDrill(argv) {
     let unclaimed;
     await step('come-back', async () => {
       unclaimed = await mint(visitor);
-      await visitor.getByText(/Send your first governed action, no install/).click();
-      await visitor.getByRole('button', { name: /short list holds/i }).click();
+      await visitor.getByText(/See a command get stopped/).click();
+      await visitor.getByRole('button', { name: /hold a force push/i }).click();
       await visitor.getByText('Needs approval').waitFor();
       for (const id of [trial.orgId, unclaimed.orgId]) await moveIntoThePast(sql, id, AWAY_DAYS);
       await restartApp();

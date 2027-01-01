@@ -51,7 +51,7 @@ export default function FirstGovernedActionCard({ approveUrl = null }) {
   const [goal, setGoal] = useState(FIRST_ACTION_DEFAULT_GOAL);
   const [actionType, setActionType] = useState(FIRST_ACTION_TYPES[0]);
   const [state, setState] = useState({ status: 'idle' });
-  const [heldSelected, setHeldSelected] = useState(false);
+  const [heldSelected, setHeldSelected] = useState(true);
 
   const customPayload = {
     agent_id: FIRST_ACTION_AGENT_ID,
@@ -157,21 +157,21 @@ export default function FirstGovernedActionCard({ approveUrl = null }) {
       <div className="mt-5 flex flex-wrap items-center gap-3">
         <button
           type="button"
-          onClick={onSend}
+          onClick={onSendHeld}
           disabled={state.status === 'sending'}
           className="inline-flex items-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-bold text-surface-primary transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60"
         >
-          <Send size={14} aria-hidden="true" />
-          {state.status === 'sending' ? 'Sending…' : 'Send governed action'}
+          <ShieldCheck size={14} aria-hidden="true" />
+          {state.status === 'sending' ? 'Sending…' : 'Hold a force push (nothing is pushed)'}
         </button>
         <button
           type="button"
-          onClick={onSendHeld}
+          onClick={onSend}
           disabled={state.status === 'sending'}
           className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface-tertiary px-4 py-2 text-sm font-semibold text-text-secondary transition-colors hover:border-border-hover hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-60"
         >
-          <ShieldCheck size={14} aria-hidden="true" />
-          Send one your Short List holds
+          <Send size={14} aria-hidden="true" />
+          Send governed action
         </button>
         {state.status === 'error' ? (
           <div className="flex items-center gap-1.5 text-xs text-status-error">
