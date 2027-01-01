@@ -221,6 +221,11 @@ const botTokens = new Map<string, { token: string; expiresAtMs: number }>();
 /**
  * The cache key covers the secret as well as the app id. On an instance with
  * several orgs, naming another org's app id must not hand over its token.
+ *
+ * This is not a stored or checked password, so it is not a case for scrypt.
+ * Microsoft checks the secret. The digest only names an entry in the map above,
+ * next to the token itself, and never leaves this process. Code scanning
+ * reports it as js/insufficient-password-hash.
  */
 function botTokenKey(config: ChannelConfig): string {
   return crypto.createHash('sha256')

@@ -1132,13 +1132,16 @@ async function block(settings, context, guard, data) {
   stop();
 }
 
+/** Every category of the server's scanner (app/lib/security.ts). */
+const SCAN_CATEGORIES = ['api_key', 'cloud_credential', 'connection_string', 'password', 'private_key', 'token', 'url_credential'];
+
 /** Warnings that ride on any verdict. None of them changes it. */
 async function showAdvisories(settings, guard) {
   if (isObject(guard.secret_scan) && guard.secret_scan.detected && guard.decision !== 'block') {
-    // Labels only, and only plain characters: a server must not be able to put
+    // Labels only, and only from our own list: a server must not be able to put
     // terminal control codes or the secret itself on the operator's screen.
-    const labels = (guard.secret_scan.findings || []).map((f) => String(f.category || 'secret').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32));
-    log(`[DashClaw] Warning: this content may hold a secret (${[...new Set(labels)].filter(Boolean).sort().join(', ') || 'secret'}). Check it before it leaves your machine.`);
+    const found = (guard.secret_scan.findings || []).map((f) => f.category);
+    log(`[DashClaw] Warning: this content may hold a secret (${SCAN_CATEGORIES.filter((c) => found.includes(c)).join(', ') || 'secret'}). Check it before it leaves your machine.`);
   }
   const alerts = Array.isArray(guard.assumption_alerts) ? guard.assumption_alerts.slice(0, 3) : [];
   for (const alert of alerts) {

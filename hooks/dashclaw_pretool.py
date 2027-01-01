@@ -2921,6 +2921,11 @@ def _attach_subagent_provenance(context, data, tool_name):
         context["subagent_uuid"] = str(subagent_id)[:200]
 
 
+# Every category of the server's scanner (app/lib/security.ts).
+_SCAN_CATEGORIES = (
+    "api_key", "cloud_credential", "connection_string", "password", "private_key", "token", "url_credential")
+
+
 def _warn_secret_scan(guard_resp, decision):
     """Auto-scan advisory: surface a visible warning when the guard detected a
     secret in the outbound content, even on allow (warn-by-default). A 'block'
@@ -2928,14 +2933,12 @@ def _warn_secret_scan(guard_resp, decision):
     try:
         scan = guard_resp.get("secret_scan") or {}
         if scan.get("detected") and decision != "block":
-            # Category LABELS only (e.g. "api_key"), never matched content —
-            # charset-restricted so a hostile server response can't smuggle
-            # ANSI escapes or secret bytes into the operator's terminal.
-            labels = {
-                re.sub(r"[^A-Za-z0-9_-]", "", str(f.get("category", "secret")))[:32]
-                for f in scan.get("findings", [])
-            }
-            cats = ", ".join(sorted(x for x in labels if x)) or "secret"
+            # Category LABELS only (e.g. "api_key"), never matched content. What
+            # is printed comes from our own list, never from the response, so a
+            # hostile server can't smuggle ANSI escapes or secret bytes into the
+            # operator's terminal.
+            found = {str(f.get("category")) for f in scan.get("findings", [])}
+            cats = ", ".join(c for c in _SCAN_CATEGORIES if c in found) or "secret"
             log("[DashClaw] ⚠ Possible secret in this content (%s) — flagged by auto-scan. Review before it leaves your machine." % cats)
     except Exception:
         pass

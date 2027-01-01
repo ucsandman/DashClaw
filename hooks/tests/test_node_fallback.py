@@ -160,6 +160,14 @@ class NodeFallbackTests(unittest.TestCase):
         self.assertEqual(self.run_hook(DASHCLAW_HOOK_MODE="observe"), 0)
         self.assertIn("Would block: not today", self.err)
 
+    def test_the_secret_warning_names_the_kind_and_never_the_secret(self):
+        fake = "FIXTURE0not0a0secret"
+        self.guard(verdict("allow", secret_scan={"detected": True, "findings": [
+            {"category": fake, "preview": fake}, {"category": "token"}]}))
+        self.assertEqual(self.run_hook(), 0)
+        self.assertIn("this content may hold a secret (token)", self.err)
+        self.assertNotIn(fake, self.out + self.err)
+
     def approval(self, action, **env):
         self.guard(verdict("require_approval", **CLAIMS), **{
             "GET /api/actions/act_1": (200, {"action": {"action_id": "act_1", **action}}),

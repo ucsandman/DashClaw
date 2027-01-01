@@ -72,6 +72,7 @@ import os from 'node:os';
 import { dirname, isAbsolute, join, relative } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import { pathToFileURL } from 'node:url';
 
 const IS_WIN = process.platform === 'win32';
 const HOME = os.homedir();
@@ -280,6 +281,18 @@ function shell(command, { env, cwd, timeoutMs = 120_000, input = null, shellName
     stderr: res.stderr || '',
     ms: Date.now() - started,
   };
+}
+
+/** Stands for the API key in a command line, in every log and in the result. */
+export const API_KEY_MARK = 'oc_live_***';
+
+/**
+ * Logs an install command and runs it. The command holds API_KEY_MARK where the
+ * key goes, and the key takes its place only on the way to the shell.
+ */
+export function runInstallCommand(id, command, { apiKey, ...options }, run = shell) {
+  step(id, 'install_agent', command);
+  return run(command.replace(API_KEY_MARK, () => apiKey), options);
 }
 
 /** True when `<cmd> <args>` runs and exits 0. */
@@ -1098,9 +1111,8 @@ async function runCell(cell) {
     let harness = null;
     const installLogs = [];
     const runInstall = (command, opts = {}) => {
-      step(cell.id, 'install_agent', command);
-      const res = shell(command, {
-        env: { ...env, ...(opts.env || {}) }, cwd: opts.cwd || projectDir,
+      const res = runInstallCommand(cell.id, command, {
+        apiKey, env: { ...env, ...(opts.env || {}) }, cwd: opts.cwd || projectDir,
         timeoutMs: opts.timeoutMs || 240_000, shellName: cell.shell,
       });
       installLogs.push(`$ ${command}\n${res.stdout}\n${res.stderr}`);
@@ -1171,7 +1183,7 @@ async function runCell(cell) {
       result.install.by = 'explicit';
     } else {
       harness = 'openclaw';
-      const installer = `${cliPrefix} install openclaw --base-url ${baseUrl} --api-key ${apiKey} --agent-id farm-openclaw`;
+      const installer = `${cliPrefix} install openclaw --base-url ${baseUrl} --api-key ${API_KEY_MARK} --agent-id farm-openclaw`;
       let res = runInstall(installer, { timeoutMs: 420_000 });
       const approval = res.code === 0 ? null : openclawApprovalCommands(`${res.stdout}\n${res.stderr}`);
       if (approval) {
@@ -1540,4 +1552,5 @@ function writeFileSyncSafe(cell, result) {
   }
 }
 
-main();
+// Only when started as a program, so that a test can import this file.
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) main();
