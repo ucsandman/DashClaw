@@ -104,17 +104,18 @@ export const discordAdapter: NotificationAdapter = {
   async send(signals: GovernanceSignal[], creds: AdapterCreds): Promise<AdapterResult> {
     const redCount = signals.filter((s) => s.severity === 'red').length;
     const amberCount = signals.filter((s) => s.severity === 'amber').length;
+    const activity = signals.length - redCount - amberCount;
 
     const fields = signals.slice(0, 10).map((s) => ({
-      name: `${s.severity === 'red' ? '🔴' : '🟡'} ${s.label}`,
+      name: `${s.severity === 'red' ? '🔴' : s.severity === 'info' ? '🔵' : '🟡'} ${s.label}`,
       value: s.detail.slice(0, 200) + (s.agent_id ? `\n*Agent:* ${s.agent_id}` : ''),
       inline: false,
     }));
 
     const embed = {
       title: `DashClaw: ${signals.length} governance signal${signals.length > 1 ? 's' : ''}`,
-      description: `**${redCount} critical** · ${amberCount} amber`,
-      color: redCount > 0 ? 0xff4444 : 0xffaa00,
+      description: `**${redCount} critical** · ${amberCount} amber${activity > 0 ? ` · ${activity} activity` : ''}`,
+      color: redCount > 0 ? 0xff4444 : amberCount > 0 ? 0xffaa00 : 0x60a5fa,
       fields,
       timestamp: new Date().toISOString(),
     };

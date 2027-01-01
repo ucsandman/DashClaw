@@ -1129,10 +1129,10 @@ class DashClaw:
         Stated confidence (optional): include ``confidence`` — your honest
         0-100 integer, stated BEFORE acting, that this action completes
         without a human stepping in. It is stored on the action record the
-        guard call creates and scored against the real outcome on /decisions
-        (Predicted vs actual); it never affects the decision. Omit it rather
-        than guess — exactly 50 is the column default and reads as
-        "unstated", and an unusable value is dropped rather than rejected.
+        guard call creates and compared on /decisions (Predicted vs actual)
+        with whether the action completed without a person; it never affects
+        the decision. Omit it rather than guess: any value you state counts,
+        50 included. An unusable value is dropped rather than rejected.
 
         Non-fabrication (optional): include ``content`` (outbound text) and
         ``source_of_truth`` in the context to have a ``non_fabrication`` policy

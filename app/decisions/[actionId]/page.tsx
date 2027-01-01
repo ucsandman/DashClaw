@@ -273,7 +273,7 @@ export default function DecisionReplayPage() {
     );
   }
 
-  const confidence = confidenceLabel(action.confidence);
+  const confidence = confidenceLabel(action.confidence, action.confidence_stated);
   const tabs = [
     { id: 'timeline', label: 'Timeline', icon: Clock },
     { id: 'graph', label: 'Graph', icon: LayoutPanelLeft },

@@ -5,7 +5,7 @@
  */
 export const WEBHOOK_EVENT_TYPES = [
   { value: 'all', label: 'All events' },
-  { value: 'autonomy_spike', label: 'Autonomy spike' },
+  { value: 'autonomy_spike', label: 'Agent activity above threshold' },
   { value: 'high_impact_low_oversight', label: 'High impact, low oversight' },
   { value: 'repeated_failures', label: 'Repeated failures' },
   { value: 'stale_loop', label: 'Stale loop' },

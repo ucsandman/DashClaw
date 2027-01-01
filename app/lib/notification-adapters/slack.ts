@@ -24,6 +24,7 @@ export const slackAdapter: NotificationAdapter = {
   async send(signals: GovernanceSignal[], creds: AdapterCreds): Promise<AdapterResult> {
     const redCount = signals.filter((s) => s.severity === 'red').length;
     const amberCount = signals.filter((s) => s.severity === 'amber').length;
+    const activity = signals.length - redCount - amberCount;
 
     const blocks = [
       {
@@ -32,14 +33,14 @@ export const slackAdapter: NotificationAdapter = {
       },
       {
         type: 'section',
-        text: { type: 'mrkdwn', text: `*${redCount} critical* · ${amberCount} amber` },
+        text: { type: 'mrkdwn', text: `*${redCount} critical* · ${amberCount} amber${activity > 0 ? ` · ${activity} activity` : ''}` },
       },
       { type: 'divider' },
       ...signals.slice(0, 5).map((s) => ({
         type: 'section',
         text: {
           type: 'mrkdwn',
-          text: `${s.severity === 'red' ? ':red_circle:' : ':large_yellow_circle:'} *${s.label}*\n${s.detail}${s.agent_id ? `\n_Agent: ${s.agent_id}_` : ''}`,
+          text: `${s.severity === 'red' ? ':red_circle:' : s.severity === 'info' ? ':large_blue_circle:' : ':large_yellow_circle:'} *${s.label}*\n${s.detail}${s.agent_id ? `\n_Agent: ${s.agent_id}_` : ''}`,
         },
       })),
       ...(signals.length > 5 ? [{

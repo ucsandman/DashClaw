@@ -163,19 +163,28 @@ Auth chain: middleware strips client-sent `x-org-id`/`x-org-role`/`x-user-id` �
   "signals": [
     {
       "type": "autonomy_spike",
-      "severity": "warning",
-      "description": "12 ungoverned actions in the last hour",
+      "severity": "info",
+      "label": "High activity: deploy-agent-1 (142 actions in the last hour)",
+      "detail": "Above the activity threshold of 100 an hour. Of 142 actions: 142 allowed by policy.",
+      "help": "No action needed for volume alone. Nothing was slowed down or stopped.",
       "agent_id": "deploy-agent-1",
-      "threshold": 10,
-      "current_value": 12
+      "detected_at": "2026-01-01T09:00:00.000Z",
+      "evidence": {
+        "evaluations": 142, "records": 142,
+        "allowed": 142, "approved": 0, "held": 0, "gaps": 0, "unknown": 0,
+        "threshold": 100, "window_minutes": 60
+      }
     }
-  ]
+  ],
+  "counts": { "red": 0, "amber": 0, "info": 1, "total": 1 }
 }
 ```
 
+`severity` is `red` (Critical), `amber` (Elevated) or `info` (Activity: worth seeing, nothing wrong). `autonomy_spike` is `info` at any volume, and `red` only when `evidence.gaps` is above zero. `evidence.unknown` counts actions whose record does not say, and those are never counted as allowed.
+
 **17 signal types** (`computeSignals` in `app/lib/signals.ts` is authoritative): agent_silent, autonomy_spike, high_impact_low_oversight, repeated_failures, assumption_drift, stale_assumption, stale_running_action, approval_backlog, integration_mismatch, session_stalled, branch_stale, observe_mode, ungoverned_scope, mcp_degraded, executed_despite_block, green_insufficient, approval_flood
 
-Three of those are the **enforcement-visibility** set — they answer "is governance actually running?" rather than "is the agent behaving?", and all three are red: `observe_mode` (verdicts logged but not enforced), `executed_despite_block` (a gated action ran anyway, witnessed by PostToolUse), and `ungoverned_scope` (whole tool categories the hook is not governing, so their calls never reach the ledger at all and their absence reads as a quiet agent). See `docs/architecture/enforcement-boundary.md`.
+Three of those are the **enforcement-visibility** set — they answer "is governance actually running?" rather than "is the agent behaving?", and all three are red: `observe_mode` (verdicts logged but not enforced), `executed_despite_block` (a gated action ran anyway: PostToolUse saw it, or its own record shows it), and `ungoverned_scope` (whole tool categories the hook is not governing, so their calls never reach the ledger at all and their absence reads as a quiet agent). See `docs/architecture/enforcement-boundary.md`.
 
 ---
 

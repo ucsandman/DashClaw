@@ -146,6 +146,9 @@ function createActionInsertValues(payload: CreateActionPayload) {
     reversible: boolFlag(data.reversible, 1),
     risk_score: persistedRiskScore(riskScore, data.risk_score),
     confidence: data.confidence ?? 50,
+    // Read here, never from the client (drizzle/0085): a stated 50 and the
+    // default of 50 are the same number.
+    confidence_stated: data.confidence != null,
     recommendation_id: orNull(data.recommendation_id),
     recommendation_applied: boolFlag(data.recommendation_applied),
     recommendation_override_reason: orNull(data.recommendation_override_reason),
@@ -226,7 +229,7 @@ export async function createActionRecord(sql: SqlClient, payload: CreateActionPa
       org_id, action_id, agent_id, agent_name, swarm_id, parent_action_id,
       action_type, declared_goal, reasoning, authorization_scope,
       trigger, systems_touched, input_summary,
-      status, reversible, risk_score, confidence,
+      status, reversible, risk_score, confidence, confidence_stated,
       recommendation_id, recommendation_applied, recommendation_override_reason,
       output_summary, side_effects, artifacts_created, error_message,
       timestamp_start, timestamp_end, duration_ms, cost_estimate,
@@ -254,6 +257,7 @@ export async function createActionRecord(sql: SqlClient, payload: CreateActionPa
       ${values.reversible},
       ${values.risk_score},
       ${values.confidence},
+      ${values.confidence_stated},
       ${values.recommendation_id},
       ${values.recommendation_applied},
       ${values.recommendation_override_reason},

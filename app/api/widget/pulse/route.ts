@@ -83,8 +83,10 @@ export async function GET(request: Request) {
     let amber = 0;
     let top: PulseSnapshot['signals']['top'] = null;
     for (const s of signals) {
+      // Activity is not a problem, so it never drives the widget.
+      if (s.severity === 'info') continue;
       if (s.severity === 'red') red += 1;
-      else if (s.severity === 'amber') amber += 1;
+      else amber += 1;
       if (!top || (top.severity === 'amber' && s.severity === 'red')) {
         top = { severity: s.severity, kind: s.type, label: truncateWords(s.label, 80) };
       }

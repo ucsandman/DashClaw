@@ -48,6 +48,7 @@ async function sendViaSendGrid(
 
   const redCount = signals.filter((s) => s.severity === 'red').length;
   const amberCount = signals.filter((s) => s.severity === 'amber').length;
+  const activity = signals.length - redCount - amberCount;
 
   const res = await fetch('https://api.sendgrid.com/v3/mail/send', {
     method: 'POST',
@@ -58,7 +59,7 @@ async function sendViaSendGrid(
     body: JSON.stringify({
       personalizations: [{ to: [{ email: to }] }],
       from: { email: creds.SENDGRID_FROM_EMAIL || 'alerts@dashclaw.io' },
-      subject: `[DashClaw] ${signals.length} signal${signals.length > 1 ? 's' : ''} — ${redCount} critical, ${amberCount} amber`,
+      subject: `[DashClaw] ${signals.length} signal${signals.length > 1 ? 's' : ''} — ${redCount} critical, ${amberCount} amber${activity > 0 ? `, ${activity} activity` : ''}`,
       content: [{
         type: 'text/plain',
         value: signals.map((s) => `[${s.severity.toUpperCase()}] ${s.label}: ${s.detail}`).join('\n'),
