@@ -1069,7 +1069,7 @@
           "inputs": {
             "query.agent_id": "string, optional, scopes stats to one agent"
           },
-          "response": "{ ...current stats fields (e.g. total, completed, failed, cancelled, approval), change_percent: number, lastUpdated: ISO string }",
+          "response": "{ ...current stats fields (e.g. total, completed, failed, cancelled, approval), change_percent: number, lastUpdated: ISO string, confidence: Predicted vs actual or null when it could not be read. In confidence.overall and each agent: observed_rate and gap are plain completion, with or without a person; unattended_rate, unattended_range and unattended_gap are completion with no person stepping in, which is what a confidence predicts and what verdict uses; verdict_reason says what is missing when verdict is insufficient; coverage says how many confirmed results carried a stated confidence }",
           "errors": "500 with a zeroed fallback stats object ('An error occurred while fetching action statistics')",
           "gotchas": "change_percent is computed in the route from current vs previous-period totals returned by getActionStats; 100% when previous period had zero actions but current has some.",
           "file": "app/api/actions/stats/route.ts"
@@ -4094,7 +4094,7 @@
           "kind": "api",
           "status": "experimental",
           "interface": "POST /api/signals",
-          "purpose": "Dismisses signals server-side (signal_dismissals table) so every surface — status bar, decisions signals panel, widget pulse, guard warnings, signals cron — subtracts the same set. For event-time signal types the key is a per-occurrence signalDismissKey and a new occurrence re-fires. For SAMPLED-time types (autonomy_spike, repeated_failures, assumption_drift, session_stalled, mcp_degraded) the key omits the timestamp and the dismissal is a durable mute — on (type, agent) for most, and on (type, server) for mcp_degraded, whose per-server signals carry whichever agent_id happened to observe them — reversed with DELETE.",
+          "purpose": "Dismisses signals server-side (signal_dismissals table) so every surface — status bar, decisions signals panel, widget pulse, guard warnings, signals cron — subtracts the same set. For event-time signal types the key is a per-occurrence signalDismissKey and a new occurrence re-fires. For SAMPLED-time types (autonomy_spike, repeated_failures, assumption_drift, session_stalled, mcp_degraded) the key omits the timestamp and the dismissal is a durable mute — on (type, agent) for most, and on (type, server) for mcp_degraded, whose per-server signals carry whichever agent_id happened to observe them — reversed with DELETE. A red autonomy_spike means that something ran without clearance, so its key keeps the time of the newest such action: a mute on the ordinary activity of an agent does not hide it.",
           "auth": "x-api-key resolved to org via middleware; requires x-org-role === 'admin' (muting hides a live risk condition from the whole org)",
           "inputs": {
             "body.dismiss_keys": "string[], required, 1-1000 keys, each <= 600 chars, each the six-slot colon-joined form signalDismissKey mints (leading with a known signal type)"

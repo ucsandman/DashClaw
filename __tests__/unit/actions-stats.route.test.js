@@ -107,9 +107,10 @@ describe('GET /api/actions/stats', () => {
     expect(body.confidence.overall).toMatchObject({
       n: 20,
       stated_avg: 95,
-      observed_rate: 50,
-      completion_rate: 60,
-      gap: 45,
+      observed_rate: 60,
+      unattended_rate: 50,
+      gap: 35,
+      unattended_gap: 45,
       verdict: 'overconfident',
     });
     expect(body.confidence.agents).toHaveLength(1);

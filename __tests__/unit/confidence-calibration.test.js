@@ -21,11 +21,12 @@ describe('buildConfidenceCalibration — empty input', () => {
     expect(result.overall).toEqual({
       n: 0,
       completed: 0,
-      completion_rate: 0,
       stated_avg: 0,
       observed_rate: 0,
-      interval: null,
       gap: 0,
+      unattended_rate: 0,
+      unattended_range: null,
+      unattended_gap: 0,
       verdict: 'insufficient',
       verdict_reason: 'few_scored',
     });
@@ -58,7 +59,7 @@ describe('buildConfidenceCalibration — bucket math', () => {
     expect(agent.verdict).toBe('overconfident');
     expect(agent.coverage).toMatchObject({ closed: 12, stated: 10, pct: 83.33 });
     expect(agent.buckets).toEqual([
-      { bucket: 'b90_plus', label: '90 and up', n: 10, stated_avg: 90, observed_rate: 60, gap: 30 },
+      { bucket: 'b90_plus', label: '90 and up', n: 10, stated_avg: 90, observed_rate: 60, gap: 30, unattended_rate: 60, unattended_gap: 30 },
     ]);
     // Overall mirrors the single agent.
     expect(result.overall.n).toBe(10);
@@ -179,17 +180,20 @@ describe('buildConfidenceCalibration — verdict thresholds', () => {
     const result = buildConfidenceCalibration(
       [bucket('a1', 'b70_89', 53, 53, 78)], [{ agent_id: 'a1', closed: 19547, stated: 53 }], 30);
     expect(result.coverage.pct).toBe(0.27);
-    expect(result.overall).toMatchObject({ n: 53, completion_rate: 100, verdict: 'insufficient', verdict_reason: 'low_coverage' });
+    expect(result.overall).toMatchObject({ n: 53, observed_rate: 100, verdict: 'insufficient', verdict_reason: 'low_coverage' });
     // 53 of 53 is not certainty.
-    expect(result.overall.interval).toEqual({ low: 93, high: 100 });
+    expect(result.overall.unattended_range).toEqual({ low: 93, high: 100 });
   });
 });
 
 describe('buildConfidenceCalibration — what is compared with what', () => {
-  it('compares the prediction with unattended completion and reports plain completion apart', () => {
+  // observed_rate and gap shipped as plain completion. A client that reads them must not see another meaning.
+  it('keeps observed_rate and gap as plain completion, and reports unattended completion apart', () => {
     const { overall } = buildConfidenceCalibration(
       [bucket('a1', 'b90_plus', 100, 100, 95, null, 40)], [full('a1', 100)], 30);
-    expect(overall).toMatchObject({ completion_rate: 100, observed_rate: 40, gap: 55, verdict: 'overconfident' });
+    expect(overall).toMatchObject({
+      observed_rate: 100, gap: -5, unattended_rate: 40, unattended_gap: 55, verdict: 'overconfident',
+    });
   });
 
   it('keeps verified outcomes apart, and an unreadable check apart from none', () => {

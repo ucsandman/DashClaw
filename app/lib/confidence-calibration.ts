@@ -2,10 +2,12 @@
  * Predicted vs actual — an agent's stated confidence against what happened.
  *
  * What a confidence predicts is fixed by the guard contract: "this action
- * completes without a human stepping in". So `observed_rate` is the share that
- * completed with no person involved. The plain completion rate is reported next
- * to it under its own name, and whether the goal was reached is reported only
- * from an independent check (`verified`). A completed command proves none of it.
+ * completes without a human stepping in". So the verdict compares it with
+ * `unattended_rate`, the share that completed with no person involved.
+ * `observed_rate` and `gap` shipped earlier as plain completion and keep that
+ * meaning for the clients that read them. Whether the goal was reached is
+ * reported only from an independent check (`verified`). A completed command
+ * proves none of it.
  *
  * Kept pure so the arithmetic is unit-testable without a database.
  *
@@ -30,23 +32,28 @@ export interface CalibrationBucket {
   label: string;
   n: number;
   stated_avg: number;
+  /** As in CalibrationSummary. */
   observed_rate: number;
   gap: number;
+  unattended_rate: number;
+  unattended_gap: number;
 }
 
 export interface CalibrationSummary {
   /** Scored: a stated confidence and a confirmed result. */
   n: number;
   completed: number;
-  /** Share of scored actions that completed, with or without a person. */
-  completion_rate: number;
   stated_avg: number;
-  /** Share of scored actions that completed with no person stepping in. */
+  /** Share of scored actions that completed, with or without a person. */
   observed_rate: number;
-  /** 95% range for observed_rate (Wilson), in percent. Null when n is 0. */
-  interval: { low: number; high: number } | null;
   /** stated_avg minus observed_rate. */
   gap: number;
+  /** Share of scored actions that completed with no person stepping in. */
+  unattended_rate: number;
+  /** 95% range for unattended_rate (Wilson), in percent. Null when n is 0. */
+  unattended_range: { low: number; high: number } | null;
+  /** stated_avg minus unattended_rate. The verdict reads this one. */
+  unattended_gap: number;
   verdict: CalibrationVerdict;
   verdict_reason: VerdictReason;
 }
@@ -96,7 +103,7 @@ export interface ConfidenceCalibration {
 
 /** Below this many scored actions a verdict would be noise, so we decline to give one. */
 export const MIN_SCORED = 10;
-/** Stated-minus-observed points that separate "calibrated" from a real bias. */
+/** Stated-minus-unattended points that separate "calibrated" from a real bias. */
 export const GAP_THRESHOLD = 20;
 /** Share of confirmed results, in percent, that must be scored before a verdict speaks for the agent. */
 export const MIN_COVERAGE_PCT = 50;
@@ -179,18 +186,20 @@ function verdictFor(
 
 function summarize(agg: Aggregate, coverage: CalibrationCoverage): CalibrationSummary {
   const stated_avg = agg.n > 0 ? Math.round(agg.weighted / agg.n) : 0;
-  const observed_rate = Math.round(pct(agg.unattended, agg.n));
-  const gap = stated_avg - observed_rate;
-  const interval = wilson(agg.unattended, agg.n);
+  const observed_rate = Math.round(pct(agg.completed, agg.n));
+  const unattended_rate = Math.round(pct(agg.unattended, agg.n));
+  const unattended_gap = stated_avg - unattended_rate;
+  const unattended_range = wilson(agg.unattended, agg.n);
   return {
     n: agg.n,
     completed: agg.completed,
-    completion_rate: Math.round(pct(agg.completed, agg.n)),
     stated_avg,
     observed_rate,
-    interval,
-    gap,
-    ...verdictFor(agg.n, stated_avg, gap, interval, coverage),
+    gap: stated_avg - observed_rate,
+    unattended_rate,
+    unattended_range,
+    unattended_gap,
+    ...verdictFor(agg.n, stated_avg, unattended_gap, unattended_range, coverage),
   };
 }
 
@@ -295,8 +304,8 @@ export function buildConfidenceCalibration(
       buckets: BUCKET_ORDER.flatMap((key) => {
         const agg = agent.buckets.get(key);
         if (!agg || agg.n <= 0) return [];
-        const { stated_avg, observed_rate, gap } = summarize(agg, own);
-        return [{ bucket: key, label: BUCKET_LABELS[key], n: agg.n, stated_avg, observed_rate, gap }];
+        const { stated_avg, observed_rate, gap, unattended_rate, unattended_gap } = summarize(agg, own);
+        return [{ bucket: key, label: BUCKET_LABELS[key], n: agg.n, stated_avg, observed_rate, gap, unattended_rate, unattended_gap }];
       }),
       coverage: own,
     };

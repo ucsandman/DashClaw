@@ -10,7 +10,11 @@
 --          tells the two apart.
 -- Additive, nullable, no default, so Postgres changes the catalog only and does
 -- not rewrite the table. Code from before this column ignores it.
--- Rollback: deploy the earlier code first, then, if wanted,
+-- It still waits for open transactions on the table, and writes wait behind it.
+-- Rollback: deploy the earlier code. It ignores the column, so nothing else is
+-- needed. To remove the column as well, remove its ledger row with it, or the
+-- next deploy of this code fails because the migration counts as applied:
 --   ALTER TABLE "action_records" DROP COLUMN IF EXISTS "confidence_stated";
--- Dropping it loses only the stated/not stated mark. Confidence is untouched.
+--   DELETE FROM schema_migrations WHERE filename = '0085_action_records_confidence_stated.sql';
+-- That loses only the stated/not stated mark. Confidence is untouched.
 ALTER TABLE "action_records" ADD COLUMN IF NOT EXISTS "confidence_stated" boolean;

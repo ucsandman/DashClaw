@@ -31,11 +31,11 @@ export async function sendSignalAlertEmail(
   const fromEmail = process.env.ALERT_FROM_EMAIL || 'wes@practicalsystems.io';
   const redCount = signals.filter(s => s.severity === 'red').length;
 
-  const severityLabel = redCount > 0 ? 'critical' : signals.every(s => s.severity === 'info') ? 'activity' : 'warning';
+  const severityLabel = redCount > 0 ? 'critical' : 'warning';
   const subject = `[DashClaw] ${signals.length} ${severityLabel} signal(s) detected — ${orgName}`;
 
   const signalRows = signals.map(s => {
-    const icon = s.severity === 'red' ? '🔴' : s.severity === 'info' ? '🔵' : '🟡';
+    const icon = s.severity === 'red' ? '🔴' : '🟡';
     return `<tr>
       <td style="padding:8px 12px;border-bottom:1px solid #333;">${icon} ${s.severity.toUpperCase()}</td>
       <td style="padding:8px 12px;border-bottom:1px solid #333;">${escapeHtml(s.type)}</td>

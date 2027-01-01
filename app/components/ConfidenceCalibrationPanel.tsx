@@ -32,6 +32,18 @@ const NO_VERDICT: Record<Exclude<VerdictReason, null>, string> = {
 
 const count = (n: number) => n.toLocaleString('en-US');
 const percent = (n: number) => `${n.toLocaleString('en-US')}%`;
+
+/** What is missing for a verdict, with the numbers. Null when there is one. */
+function missingEvidence({ n, verdict, verdict_reason, unattended_range }: CalibrationSummary, pct: number): string | null {
+  if (verdict !== 'insufficient') return null;
+  if (verdict_reason === 'low_coverage') {
+    return `No verdict: too few actions carried a confidence. Coverage is ${percent(pct)}, and a verdict needs at least ${MIN_COVERAGE_PCT}%.`;
+  }
+  if (verdict_reason === 'uncertain' && unattended_range) {
+    return `No verdict: the result is not clear enough. With ${count(n)} scored actions the true rate could be anywhere from ${unattended_range.low} to ${unattended_range.high}%.`;
+  }
+  return `No verdict: too few predictions. There ${n === 1 ? 'is' : 'are'} ${count(n)} to compare, and a verdict needs at least ${MIN_SCORED}.`;
+}
 const signed = (n: number) => `${n > 0 ? '+' : ''}${n.toLocaleString('en-US')}`;
 
 /**
@@ -134,11 +146,16 @@ function PanelBody({ data, onShowAgent }: { data: ConfidenceCalibration; onShowA
     coverage.ambiguous > 0 && `${count(coverage.ambiguous)} older records at 50, which may be the default`,
   ].filter(Boolean);
 
+  const missing = missingEvidence(overall, coverage.pct);
+
   const summary = (
     <>
+      {missing && (
+        <p className="mb-1 text-sm font-medium tabular-nums text-white" data-testid="calibration-no-verdict">{missing}</p>
+      )}
       <p className="text-sm tabular-nums text-secondary" data-testid="calibration-coverage">
-        {count(coverage.stated)} of {count(coverage.closed)} actions with a confirmed result in the last {window_days} days
-        carried a stated confidence ({percent(coverage.pct)}).
+        Agents stated a confidence on {count(coverage.stated)} of {count(coverage.closed)} actions with a confirmed result
+        in the last {window_days} days ({percent(coverage.pct)}).
       </p>
       {notCounted.length > 0 && (
         <p className="mt-1 text-xs tabular-nums text-tertiary" data-testid="calibration-not-counted">
@@ -153,7 +170,7 @@ function PanelBody({ data, onShowAgent }: { data: ConfidenceCalibration; onShowA
       <div>
         {summary}
         <p className="mt-1 text-xs text-tertiary">
-          There are too few predictions to compare. An agent can state one before it acts:{' '}
+          An agent can state a confidence before it acts:{' '}
           <span className="font-mono">dashclaw_guard &#123; confidence &#125;</span> over MCP, or{' '}
           <span className="font-mono">guard(&#123; confidence &#125;)</span> in the SDK. Leaving it out is better than a guess.
         </p>
@@ -214,15 +231,17 @@ function PanelBody({ data, onShowAgent }: { data: ConfidenceCalibration; onShowA
                   <td className="whitespace-nowrap py-2 pl-4 text-left">
                     <VerdictBadge verdict={row.verdict} verdict_reason={row.verdict_reason} />
                   </td>
-                  <td className={cell}>{count(row.n)} of {count(own.closed)}</td>
+                  <td className={cell}>{count(row.n)} of {count(own.closed)} ({percent(own.pct)})</td>
                   <td className={cell}>{percent(row.stated_avg)}</td>
                   <td className={cell}>
-                    {percent(row.observed_rate)}
-                    {row.interval && <span className="text-tertiary"> ({row.interval.low} to {row.interval.high}%)</span>}
+                    {percent(row.unattended_rate)}
+                    {row.unattended_range && (
+                      <span className="text-tertiary"> ({row.unattended_range.low} to {row.unattended_range.high}%)</span>
+                    )}
                   </td>
                   {/* Without a verdict a gap would be read as one. */}
-                  <td className={cell}>{row.verdict === 'insufficient' ? '--' : signed(row.gap)}</td>
-                  <td className={cell}>{percent(row.completion_rate)}</td>
+                  <td className={cell}>{row.verdict === 'insufficient' ? '--' : signed(row.unattended_gap)}</td>
+                  <td className={cell}>{percent(row.observed_rate)}</td>
                 </tr>
               ))}
             </tbody>
@@ -232,12 +251,12 @@ function PanelBody({ data, onShowAgent }: { data: ConfidenceCalibration; onShowA
       <div className="mt-2 max-w-prose space-y-1 text-xs text-tertiary">
         <p>
           A confidence predicts that the action completes without a person stepping in, so it is compared with that. The
-          range in brackets is the 95% uncertainty. Agents choose when to state a confidence, so the scored actions may not
-          be typical.
+          range in brackets is the 95% uncertainty.
         </p>
         <p>
           A verdict needs {MIN_SCORED} scored actions, {MIN_COVERAGE_PCT}% coverage, and a range that supports it.
-          Overconfident and underconfident start at a gap of {GAP_THRESHOLD} points.
+          Overconfident and underconfident start at a gap of {GAP_THRESHOLD} points. The coverage minimum only keeps a small
+          share from speaking for the agent. It does not show that the scored actions are typical.
         </p>
         {logged_after > 0 && (
           <p>

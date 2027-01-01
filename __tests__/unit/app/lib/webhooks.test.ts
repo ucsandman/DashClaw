@@ -390,6 +390,23 @@ describe('deliverGuardWebhook', () => {
 });
 
 describe('fireWebhooksForOrg payload shaping', () => {
+  it('sends ordinary activity to a plain webhook, never to chat or paging, and a critical one to all', async () => {
+    const urls = [
+      'https://example.com/hook', 'https://hooks.slack.com/services/T/B/x', 'https://discord.com/api/webhooks/1/x',
+      'https://x.logic.azure.com/workflows/1', 'https://events.pagerduty.com/v2/enqueue?routing_key=k',
+    ];
+    const activity = { type: 'autonomy_spike', severity: 'info' };
+    const critical = { type: 'autonomy_spike', severity: 'red' };
+    const sentTo = async (signals: { type: string; severity: string }[]) => {
+      const rows = urls.map((url, i) => ({ id: `wh_${i}`, url, secret: 's', events: '["autonomy_spike"]', failure_count: 0 }));
+      const sql = createSqlMock({ taggedResponses: [rows] }) as Sql;
+      mockFetch.mockResolvedValue({ ok: true, status: 200, text: async () => 'ok' });
+      return (await fireWebhooksForOrg('org_1', signals, sql)).map((r) => [r.webhookId, r.signalCount]);
+    };
+    expect(await sentTo([activity])).toEqual([['wh_0', 1]]);
+    expect(await sentTo([critical, activity])).toEqual([['wh_0', 2], ['wh_1', 1], ['wh_2', 1], ['wh_3', 1], ['wh_4', 1]]);
+  });
+
   it('filters signals to the subscribed event types and reports signalCount', async () => {
     const sql = createSqlMock({
       taggedResponses: [

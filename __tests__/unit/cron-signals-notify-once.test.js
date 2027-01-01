@@ -103,6 +103,34 @@ describe('GET /api/cron/signals — notify only for claimed (inserted) hashes', 
     expect(nativeSignals).toHaveLength(1);
   });
 
+  it('keeps ordinary activity out of email, chat and issue alerts, and still hands it to webhooks and the app', async () => {
+    const activity = { type: 'autonomy_spike', severity: 'info', agent_id: 'busy' };
+    mockComputeSignals.mockResolvedValue([activity]);
+    mockClaimNewSignalSnapshots.mockImplementation(async (_sql, _org, rows) => rows.map((r) => r._hash ?? r.hash ?? r));
+
+    await GET(request());
+    expect(mockDeliverNativeNotifications).not.toHaveBeenCalled();
+    expect(mockSendSignalAlertEmail).not.toHaveBeenCalled();
+    expect(mockFireWebhooksForOrg.mock.calls[0][1]).toEqual([activity]);
+    expect(mockPublishOrgEvent).toHaveBeenCalledTimes(1);
+
+    // Mixed with a real one, only the real one is sent to people.
+    mockComputeSignals.mockResolvedValue([SIGNALS[0], activity]);
+    await GET(request());
+    expect(mockDeliverNativeNotifications.mock.calls[0][1]).toEqual([SIGNALS[0]]);
+  });
+
+  it('alerts when an agent already known for its activity runs something without clearance', () => {
+    const spike = { type: 'autonomy_spike', agent_id: 'busy', detected_at: '2027-01-01T04:36:00.000Z' };
+    const activity = hashSignal({ ...spike, severity: 'info' });
+    // The key that instances have already stored for this agent.
+    expect(activity).toBe(hashSignal({ type: 'autonomy_spike', agent_id: 'busy' }));
+    const critical = hashSignal({ ...spike, severity: 'red' });
+    expect(critical).not.toBe(activity);
+    expect(hashSignal({ ...spike, severity: 'red', detected_at: new Date(spike.detected_at) })).toBe(critical);
+    expect(hashSignal({ ...spike, severity: 'red', detected_at: '2027-01-01T05:00:00.000Z' })).not.toBe(critical);
+  });
+
   it('sends zero notifications when claimNewSignalSnapshots reports zero inserted hashes (duplicate-run case)', async () => {
     // Simulates the overlapping-run scenario this fix targets: another
     // invocation already claimed every signal, so this run inserts nothing.

@@ -142,7 +142,8 @@ export function buildAutonomySpikeSignals(autonomySpikes: Row[], spikeThreshold:
           ? 'Open the decisions of this agent and check the unclear ones. Nothing was slowed down or stopped.'
           : 'No action needed for volume alone. Nothing was slowed down or stopped.',
       agent_id: spike.agent_id,
-      detected_at: spike.last_seen || null,
+      // For a gap, its own time: the dismissal and the alert are keyed on it.
+      detected_at: (gaps > 0 ? spike.last_gap : spike.last_seen) || null,
       evidence,
     };
   });
@@ -599,7 +600,9 @@ export async function computeSignals(
 
   const [autonomySpikes, highImpact, repeatedFailures, assumptionDrift, staleAssumptions, staleRunning, stalePresence, staleApprovals, connections, health, stalledSessions, recentDecisions, recentMcpDecisions, greenDecisions, executedDespiteRows] = (await Promise.all([
     // One pass over the last hour, then a join for the agents above the
-    // threshold only. guard_decision_id is stamped by the server, so the
+    // threshold only. The hour is counted on created_at, the server's clock:
+    // timestamp_start comes from the client, so it only narrows the index scan,
+    // with a day of room. guard_decision_id is stamped by the server, so the
     // decision is not a claim by the agent. authorization_scope and the
     // declared risk are, so neither is read here. One verdict class per record,
     // and the worst one wins per evaluation:
@@ -608,24 +611,24 @@ export async function computeSignals(
     // Keep 1 and 2 in step with the executed_despite_block query below.
     sql`
       WITH recent AS MATERIALIZED (
-        SELECT agent_id, agent_name, timestamp_start::timestamptz AS started,
+        SELECT agent_id, agent_name, created_at::timestamptz AS recorded,
                COALESCE(guard_decision_id, action_id) AS evaluation_id, guard_decision_id,
                status, outcome_status, executed_despite, approved_at,
                NULLIF(BTRIM(approved_by), '') AS approver,
                outcome_status IN ('completed', 'partial', 'failed')
-                 AND status NOT IN ('cancelled', 'blocked')
+                 AND COALESCE(status, '') NOT IN ('cancelled', 'blocked')
                  AND close_source IS DISTINCT FROM 'stop_autoclose' AS reported,
                execution_claimed_at, approval_grant_used_at, outcome_at
         FROM action_records
         WHERE org_id = ${orgId}
-          AND timestamp_start >= ${startedFloor(1)}
-          AND timestamp_start::timestamptz > NOW() - INTERVAL '1 hour'
+          AND timestamp_start >= ${startedFloor(24)}
+          AND created_at::timestamptz > NOW() - INTERVAL '1 hour'
       ), busy AS (
         SELECT agent_id FROM recent GROUP BY agent_id
         HAVING COUNT(DISTINCT evaluation_id) > ${spikeThreshold}
       ), graded AS (
         SELECT r.agent_id, r.evaluation_id, MAX(r.agent_name) AS agent_name,
-               MAX(r.started) AS last_seen, COUNT(*) AS records,
+               MAX(r.recorded) AS last_seen, COUNT(*) AS records,
                MIN(CASE
                  WHEN r.executed_despite = 'block' THEN 1
                  WHEN r.executed_despite IS NOT NULL THEN 2
@@ -648,6 +651,7 @@ export async function computeSignals(
         GROUP BY r.agent_id, r.evaluation_id
       )
       SELECT agent_id, MAX(agent_name) AS agent_name, MAX(last_seen) AS last_seen,
+             MAX(last_seen) FILTER (WHERE verdict <= 2) AS last_gap,
              COUNT(*) AS action_count, SUM(records) AS record_count,
              COUNT(*) FILTER (WHERE verdict = 1) AS ran_blocked,
              COUNT(*) FILTER (WHERE verdict = 2) AS ran_unapproved,
@@ -814,33 +818,43 @@ export async function computeSignals(
     // Ran against the verdict: seen by the hook (F0, drizzle/0066), or shown by
     // the record. Columns may predate this schema on an un-migrated instance;
     // skip (null). An approver with no time is unclear, so it is not listed.
+    // It starts from the decisions that stopped something in the last week, so a
+    // client clock cannot hide a row, and a request held days ago that runs today
+    // is found. "Ran" is in the last 24 hours by server times.
     sql`
-      WITH ran AS MATERIALIZED (
-        SELECT action_id, agent_id, agent_name, declared_goal, executed_despite, timestamp_start, guard_decision_id,
-               approved_at, execution_claimed_at, approval_grant_used_at,
-               NULLIF(BTRIM(approved_by), '') AS approver,
-               CASE WHEN reported THEN outcome_at END AS reported_at
-        FROM action_records
-        CROSS JOIN LATERAL (SELECT outcome_status IN ('completed', 'partial', 'failed')
-          AND status NOT IN ('cancelled', 'blocked')
-          AND close_source IS DISTINCT FROM 'stop_autoclose' AS reported) r
+      WITH gated AS MATERIALIZED (
+        SELECT id, decision FROM guard_decisions
+        WHERE org_id = ${orgId}
+          AND created_at >= ${startedFloor(7 * 24)}
+          AND decision IN ('block', 'require_approval')
+      ), found AS (
+        SELECT a.action_id, g.decision
+        FROM gated g
+        JOIN action_records a ON a.org_id = ${orgId} AND a.guard_decision_id = g.id
+        UNION
+        SELECT action_id, NULL FROM action_records
         WHERE org_id = ${orgId}
           AND timestamp_start >= ${startedFloor(24)}
-          AND timestamp_start::timestamptz > NOW() - INTERVAL '24 hours'
-          AND (executed_despite IS NOT NULL OR reported OR execution_claimed_at IS NOT NULL)
-        ${filterAgentId ? sql`AND agent_id = ${filterAgentId}` : sql``}
+          AND executed_despite IS NOT NULL
+          AND (guard_decision_id IS NULL OR guard_decision_id NOT IN (SELECT id FROM gated))
       )
       SELECT a.action_id, a.agent_id, a.agent_name, a.declared_goal, a.executed_despite, a.timestamp_start,
-             d.decision, a.approver IS NOT NULL AS has_approver
-      FROM ran a
-      -- One primary key lookup per row, as above.
-      LEFT JOIN LATERAL (SELECT decision FROM guard_decisions
-        WHERE id = a.guard_decision_id AND org_id = ${orgId} LIMIT 1) d ON true
-      WHERE a.executed_despite IS NOT NULL
-        OR d.decision = 'block'
-        OR (d.decision = 'require_approval' AND (a.approver IS NULL
-          OR LEAST(a.execution_claimed_at, a.approval_grant_used_at, a.reported_at) < a.approved_at))
-      ORDER BY a.timestamp_start DESC LIMIT 10
+             f.decision, r.approver IS NOT NULL AS has_approver
+      FROM found f
+      JOIN action_records a ON a.org_id = ${orgId} AND a.action_id = f.action_id
+      CROSS JOIN LATERAL (SELECT a.outcome_status IN ('completed', 'partial', 'failed')
+        AND COALESCE(a.status, '') NOT IN ('cancelled', 'blocked')
+        AND a.close_source IS DISTINCT FROM 'stop_autoclose' AS reported) o
+      CROSS JOIN LATERAL (SELECT NULLIF(BTRIM(a.approved_by), '') AS approver,
+        CASE WHEN o.reported THEN a.outcome_at END AS reported_at) r
+      WHERE GREATEST(a.created_at::timestamptz, a.execution_claimed_at, r.reported_at) > NOW() - INTERVAL '24 hours'
+        AND (a.executed_despite IS NOT NULL
+          OR ((o.reported OR a.execution_claimed_at IS NOT NULL)
+            AND (f.decision = 'block' OR r.approver IS NULL
+              OR LEAST(a.execution_claimed_at, a.approval_grant_used_at, r.reported_at) < a.approved_at)))
+        ${filterAgentId ? sql`AND a.agent_id = ${filterAgentId}` : sql``}
+      -- Dismissed rows are taken out after this limit, so it leaves room for them.
+      ORDER BY GREATEST(a.created_at::timestamptz, a.execution_claimed_at, r.reported_at) DESC LIMIT 50
     `.catch(warnNull('executed_despite_block')),
     // Tuple cast: each Promise.all result is a non-empty Row[] (or null for a
     // failed best-effort query); a plain array type makes destructured

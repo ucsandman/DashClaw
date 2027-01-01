@@ -27,7 +27,7 @@ describe('ConfidenceCalibrationPanel', () => {
     stubStats(build(20, 10, 1240, { unknown: 1500, not_run: 12, ambiguous: 7 }));
     const { findByTestId } = render(<ConfidenceCalibrationPanel />);
     expect((await findByTestId('calibration-coverage')).textContent).toBe(
-      '20 of 1,240 actions with a confirmed result in the last 30 days carried a stated confidence (1.61%).',
+      'Agents stated a confidence on 20 of 1,240 actions with a confirmed result in the last 30 days (1.61%).',
     );
     expect((await findByTestId('calibration-not-counted')).textContent).toBe(
       'Not scored: 1,500 with no confirmed result, 12 that did not run, 7 older records at 50, which may be the default.',
@@ -44,15 +44,30 @@ describe('ConfidenceCalibrationPanel', () => {
 
   it('spells out a verdict that has the evidence, beside both rates', async () => {
     stubStats(build(20, 10, 25));
-    const { container, findAllByTestId } = render(<ConfidenceCalibrationPanel />);
+    const { container, findAllByTestId, queryByTestId } = render(<ConfidenceCalibrationPanel />);
     const [overallRow, agentRow] = (await findAllByTestId('calibration-row')) as [HTMLElement, HTMLElement];
     expect(overallRow.textContent).toContain('All agents');
-    for (const text of ['Deployer', 'Overconfident', '+45', '95%', '20 of 25', '50% (30 to 70%)', '100%']) {
+    for (const text of ['Deployer', 'Overconfident', '+45', '95%', '20 of 25 (80%)', '50% (30 to 70%)', '100%']) {
       expect(agentRow.textContent).toContain(text);
     }
     // risk_min=0: the ledger hides risk 0 by default, and these counts include it.
     expect(agentRow.querySelector('a')?.getAttribute('href')).toBe('/decisions?agent_id=agent_deploy&risk_min=0');
     expect(container.textContent).toContain('It does not say that the goal was reached.');
+    expect(container.textContent).toContain('It does not show that the scored actions are typical.');
+    expect(queryByTestId('calibration-no-verdict')).toBeNull();
+  });
+
+  it('says first what is missing for a verdict, in words', async () => {
+    for (const [data, text] of [
+      [build(53, 53, 19547), 'No verdict: too few actions carried a confidence. Coverage is 0.27%, and a verdict needs at least 50%.'],
+      [build(2, 2, 5), 'No verdict: too few predictions. There are 2 to compare, and a verdict needs at least 10.'],
+      [build(10, 8, 10), 'No verdict: the result is not clear enough. With 10 scored actions the true rate could be anywhere from 49 to 94%.'],
+    ] as const) {
+      stubStats(data);
+      const { findByTestId, unmount } = render(<ConfidenceCalibrationPanel />);
+      expect((await findByTestId('calibration-no-verdict')).textContent).toBe(text);
+      unmount();
+    }
   });
 
   it('shows the numbers but no verdict and no gap at low coverage', async () => {

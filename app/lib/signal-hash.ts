@@ -52,6 +52,25 @@ export const SIGNAL_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * When the newest gap behind a RED `autonomy_spike` was recorded, else ''.
+ *
+ * The type is a durable mute because ordinary activity is a condition that stays
+ * true. A red one reports that something ran without clearance, which is an
+ * event, so it needs a key of its own: one mute, or one alert already sent, for
+ * the activity of an agent must not swallow it. `detected_at` is that gap's own
+ * time there, so ordinary activity does not move it.
+ */
+export function spikeGapTime(s: {
+  type?: string | null;
+  signal_type?: string | null;
+  severity?: string | null;
+  detected_at?: string | Date | null;
+}): string {
+  if ((s.type || s.signal_type) !== 'autonomy_spike' || s.severity !== 'red') return '';
+  return (s.detected_at instanceof Date ? s.detected_at.toISOString() : s.detected_at) || '';
+}
+
+/**
  * Cheap shape check for a dismiss key handed to us by a client.
  *
  * The minted key is six colon-joined slots, and the last slot (`detected_at`)
@@ -77,7 +96,8 @@ export function isWellFormedDismissKey(key: string): boolean {
  * user dismissed.
  *
  * The timestamp is deliberately OMITTED for `SAMPLED_TIME_SIGNAL_TYPES` above, where that same
- * property made the signal impossible to clear.
+ * property made the signal impossible to clear. A red `autonomy_spike` carries the time of its
+ * newest gap instead (see spikeGapTime).
  *
  * Used by every dismissal site: the security-page write, the SystemStatusBar
  * posture reads, and attached to operations-feed signal items as `dismiss_key`.
@@ -86,6 +106,7 @@ export function isWellFormedDismissKey(key: string): boolean {
 export function signalDismissKey(s: {
   type?: string | null;
   signal_type?: string | null;
+  severity?: string | null;
   agent_id?: string | null;
   action_id?: string | null;
   loop_id?: string | null;
@@ -101,7 +122,7 @@ export function signalDismissKey(s: {
   const rawDetectedAt = s.detected_at instanceof Date ? s.detected_at.toISOString() : s.detected_at;
   // Sampled-time types mute durably on (type, agent): their timestamp advances
   // on its own, so including it made the dismissal un-matchable forever after.
-  const detectedAt = SAMPLED_TIME_SIGNAL_TYPES.has(type) ? '' : rawDetectedAt;
+  const detectedAt = SAMPLED_TIME_SIGNAL_TYPES.has(type) ? spikeGapTime(s) : rawDetectedAt;
   // `mcp_degraded` is minted once per MCP SERVER, not per agent: the `agent_id`
   // on it is whichever decision row happened to observe that server first
   // (ORDER BY created_at DESC LIMIT 20). Keying on (type, agent) therefore did

@@ -265,15 +265,68 @@ describe.runIf(Boolean(DATABASE_URL))('ledger evidence (PostgreSQL)', () => {
       expect((await gaps(org)).map((s) => s.action_id).sort()).toEqual(ids.sort());
     });
 
-    it('muting the activity signal does not hide a gap, and the gap key is stable', async () => {
+    it('muting ordinary activity hides neither a gap nor the critical signal it raises', async () => {
       const { signalDismissKey } = await import('../../app/lib/signal-hash');
       const org = await newOrg();
       await seed(org, 101);
       await db`INSERT INTO signal_dismissals (org_id, dismiss_key) VALUES (${org}, 'autonomy_spike:coder::::')`;
       await seed(org, 1, { ...irreversible, decision: 'block' });
       const first = await signals(org);
-      expect(first.map((s) => s.type)).toEqual(['executed_despite_block']);
-      expect(signalDismissKey((await signals(org))[0])).toBe(signalDismissKey(first[0]));
+      expect(first.map((s) => [s.type, s.severity]).sort()).toEqual([['autonomy_spike', 'red'], ['executed_despite_block', 'red']]);
+
+      // The same gap stays dismissed while ordinary activity goes on. A new one comes back.
+      for (const s of first) await db`INSERT INTO signal_dismissals (org_id, dismiss_key) VALUES (${org}, ${signalDismissKey(s)})`;
+      await seed(org, 20, { timestamp_start: minutesAgo(1).toISOString() });
+      expect(await signals(org)).toEqual([]);
+      await seed(org, 1, { ...irreversible, decision: 'block', timestamp_start: minutesAgo(2).toISOString() });
+      expect((await signals(org)).map((s) => s.type).sort()).toEqual(['autonomy_spike', 'executed_despite_block']);
+    });
+
+    it('goes by the clock of the server, so a wrong client clock neither hides a gap nor keeps old activity alive', async () => {
+      const org = await newOrg();
+      const gap = { ...irreversible, decision: 'block' };
+      const day = 24 * 60;
+      const [early] = await seed(org, 1, { ...gap, timestamp_start: minutesAgo(40 * day).toISOString() });
+      const [late] = await seed(org, 1, { ...gap, timestamp_start: minutesAgo(-400 * day).toISOString() });
+      expect((await gaps(org)).map((s) => s.action_id).sort()).toEqual([early, late].sort());
+
+      // Recorded long ago with a date in the future: not the last hour, and not the last day.
+      const old = { timestamp_start: minutesAgo(-400 * day).toISOString(), created_at: minutesAgo(30 * day), outcome_at: minutesAgo(30 * day) };
+      const other = await newOrg();
+      await seed(other, 150, old);
+      await seed(other, 1, { ...gap, ...old });
+      expect(await signals(other)).toEqual([]);
+    });
+
+    it('a blocked action that reports a result is a gap even when its record has no status', async () => {
+      const org = await newOrg();
+      const [id] = await seed(org, 1, { ...irreversible, decision: 'block', status: null });
+      await seed(org, 100);
+      expect((await gaps(org)).map((s) => s.action_id)).toEqual([id]);
+      expect((await volume(org))[0]).toMatchObject({ severity: 'red', evidence: { gaps: 1, unknown: 0 } });
+    });
+
+    it('a result without a time on record still shows that it ran', async () => {
+      const org = await newOrg();
+      const ids = [
+        ...await seed(org, 1, { ...irreversible, decision: 'block', outcome_at: null }),
+        ...await seed(org, 1, { ...irreversible, decision: 'require_approval', outcome_at: null }),
+      ];
+      expect((await gaps(org)).map((s) => s.action_id).sort()).toEqual(ids.sort());
+    });
+
+    it('a request held days ago that runs today without an approval is reported', async () => {
+      const org = await newOrg();
+      const asked = minutesAgo(3 * 24 * 60);
+      const [id] = await seed(org, 1, { ...irreversible, decision: 'require_approval', timestamp_start: asked.toISOString(), created_at: asked });
+      await db`UPDATE guard_decisions SET created_at = ${asked.toISOString()} WHERE org_id = ${org}`;
+      expect((await gaps(org)).map((s) => s.action_id)).toEqual([id]);
+    });
+
+    it('lists more than ten, so dismissing the newest cannot hide the rest', async () => {
+      const org = await newOrg();
+      await seed(org, 25, { ...irreversible, decision: 'block' });
+      expect(await gaps(org)).toHaveLength(25);
     });
   });
 
@@ -290,7 +343,7 @@ describe.runIf(Boolean(DATABASE_URL))('ledger evidence (PostgreSQL)', () => {
         FROM generate_series(1, 19547) g`;
       const c = await calibration(org);
       for (const row of [c.overall, c.agents[0]]) expect(row).toMatchObject({ n: 53, stated_avg: 70, verdict: 'insufficient' });
-      expect(c.overall).toMatchObject({ completion_rate: 100, verdict_reason: 'low_coverage' });
+      expect(c.overall).toMatchObject({ observed_rate: 100, verdict_reason: 'low_coverage' });
       expect(c.coverage).toMatchObject({ closed: 19547, stated: 53, pct: 0.27, ambiguous: 19494 });
     });
 
@@ -336,7 +389,7 @@ describe.runIf(Boolean(DATABASE_URL))('ledger evidence (PostgreSQL)', () => {
       await db`UPDATE guard_decisions SET context = ${JSON.stringify({ _execution_authorization: { kind: 'operator', id: 'act_x' } })}
         WHERE org_id = ${org} AND id IN (SELECT guard_decision_id FROM action_records WHERE org_id = ${org} AND approved_by IS NULL)`;
       expect((await calibration(org)).overall).toMatchObject({
-        n: 20, completion_rate: 100, observed_rate: 0, gap: 95, verdict: 'overconfident',
+        n: 20, observed_rate: 100, gap: -5, unattended_rate: 0, unattended_gap: 95, verdict: 'overconfident',
       });
     });
 
@@ -356,7 +409,7 @@ describe.runIf(Boolean(DATABASE_URL))('ledger evidence (PostgreSQL)', () => {
       await seed(org, 5, { ...stated(90), created_at: minutesAgo(31 * 24 * 60) });
       const c = await calibration(org);
       expect(c.coverage).toMatchObject({ closed: 5, stated: 5, unknown: 4, not_run: 2 });
-      expect(c.overall).toMatchObject({ n: 5, completed: 3, completion_rate: 60 });
+      expect(c.overall).toMatchObject({ n: 5, completed: 3, observed_rate: 60 });
     });
 
     it('a completed action is not proof of its goal: only an independent check is', async () => {
@@ -384,7 +437,7 @@ describe.runIf(Boolean(DATABASE_URL))('ledger evidence (PostgreSQL)', () => {
       const c = await calibration(org);
       expect(c.verified).toMatchObject({ n: 2, succeeded: 1, success_rate: 50, stated_avg: 80 });
       // Every one of them "completed". The two numbers stay apart.
-      expect(c.overall).toMatchObject({ n: 14, completion_rate: 100 });
+      expect(c.overall).toMatchObject({ n: 14, observed_rate: 100 });
     });
 
     it('gives a verdict when most actions stated one and the sample supports it', async () => {

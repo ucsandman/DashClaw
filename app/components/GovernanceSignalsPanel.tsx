@@ -9,7 +9,7 @@ import { EmptyState } from './ui/EmptyState';
 import { ListSkeleton } from './ui/Skeleton';
 import { useAgentFilter } from '../lib/AgentFilterContext';
 import { filterSignalsBySeverity } from '../lib/security-filter';
-import { SAMPLED_TIME_SIGNAL_TYPES, signalDismissKey } from '../lib/signal-hash';
+import { SAMPLED_TIME_SIGNAL_TYPES, signalDismissKey, spikeGapTime } from '../lib/signal-hash';
 import { usePoll } from '../lib/usePoll';
 
 type Severity = 'red' | 'amber' | 'info';
@@ -210,8 +210,8 @@ export default function GovernanceSignalsPanel({ initialSeverity, onShowAgent }:
   // Dismissal means two different things depending on the signal type, and the
   // operator should not have to guess which. Sampled-time types (rolling-window
   // aggregates) mute durably; everything else suppresses one occurrence.
-  const dismissTitle = (type: string) =>
-    SAMPLED_TIME_SIGNAL_TYPES.has(type)
+  const dismissTitle = (rows: Signal[]) =>
+    rows.some((s) => SAMPLED_TIME_SIGNAL_TYPES.has(s.type) && !spikeGapTime(s))
       ? 'Mute this condition. It stays hidden until you restore it from the Muted list.'
       : 'Dismiss this occurrence. A genuinely new occurrence will re-fire.';
 
@@ -327,7 +327,7 @@ export default function GovernanceSignalsPanel({ initialSeverity, onShowAgent }:
                           type="button"
                           onClick={() => dismissMany(g.signals)}
                           aria-label={`Dismiss all ${typeLabel(g.type)} signals`}
-                          title={dismissTitle(g.type)}
+                          title={dismissTitle(g.signals)}
                           className="shrink-0 rounded-md px-2 py-1 text-[11px] font-medium text-tertiary transition-colors hover:bg-white/5 hover:text-white"
                         >
                           Dismiss {g.signals.length > 1 ? `all ${g.signals.length}` : ''}
@@ -394,7 +394,7 @@ export default function GovernanceSignalsPanel({ initialSeverity, onShowAgent }:
                                 <button
                                   type="button"
                                   onClick={() => dismissSignal(s)}
-                                  title={dismissTitle(s.type)}
+                                  title={dismissTitle([s])}
                                   aria-label="Dismiss signal"
                                   className="rounded-md p-1 text-tertiary transition-colors hover:bg-white/5 hover:text-white"
                                 >

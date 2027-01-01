@@ -362,6 +362,7 @@ describe('baseline strip event mapping (spec §5.4)', () => {
     expect(baselineKindForEvent('action.created', { status: 'completed' })).toBe('info');
     expect(baselineKindForEvent('guard.decision.created', { decision: 'block' })).toBe('brand');
     expect(baselineKindForEvent('signal.detected', {})).toBe('warning');
+    expect(baselineKindForEvent('signal.detected', { severity: 'info' })).toBe('info');
     expect(baselineKindForEvent('decision.created', {})).toBe('info');
     expect(baselineKindForEvent('heartbeat', null)).toBeNull();
   });
