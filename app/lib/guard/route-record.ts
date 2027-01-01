@@ -13,6 +13,7 @@ import { buildContainmentRef, isContainableAct } from './containment';
 import { getAssumptionAlerts } from '../assumption-notify';
 import { DURABLE_APPROVAL_PROTOCOL } from './durable-approval';
 import { isUnboundMaskedAct } from '../act-fingerprint';
+import { findRequestForAsk } from './ask-key';
 import { isLivenessProbeBlock } from './liveness-probe';
 
 export type GuardSql = ReturnType<typeof getSql>;
@@ -132,8 +133,15 @@ export async function recordRunningAction(
 
   // Idempotency short-circuit, mirroring POST /api/actions: a retried call
   // returns the existing row instead of inserting a duplicate.
-  if (reads.existing) {
-    return recordedRow(reads.existing);
+  let existing = reads.existing;
+  if (existing?.execution_claimed_at && opts.reuseOpenRequest) {
+    const ask = await findRequestForAsk(String(data.idempotency_key),
+      (key) => getActionIdByIdempotencyKey(sql, orgId, key) as Promise<Record<string, unknown> | null>);
+    existing = ask.existing;
+    data = { ...data, idempotency_key: ask.key };
+  }
+  if (existing) {
+    return recordedRow(existing);
   }
 
   // Same redaction POST /api/actions applies before persisting.

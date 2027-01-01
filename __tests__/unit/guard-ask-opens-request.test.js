@@ -117,6 +117,30 @@ describe('/api/guard: an approval ask opens a request a human can answer', () =>
     });
   });
 
+  it('opens a new request when the run of the earlier one was claimed', async () => {
+    mockEvaluateGuard.mockImplementation(async () => ({ ...NEEDS_APPROVAL }));
+    const earlier = { action_id: 'act_used', execution_protocol: null, execution_claimed_at: '2027-01-01T00:00:00Z' };
+    mockGetActionByKey.mockImplementation(async (_sql, _org, key) => (key === 'ask-key' ? earlier : null));
+
+    const body = await (await post({ ...ASK, idempotency_key: 'ask-key' })).json();
+
+    expect(body.recorded).toBe(true);
+    expect(body.action_id).not.toBe('act_used');
+    const created = mockCreateActionRecord.mock.calls[0][1];
+    expect(created).toMatchObject({ actionStatus: 'pending_approval' });
+    expect(created.data.idempotency_key).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('returns the earlier request while its run is open', async () => {
+    mockEvaluateGuard.mockImplementation(async () => ({ ...NEEDS_APPROVAL }));
+    mockGetActionByKey.mockResolvedValue({ action_id: 'act_open', execution_protocol: null, execution_claimed_at: null });
+
+    const body = await (await post({ ...ASK, idempotency_key: 'ask-key' })).json();
+
+    expect(body.action_id).toBe('act_open');
+    expect(mockCreateActionRecord).not.toHaveBeenCalled();
+  });
+
   it('prompts the operator for the request it opened', async () => {
     mockEvaluateGuard.mockImplementation(async () => ({ ...NEEDS_APPROVAL }));
 

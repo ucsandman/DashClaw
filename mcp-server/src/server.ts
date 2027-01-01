@@ -96,13 +96,13 @@ export function registerGovernance(server: McpServer, client: DashClawClient): v
         description: toolDef.description,
         inputSchema: jsonSchemaToZodShape(toolDef.inputSchema),
       },
-      async (args: any) => {
+      async (args: any, extra?: { signal?: AbortSignal }) => {
         // The MCP SDK does NOT wrap handler exceptions; an unhandled throw
         // propagates to the entry's unhandledRejection handler and tears down
         // the entire stdio server. Catch here and surface as an MCP error
         // result so the client can recover.
         try {
-          const text = await handler(args ?? {});
+          const text = await handler(args ?? {}, { signal: extra?.signal });
           return {
             content: [{ type: "text" as const, text }],
           };

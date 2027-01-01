@@ -361,7 +361,7 @@ export async function getActionIdByIdempotencyKey(
 ): Promise<{ action_id: string | null; id: number | null } | null> {
   if (!idempotencyKey) return null;
   const rows = await sql`
-    SELECT action_id, id, approval_expires_at, execution_protocol FROM action_records
+    SELECT action_id, id, approval_expires_at, execution_protocol, execution_claimed_at FROM action_records
     WHERE org_id = ${orgId} AND idempotency_key = ${idempotencyKey}
     LIMIT 1
   `;

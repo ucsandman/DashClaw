@@ -170,7 +170,7 @@ export async function POST(request: Request) {
           return jsonrpc(id, { content: [{ type: 'text', text: localOnly.answer }], isError: true });
         }
         try {
-          const text = await handler(args || {});
+          const text = await handler(args || {}, { signal: request.signal });
           return jsonrpc(id, {
             content: [{ type: 'text', text }],
           });
