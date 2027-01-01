@@ -1,0 +1,37 @@
+{
+  "routes": {
+    "total": 141,
+    "stable": 43,
+    "beta": 18,
+    "experimental": 80
+  },
+  "sdk": {
+    "node": 42,
+    "python": 62
+  },
+  "mcp": {
+    "tools": 17,
+    "resources": 3,
+    "toolNames": [
+      "dashclaw_assumption_record",
+      "dashclaw_capabilities_list",
+      "dashclaw_decisions_recent",
+      "dashclaw_guard",
+      "dashclaw_invoke",
+      "dashclaw_pair",
+      "dashclaw_plan_status",
+      "dashclaw_plan_submit",
+      "dashclaw_policies_list",
+      "dashclaw_record",
+      "dashclaw_session_end",
+      "dashclaw_session_retro",
+      "dashclaw_session_start",
+      "dashclaw_task_create",
+      "dashclaw_task_event",
+      "dashclaw_task_update",
+      "dashclaw_wait_for_approval"
+    ]
+  },
+  "policyTypes": 22,
+  "shields": 10
+}

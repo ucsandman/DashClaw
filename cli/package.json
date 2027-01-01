@@ -1,6 +1,6 @@
 {
   "name": "@dashclaw/cli",
-  "version": "0.0.0-dev",
+  "version": "0.15.1",
   "description": "Install DashClaw runtime integrations, manage approvals, and diagnose your instance.",
   "type": "module",
   "keywords": [
