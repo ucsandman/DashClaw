@@ -424,6 +424,8 @@ function validateActField(act, addError) {
         if (act.script.content_excerpt !== undefined && (typeof act.script.content_excerpt !== 'string' || act.script.content_excerpt.length > 6144)) addError('act.script.content_excerpt must be a string of at most 6144 chars');
       }
     }
+    if (act.package_script !== undefined && (typeof act.package_script !== 'string' || act.package_script.length > 2048)) addError('act.package_script must be a string of at most 2048 chars');
+    if (act.database_host !== undefined && !['remote', 'local'].includes(act.database_host)) addError('act.database_host must be "remote" or "local"');
   } else if (act.kind === 'http') {
     if (!isPlainObject(act.request)) { addError('act.request must be an object for kind "http"'); return; }
     if (typeof act.request.method !== 'string' || !ACT_HTTP_METHODS.includes(act.request.method.toUpperCase())) addError('act.request.method must be a valid HTTP method');

@@ -32,8 +32,8 @@ describe('catastrophe-only pack', () => {
     expect(PACK_PREVIEWS['catastrophe-only'].name).toBe('Catastrophe Only');
   });
 
-  it('declares exactly six policies', () => {
-    expect(pack.policies).toHaveLength(6);
+  it('declares exactly seven policies', () => {
+    expect(pack.policies).toHaveLength(7);
   });
 
   // Real money is on the Short List (2026-09-04): keyed on the classifier's

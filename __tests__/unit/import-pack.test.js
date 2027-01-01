@@ -96,8 +96,8 @@ describe('import-pack — Short List admission', () => {
   it('the real catastrophe-only pack installs entirely on the Short List', async () => {
     const policies = await loadPackPolicies('catastrophe-only');
     const result = await importPolicies(vi.fn(), 'org_1', policies);
-    expect(result.imported).toHaveLength(6);
-    expect(result.short_listed).toBe(6);
+    expect(result.imported).toHaveLength(7);
+    expect(result.short_listed).toBe(7);
     expect(result.watched).toBe(0);
   });
 

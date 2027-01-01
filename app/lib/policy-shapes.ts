@@ -504,6 +504,8 @@ export const NEVER_PRECEDENTED: ReadonlySet<string> = new Set([
   'spend',
   // `psql -c '\\! …'` runs any program.
   'shell_escape',
+  // A database, a server setup or a mailbox, gone in one command.
+  'db_destroy', 'infra_destroy', 'bulk_delete',
 ]);
 
 /** Precedent grant lifetime. Deliberately shorter than GRANT_DEFAULT_TTL_DAYS:
