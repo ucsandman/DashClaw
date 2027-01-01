@@ -12,6 +12,7 @@ import { readSettingValue, unreadableSettingMessage } from './setting-value';
 import { estimateCost } from './billing';
 import { getModelPricing } from './repositories/settings.repository';
 import {
+  getModelReasoningEffort,
   getProviderApiStyle,
   getProviderBaseUrl,
   getProviderCredentialKey,
@@ -130,13 +131,20 @@ type ProviderHandler = (
   options: CompletionOptions
 ) => Promise<HandlerResult>;
 
+/** What OpenAI's own API needs that the compatible providers may not accept. */
+interface OpenAIRequestShape {
+  tokenParam: 'max_tokens' | 'max_completion_tokens';
+  reasoningEffort?: 'none';
+}
+
 async function openaiStyleCall(
   baseUrl: string | null,
   label: string,
   apiKey: string,
   model: string,
   messages: ChatMessage[],
-  options: CompletionOptions
+  options: CompletionOptions,
+  shape: OpenAIRequestShape = { tokenParam: 'max_tokens' }
 ): Promise<HandlerResult> {
   const res = await providerFetch(baseUrl, {
     method: 'POST',
@@ -147,8 +155,9 @@ async function openaiStyleCall(
     body: JSON.stringify({
       model,
       messages,
-      max_tokens: options.max_tokens ?? 1024,
+      [shape.tokenParam]: options.max_tokens ?? 1024,
       temperature: options.temperature ?? 0.7,
+      ...(shape.reasoningEffort ? { reasoning_effort: shape.reasoningEffort } : {}),
     }),
   });
   if (!res.ok) {
@@ -219,7 +228,12 @@ async function anthropicStyleCall(
 }
 
 const API_STYLE_HANDLERS: Record<string, ProviderHandler> = {
-  openai_chat_completions: openaiStyleCall,
+  // OpenAI itself: its current models refuse the older max_tokens name.
+  openai_chat_completions: (baseUrl, label, apiKey, model, messages, options) =>
+    openaiStyleCall(baseUrl, label, apiKey, model, messages, options, {
+      tokenParam: 'max_completion_tokens',
+      reasoningEffort: getModelReasoningEffort('openai', model),
+    }),
   openai_compatible_chat: openaiStyleCall,
   anthropic_messages: anthropicStyleCall,
 };

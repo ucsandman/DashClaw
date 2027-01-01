@@ -13,7 +13,7 @@ const DEFAULT_THRESHOLD = 60;
 const DEFAULT_STRATEGY_CONFIG: StrategyConfig = {
   primary: {
     provider: 'openai',
-    model: getDefaultProviderModel('openai', 'predictive_risk') || 'gpt-4.1-mini',
+    model: getDefaultProviderModel('openai', 'predictive_risk') || 'gpt-6-luna',
   },
   fallback: [
     {
