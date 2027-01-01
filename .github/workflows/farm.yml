@@ -33,6 +33,11 @@ on:
         type: choice
         options: [prebuilt, source]
         default: prebuilt
+  # A release just got its server bundle: walk what npm and GitHub serve now.
+  # Only the `published` job runs then.
+  workflow_run:
+    workflows: [prebuilt-server]
+    types: [completed]
 
 permissions:
   contents: read
@@ -49,6 +54,7 @@ env:
 jobs:
   pack:
     name: Pack the CLI and build the bundle
+    if: ${{ github.event_name != 'workflow_run' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -168,6 +174,36 @@ jobs:
             farm-out/logs/**
           retention-days: 14
           if-no-files-found: warn
+
+  # What a stranger gets today: the CLI from npm and the app from the GitHub
+  # release, over the runner's own connection. Every other job installs the
+  # files packed above from a registry on the machine, so this is the only one
+  # that asks the real servers. Red after a fix means the fix is not released.
+  published:
+    name: Published packages on ${{ matrix.os }}${{ matrix.cells && ' (empty container)' || '' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 22
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, cells: 'lx-n22s-root-nodocker-bare-claude' }
+          - { os: ubuntu-latest, shell: default }
+          - { os: macos-latest, shell: default }
+          - { os: windows-latest, shell: powershell }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/farm
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Walk the README command
+        run: node scripts/farm/run.mjs --source published --retry-infra 0 --timeout-s 1140 --out farm-out ${{ matrix.cells && format('--cells {0}', matrix.cells) || format('--host --path bare-claude --shell {0} --id-prefix gh-published-{1}', matrix.shell, matrix.os) }}
 
   # Systems no runner has. Alpine is the one that needs its own Postgres, from
   # its own package mirror.
