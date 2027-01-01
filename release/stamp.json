@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "commit": "4d3d6f4f28af9993bf147d7b43a8df77391d9ab3",
+  "versions": {
+    "platform": "5.50.0",
+    "sdk": "5.47.0",
+    "cli": "0.15.0",
+    "mcp": "3.3.0",
+    "plugin": "3.10.0",
+    "openclaw": "1.8.0",
+    "demo": "1.4.0"
+  },
+  "bundles": {
+    "public/downloads/dashclaw-governance.zip": {
+      "sha256": "80678d00e9e280744d7be0068db1aa44c4f97c450259ee86c0fcc577f8068596",
+      "files": 2,
+      "bytes": 23799
+    },
+    "public/downloads/dashclaw-governance-plugin.zip": {
+      "sha256": "92e72a389d625c6815b3d30ff94c5ac2926c558a97e7d3f4e14986389cdf4508",
+      "files": 43,
+      "bytes": 723259
+    },
+    "public/downloads/dashclaw-claude-code-hooks.zip": {
+      "sha256": "12ae2fc7ee06ad90cbe28fb69e3f5f9f6abecf87abbfb8fc1b4e773f97db410b",
+      "files": 87,
+      "bytes": 1526838
+    }
+  }
+}

@@ -1,6 +1,6 @@
 {
   "name": "dashclaw",
-  "version": "0.0.0-dev",
+  "version": "3.10.0",
   "description": "DashClaw tool governance hooks, remote approvals, execution evidence, and setup guidance for Codex.",
   "author": {
     "name": "DashClaw",
