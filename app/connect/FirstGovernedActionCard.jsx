@@ -159,9 +159,9 @@ export default function FirstGovernedActionCard({ approveUrl = null }) {
           type="button"
           onClick={onSendHeld}
           disabled={state.status === 'sending'}
-          className="inline-flex items-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-bold text-surface-primary transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60"
+          className="inline-flex items-center gap-2 rounded-lg bg-brand px-4 py-2 text-left text-sm font-bold text-surface-primary transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60"
         >
-          <ShieldCheck size={14} aria-hidden="true" />
+          <ShieldCheck size={14} className="shrink-0" aria-hidden="true" />
           {state.status === 'sending' ? 'Sending…' : 'Hold a force push (nothing is pushed)'}
         </button>
         <button

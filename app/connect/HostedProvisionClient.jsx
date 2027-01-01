@@ -258,7 +258,7 @@ export default function HostedProvisionClient({ turnstileSiteKey }) {
                 className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-sm font-bold text-surface-primary transition-colors hover:bg-brand-hover"
               >
                 See a command get stopped
-                <ArrowRight size={14} aria-hidden="true" />
+                <ArrowRight size={14} className="shrink-0" aria-hidden="true" />
               </a>
               <a
                 href="/approvals"

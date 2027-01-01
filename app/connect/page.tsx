@@ -231,7 +231,7 @@ function FullConnectGuide({ showBreadcrumb = true, instanceUrl = null }: FullCon
                   <p className="text-sm text-text-secondary leading-relaxed">
                     <span className="font-semibold text-text-primary">You need a DashClaw server first.</span>{' '}
                     {trialConfigured ? 'Start a free trial, or run ' : 'Run '}
-                    <code className="font-mono text-text-primary">npx dashclaw up</code> on your computer.
+                    <code className="font-mono text-text-primary whitespace-nowrap">npx dashclaw up</code> on your computer.
                   </p>
                 </div>
                 <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">

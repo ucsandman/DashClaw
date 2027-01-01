@@ -32,7 +32,7 @@ export default function SelfHostPage() {
           </div>
 
           <div className="flex items-start gap-3 mb-3">
-            <div className="w-10 h-10 rounded-lg bg-brand-subtle flex items-center justify-center">
+            <div className="w-10 h-10 shrink-0 rounded-lg bg-brand-subtle flex items-center justify-center">
               <Terminal size={20} className="text-brand" />
             </div>
             <div>
@@ -72,7 +72,7 @@ export default function SelfHostPage() {
       <section id="cloud" className="pb-8 px-6 border-t border-border scroll-mt-20">
         <div className="max-w-5xl mx-auto pt-12">
           <h2 className="flex items-center gap-2.5 text-2xl font-bold tracking-tight text-text-primary">
-            <Cloud size={20} className="text-text-secondary" aria-hidden="true" />
+            <Cloud size={20} className="shrink-0 text-text-secondary" aria-hidden="true" />
             Put it online, so your phone can reach it
           </h2>
           <p className="mt-2 text-text-secondary max-w-2xl leading-relaxed">
