@@ -31,7 +31,7 @@ describe("dashclaw_wait_for_approval claims the run", () => {
     const out = await Promise.all([s.wait(), s.wait(), s.wait(), s.wait()]);
     expect(out.filter((r) => r.approved)).toHaveLength(1);
     for (const r of out.filter((x) => !x.approved)) expect(r).toMatchObject({ already_used: true, denied: false, denial_reason: null });
-    expect(s.patch.mock.calls[0]).toMatchObject(["/api/actions/act_1", { claim_approval: true, attempt_id: expect.stringMatching(/^[0-9a-f-]{36}$/) }]);
+    expect(s.patch.mock.calls[0]!.slice(0, 2)).toEqual(["/api/actions/act_1", { claim_approval: true, attempt_id: expect.stringMatching(/^[0-9a-f-]{36}$/) }]);
   });
 
   it("tells the winner to act once and report the end", async () => {
@@ -43,13 +43,26 @@ describe("dashclaw_wait_for_approval claims the run", () => {
   it.each([
     { status: "completed", outcome_status: "completed" },
     { status: "failed", outcome_status: "failed" },
-    { status: "unknown", outcome_status: "lost_confirmation" },
+    { status: "unknown", outcome_status: "lost_confirmation", execution_claimed_at: "2027-01-01T00:00:00Z" },
     { execution_claimed_at: "2027-01-01T00:00:00Z" },
     { execution_protocol: 1, approval_grant_used_at: "2027-01-01T00:00:00Z" },
   ])("gives no second yes once the run is over: %j", async (used) => {
     const s = server({ ...APPROVED, ...used });
     expect(await s.wait()).toMatchObject({ approved: false, already_used: true, denied: false });
     expect(s.patch).not.toHaveBeenCalled();
+  });
+
+  it("says that an approval nobody picked up ran out", async () => {
+    const out = await server({ ...APPROVED, status: "unknown", outcome_status: "lost_confirmation" }).wait();
+    expect(out).toMatchObject({ approved: false, expired: true, denied: false, denial_reason: null });
+    expect("already_used" in out).toBe(false);
+    expect(out.next).toMatch(/call dashclaw_guard again/);
+  });
+
+  it("does not repeat a claim that the connection may not make", async () => {
+    const s = server({ ...APPROVED }, { onClaim: () => ({ error: "insufficient scope", _status: 403 }) });
+    expect((await s.wait()).next).toMatch(/write access/);
+    expect(s.patch).toHaveBeenCalledTimes(1);
   });
 
   it("keeps its yes when the claim was stored and the reply was lost", async () => {
@@ -87,6 +100,8 @@ describe("dashclaw_wait_for_approval claims the run", () => {
     expect((await older.wait()).approved).toBe(true);
     expect(own.patch).not.toHaveBeenCalled();
     expect(older.patch).not.toHaveBeenCalled();
+    Object.assign(older.row, { status: "completed", outcome_status: "completed" });
+    expect((await older.wait()).next).toMatch(/declared_goal that says it is a repeat/);
   });
 
   it("does not use the approval for a call that was cancelled", async () => {

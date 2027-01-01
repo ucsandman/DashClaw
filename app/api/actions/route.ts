@@ -352,7 +352,8 @@ export async function POST(request: Request) {
       ? await getActionByIdempotencyKey(sql, orgId, data.idempotency_key)
       : null;
     if (existingIdem?.execution_claimed_at && data.status === 'pending_approval') {
-      const ask = await findRequestForAsk(String(data.idempotency_key), (key) => getActionByIdempotencyKey(sql, orgId, key));
+      const ask = await findRequestForAsk(String(data.idempotency_key), existingIdem,
+        (key) => getActionByIdempotencyKey(sql, orgId, key), (row) => !row.execution_claimed_at);
       existingIdem = ask.existing;
       data.idempotency_key = ask.key;
     }

@@ -117,9 +117,14 @@ describe('/api/guard: an approval ask opens a request a human can answer', () =>
     });
   });
 
-  it('opens a new request when the run of the earlier one was claimed', async () => {
+  it.each([
+    ['its run was claimed', { execution_claimed_at: '2027-01-01T00:00:00Z' }],
+    ['it was approved and closed', { approved_by: 'usr_1', status: 'completed', outcome_status: 'completed' }],
+    ['another principal asked', { created_by: 'key_other', status: 'pending_approval' }],
+    ['it was approved for another act', { approved_by: 'usr_1', status: 'running', act_content_hash: 'sha256:other' }],
+  ])('opens a new request when the earlier one cannot answer: %s', async (_why, row) => {
     mockEvaluateGuard.mockImplementation(async () => ({ ...NEEDS_APPROVAL }));
-    const earlier = { action_id: 'act_used', execution_protocol: null, execution_claimed_at: '2027-01-01T00:00:00Z' };
+    const earlier = { action_id: 'act_used', execution_protocol: null, ...row };
     mockGetActionByKey.mockImplementation(async (_sql, _org, key) => (key === 'ask-key' ? earlier : null));
 
     const body = await (await post({ ...ASK, idempotency_key: 'ask-key' })).json();

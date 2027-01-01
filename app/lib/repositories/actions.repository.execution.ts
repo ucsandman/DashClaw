@@ -210,7 +210,8 @@ export type RecordedApprovalRefusal = 'not_found' | 'claimed_by_the_call' | 'not
  * Claim the one run of an approved request whose client does not claim its own
  * execution (execution_protocol NULL: dashclaw_guard or dashclaw_record over
  * MCP, then dashclaw_wait_for_approval). One UPDATE, so one caller gets it.
- * A row with a protocol is claimed by the call itself, never here. As with
+ * A row with a protocol is claimed by the call itself, never here. A legacy row
+ * that names no creator stays open to any caller in the org. As with
  * every claim, a repeated attempt ID does not grant the run again: after a lost
  * response the caller reads the row and compares execution_attempt_id.
  */
@@ -220,7 +221,7 @@ export async function claimRecordedApproval(sql: SqlTag, input: {
   const claimed = await sql.query(
     `UPDATE action_records
      SET execution_claimed_at = clock_timestamp(), execution_attempt_id = $4, approval_grant_used_at = clock_timestamp()
-     WHERE org_id = $1 AND action_id = $2 AND created_by IS NOT DISTINCT FROM NULLIF($3, '')
+     WHERE org_id = $1 AND action_id = $2 AND (created_by IS NULL OR created_by = $3)
        AND execution_protocol IS NULL
        AND status = 'running' AND outcome_status = 'pending'
        AND NULLIF(approved_by, '') IS NOT NULL
@@ -231,7 +232,7 @@ export async function claimRecordedApproval(sql: SqlTag, input: {
   if (claimed[0]) return { claimedAt: claimed[0].execution_claimed_at, refusal: null };
   const rows = await sql.query(
     `SELECT (execution_protocol IS NOT NULL) AS has_protocol, (NULLIF(approved_by, '') IS NOT NULL) AS approved,
-            (created_by IS NOT DISTINCT FROM NULLIF($3, '')) AS same_principal
+            (created_by IS NULL OR created_by = $3) AS same_principal
      FROM action_records WHERE org_id = $1 AND action_id = $2`,
     [input.orgId, input.actionId, input.principalId],
   );

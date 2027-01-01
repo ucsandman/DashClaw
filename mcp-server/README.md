@@ -116,8 +116,9 @@ claim is confirmed. Every other call that waits on the same request gets
 `approved: false` with `already_used: true`. If the server cannot confirm the
 claim, the answer is `approved: false` with `status_confirmed: false`. Close the
 record with `dashclaw_record` and the same `action_id` when the work is over.
-Against a server that does not offer this claim, the tool reports the recorded
-approval as before. A request held by `dashclaw_invoke`, a hook or a governed
+An approval that nobody picks up within a day runs out (`expired: true`).
+Against an older server, which does not offer this claim, the tool says yes as
+long as the record is open and not once it is closed. A request held by `dashclaw_invoke`, a hook or a governed
 SDK call is only read here: that call claims its own run.
 
 `dashclaw_invoke` is the bounded effect seam. DashClaw holds the registered

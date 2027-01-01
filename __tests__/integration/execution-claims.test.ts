@@ -583,6 +583,16 @@ describe.runIf(SHOULD_RUN)('execution claims against PostgreSQL', () => {
     expect((await take(own)).refusal).toBe('claimed_by_the_call');
     expect(await claim(own)).not.toBeNull();
     expect((await take({ ...asked, actionId: 'act_missing' })).refusal).toBe('not_found');
+
+    // A legacy row names no creator. An imported one arrives with its approval used.
+    const legacy = await recordAction('legacy', { executionProtocol: null });
+    await approve(legacy);
+    await scopedDb!`UPDATE action_records SET created_by = NULL WHERE action_id = ${legacy.actionId}`;
+    expect((await take(legacy)).refusal).toBeNull();
+    const imported = await recordAction('imported', { executionProtocol: null });
+    await approve(imported);
+    await scopedDb!`UPDATE action_records SET approval_grant_used_at = NOW() WHERE action_id = ${imported.actionId}`;
+    expect((await take(imported)).refusal).toBe('already_used');
   });
 
   it('rejects a fresh containment requirement for a direct action and accepts the original containment target', async () => {

@@ -59,8 +59,8 @@ Step 4: Handle the result. The response shape is { approved, denied, expired?, a
                         The request stays open for 7 days: wait on the same
                         action_id again later, or stop with an explicit log.
   - denied == true → operator denied. Read denial_reason, then stop.
-  - expired == true → nobody answered for 7 days. The request can no longer
-                       be approved. Ask again if the action is still wanted.
+  - expired == true → nobody answered for 7 days, or the approval was not
+                       picked up within a day. The request is over. Ask again if the action is still wanted.
   - approved == false otherwise → action moved to a non-completed terminal
                                    state. Read denial_reason and action.status, then stop.
 

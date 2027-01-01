@@ -90,7 +90,8 @@ that made the request, while the record is approved, `running` and has a
 the caller reads the record and compares `execution_attempt_id` with its own.
 `dashclaw_wait_for_approval` does all of this. The agent reports the end itself,
 so the outcome sweep gives such a record a day after the claim. The same ask made
-again after the claim opens a new request.
+again after the claim opens a new request. An approval that nobody claims is
+closed by the sweep after a day. An imported approval counts as used.
 
 ## Outcome API
 

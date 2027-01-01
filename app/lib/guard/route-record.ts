@@ -4,7 +4,7 @@ import { getSql } from '../db';
 import { redactAny } from '../security';
 import { createActionRecord, createBlockedActionRecord, getActionIdByIdempotencyKey } from '../repositories/actions.repository';
 import { findOpenApprovalRequest } from '../repositories/actions.repository.approvals';
-import { computeActContentHash } from '../act-content-hash';
+import { computeActContentHash, isApprovalForAnotherAct } from '../act-content-hash';
 import { incrementTrialActionCount } from '../repositories/hosted-workspace.repository';
 import { fireActionAlert } from '../actionAlerts';
 import { fireApprovalSurfaces } from '../approvalSurfaces';
@@ -13,7 +13,7 @@ import { buildContainmentRef, isContainableAct } from './containment';
 import { getAssumptionAlerts } from '../assumption-notify';
 import { DURABLE_APPROVAL_PROTOCOL } from './durable-approval';
 import { isUnboundMaskedAct } from '../act-fingerprint';
-import { findRequestForAsk } from './ask-key';
+import { approvedRunIsOver, findRequestForAsk } from './ask-key';
 import { isLivenessProbeBlock } from './liveness-probe';
 
 export type GuardSql = ReturnType<typeof getSql>;
@@ -134,9 +134,12 @@ export async function recordRunningAction(
   // Idempotency short-circuit, mirroring POST /api/actions: a retried call
   // returns the existing row instead of inserting a duplicate.
   let existing = reads.existing;
-  if (existing?.execution_claimed_at && opts.reuseOpenRequest) {
-    const ask = await findRequestForAsk(String(data.idempotency_key),
-      (key) => getActionIdByIdempotencyKey(sql, orgId, key) as Promise<Record<string, unknown> | null>);
+  if (existing && opts.reuseOpenRequest) {
+    // Only the caller that asked can use the answer, and only for the same act.
+    const ask = await findRequestForAsk(String(data.idempotency_key), existing,
+      (key) => getActionIdByIdempotencyKey(sql, orgId, key) as Promise<Record<string, unknown> | null>,
+      (row) => (row.created_by == null || row.created_by === createdBy)
+        && !isApprovalForAnotherAct(row, data.act) && !approvedRunIsOver(row));
     existing = ask.existing;
     data = { ...data, idempotency_key: ask.key };
   }

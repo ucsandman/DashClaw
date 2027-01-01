@@ -165,8 +165,9 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
       'has answered yet: the request stays open for 7 days, so call this again later with the ' +
       'same action_id instead of asking again. Do not act until it is approved. An approval is ' +
       'good for one run, and approved: true gives that run to this call: act once, then report ' +
-      'the end with dashclaw_record and the same action_id. A reply with already_used: true means ' +
-      'the run was already given out, so do not act on it.',
+      'the end with dashclaw_record and the same action_id. So wait only on a request whose action ' +
+      'you will run yourself, and come back within a day of the approval. A reply with ' +
+      'already_used: true means the run was already given out, so do not act on it.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -512,12 +513,28 @@ function approvalUsed(action: any): boolean {
     || (action.outcome_status != null && action.outcome_status !== 'pending');
 }
 
-const ALREADY_USED = {
-  already_used: true,
-  next: 'This request was approved, but its one run was already given out or is over. Do not act on it. '
-    + 'If that answer went to you and was lost, check whether the action happened. '
-    + 'To run the same thing again, call dashclaw_guard again and wait for the new request.',
-};
+/** The reply for an approved request that has no run left. `current` is the record as the server last sent it. */
+function noRunLeft(current: any): ApprovalUse {
+  const { action } = current;
+  // An older server never stores who took the run, and it gives the same ask
+  // the same request for up to an hour.
+  const older = action.execution_protocol == null && current.approval_claim_required !== true;
+  if (!older && action.outcome_status === 'lost_confirmation' && !action.execution_claimed_at && !action.approval_grant_used_at) {
+    return {
+      approved: false,
+      expired: true,
+      next: 'This request was approved, but nobody picked the approval up within a day, so it ran out. '
+        + 'If the action is still wanted, call dashclaw_guard again and wait for the new request.',
+    };
+  }
+  return {
+    approved: false,
+    already_used: true,
+    next: 'This request was approved, but its one run was already given out or is over. Do not act on it. '
+      + 'If that answer went to you and was lost, check whether the action happened. '
+      + `To run the same thing again, call dashclaw_guard again${older ? ' with a declared_goal that says it is a repeat,' : ''} and wait for the new request.`,
+  };
+}
 
 type ApprovalUse = { approved: boolean } & Record<string, unknown>;
 
@@ -536,7 +553,7 @@ async function useApproval(
   client: DashClawClient, actionId: string, first: any, retryMs: number, signal?: AbortSignal,
 ): Promise<ApprovalUse> {
   const path = `/api/actions/${encodeURIComponent(actionId)}`;
-  if (approvalUsed(first.action)) return { approved: false, ...ALREADY_USED };
+  if (approvalUsed(first.action)) return noRunLeft(first);
   if (first.approval_claim_required !== true) {
     return first.action.execution_protocol == null ? { approved: true } : {
       approved: true,
@@ -554,13 +571,16 @@ async function useApproval(
     };
     if (!transportFailed(reply) && reply.claimed === true && reply.attempt_id === attemptId) return granted;
     if (reply?._status === 409 && reply?.claim_reason === 'other_principal') {
-      return { approved: false, next: 'This request was approved for the connection that asked for it. Only that connection can act on it.' };
+      return { approved: false, next: 'This request was approved for the connection that asked for it. Only that connection can act on it. To run it from here, call dashclaw_guard yourself and wait for the new request.' };
+    }
+    if (reply?._status === 401 || reply?._status === 403) {
+      return { approved: false, next: 'This connection may read the request but not use its approval. Connect with write access, then call dashclaw_wait_for_approval again.' };
     }
     detail = transportDetail(reply);
     const current = await client.get(path, {}, { timeout: 10000 });
     if (!transportFailed(current) && current.action) {
       if (current.action.execution_attempt_id === attemptId) return granted;
-      if (approvalUsed(current.action)) return { approved: false, ...ALREADY_USED };
+      if (approvalUsed(current.action)) return noRunLeft(current);
     }
   }
   return {
@@ -972,9 +992,9 @@ export function createToolHandlers(client: DashClawClient): Record<string, ToolH
             ? await useApproval(client, input.action_id, result, Math.min(interval, 1000), signal)
             : { approved };
           return JSON.stringify({
-            ...use,
             denied,
             ...(expired ? { expired: true } : {}),
+            ...use,
             denial_reason: denied
               ? (operatorDenyNote(result.action) || `Operator marked action as ${status}`)
               : (expired ? 'Approval expired before a decision was made' : null),
