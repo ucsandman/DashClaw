@@ -362,7 +362,7 @@ export async function getActionIdByIdempotencyKey(
   if (!idempotencyKey) return null;
   const rows = await sql`
     SELECT action_id, id, approval_expires_at, execution_protocol, execution_claimed_at, created_by, approved_by, status,
-      outcome_status, act_content_hash FROM action_records
+      outcome_status, act_content_hash, approval_grant_used_at FROM action_records
     WHERE org_id = ${orgId} AND idempotency_key = ${idempotencyKey}
     LIMIT 1
   `;

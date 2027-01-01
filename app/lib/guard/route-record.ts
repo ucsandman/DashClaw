@@ -135,7 +135,7 @@ export async function recordRunningAction(
   // returns the existing row instead of inserting a duplicate.
   let existing = reads.existing;
   if (existing && opts.reuseOpenRequest) {
-    // Only the caller that asked can use the answer, and only for the same act.
+    // Only the caller that asked can use an approval, and only for the act it names.
     const ask = await findRequestForAsk(String(data.idempotency_key), existing,
       (key) => getActionIdByIdempotencyKey(sql, orgId, key) as Promise<Record<string, unknown> | null>,
       (row) => (row.created_by == null || row.created_by === createdBy)
@@ -292,6 +292,10 @@ export async function recordRunningAction(
     }) as Record<string, unknown> | null;
   } catch (err) {
     const recovered = await recoverIdempotentInsertRace(sql, orgId, record.idempotency_key, err);
+    if (recovered && opts.reuseOpenRequest) {
+      // The winner may be another caller's ask or another act: check it like any earlier row.
+      return recordRunningAction(sql, orgId, data, result, createdBy, Promise.resolve({ existing: recovered }), opts);
+    }
     if (recovered) return recordedRow(recovered, security);
     throw err;
   }

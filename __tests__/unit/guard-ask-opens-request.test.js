@@ -136,6 +136,24 @@ describe('/api/guard: an approval ask opens a request a human can answer', () =>
     expect(created.data.idempotency_key).toMatch(/^[0-9a-f]{64}$/);
   });
 
+  it('does not hand over the row that won a race when another principal owns it', async () => {
+    mockEvaluateGuard.mockImplementation(async () => ({ ...NEEDS_APPROVAL }));
+    const winner = { action_id: 'act_winner', execution_protocol: null, created_by: 'key_other', status: 'pending_approval' };
+    let inserted = false;
+    mockGetActionByKey.mockImplementation(async (_sql, _org, key) => (inserted && key === 'ask-key' ? winner : null));
+    mockCreateActionRecord.mockImplementationOnce(async () => {
+      inserted = true;
+      throw Object.assign(new Error('duplicate key'), { code: '23505' });
+    });
+
+    const body = await (await post({ ...ASK, idempotency_key: 'ask-key' })).json();
+
+    expect(body.recorded).toBe(true);
+    expect(body.action_id).not.toBe('act_winner');
+    expect(mockCreateActionRecord).toHaveBeenCalledTimes(2);
+    expect(mockCreateActionRecord.mock.calls[1][1].data.idempotency_key).toMatch(/^[0-9a-f]{64}$/);
+  });
+
   it('returns the earlier request while its run is open', async () => {
     mockEvaluateGuard.mockImplementation(async () => ({ ...NEEDS_APPROVAL }));
     mockGetActionByKey.mockResolvedValue({ action_id: 'act_open', execution_protocol: null, execution_claimed_at: null });

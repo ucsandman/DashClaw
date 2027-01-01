@@ -10,6 +10,7 @@ const none = async () => null;
 it('knows when the run of an approved record is over', () => {
   expect(approvedRunIsOver(open)).toBe(false);
   expect(approvedRunIsOver(claimed)).toBe(true);
+  expect(approvedRunIsOver({ ...open, approval_grant_used_at: '2027-01-01T00:00:00Z' })).toBe(true);
   expect(approvedRunIsOver({ ...open, status: 'completed', outcome_status: 'completed' })).toBe(true);
   expect(approvedRunIsOver({ ...open, status: 'unknown', outcome_status: 'lost_confirmation' })).toBe(true);
   // A request that waits, or that was denied, keeps its answer.

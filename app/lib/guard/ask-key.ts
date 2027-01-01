@@ -4,7 +4,7 @@ type AskRow = Record<string, unknown>;
 
 /** True when the run of an approved record without a protocol was claimed, or the record is closed. */
 export function approvedRunIsOver(row: AskRow): boolean {
-  return Boolean(row.execution_claimed_at)
+  return Boolean(row.execution_claimed_at || row.approval_grant_used_at)
     || (Boolean(row.approved_by) && (row.status !== 'running' || (row.outcome_status ?? 'pending') !== 'pending'));
 }
 
