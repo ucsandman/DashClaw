@@ -1,0 +1,16 @@
+-- 0085_action_records_confidence_stated
+--
+-- Says whether the agent stated the confidence on an action, or the record got
+-- the default of 50. Until now the two looked the same, so a stated 50 was
+-- dropped from Predicted vs actual.
+--   true   the agent stated it
+--   false  nobody stated it
+--   NULL   written before this column. A value other than 50 was stated; a 50
+--          can be either, and stays unknown. No backfill: nothing in the row
+--          tells the two apart.
+-- Additive, nullable, no default, so Postgres changes the catalog only and does
+-- not rewrite the table. Code from before this column ignores it.
+-- Rollback: deploy the earlier code first, then, if wanted,
+--   ALTER TABLE "action_records" DROP COLUMN IF EXISTS "confidence_stated";
+-- Dropping it loses only the stated/not stated mark. Confidence is untouched.
+ALTER TABLE "action_records" ADD COLUMN IF NOT EXISTS "confidence_stated" boolean;

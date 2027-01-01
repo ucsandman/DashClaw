@@ -289,6 +289,7 @@ CREATE TABLE IF NOT EXISTS "action_records" (
   "reversible" integer DEFAULT 1,
   "risk_score" integer DEFAULT 0,
   "confidence" integer DEFAULT 50,
+  "confidence_stated" boolean,
   "recommendation_id" text,
   "recommendation_applied" integer DEFAULT 0,
   "recommendation_override_reason" text,
