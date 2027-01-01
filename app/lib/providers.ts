@@ -317,10 +317,13 @@ export async function executeCompletion(
     throw new Error('No usable providers in strategy after filtering');
   }
 
-  const { creds, unreadable } = await loadOrgCredentials(sql, orgId);
+  // Independent reads: together, because a guard check waits for both.
+  const [{ creds, unreadable }, customPricing] = await Promise.all([
+    loadOrgCredentials(sql, orgId),
+    getModelPricing(sql, orgId),
+  ]);
   const maxRetries = strategyConfig.maxRetries ?? 1;
   const maxBudgetUsd = strategyConfig.maxBudgetUsd ?? Infinity;
-  const customPricing = await getModelPricing(sql, orgId);
 
   const errors: ProviderError[] = [];
 

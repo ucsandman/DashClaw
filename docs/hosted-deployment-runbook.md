@@ -255,7 +255,8 @@ Then continue with the post-deploy flip checks in [`HOSTED_TRIAL_RUNBOOK.md`](./
 | `HOSTED_TRIAL_DAYS` | `30` | Trial length |
 | `HOSTED_TRIAL_ACTION_CAP` | `10000` | Governed actions per trial |
 | `HOSTED_PROVISION_MAX_PER_IP_PER_DAY` | `5` | Anonymous mints per IP per day |
-| `HOSTED_MAX_ACTIVE_TRIALS` | `500` | Global concurrent-trial cap — the cost circuit breaker. **Cannot be set to 0** (the parser only accepts positive integers and falls back to 500); to pause trials, take the deployment down instead |
+| `HOSTED_MAX_ACTIVE_TRIALS` | `500` | Global concurrent-trial cap — the cost circuit breaker. `0` pauses new trials and leaves existing ones working |
+| `HOSTED_MAX_TRIALS_PER_HOUR` | `0` | New trials allowed in any 60 minutes, all visitors together. `0` means no hourly limit |
 | `DASHCLAW_LOCAL_ADMIN_PASSWORD` | unset (route 404s) | Password login for the operator if Google isn't configured |
 | `REDIS_URL` + `REALTIME_BACKEND=redis` | in-memory | Makes the Approvals live stream survive cold starts |
 

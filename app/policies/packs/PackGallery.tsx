@@ -45,6 +45,7 @@ interface PackSimulation {
   per_policy?: Array<{ name: string; policy_type: string; matches: number; block: number; warn: number; require_approval: number }>;
   matches: Array<{ goal: string; agent_name: string; simulated_action: string; matched_policy?: string }>;
   matches_truncated?: boolean;
+  evidence_missing?: number;
   sample_size: number;
   window_days: number;
   message?: string;
@@ -412,7 +413,7 @@ function PackDrawer({ pack, allPacks, onClose, onJump, onInstalled }: PackDrawer
           <div className="mt-4 border-t border-border pt-4">
             <span className={SECTION_LABEL}>What would this pack have done?</span>
             <p className="mt-1 text-xs text-tertiary">
-              Dry-runs every rule in the pack against your last 30 days of governed actions. Nothing is installed.
+              Dry-runs the pack against up to 200 recent governed actions from the last 30 days. Nothing is installed.
             </p>
             <button
               type="button"
@@ -431,12 +432,15 @@ function PackDrawer({ pack, allPacks, onClose, onJump, onInstalled }: PackDrawer
                   <p className="text-xs text-tertiary">{simulation.message || 'No governed actions in the window yet — connect an agent first.'}</p>
                 ) : (
                   <p className="text-xs text-secondary">
-                    Of <span className="tabular-nums">{simulation.summary.total}</span> actions in the last{' '}
+                    Of <span className="tabular-nums">{simulation.summary.total}</span> sampled actions in the last{' '}
                     <span className="tabular-nums">{simulation.window_days}</span> days, this pack would have{' '}
                     <span className="tabular-nums text-error">blocked {blocked}</span>,{' '}
                     <span className="tabular-nums text-brand">held {held} for approval</span>, and{' '}
                     <span className="tabular-nums text-warning">warned on {warned}</span>.
                   </p>
+                )}
+                {!!simulation.evidence_missing && (
+                  <p className="text-xs text-warning">{simulation.evidence_missing} actions lack recorded classifier evidence. Match counts are a lower bound.</p>
                 )}
                 {(simulation.matches ?? []).slice(0, 8).map((m, i) => (
                   <div key={i} className="flex items-baseline gap-2 text-xs">

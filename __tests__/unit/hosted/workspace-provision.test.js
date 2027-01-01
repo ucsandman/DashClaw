@@ -307,7 +307,9 @@ describe('POST /api/hosted/workspaces', () => {
     routeSqlMock.mockResolvedValueOnce([]);              // org insert
     routeSqlMock.mockResolvedValueOnce([]);              // key insert
     await POST(makeRequest({ ip: '9.9.9.9' })); // first — ok
-    // Second POST is rate-limited before reaching the DB; no DB mocks needed
+    // Second POST asks whether places are left, then stops at the address limit:
+    // nothing is inserted.
+    routeSqlMock.mockResolvedValueOnce([{ count: 1 }]);
     const res = await POST(makeRequest({ ip: '9.9.9.9' })); // second — blocked
     expect(res.status).toBe(429);
   });

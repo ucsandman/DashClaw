@@ -1,14 +1,15 @@
 import Script from 'next/script';
 import { publicHostedConfig } from '../lib/hosted/publicConfig';
 import HostedProvisionClient from './HostedProvisionClient';
+import TrialUnavailable from './TrialUnavailable';
 
 export default function HostedProvisionSection() {
-  const { hostedMode, turnstileSiteKey } = publicHostedConfig();
+  const { hostedMode, turnstileSiteKey, signupsPaused } = publicHostedConfig();
   if (!hostedMode) return null;
 
   return (
     <>
-      {turnstileSiteKey ? (
+      {turnstileSiteKey && !signupsPaused ? (
         <Script
           src="https://challenges.cloudflare.com/turnstile/v0/api.js"
           strategy="afterInteractive"
@@ -32,7 +33,11 @@ export default function HostedProvisionSection() {
           We mint a time-boxed DashClaw workspace and hand back a drop-in config for your agent stack. No account, no credit card: the trial runs for 30 days or 10,000 governed actions.
         </p>
         <div className="mt-6">
-          <HostedProvisionClient turnstileSiteKey={turnstileSiteKey} />
+          {signupsPaused ? (
+            <TrialUnavailable>New trials are paused right now.</TrialUnavailable>
+          ) : (
+            <HostedProvisionClient turnstileSiteKey={turnstileSiteKey} />
+          )}
         </div>
       </section>
     </>
