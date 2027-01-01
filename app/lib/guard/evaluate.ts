@@ -15,7 +15,7 @@ import { serverRiskTerms, computeEffectiveRisk, computeRiskAssessment } from './
 import type { RiskBreakdown } from './risk';
 import { persistGuardDecision } from './persistence';
 import { runStamp } from './run-scoring';
-import { finalizeContainment } from './containment';
+import { containmentUnavailableReason, finalizeContainment } from './containment';
 import { livenessProbeBlockReason, LIVENESS_PROBE_POLICY_ID } from './liveness-probe';
 import {
   guardDeadlineMs,
@@ -338,6 +338,18 @@ export async function evaluateGuard(orgId: string, context: GuardEvalContext, sq
       // operator's approval. Checked immediately before EACH grant call
       // (evaluationAbandoned can flip true while either call is in flight).
       if (evaluationAbandoned) return 'completed';
+      // The claim of a recorded call is judged again here. A hold that is raised
+      // after the grant passes was on the request the person answered, so their
+      // approval of this same row has to cover it, or the call could never run.
+      const claimsOwnRow = typeof context._strict_approval_action_id === 'string'
+        && context._strict_approval_action_id === context.action_id;
+      if (claimsOwnRow && liveAcc.highestDecision === 'allow_contained') {
+        const unavailable = containmentUnavailableReason(context);
+        if (unavailable) {
+          raiseDecision(liveAcc, 'require_approval');
+          liveAcc.reasons.push(unavailable);
+        }
+      }
       if (!reviewScopeChanged) await timed('grants', () => applyOperatorApprovalGrant(deps, liveAcc));
       // Both grant passes select candidate authority only. Consumption is
       // deferred to the atomic execution claim after every blocking check
@@ -354,6 +366,10 @@ export async function evaluateGuard(orgId: string, context: GuardEvalContext, sq
       // the plan being previewed. Fail-soft inside (D3).
       if (!boundReview) {
         planDeviation = await timed('deviation', () => runDeviationCheck(deps, liveAcc, policies, planGrant, adjustedRiskScore));
+        if (evaluationAbandoned) return 'completed';
+        if (claimsOwnRow && planDeviation?.policy_outcome === 'require_approval') {
+          await timed('grants', () => applyOperatorApprovalGrant(deps, liveAcc, { ownRowOnly: true }));
+        }
       }
     }
     await timed('signals', () => runSignalChecks(deps, options, liveAcc));

@@ -1034,8 +1034,12 @@ async function readAction(settings, id) {
  * already said yes here, so only a slot held by another attempt stops the call,
  * or a policy that demands a confirmed claim (strict_execution_claim). Everything
  * else the server can answer means the ledger row stays unclaimed.
+ *
+ * A call that runs on an approval needs its claim confirmed, because the claim
+ * uses the approval.
  */
-async function authorize(settings, context, guard, id, data) {
+const APPROVAL_MARKERS = ['builtin:operator_approval', 'builtin:plan_grant'];
+async function authorize(settings, context, guard, id, data, onApproval = false) {
   if (!id) {
     // The server answered, so the outage setting does not apply.
     ungovernable({ ...settings, unavailablePolicy: 'block' }, `the action could not be recorded at ${settings.baseUrl}.`);
@@ -1053,14 +1057,15 @@ async function authorize(settings, context, guard, id, data) {
         const answer = await api(settings, 'PATCH', `/api/actions/${encodeURIComponent(id)}`, {
           claim_execution: true, attempt_id: attempt, agent_id: context.agent_id, ...(context.act ? { act: context.act } : {}),
         }, { retries: 0 });
-        claimed = isObject(answer.json) && answer.json.claimed === true && answer.json.attempt_id === attempt;
+        claimed = isObject(answer.json) && answer.json.claimed === true && answer.json.action_id === id && answer.json.attempt_id === attempt;
         if (isObject(answer.json) && answer.json.strict_execution_claim === true) strict = true;
         if (!answer.transient) break;
       }
     }
-    const abandon = () => api(settings, 'POST', `/api/actions/${encodeURIComponent(id)}/cancel`, { reason: 'execution claim unresolved' }, { retries: 1 });
+    const abandon = (keep) => api(settings, 'POST', `/api/actions/${encodeURIComponent(id)}/cancel`, { reason: 'execution claim unresolved', ...keep }, { retries: 1 });
     if (!claimed && strict) {
-      await abandon();
+      // A call a person approved stays open, so a retry can still use that answer.
+      await abandon({ keep_approved: true });
       log('[DashClaw] Blocked: the current policy requires a confirmed execution claim.');
       log(`Action ID: ${id}. Check that attempt before trying again.`);
       stop();
@@ -1073,6 +1078,12 @@ async function authorize(settings, context, guard, id, data) {
         stop();
       }
       if (!row || !row.execution_claimed_at) {
+        // The record stays open: the approval on it may still be good for the retry.
+        if (onApproval || (Array.isArray(guard.matched_policies) && guard.matched_policies.some((name) => APPROVAL_MARKERS.includes(name)))) {
+          log('[DashClaw] Blocked: this call needs its approval, and the server did not confirm that the approval is still unused.');
+          log(`Action ID: ${id}. Nothing ran. Try the same call again; if the approval is still good it runs, otherwise it asks again.`);
+          stop();
+        }
         if (settings.claimPolicy === 'block') {
           await abandon();
           log('[DashClaw] Blocked: the execution claim did not succeed and DASHCLAW_EXECUTION_CLAIM_POLICY is block.');
@@ -1121,7 +1132,7 @@ async function requireApproval(settings, context, guard, data) {
     await sleep(3000);
     const action = await readAction(settings, id);
     if (!action) continue;
-    if (action.approved_by || action.status === 'running') await authorize(settings, context, guard, id, data);
+    if (action.approved_by || action.status === 'running') await authorize(settings, context, guard, id, data, true);
     if (action.status === 'expired') {
       log('[DashClaw] The approval expired on the server.');
       stop();

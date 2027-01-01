@@ -190,6 +190,17 @@ describe('/api/actions/[actionId]/outcome POST', () => {
     expect(data.current_status).toBe('completed');
   });
 
+  it('names the status when the action was cancelled after the lifecycle check', async () => {
+    mockSetActionOutcome.mockResolvedValue({ ok: false, reason: 'refused', current_status: 'cancelled' });
+    const res = await POST(req({ status: 'completed' }), routeCtx);
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({
+      error: "Cannot report an outcome for an action in status 'cancelled'",
+      current_status: 'cancelled',
+    });
+    expect(mockPublishOrgEvent).not.toHaveBeenCalled();
+  });
+
   it('returns 404 when action is in a different org', async () => {
     mockSetActionOutcome.mockResolvedValue({ ok: false, reason: 'not_found' });
     const res = await POST(req({ status: 'completed' }), routeCtx);

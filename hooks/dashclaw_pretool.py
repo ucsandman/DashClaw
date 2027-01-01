@@ -1708,7 +1708,7 @@ def _persist_guard_recorded_action(guard_resp, tool_use_id, persist=True):
     return action_id
 
 
-def _abandon_unclaimed_action(action_id, reason):
+def _abandon_unclaimed_action(action_id, reason, keep_approved=False):
     """Close the record this hook is about to abandon.
 
     An unclaimed action left at 'running' is not neutral. The server's outcome
@@ -1717,7 +1717,8 @@ def _abandon_unclaimed_action(action_id, reason):
     it" — the exact opposite of what happened: the tool call was blocked and
     nothing ran. POST /api/actions/<id>/cancel is the server's own word for
     "recorded, deliberately never executed", and it refuses any row that was
-    already claimed, so this can never erase a real attempt.
+    already claimed, so this can never erase a real attempt. `keep_approved`
+    leaves a call a person approved open, so a retry can still use that answer.
 
     Best effort: a failure here is logged, never fatal — the tool call is
     being blocked either way.
@@ -1725,7 +1726,7 @@ def _abandon_unclaimed_action(action_id, reason):
     response = api_request(
         "POST",
         "/api/actions/" + action_id + "/cancel",
-        body={"reason": reason},
+        body={"reason": reason, **({"keep_approved": True} if keep_approved else {})},
         retries=1,
     )
     if not (isinstance(response, dict) and response.get("ok") is True):
@@ -1749,7 +1750,18 @@ def _claim_held_by_other(action_id, attempt_ids):
     return action.get("execution_attempt_id") not in ours
 
 
-def _resolve_unclaimed_execution(action_id, guard_resp, attempt_ids, source):
+# The guard names one of these when a person's answer or an approved plan step
+# is what lets the call run (app/lib/guard/evaluate.grants.ts).
+_APPROVAL_MARKERS = frozenset({"builtin:operator_approval", "builtin:plan_grant"})
+
+
+def _runs_on_approval(guard_resp):
+    """True when this allow or warn spends a single-use approval."""
+    policies = guard_resp.get("matched_policies")
+    return isinstance(policies, list) and any(p in _APPROVAL_MARKERS for p in policies if isinstance(p, str))
+
+
+def _resolve_unclaimed_execution(action_id, guard_resp, attempt_ids, source, on_approval=False):
     """Decide what an unresolved execution claim means for THIS tool call.
 
     Strict decisions require confirmed claim authority. For legacy decisions,
@@ -1773,9 +1785,14 @@ def _resolve_unclaimed_execution(action_id, guard_resp, attempt_ids, source):
     conflict therefore arrives as "no candidate". A word from the server is
     not worth trusting for the one decision that could double-execute, and the
     readback costs a single GET on a path that has already failed.
+
+    A call that runs on an approval is different (`on_approval`). There the
+    claim uses the approval, so the call needs it confirmed under either
+    DASHCLAW_EXECUTION_CLAIM_POLICY setting. Its record stays open, because
+    the approval on it may still be good for the retry.
     """
     if guard_resp.get("strict_execution_claim") is True:
-        _abandon_unclaimed_action(action_id, "strict execution claim unresolved (" + source + ")")
+        _abandon_unclaimed_action(action_id, "strict execution claim unresolved (" + source + ")", keep_approved=True)
         log("[DashClaw] Blocked: the current policy requires a confirmed execution claim.")
         log("Action ID: " + action_id + ". Reconcile this attempt before retrying.")
         sys.exit(2)
@@ -1792,6 +1809,11 @@ def _resolve_unclaimed_execution(action_id, guard_resp, attempt_ids, source):
     reason = guard_resp.get("claim_reason") or "unknown"
     _log_hook_error("execution_claim_unresolved: action_id=" + action_id + " (" + source
                     + "; reason=" + str(reason) + "); no competing attempt")
+    if on_approval:
+        log("[DashClaw] Blocked: this call needs its approval, and the server did not confirm that the approval is still unused.")
+        log("Action ID: " + action_id + ". Nothing ran. Try the same call again; if the approval is still "
+            "good it runs, otherwise it asks again.")
+        sys.exit(2)
     if EXECUTION_CLAIM_POLICY == "block":
         _abandon_unclaimed_action(action_id, "execution claim unresolved (" + source + ")")
         log("[DashClaw] Blocked: execution claim unresolved (DASHCLAW_EXECUTION_CLAIM_POLICY=block).")
@@ -1802,7 +1824,7 @@ def _resolve_unclaimed_execution(action_id, guard_resp, attempt_ids, source):
         "this call, so it proceeds and the action is recorded unclaimed.")
     log("Action ID: " + action_id + ".")
 
-def _authorize_execution(action_id, context, tool_use_id, guard_resp, persist=True):
+def _authorize_execution(action_id, context, tool_use_id, guard_resp, persist=True, on_approval=False):
     """Claim the action, then expose it to PostToolUse/token attribution."""
     if not action_id:
         if HOOK_MODE == "observe":
@@ -1829,7 +1851,8 @@ def _authorize_execution(action_id, context, tool_use_id, guard_resp, persist=Tr
             guard_resp = {**guard_resp, "strict_execution_claim": True}
         if claimed is not True:
             source = "folded claim refused" if folded is False else "claim PATCH unresolved"
-            _resolve_unclaimed_execution(action_id, guard_resp, attempt_ids, source)
+            _resolve_unclaimed_execution(action_id, guard_resp, attempt_ids, source,
+                                         on_approval=on_approval or _runs_on_approval(guard_resp))
     if persist:
         write_action_id(tool_use_id, action_id)
     append_turn_action(_SESSION_ID, action_id)
@@ -1960,7 +1983,7 @@ def _wait_for_approval(action_id, tool_use_id, context, guard_resp):
         status = action.get("status", "")
         approved = bool(action.get("approved_by")) or status == "running"
         if approved:
-            _authorize_execution(action_id, context, tool_use_id, guard_resp)
+            _authorize_execution(action_id, context, tool_use_id, guard_resp, on_approval=True)
             sys.exit(0)
         if status == "expired":
             # Approvals lifecycle (roadmap v2.3): the server decided this

@@ -190,7 +190,7 @@ class PretoolExecutionClaimTests(unittest.TestCase):
     # blocked, and a day of Bash and Edit calls died on my-dashclaw labelled
     # EXECUTION_CLAIM_CONFLICT without one competing executor among them.
 
-    def _authorize_unresolved(self, row, guard_extra=None, policy="proceed"):
+    def _authorize_unresolved(self, row, guard_extra=None, policy="proceed", on_approval=False):
         """Drive _authorize_execution through a refused folded claim, with
         `row` as what GET /api/actions/<id> reports. Returns (calls, logged)."""
         calls = []
@@ -218,7 +218,8 @@ class PretoolExecutionClaimTests(unittest.TestCase):
             raised = None
             try:
                 self.hook._authorize_execution(
-                    "act_1", {"attempt_id": "attempt-1234567890"}, "tool_1", guard_resp)
+                    "act_1", {"attempt_id": "attempt-1234567890"}, "tool_1", guard_resp,
+                    on_approval=on_approval)
             except SystemExit as exc:
                 raised = exc
         return calls, logged, get_action, raised
@@ -264,6 +265,30 @@ class PretoolExecutionClaimTests(unittest.TestCase):
         self.assertEqual(raised.code, 2)
         self.assertIn(("POST", "/api/actions/act_1/cancel", {"reason": mock.ANY}), calls)
 
+    def test_a_call_on_an_approval_needs_a_confirmed_claim(self):
+        # The claim uses the approval, so an unclaimed or unreadable row is not enough.
+        for row in ({"action": {"execution_claimed_at": None}}, None):
+            for extra, on_approval in (
+                ({}, True),
+                ({"matched_policies": ["p1", "builtin:operator_approval"]}, False),
+                ({"matched_policies": ["builtin:plan_grant"]}, False),
+            ):
+                calls, _, _, raised = self._authorize_unresolved(row, guard_extra=extra, on_approval=on_approval)
+                self.assertIsNotNone(raised)
+                self.assertEqual(raised.code, 2)
+                # Not cancelled: the approval on it may still be good for a retry.
+                self.assertEqual(calls, [])
+
+    def test_the_wait_for_an_approval_says_the_call_runs_on_it(self):
+        with (
+            mock.patch.object(self.hook.time, "sleep"),
+            mock.patch.object(self.hook, "get_action", return_value={"action": {"status": "running", "approved_by": "operator"}}),
+            mock.patch.object(self.hook, "_authorize_execution") as authorize,
+            self.assertRaises(SystemExit),
+        ):
+            self.hook._wait_for_approval("act_1", "tool_1", {}, {})
+        self.assertIs(authorize.call_args.kwargs.get("on_approval"), True)
+
     def test_strict_policy_restores_the_old_block(self):
         calls, logged, _, raised = self._authorize_unresolved({"action": {
             "execution_claimed_at": None, "execution_attempt_id": None,
@@ -271,6 +296,12 @@ class PretoolExecutionClaimTests(unittest.TestCase):
         self.assertIsNotNone(raised)
         self.assertEqual(raised.code, 2)
         self.assertIn(("POST", "/api/actions/act_1/cancel", {"reason": mock.ANY}), calls)
+
+    def test_only_a_strict_refusal_asks_to_keep_an_approved_call_open(self):
+        for keep, body in ((False, {"reason": "r"}), (True, {"reason": "r", "keep_approved": True})):
+            with mock.patch.object(self.hook, "api_request", return_value={"ok": True}) as request:
+                self.hook._abandon_unclaimed_action("act_1", "r", keep_approved=keep)
+            self.assertEqual(request.call_args.kwargs["body"], body)
 
     def test_a_failed_cancel_is_logged_and_never_raises(self):
         with mock.patch.object(self.hook, "api_request", return_value=None),                 mock.patch.object(self.hook, "_log_hook_error") as logged:
@@ -469,7 +500,7 @@ class StrictClaimParityTests(unittest.TestCase):
                 })
             self.assertEqual(raised.exception.code, 2)
             claim.assert_not_called()
-            cancel.assert_called_once()
+            cancel.assert_called_once_with('act_1', mock.ANY, keep_approved=True)
             write.assert_not_called()
 
     def test_patch_can_report_strict_refusal_after_a_legacy_guard(self):
@@ -492,7 +523,7 @@ class StrictClaimParityTests(unittest.TestCase):
                 })
             self.assertEqual(raised.exception.code, 2)
             request.assert_called_once()
-            cancel.assert_called_once()
+            cancel.assert_called_once_with('act_1', mock.ANY, keep_approved=True)
             write.assert_not_called()
 
 

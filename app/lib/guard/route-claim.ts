@@ -17,6 +17,7 @@
 // is never claimed, and allow_contained keeps the PATCH because the hook sets
 // up the containment worktree between the guard verdict and the claim.
 import { authorizeActionExecutionDetailed } from './execution';
+import { cancelAction } from '../repositories/actions.repository.execution';
 import type { GuardData, GuardSql } from './route-record';
 
 // Same shape PATCH /api/actions/[actionId] enforces for a claim.
@@ -78,7 +79,18 @@ export async function attachExecutionClaim(
     if (!claimed && result.strict_execution_claim === true) {
       blockUnclaimedExecution(result, reason === 'execution_policy_changed'
         ? 'Execution policies changed before the action could be claimed'
+        : reason === 'approval_unavailable'
+        ? 'The approval for this action was already used by another call or has run out. Ask again if it should run once more'
         : 'Current policy requires a confirmed execution claim');
+    }
+    if (!claimed && reason === 'approval_unavailable') {
+      // Nothing ran. Left open, this row would later read as a lost outcome.
+      // The cancel refuses a row that was claimed meanwhile, and a retry with
+      // its own key can land on an approved row, which stays open.
+      await cancelAction(sql, { orgId, actionId: result.action_id, keepApproved: true,
+        reason: 'The approval was already used or had run out' }).catch(() => {
+        console.warn('[Guard] could not close an action whose approval was no longer available');
+      });
     }
     result.attempt_id = input.attemptId;
     if (claimed) {
