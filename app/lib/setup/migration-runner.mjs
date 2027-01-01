@@ -22,6 +22,21 @@ const IGNORABLE_MIGRATION_CODES = new Set([
   '42710', // duplicate_object (constraint, policy, trigger, etc.)
 ]);
 
+// A schema change waits for open transactions on its table, and every later
+// write to that table waits behind it. So each wait is short, and waiting
+// writes get through between attempts. At most 18 seconds in all, which fits
+// the 30 second limit of POST /api/setup/migrate.
+const MIGRATION_LOCK_WAIT = { waitMs: 2000, attempts: 5, pauseMs: 2000 };
+
+/** Ends a lock wait in this transaction with error 55P03 after `waitMs`. */
+export async function limitLockWait(tx, waitMs = MIGRATION_LOCK_WAIT.waitMs) {
+  await tx`SELECT set_config('lock_timeout', ${String(waitMs)}, true)`;
+}
+
+function isLockTimeout(error) {
+  return (error?.code ?? error?.cause?.code) === '55P03';
+}
+
 export function isIgnorableMigrationError(error) {
   return IGNORABLE_MIGRATION_CODES.has(String(error?.code || ''));
 }
@@ -194,7 +209,7 @@ async function reconcileLegacyColumns(tx, statements, skippedTables) {
   return reconciled;
 }
 
-export async function runSchemaMigrations(sql, migrations, { recordMigrations = true } = {}) {
+export async function runSchemaMigrations(sql, migrations, { recordMigrations = true, lock = MIGRATION_LOCK_WAIT } = {}) {
   const prepared = migrations.map((migration) => ({
     ...migration,
     checksum: migrationChecksum(migration.content),
@@ -213,8 +228,28 @@ export async function runSchemaMigrations(sql, migrations, { recordMigrations = 
     throw new Error('Migration runner requires a transaction-capable Postgres client.');
   }
 
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await applyMigrations(sql, prepared, recordMigrations, lock.waitMs);
+    } catch (error) {
+      if (!isLockTimeout(error)) throw error;
+      if (attempt >= lock.attempts) {
+        throw new Error(
+          `${error.message} The table stayed busy for ${attempt} attempts. Nothing was changed. Run the migration again when no long transaction is open.`,
+          { cause: error },
+        );
+      }
+      await new Promise((resolve) => { setTimeout(resolve, lock.pauseMs); });
+    }
+  }
+}
+
+/** One attempt, in one transaction: every pending migration applies, or none. */
+function applyMigrations(sql, prepared, recordMigrations, lockWaitMs) {
   return sql.begin(async (tx) => {
     await tx`SELECT pg_advisory_xact_lock(${MIGRATION_ADVISORY_LOCK_KEY})`;
+    // After the advisory lock: waiting for another migration run blocks no writes.
+    await limitLockWait(tx, lockWaitMs);
     await tx.unsafe(MIGRATION_LEDGER_DDL);
 
     const existingRows = recordMigrations
@@ -246,7 +281,8 @@ export async function runSchemaMigrations(sql, migrations, { recordMigrations = 
           if (pgvectorAvailable) {
             try {
               await tx.savepoint((savepoint) => savepoint.unsafe('CREATE EXTENSION IF NOT EXISTS vector'));
-            } catch {
+            } catch (error) {
+              if (isLockTimeout(error)) throw error;
               pgvectorAvailable = false;
             }
           }

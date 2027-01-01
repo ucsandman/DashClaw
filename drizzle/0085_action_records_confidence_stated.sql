@@ -10,11 +10,18 @@
 --          tells the two apart.
 -- Additive, nullable, no default, so Postgres changes the catalog only and does
 -- not rewrite the table. Code from before this column ignores it.
--- It still waits for open transactions on the table, and writes wait behind it.
+-- It still needs the table to itself for a moment, and writes queue while it
+-- waits. The migration runner keeps each wait short and tries a few times. If
+-- the table stays busy it stops with nothing changed, and can be run again.
 -- Rollback: deploy the earlier code. It ignores the column, so nothing else is
 -- needed. To remove the column as well, remove its ledger row with it, or the
 -- next deploy of this code fails because the migration counts as applied:
+--   BEGIN;
+--   SET LOCAL lock_timeout = '2s';
 --   ALTER TABLE "action_records" DROP COLUMN IF EXISTS "confidence_stated";
 --   DELETE FROM schema_migrations WHERE filename = '0085_action_records_confidence_stated.sql';
+--   COMMIT;
+-- Deploy the earlier code first. The code that came with this column writes it.
+-- On a lock timeout nothing was changed: run ROLLBACK, then try again.
 -- That loses only the stated/not stated mark. Confidence is untouched.
 ALTER TABLE "action_records" ADD COLUMN IF NOT EXISTS "confidence_stated" boolean;
