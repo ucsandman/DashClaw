@@ -460,8 +460,8 @@ recorded, deliberate act that falsifier #3 (Regrowth) watches for.
   when the stored verdicts no longer match the catalog. A class the default pack
   allows says so in its first line, and a class no shipped rule is aimed at gets
   no page. The run that prompted this found that the
-  default pack holds 6 of the 23 classes tested, which is the narrow default
-  this thesis asks for, and which earlier outward copy overstated. Two pages
+  default pack held 6 of the 23 classes tested at the time (`/stops` has the
+  current count), which is the narrow default this thesis asks for, and which earlier outward copy overstated. Two pages
   because an index and a per class URL are the minimum for the content to be
   indexable; they cannot fold into `/docs` or the landing page. Requested by the
   owner in the acquisition brief of 2026-12-29 and delivered as a pull request
