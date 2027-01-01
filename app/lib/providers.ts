@@ -146,12 +146,22 @@ async function openaiStyleCall(
   options: CompletionOptions,
   shape: OpenAIRequestShape = { tokenParam: 'max_tokens' }
 ): Promise<HandlerResult> {
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${apiKey}`,
+    'Content-Type': 'application/json',
+  };
+  if (baseUrl) {
+    try {
+      if (new URL(baseUrl).hostname.toLowerCase() === 'api.perplexity.ai') {
+        headers['X-Pplx-Integration'] = 'dashclaw';
+      }
+    } catch {
+      // ignore non-URL baseUrl values
+    }
+  }
   const res = await providerFetch(baseUrl, {
     method: 'POST',
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      'Content-Type': 'application/json',
-    },
+    headers,
     body: JSON.stringify({
       model,
       messages,
