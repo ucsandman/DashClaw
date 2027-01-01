@@ -300,6 +300,17 @@ describe('teams send', () => {
     expect(calls('/oauth2/')).toHaveLength(2);
   });
 
+  it('leaves a wrong secret to Microsoft, and sends nothing with the cached token', async () => {
+    await teamsAdapter.send(sendCtx());
+    const sent = calls('/v3/').length;
+    const answer = fetchMock.getMockImplementation() as typeof fetch;
+    fetchMock.mockImplementation(async (input: unknown, init?: RequestInit) => (
+      String(init?.body).includes('client_secret=guess') ? json({ error: 'invalid_client' }, 401) : answer(input as string, init)
+    ));
+    await expect(teamsAdapter.send({ ...sendCtx(), config: { ...config, TEAMS_APP_PASSWORD: 'guess' } })).rejects.toThrow('HTTP 401');
+    expect(calls('/v3/')).toHaveLength(sent);
+  });
+
   it('renews the bot token 60 seconds before it expires', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     await teamsAdapter.send(sendCtx());

@@ -30,6 +30,8 @@ import { Readable } from 'node:stream';
 import { pathToFileURL } from 'node:url';
 
 const DEFAULT_UPSTREAM = 'https://registry.npmjs.org';
+// The only places this registry fetches from: scheme, host and port together.
+const ALLOWED_UPSTREAMS = new Set([DEFAULT_UPSTREAM]);
 // What npm asks for during install: the abbreviated packument.
 const ABBREVIATED = 'application/vnd.npm.install-v1+json';
 // Headers that describe the upstream connection, not the payload.
@@ -98,6 +100,21 @@ export function mergePackument(upstream, candidate, origin) {
   return { doc, replaced };
 }
 
+/** The path of a package on a registry. A scoped name stays one segment: @a/b is /%40a%2Fb. */
+export function packumentPath(name) {
+  return `/${encodeURIComponent(name)}`;
+}
+
+/** The address of a path on the upstream registry. Throws when it is anywhere else. */
+export function upstreamUrl(upstreamBase, path) {
+  const url = URL.canParse(upstreamBase + path) ? new URL(upstreamBase + path) : null;
+  if (!url || !ALLOWED_UPSTREAMS.has(url.origin)) {
+    // Host only: the address may hold a password.
+    throw new Error(`the farm registry only fetches from ${[...ALLOWED_UPSTREAMS].join(', ')}, not from ${url ? `${url.protocol}//${url.host}` : 'an address that cannot be read'}`);
+  }
+  return url.href;
+}
+
 function sendJson(res, status, body) {
   const text = JSON.stringify(body);
   res.writeHead(status, { 'content-type': 'application/json', 'content-length': Buffer.byteLength(text) });
@@ -127,7 +144,7 @@ async function readBody(req) {
  * @param {string} opts.packDir       output of pack.mjs
  * @param {number} [opts.port]        0 picks a free port
  * @param {string} [opts.host]        interface to bind
- * @param {string} [opts.upstream]    registry to merge with and pass through to
+ * @param {string} [opts.upstream]    registry to merge with and pass through to, one of ALLOWED_UPSTREAMS
  * @param {string} [opts.logFile]     append one line per request here
  * @param {typeof fetch} [opts.fetchImpl]
  * @returns {Promise<{ url: string, port: number, host: string, stats: object, close: () => Promise<void> }>}
@@ -142,6 +159,7 @@ export async function startRegistry({
 }) {
   const candidate = loadCandidate(packDir);
   const upstreamBase = upstream.replace(/\/+$/, '');
+  upstreamUrl(upstreamBase, '/');
   const stats = { candidate: 0, passthrough: 0, app: 0, errors: 0 };
   // Upstream packuments for the two candidate packages barely change during a
   // run and are asked for by every cell, so they are kept for a minute.
@@ -159,7 +177,7 @@ export async function startRegistry({
   async function upstreamPackument(name) {
     const hit = packumentCache.get(name);
     if (hit && Date.now() - hit.at < 60_000) return hit.doc;
-    const res = await fetchImpl(`${upstreamBase}/${name.replace('/', '%2f')}`, {
+    const res = await fetchImpl(upstreamUrl(upstreamBase, packumentPath(name)), {
       headers: { accept: ABBREVIATED, 'user-agent': 'dashclaw-farm-registry' },
     });
     let doc = null;
@@ -178,7 +196,7 @@ export async function startRegistry({
       if (req.headers[name]) headers[name] = req.headers[name];
     }
     const hasBody = req.method !== 'GET' && req.method !== 'HEAD';
-    const upstreamRes = await fetchImpl(`${upstreamBase}${req.url}`, {
+    const upstreamRes = await fetchImpl(upstreamUrl(upstreamBase, req.url), {
       method: req.method,
       headers,
       body: hasBody ? await readBody(req) : undefined,
@@ -256,7 +274,7 @@ export async function startRegistry({
       const rest = parts.slice(parts[0].startsWith('@') ? 2 : 1);
       const found = candidate.packages.get(name);
       if (found && (req.method === 'GET' || req.method === 'HEAD') && rest.length <= 1 && rest[0] !== '-') {
-        const { doc, replaced } = mergePackument(await upstreamPackument(name), found, origin);
+        const { doc, replaced } = mergePackument(await upstreamPackument(found.pkg.name), found, origin);
         for (const v of Object.values(doc.versions)) {
           if (v.dist?.tarball) v.dist = { ...v.dist, tarball: v.dist.tarball.replace(`${upstreamBase}/`, `${origin}/`) };
         }
