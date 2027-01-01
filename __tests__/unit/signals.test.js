@@ -18,6 +18,29 @@ function createSignalSqlMock(responses, { spikeThreshold = null } = {}) {
 }
 
 describe('computeSignals', () => {
+  it('gives every windowed history read a plain bound that is wider than its window', async () => {
+    const calls = [];
+    const sql = (strings, ...values) => {
+      calls.push({ text: strings.join('?'), strings, values });
+      return Promise.resolve([]);
+    };
+    await computeSignals('org_1', null, sql);
+
+    // A cast hides the column from its index, so each cast window needs a
+    // column compared without one. The plain bound only narrows the read, so it
+    // must start before the longest window (24 hours) does.
+    const windowed = calls.filter(({ text }) => /(timestamp_start|created_at)::timestamptz > NOW\(\)/.test(text));
+    expect(windowed).toHaveLength(7);
+    for (const { strings, values } of windowed) {
+      const at = strings.findIndex((part) => /(timestamp_start|created_at) >= $/.test(part));
+      expect(at).toBeGreaterThanOrEqual(0);
+      const hoursBack = (Date.now() - Date.parse(values[at])) / 3_600_000;
+      expect(values[at]).toBe(new Date(values[at]).toISOString());
+      expect(hoursBack).toBeGreaterThan(24);
+      expect(hoursBack).toBeLessThan(26);
+    }
+  });
+
   it('returns empty array for clean org', async () => {
     const sql = createSignalSqlMock([[], [], [], [], [], [], []]);
     const signals = await computeSignals('org_1', null, sql);

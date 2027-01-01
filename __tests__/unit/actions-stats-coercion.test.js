@@ -3,13 +3,12 @@ import { createSqlMock } from '../helpers.js';
 import { listActions } from '../../app/lib/repositories/actions.repository.js';
 
 // createSqlMock exposes .query + .queryCalls, so listActions takes its
-// test-contract path: 3 sql.query() calls in order [rows, count, stats].
+// test-contract path: 2 sql.query() calls in order [rows, stats].
 describe('listActions stats coercion', () => {
   it('returns avg_risk / total_cost as numbers, not Neon strings', async () => {
     const sql = createSqlMock({
       queryResponses: [
         [{ action_id: 'act_1' }], // rows
-        [{ total: '1' }], // count
         [{ total: '1', completed: '1', avg_risk: '42.5', total_cost: '1.234' }], // stats
       ],
     });
@@ -28,7 +27,6 @@ describe('listActions stats coercion', () => {
     const sql = createSqlMock({
       queryResponses: [
         [{ action_id: 'act_1' }],
-        [{ total: '1' }],
         [], // no stats row
       ],
     });

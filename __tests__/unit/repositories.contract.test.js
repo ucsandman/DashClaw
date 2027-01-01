@@ -32,7 +32,6 @@ describe('actions repository contract', () => {
     const sql = createSqlMock({
       queryResponses: [
         [{ action_id: 'a1' }],
-        [{ total: '2' }],
         // The real stats query always SELECTs avg_risk/total_cost (COALESCE);
         // the repo coerces those Neon string aggregates to numbers.
         [{ total: '2', completed: '1', avg_risk: '55.5', total_cost: '12.34' }],
@@ -50,11 +49,13 @@ describe('actions repository contract', () => {
     expect(result.actions).toEqual([{ action_id: 'a1' }]);
     expect(result.total).toBe(2);
     expect(result.stats).toEqual({ total: '2', completed: '1', avg_risk: 55.5, total_cost: 12.34 });
-    expect(sql.queryCalls).toHaveLength(3);
+    // One aggregate returns both the total and the stats.
+    expect(sql.queryCalls).toHaveLength(2);
     expect(sql.queryCalls[0].text).toContain('FROM action_records');
     expect(sql.queryCalls[0].params).toEqual(['org_1', 'agent_1', 'running', 70, 10, 5]);
     expect(sql.queryCalls[1].text).toContain('COUNT(*) as total');
-    expect(sql.queryCalls[2].text).toContain('COUNT(*) FILTER');
+    expect(sql.queryCalls[1].text).toContain('COUNT(*) FILTER');
+    expect(sql.queryCalls[1].params).toEqual(['org_1', 'agent_1', 'running', 70]);
   });
 
   it('hasAgentAction returns boolean existence result', async () => {

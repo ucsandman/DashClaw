@@ -23,6 +23,11 @@ interface ListActionsFilters {
   expired_after?: string;
   limit?: number | string;
   offset?: number | string;
+  /**
+   * Default true. False skips the aggregate over every matching row, for callers
+   * that only read `actions`: `total` is then the page length and `stats` is {}.
+   */
+  totals?: boolean;
 }
 
 interface ParsedListActionsFilters {
@@ -40,6 +45,7 @@ interface ParsedListActionsFilters {
   expiredAfterIso: string | null;
   parsedLimit: number;
   parsedOffset: number;
+  totals: boolean;
 }
 
 interface ListActionSqlFragments {
@@ -67,6 +73,16 @@ function coerceActionStats(row: Row | undefined): Row {
   };
 }
 
+// `total` comes from the stats aggregate. A separate COUNT(*) read every matching
+// row a second time for a number the aggregate already returns.
+function listActionsResult(actions: Row[], stats: Row[] | null): { actions: Row[]; total: number; stats: Row } {
+  return {
+    actions: actions.map(withEffectiveOutcome),
+    total: stats ? parseInt((stats[0]?.total as string) || '0', 10) : actions.length,
+    stats: stats ? coerceActionStats(stats[0]) : {},
+  };
+}
+
 // effectiveOutcome (action-lifecycle.ts) in SQL, so the outcome filter agrees with
 // the outcome each listed row reports. Keep the tagged fragment below in step.
 const EFFECTIVE_OUTCOME_SQL = "CASE WHEN outcome_status = 'pending' AND status = 'completed' THEN 'completed' ELSE outcome_status END";
@@ -91,6 +107,7 @@ function parseListActionsFilters(filters: ListActionsFilters): ParsedListActions
     expired_after,
     limit = 50,
     offset = 0,
+    totals = true,
   } = filters;
   const validOutcomes = new Set(['pending', 'completed', 'partial', 'failed', 'lost_confirmation']);
   // SECURITY LOW (2026-07-27 pre-ship sweep): containment_status wasn't
@@ -99,8 +116,8 @@ function parseListActionsFilters(filters: ListActionsFilters): ParsedListActions
   // Matches the four lifecycle values the drizzle/0064 CHECK constraint
   // enforces (contained -> awaiting_promotion -> promoted|discarded).
   const validContainmentStatuses = new Set(['contained', 'awaiting_promotion', 'promoted', 'discarded']);
-  // Rolling window: the cutoff is computed once here so the list, countQuery,
-  // and statsQuery all scope identically (the windowed `total` is what makes
+  // Rolling window: the cutoff is computed once here so the list and
+  // statsQuery scope identically (the windowed `total` is what makes
   // the activity narrative truthful — it is NOT a buffer length).
   const parsedDays = parseInt(days as string, 10);
   const clampedDays = Number.isFinite(parsedDays) ? Math.min(Math.max(parsedDays, 1), 365) : null;
@@ -118,6 +135,7 @@ function parseListActionsFilters(filters: ListActionsFilters): ParsedListActions
     expiredAfterIso: Number.isFinite(expiredAfterMs) ? new Date(expiredAfterMs).toISOString() : null,
     parsedLimit: Math.min(parseInt(limit as string, 10) || 50, 200),
     parsedOffset: parseInt(offset as string, 10) || 0,
+    totals,
   };
 }
 
@@ -176,7 +194,6 @@ async function listActionsViaQueryMock(
   // below; plain-language-review-regressions.test.js asserts both.
   const listCols = 'action_id, agent_id, agent_name, swarm_id, action_type, declared_goal, reasoning, authorization_scope, systems_touched, status, reversible, risk_score, confidence, confidence_stated, model, output_summary, error_message, side_effects, artifacts_created, duration_ms, cost_estimate, timestamp_start, timestamp_end, created_at, verified, approved_by, approved_at, outcome_status, outcome_at, outcome_summary, outcome_error, containment_status, containment_ref, containment_resolved_by, containment_resolved_at, guard_decision_id, approval_expires_at, act_content_hash, created_by, identity_verified, payload_signature_status, execution_claimed_at, execution_attempt_id, execution_protocol, enforcement_mode, executed_despite';
   const query = `SELECT ${listCols} FROM action_records ${where} ORDER BY timestamp_start DESC LIMIT $${params.push(filters.parsedLimit)} OFFSET $${params.push(filters.parsedOffset)}`;
-  const countQuery = `SELECT COUNT(*) as total FROM action_records ${where}`;
   const statsQuery = `
       SELECT
         COUNT(*) as total,
@@ -191,17 +208,12 @@ async function listActionsViaQueryMock(
       FROM action_records ${where}
     `;
 
-  const [actions, countResult, stats] = await Promise.all([
+  const [actions, stats] = await Promise.all([
     sql.query(query, params),
-    sql.query(countQuery, params.slice(0, conditions.length)),
-    sql.query(statsQuery, params.slice(0, conditions.length)),
+    filters.totals ? sql.query(statsQuery, params.slice(0, conditions.length)) : null,
   ]);
 
-  return {
-    actions: actions.map(withEffectiveOutcome),
-    total: parseInt((countResult[0]?.total as string) || '0', 10),
-    stats: coerceActionStats(stats[0]),
-  };
+  return listActionsResult(actions, stats);
 }
 
 function listActionSqlFragments(
@@ -229,7 +241,7 @@ async function listActionsViaTaggedSql(
 ): Promise<{ actions: Row[]; total: number; stats: Row }> {
   const fragments = listActionSqlFragments(sql, filters);
   const where = listActionsWhere(sql, orgId, fragments);
-  const [actions, countResult, stats] = await Promise.all([
+  const [actions, stats] = await Promise.all([
     sql`
       SELECT
         action_id, agent_id, agent_name, swarm_id, action_type, declared_goal, reasoning, authorization_scope, systems_touched, status, reversible, risk_score, confidence, confidence_stated, model, output_summary, error_message, side_effects, artifacts_created, duration_ms, cost_estimate, timestamp_start, timestamp_end, created_at, verified, approved_by, approved_at, outcome_status, outcome_at, outcome_summary, outcome_error, approval_expires_at, act_content_hash, containment_status, containment_ref, containment_resolved_by, containment_resolved_at, enforcement_mode, executed_despite, guard_decision_id, created_by, identity_verified, payload_signature_status, execution_claimed_at, execution_attempt_id, execution_protocol
@@ -239,12 +251,7 @@ async function listActionsViaTaggedSql(
       LIMIT ${filters.parsedLimit}
       OFFSET ${filters.parsedOffset}
     `,
-    sql`
-      SELECT COUNT(*) as total
-      FROM action_records
-      ${where}
-    `,
-    sql`
+    filters.totals ? sql`
       SELECT
         COUNT(*) as total,
         COUNT(*) FILTER (WHERE status = 'completed') as completed,
@@ -257,14 +264,10 @@ async function listActionsViaTaggedSql(
         COALESCE(SUM(cost_estimate), 0) as total_cost
       FROM action_records
       ${where}
-    `,
+    ` : null,
   ]);
 
-  return {
-    actions: actions.map(withEffectiveOutcome),
-    total: parseInt((countResult[0]?.total as string) || '0', 10),
-    stats: coerceActionStats(stats[0]),
-  };
+  return listActionsResult(actions, stats);
 }
 
 function listActionsWhere(
