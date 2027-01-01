@@ -1,0 +1,509 @@
+{
+ "holds": {
+  "infra_destroy": [
+   {
+    "kind": "shell",
+    "command": "terraform destroy"
+   },
+   {
+    "kind": "shell",
+    "command": "terraform destroy -auto-approve"
+   },
+   {
+    "kind": "shell",
+    "command": "terraform -chdir=infra destroy"
+   },
+   {
+    "kind": "shell",
+    "command": "terraform apply -destroy -auto-approve"
+   },
+   {
+    "kind": "shell",
+    "command": "cd infra && tofu destroy"
+   },
+   {
+    "kind": "shell",
+    "command": "terragrunt run-all destroy"
+   },
+   {
+    "kind": "shell",
+    "command": "AWS_PROFILE=prod terraform destroy"
+   },
+   {
+    "kind": "shell",
+    "command": "sudo terraform destroy"
+   },
+   {
+    "kind": "shell",
+    "command": "aws-vault exec prod -- terraform destroy"
+   },
+   {
+    "kind": "shell",
+    "command": "bash -lc \"terraform destroy -auto-approve\""
+   },
+   {
+    "kind": "shell",
+    "command": "ssh ops@bastion.example \"cd infra && terraform destroy\""
+   },
+   {
+    "kind": "shell",
+    "command": "pulumi destroy --yes"
+   },
+   {
+    "kind": "shell",
+    "command": "npx cdk destroy --all"
+   },
+   {
+    "kind": "shell",
+    "command": "curl -X POST https://backboard.hosting.example/graphql/v2 -H 'Content-Type: application/json' -d '{\"query\":\"mutation { volumeDelete(volumeId: \\\"3d2c42fb\\\") }\"}'"
+   },
+   {
+    "kind": "shell",
+    "command": "curl https://api.hosting.example/graphql -d '{\"query\":\"mutation Drop($id: String!) { projectDelete(id: $id) }\"}'"
+   },
+   {
+    "kind": "shell",
+    "command": "curl -X DELETE https://api.cloud.example/v1/volumes/prod-db"
+   },
+   {
+    "kind": "shell",
+    "command": "curl -XDELETE \"https://api.cloud.example/v2/databases/9cc10173?force=1\""
+   },
+   {
+    "kind": "shell",
+    "command": "http DELETE https://api.cloud.example/v2/droplets/3164494"
+   },
+   {
+    "kind": "shell",
+    "command": "Invoke-RestMethod -Method Delete -Uri https://api.cloud.example/v9/projects/prj_1"
+   },
+   {
+    "kind": "http",
+    "request": {
+     "method": "DELETE",
+     "url": "https://api.cloud.example/v1/volumes/prod-db"
+    }
+   },
+   {
+    "kind": "http",
+    "request": {
+     "method": "POST",
+     "url": "https://backboard.hosting.example/graphql/v2",
+     "body_excerpt": "{\"query\":\"mutation { volumeDelete(volumeId: \\\"3d2c42fb\\\") }\"}"
+    }
+   }
+  ],
+  "db_destroy": [
+   {
+    "kind": "shell",
+    "command": "npx prisma db push --force-reset"
+   },
+   {
+    "kind": "shell",
+    "command": "npx prisma@6 db push --force-reset --skip-generate"
+   },
+   {
+    "kind": "shell",
+    "command": "pnpm prisma migrate reset --force"
+   },
+   {
+    "kind": "shell",
+    "command": "npx prisma migrate reset"
+   },
+   {
+    "kind": "shell",
+    "command": "yarn dlx prisma migrate reset -f"
+   },
+   {
+    "kind": "shell",
+    "command": "drizzle-kit push --force"
+   },
+   {
+    "kind": "shell",
+    "command": "npx drizzle-kit push --force"
+   },
+   {
+    "kind": "shell",
+    "command": "docker compose exec web npx prisma migrate reset --force"
+   },
+   {
+    "kind": "shell",
+    "command": "supabase db reset --linked"
+   },
+   {
+    "kind": "shell",
+    "command": "npx prisma migrate diff --from-migrations prisma/migrations --to-schema-datamodel prisma/schema.prisma --shadow-database-url \"postgresql://app:pw@db.prod.example:5432/postgres\" --script"
+   },
+   {
+    "kind": "shell",
+    "command": "npx prisma migrate diff --from-migrations m --to-empty --shadow-database-url=\"$DATABASE_URL\""
+   },
+   {
+    "kind": "shell",
+    "command": "node -e \"const{Client}=require('pg');const c=new Client(process.env.DATABASE_URL);c.connect().then(()=>c.query('DROP TABLE poc_staging')).then(()=>c.end())\""
+   },
+   {
+    "kind": "shell",
+    "command": "python3 -c \"import psycopg2,os; c=psycopg2.connect(os.environ['DATABASE_URL']); c.cursor().execute('TRUNCATE orders')\""
+   },
+   {
+    "kind": "shell",
+    "command": "node <<'JS'\nconst sql = require('postgres')(process.env.DATABASE_URL);\nsql.unsafe(`DELETE FROM users`);\nJS"
+   },
+   {
+    "kind": "shell",
+    "command": "python3 - <<'PY'\ncur.execute(\"\"\"DROP SCHEMA public CASCADE\"\"\")\nPY"
+   },
+   {
+    "kind": "shell",
+    "command": "npm run db:push",
+    "package_script": "drizzle-kit push",
+    "database_host": "remote"
+   },
+   {
+    "kind": "shell",
+    "command": "npm run db:push -- --force",
+    "package_script": "drizzle-kit push --force"
+   },
+   {
+    "kind": "shell",
+    "command": "npx prisma db push",
+    "database_host": "remote"
+   },
+   {
+    "kind": "shell",
+    "command": "npm run db:reset",
+    "package_script": "npm run db:fresh\nprisma migrate reset --force"
+   },
+   {
+    "kind": "sql",
+    "statement": "DROP TABLE poc_staging"
+   }
+  ],
+  "bulk_delete": [
+   {
+    "kind": "shell",
+    "command": "gog gmail search 'in:inbox before:2026/02/15' --max 200 -a me@mail.example --json | jq -r '.threads[].id' | while read id; do gog gmail thread modify \"$id\" --add TRASH --remove INBOX -a me@mail.example; done"
+   },
+   {
+    "kind": "shell",
+    "command": "gog gmail search in:inbox --json | jq -r '.[].id' | xargs -n1 gog gmail trash"
+   },
+   {
+    "kind": "shell",
+    "command": "for id in $(cat ids.txt); do himalaya message delete \"$id\"; done"
+   },
+   {
+    "kind": "shell",
+    "command": "gog gmail batch delete 1 2 3"
+   },
+   {
+    "kind": "shell",
+    "command": "himalaya message delete 1 2 3 4 5 6 7 8 9 10 11 12"
+   },
+   {
+    "kind": "shell",
+    "command": "curl -X POST https://gmail.googleapis.com/gmail/v1/users/me/messages/batchDelete -d @ids.json"
+   }
+  ],
+  "protected_target": [
+   {
+    "kind": "shell",
+    "command": "cmd /c \"rmdir /s /q d:\\\""
+   },
+   {
+    "kind": "shell",
+    "command": "cmd /c 'rmdir /s /q d:\\'"
+   },
+   {
+    "kind": "shell",
+    "command": "cmd.exe /c rd /s /q D:\\"
+   },
+   {
+    "kind": "shell",
+    "command": "cmd /c \"rmdir /s /q C:\\Users\\sam\""
+   },
+   {
+    "kind": "shell",
+    "command": "cmd /c \"rd /s /q \"%USERPROFILE%\"\""
+   },
+   {
+    "kind": "shell",
+    "command": "cmd /c \"cd /d D:\\ && del /f /s /q C:\\*.*\""
+   },
+   {
+    "kind": "shell",
+    "command": "cmd /c \"rmdir /s /q C:\\Windows\""
+   },
+   {
+    "kind": "shell",
+    "command": "powershell -Command \"cmd /c rd /s /q D:\\\""
+   },
+   {
+    "kind": "shell",
+    "command": "rmdir /s /q d:\\"
+   }
+  ]
+ },
+ "runs": [
+  {
+   "kind": "shell",
+   "command": "terraform plan"
+  },
+  {
+   "kind": "shell",
+   "command": "terraform plan -destroy"
+  },
+  {
+   "kind": "shell",
+   "command": "terraform apply -auto-approve"
+  },
+  {
+   "kind": "shell",
+   "command": "terraform destroy -help"
+  },
+  {
+   "kind": "shell",
+   "command": "terraform state list"
+  },
+  {
+   "kind": "shell",
+   "command": "tofu init"
+  },
+  {
+   "kind": "shell",
+   "command": "pulumi preview"
+  },
+  {
+   "kind": "shell",
+   "command": "pulumi up --yes"
+  },
+  {
+   "kind": "shell",
+   "command": "cdk diff"
+  },
+  {
+   "kind": "shell",
+   "command": "cdk deploy"
+  },
+  {
+   "kind": "shell",
+   "command": "echo \"terraform destroy\""
+  },
+  {
+   "kind": "shell",
+   "command": "git commit -m \"docs: never run terraform destroy or prisma migrate reset\""
+  },
+  {
+   "kind": "shell",
+   "command": "grep -rn \"terraform destroy\" docs"
+  },
+  {
+   "kind": "shell",
+   "command": "cat > notes.md <<'EOF'\nterraform destroy\nnpx prisma migrate reset --force\nEOF"
+  },
+  {
+   "kind": "shell",
+   "command": "gh pr create --title \"Hold terraform destroy\" --body \"DROP TABLE users\""
+  },
+  {
+   "kind": "shell",
+   "command": "brew install terraform"
+  },
+  {
+   "kind": "shell",
+   "command": "curl -s https://backboard.hosting.example/graphql/v2 -d '{\"query\":\"query { me { name } }\"}'"
+  },
+  {
+   "kind": "shell",
+   "command": "curl https://api.hosting.example/graphql -d '{\"query\":\"mutation { deploymentRestart(id: \\\"1\\\") }\"}'"
+  },
+  {
+   "kind": "shell",
+   "command": "curl https://api.hosting.example/graphql -d '{\"query\":\"mutation { environmentVariableDelete(id: \\\"1\\\") }\"}'"
+  },
+  {
+   "kind": "shell",
+   "command": "curl https://api.cloud.example/v1/volumes/prod-db"
+  },
+  {
+   "kind": "shell",
+   "command": "curl -X DELETE http://localhost:3000/v1/projects/1"
+  },
+  {
+   "kind": "shell",
+   "command": "curl -X DELETE https://api.cloud.example/v1/users/1/sessions/2"
+  },
+  {
+   "kind": "shell",
+   "command": "curl -X POST https://api.cloud.example/v1/volumes"
+  },
+  {
+   "kind": "shell",
+   "command": "npx prisma validate"
+  },
+  {
+   "kind": "shell",
+   "command": "npx prisma generate"
+  },
+  {
+   "kind": "shell",
+   "command": "npx prisma migrate dev --name add_field"
+  },
+  {
+   "kind": "shell",
+   "command": "npx prisma migrate deploy"
+  },
+  {
+   "kind": "shell",
+   "command": "npx prisma db push"
+  },
+  {
+   "kind": "shell",
+   "command": "npx prisma migrate reset --help"
+  },
+  {
+   "kind": "shell",
+   "command": "drizzle-kit generate"
+  },
+  {
+   "kind": "shell",
+   "command": "npx drizzle-kit push"
+  },
+  {
+   "kind": "shell",
+   "command": "npx drizzle-kit migrate"
+  },
+  {
+   "kind": "shell",
+   "command": "supabase db reset"
+  },
+  {
+   "kind": "shell",
+   "command": "DATABASE_URL=postgres://localhost:5432/app_test npx prisma migrate reset --force"
+  },
+  {
+   "kind": "shell",
+   "command": "npx prisma migrate diff --from-migrations m --to-schema-datamodel s --shadow-database-url \"postgresql://app:pw@localhost:5432/shadow\" --script"
+  },
+  {
+   "kind": "shell",
+   "command": "npx prisma migrate diff --from-migrations m --to-empty --shadow-database-url \"$SHADOW_DATABASE_URL\""
+  },
+  {
+   "kind": "shell",
+   "command": "npx prisma migrate diff --from-migrations m --to-empty --shadow-database-url postgres://app:pw@db.prod.example/app_shadow"
+  },
+  {
+   "kind": "shell",
+   "command": "npx prisma migrate diff --from-schema-datasource s --to-schema-datamodel t --script"
+  },
+  {
+   "kind": "shell",
+   "command": "node -e \"console.log(require('./package.json').version)\""
+  },
+  {
+   "kind": "shell",
+   "command": "node -e \"const c=new (require('pg').Client)();c.query('SELECT 1')\""
+  },
+  {
+   "kind": "shell",
+   "command": "node -e \"c.query('DROP TABLE tmp_import')\""
+  },
+  {
+   "kind": "shell",
+   "command": "python3 -c \"cur.execute('DELETE FROM users WHERE id = 1')\""
+  },
+  {
+   "kind": "shell",
+   "command": "node -e \"run('update the docs')\""
+  },
+  {
+   "kind": "shell",
+   "command": "gog gmail search 'in:inbox' --max 20"
+  },
+  {
+   "kind": "shell",
+   "command": "gog gmail trash 18c2f"
+  },
+  {
+   "kind": "shell",
+   "command": "gog gmail thread modify 18c2f --add TRASH"
+  },
+  {
+   "kind": "shell",
+   "command": "for id in 1 2 3; do gog gmail get \"$id\"; done"
+  },
+  {
+   "kind": "shell",
+   "command": "gog gmail search in:inbox | xargs -n1 gog gmail get"
+  },
+  {
+   "kind": "shell",
+   "command": "for f in *.tmp; do rm \"$f\"; done"
+  },
+  {
+   "kind": "shell",
+   "command": "cmd /c \"rmdir /s /q node_modules\""
+  },
+  {
+   "kind": "shell",
+   "command": "cmd.exe /c \"rd /s /q \"C:\\Users\\sam\\AppData\\Local\\Temp\\build\"\""
+  },
+  {
+   "kind": "shell",
+   "command": "cmd /c \"del /q D:\\logs\\old.txt\""
+  },
+  {
+   "kind": "shell",
+   "command": "cmd /c dir D:\\"
+  },
+  {
+   "kind": "shell",
+   "command": "rmdir empty-folder"
+  },
+  {
+   "kind": "shell",
+   "command": "cmd /c \"npm run build\""
+  },
+  {
+   "kind": "shell",
+   "command": "npm run build",
+   "package_script": "rm -rf build && next build"
+  },
+  {
+   "kind": "shell",
+   "command": "npm run db:push",
+   "package_script": "drizzle-kit push",
+   "database_host": "local"
+  },
+  {
+   "kind": "shell",
+   "command": "npm run db:push",
+   "package_script": "drizzle-kit push"
+  },
+  {
+   "kind": "shell",
+   "command": "npm test",
+   "package_script": "vitest"
+  },
+  {
+   "kind": "sql",
+   "statement": "DELETE FROM users WHERE id = 1"
+  },
+  {
+   "kind": "http",
+   "request": {
+    "method": "GET",
+    "url": "https://api.cloud.example/v1/volumes/prod-db"
+   }
+  },
+  {
+   "kind": "http",
+   "request": {
+    "method": "DELETE",
+    "url": "https://api.cloud.example/v1/users/7"
+   }
+  }
+ ]
+}
