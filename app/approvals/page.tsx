@@ -647,7 +647,7 @@ export default function ApprovalsPage() {
                 </Link>
               ) : undefined}
             />
-            <DemoHoldCard className="mx-auto mt-6 max-w-2xl" onCreated={() => fetchPending()} />
+            <DemoHoldCard dismissible className="mx-auto mt-6 max-w-2xl" onCreated={() => fetchPending()} />
           </div>
         ) : (
           <div className="space-y-4">

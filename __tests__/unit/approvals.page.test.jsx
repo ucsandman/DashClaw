@@ -120,6 +120,29 @@ describe('ApprovalsPage — session resolution', () => {
     expect(screen.queryByText(READ_ONLY_TEXT)).toBeNull();
   });
 
+  it('offers a dismissible demo hold without hiding the empty approval queue', async () => {
+    const baseFetch = makeFetch({ effective: { role: 'admin', authType: 'local' } });
+    global.fetch = vi.fn(async (url, options) => {
+      if (String(url) === '/api/approvals/demo') {
+        return { ok: true, json: async () => ({ available: true }) };
+      }
+      return baseFetch(url, options);
+    });
+    localStorage.clear();
+    const { default: ApprovalsPage } = await import('@/approvals/page.jsx');
+    render(<ApprovalsPage />);
+    try {
+      fireEvent.click(await screen.findByRole('button', { name: 'Dismiss demo hold' }));
+      expect(screen.getByText('All clear')).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Create a demo hold' })).toBeNull();
+      fireEvent.click(await screen.findByRole('button', { name: 'Show demo hold' }));
+      expect(await screen.findByRole('button', { name: 'Create a demo hold' })).toBeTruthy();
+      expect(global.fetch.mock.calls.filter(([, options]) => options?.method === 'POST')).toHaveLength(0);
+    } finally {
+      localStorage.clear();
+    }
+  });
+
   it('shows the read-only banner for a non-admin member', async () => {
     global.fetch = makeFetch({ effective: { role: 'member', authType: 'nextauth' } });
 
