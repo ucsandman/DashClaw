@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
+export const maxDuration = 30;
 import { NextResponse } from 'next/server';
 import { isHostedMode, hostedConfig } from '../../../lib/hosted/flag';
 import { countActiveTrials } from '../../../lib/repositories/hosted-workspace.repository';

@@ -70,6 +70,24 @@ describe('HostedProvisionClient', () => {
     });
   });
 
+  it.each([
+    [503, { full: true }, /all trial places are taken/i],
+    [503, { busy: true }, /a lot of people are starting trials/i],
+    [503, { paused: true }, /new trials are paused/i],
+    [403, null, /new trials are paused/i], // the host's firewall: not our JSON
+    [504, null, /could not be started/i],
+  ])('on %i %j it says why and offers the local way', async (status, body, text) => {
+    globalThis.fetch.mockResolvedValueOnce({
+      ok: false,
+      status,
+      json: async () => { if (!body) throw new SyntaxError('not json'); return body; },
+    });
+    render(<HostedProvisionClient turnstileSiteKey={null} />);
+    fireEvent.click(screen.getByRole('button', { name: /mint trial/i }));
+    expect(await screen.findByText(text)).toBeTruthy();
+    expect(screen.getByText('npx dashclaw up')).toBeTruthy();
+  });
+
   describe('the human check', () => {
     const solve = (el, value) => {
       const input = document.createElement('input');
