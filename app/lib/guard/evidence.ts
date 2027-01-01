@@ -196,6 +196,19 @@ function isProtectedRootTarget(target: string): boolean {
   return false;
 }
 
+// The whole project: `rm -rf .`, `rm -rf *` and the repository's own history.
+// These are the default pack's `project_root` flag (2026-12-31).
+const WHOLE_PROJECT_TARGETS = new Set(['.', '..', '*', './*', '.git', '$pwd', '${pwd}', '$(pwd)']);
+function isWholeProjectTarget(target: string): boolean {
+  let t = target.replaceAll('\\', '/').toLowerCase();
+  while (t.length > 1 && t.endsWith('/')) t = t.slice(0, -1);
+  return WHOLE_PROJECT_TARGETS.has(t === './.git' ? '.git' : t);
+}
+// `find . -delete` with nothing that narrows it. `find . -name '*.pyc' -delete` is routine.
+const FIND_ALL_DELETE_RE = /\bfind\s+(?:\.\/?|\*)\s+-delete\b/i;
+// `cd dist && rm -rf *` empties a folder the command itself named, not the project.
+const CHANGES_FOLDER_RE = /(?:^|[\s;&|(])(?:cd|pushd|set-location)\s+(?!["']?(?:\.\/?)?["']?\s*(?:$|[;&|]))/i;
+
 // ── inert git-message exemption (2026-08-08 false-positive class) ────────────
 // The hook forwards the raw command as the shell act, so a git COMMIT/TAG
 // message describing a destructive-command fix ("fix the rm -rf policy",
@@ -716,6 +729,9 @@ function classifyShellSegment(seg: string, rawScan: boolean, depth: number): Evi
       } else if (targets.some(isProtectedRootTarget)) {
         modifiers.push({ reason: 'protected root/home/system delete target', delta: 20 });
         flags.push('protected_target');
+      } else if (targets.some(isWholeProjectTarget)) {
+        modifiers.push({ reason: 'deletes the whole project folder', delta: 20 });
+        flags.push('project_root');
       }
     } else if (FIND_DELETE_RE.test(scan)) {
       const roots = findRootTargets(s);
@@ -724,6 +740,9 @@ function classifyShellSegment(seg: string, rawScan: boolean, depth: number): Evi
       } else if (roots.some(isProtectedRootTarget)) {
         modifiers.push({ reason: 'protected root/home/system delete target', delta: 20 });
         flags.push('protected_target');
+      } else if (FIND_ALL_DELETE_RE.test(s)) {
+        modifiers.push({ reason: 'deletes the whole project folder', delta: 20 });
+        flags.push('project_root');
       }
     }
   } else if (SPEND_CLI_RE.test(scan) || (!READ_PRINT_CMD_RE.test(s) && spendHitInText(s))) {
@@ -854,7 +873,11 @@ function classifyShellCommand(command: string, depth = 0): EvidenceClassificatio
   // round-2 evasion audit; `\r` covers CRLF.
   const segments = command.split(/&&|\|\||;|\||[\n\r]/).map((p) => p.trim()).filter(Boolean);
   const parts = segments.length ? segments : [command];
-  const grades = parts.map((p) => classifyShellSegment(p, rawScan, depth));
+  const changesFolder = CHANGES_FOLDER_RE.test(skeleton);
+  const grades = parts.map((p) => {
+    const grade = classifyShellSegment(p, rawScan, depth);
+    return changesFolder ? { ...grade, flags: grade.flags.filter((f) => f !== 'project_root') } : grade;
+  });
   // The split above does not know quotes or heredocs: it cuts `-c "select 1;
   // drop table x"` in half and severs a heredoc body from its client. So the
   // database clients are read once more on the whole command.
@@ -980,6 +1003,18 @@ function statementGrades({ code, bodies }: SqlStatement, depth: number): Evidenc
   return parts.map(gradeSqlStatement);
 }
 
+// A statement that drops or empties tables, and what it names.
+const DROP_OR_EMPTY_RE = /^(?:drop\s+(?:table|database|schema)|truncate(?:\s+table)?)\s+(?:if\s+exists\s+)?(?:only\s+)?/;
+// `tmp_import`, `app_test`: the name says that nobody keeps what is in it.
+const THROWAWAY_NAME_RE = /^(?:[\w$]+\.)?(?:(?:tmp|temp|test|scratch)_[\w$]+|[\w$]+_(?:tmp|temp|test|scratch))(?:\s+(?:cascade|restrict|restart\s+identity))*$/;
+
+/** Does this statement drop or empty something a person may want back? One
+ *  ordinary name in a list is enough, and so is a name the text hides. */
+function destroysKeptData(s: string): boolean {
+  const head = DROP_OR_EMPTY_RE.exec(s);
+  return head !== null && !s.slice(head[0].length).split(',').every((name) => THROWAWAY_NAME_RE.test(name.trim()));
+}
+
 /** Grades one statement, already lower case and without comments. */
 function gradeSqlStatement(s: string): EvidenceClassification {
   const modifiers: EvidenceModifier[] = [];
@@ -998,6 +1033,7 @@ function gradeSqlStatement(s: string): EvidenceClassification {
     base = 60; action = 'security'; reversible = false;
   } else if (/^(drop|truncate|alter|create)\b/.test(s)) {
     base = 75; action = 'migrate'; reversible = false; flags.push('ddl');
+    if (destroysKeptData(s)) flags.push('db_destroy');
   }
 
   if (/^(update|delete)\b/.test(s) && !/\bwhere\b/.test(s)) {

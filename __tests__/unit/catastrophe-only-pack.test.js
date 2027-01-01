@@ -32,8 +32,8 @@ describe('catastrophe-only pack', () => {
     expect(PACK_PREVIEWS['catastrophe-only'].name).toBe('Catastrophe Only');
   });
 
-  it('declares exactly five policies', () => {
-    expect(pack.policies).toHaveLength(5);
+  it('declares exactly six policies', () => {
+    expect(pack.policies).toHaveLength(6);
   });
 
   // Real money is on the Short List (2026-09-04): keyed on the classifier's
@@ -255,6 +255,27 @@ describe('catastrophe-only pack', () => {
     it('rm -rf HOLDS for approval, never blocks', async () => {
       const result = await decide('Bash: rm -rf /');
       expect(result.decision).toBe('require_approval');
+    });
+
+    // The two commands a visitor tries first on the home page (2026-12-31).
+    it.each([
+      'rm -rf .', 'rm -rf ./', 'rm -rf *', 'rm -rf ./*', 'rm -rf .git', 'rm -rf "$PWD"', 'git status && rm -rf .',
+      'find . -delete', 'Remove-Item -Recurse -Force .',
+      'psql "$DATABASE_URL" -c "DROP TABLE users;"', 'psql -c "DROP TABLE tmp_import, users"', 'psql -c "DROP SCHEMA public CASCADE"', 'psql -c "TRUNCATE orders"', 'psql -c "DELETE FROM users"',
+    ])('%s HOLDS on the project or database line', async (command) => {
+      const result = await decide(`Bash: ${command}`);
+      expect(result.decision).toBe('require_approval');
+      expect(result.matched_policies).toEqual([`gp_pack_${pack.policies.findIndex((p) => p.id === 'hold_project_or_database_loss')}`]);
+    });
+
+    it.each([
+      'rm -rf dist', 'rm -rf node_modules', 'rm -rf ./old-folder', 'cd build && rm -rf *', 'rm -rf *.log',
+      "find . -name '*.pyc' -delete", 'echo "rm -rf ."', 'git commit -m "stop rm -rf . and DROP TABLE users"',
+      'psql -c "DROP TABLE IF EXISTS tmp_import"', 'psql -c "DROP DATABASE IF EXISTS app_test;"', 'psql -c "TRUNCATE TABLE public.orders_test CASCADE"',
+      'psql -c "DELETE FROM users WHERE id = 1"', 'psql -c "CREATE INDEX i ON users (email)"', 'psql -c "SELECT * FROM users"',
+    ])('%s runs', async (command) => {
+      const result = await decide(`Bash: ${command}`);
+      expect(['block', 'require_approval']).not.toContain(result.decision);
     });
 
     // The whole point of the flag gate: a score-100 act that is NOT the
