@@ -58,8 +58,8 @@ export function statedConfidence(value: unknown): number | undefined {
 /**
  * The folder a shell command ran in, as the hook reports it, for the decision
  * page. Like statedConfidence it stays out of GUARD_INPUT_SCHEMA: a bad value is
- * dropped and never refuses a governed call, and no grade or approval digest
- * reads it. An open request or a late approval for a shell command only covers
+ * dropped and never refuses a governed call, and no approval digest reads it. It
+ * can raise a delete to a whole-project delete; it never lowers a grade. An open request or a late approval for a shell command only covers
  * the same folder. A path with a control character is dropped whole.
  */
 export function workingFolder(value: unknown): string | undefined {

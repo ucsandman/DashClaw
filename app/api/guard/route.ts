@@ -148,7 +148,7 @@ export async function POST(request: Request) {
     // above): rides in the persisted decision context so signals/doctor can
     // surface agents whose hooks observe but do not enforce.
     data.enforcement_mode = enforcementModeField(body?.enforcement_mode);
-    // The folder a shell command ran in, for the decision page (display only).
+    // The folder a shell command ran in, for the decision page and for grading a delete.
     const cwd = workingFolder(body?.cwd);
     if (cwd) data.cwd = cwd;
     // Stated confidence, threaded onto the same field bag so the ?record=true

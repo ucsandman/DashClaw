@@ -2885,8 +2885,8 @@ def _attach_working_folder(context, tool_name):
     """Say which folder a shell command runs in, so the decision page can show it.
     A command such as `npm test` means little without it, and nothing else in the
     record names it. File tools send their own path, and other tools have no
-    folder, so only the shell tools send this. Display only: the server grades
-    nothing by it. Masked like the command, and left out when it is too long to
+    folder, so only the shell tools send this. The server shows it and
+    reads it to tell a delete of the whole project. Masked like the command, and left out when it is too long to
     be stored, because half a path names another folder."""
     if tool_name not in SHELL_TOOLS or not isinstance(_HOOK_CWD, str):
         return

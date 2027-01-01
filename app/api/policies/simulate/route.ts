@@ -17,6 +17,12 @@ const OUTCOME_SEVERITY: Record<string, number> = {
   block: 3, require_approval: 2, warn: 1, allow_contained: 1,
 };
 
+// Missing linked server classification is unknown, not a proof of no match.
+function lacksRequiredEvidence(policyType: string, rules: Record<string, unknown>, action: Record<string, unknown>): boolean {
+  return policyType === 'risk_threshold' && Array.isArray(rules.only_evidence_flags) && rules.only_evidence_flags.length > 0
+    && !Array.isArray(action.evidence_flags);
+}
+
 // Mirror import-pack's old-format conversion so a pack simulates exactly the
 // rules its install would create.
 function packPolicyRules(policy: Record<string, unknown>): Record<string, unknown> {
@@ -62,12 +68,16 @@ export async function POST(request: Request) {
     }
 
     const simulationResults = [];
-    const counts: Record<string, number> = { total: actions.length, matches: 0, block: 0, warn: 0, require_approval: 0, allow: 0 };
+    const counts: Record<string, number> = { total: actions.length, matches: 0, block: 0, warn: 0, require_approval: 0, allow: 0, inconclusive: 0 };
 
     const dummyPolicy = { id: 'sim_1', name: 'Simulation Policy', policy_type };
 
     // Run evaluations
     for (const action of actions) {
+      if (lacksRequiredEvidence(policy_type, rules, action)) {
+        counts.inconclusive = (counts.inconclusive ?? 0) + 1;
+        continue;
+      }
       const context = {
         ...action,
         // Ensure systems_touched is parsed if it's a string from DB
@@ -95,6 +105,8 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       summary: counts,
+      evidence_missing: counts.inconclusive,
+      ...(counts.inconclusive ? { message: 'Some historical actions lack server-classified evidence. Matching counts are a lower bound.' } : {}),
       matches: simulationResults,
       sample_size: actions.length,
       window_days: days
@@ -134,7 +146,7 @@ async function simulatePack(
   const emptySummary = { total: actions.length, matches: 0, block: 0, warn: 0, require_approval: 0, allow: actions.length };
   const perPolicy = policies.map((p) => ({
     name: p.name, policy_type: p.policy_type, matches: 0,
-    block: 0, warn: 0, require_approval: 0,
+    block: 0, warn: 0, require_approval: 0, inconclusive: 0,
   }));
 
   if (actions.length === 0) {
@@ -150,7 +162,8 @@ async function simulatePack(
     });
   }
 
-  const summary: Record<string, number> = { total: actions.length, matches: 0, block: 0, warn: 0, require_approval: 0, allow: 0 };
+  const summary: Record<string, number> = { total: actions.length, matches: 0, block: 0, warn: 0, require_approval: 0, allow: 0, inconclusive: 0 };
+  let evidenceMissing = 0;
   const matches = [];
   let truncated = false;
 
@@ -161,9 +174,15 @@ async function simulatePack(
     };
 
     let worst: { action: string; reason: string; policyName: string } | null = null;
+    let missing = false;
 
     for (let i = 0; i < policies.length; i++) {
       const p = policies[i]!;
+      if (lacksRequiredEvidence(p.policy_type, p.rules, action)) {
+        perPolicy[i]!.inconclusive += 1;
+        missing = true;
+        continue;
+      }
       const dummyPolicy = { id: `sim_pack_${i}`, name: p.name, policy_type: p.policy_type };
       const result = await evaluatePolicy(
         dummyPolicy as unknown as Parameters<typeof evaluatePolicy>[0],
@@ -181,6 +200,7 @@ async function simulatePack(
       }
     }
 
+    if (missing) evidenceMissing++;
     if (worst) {
       summary.matches = (summary.matches ?? 0) + 1;
       summary[worst.action] = (summary[worst.action] ?? 0) + 1;
@@ -198,6 +218,8 @@ async function simulatePack(
       } else {
         truncated = true;
       }
+    } else if (missing) {
+      summary.inconclusive = (summary.inconclusive ?? 0) + 1;
     } else {
       summary.allow = (summary.allow ?? 0) + 1;
     }
@@ -206,6 +228,8 @@ async function simulatePack(
   return NextResponse.json({
     pack,
     summary,
+    evidence_missing: evidenceMissing,
+    ...(evidenceMissing ? { message: 'Some historical actions lack server-classified evidence. Matching counts are a lower bound.' } : {}),
     per_policy: perPolicy,
     matches,
     matches_truncated: truncated,

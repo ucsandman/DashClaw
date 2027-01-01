@@ -1,5 +1,6 @@
 import { SYNTHETIC_AGENT_LIKE_PATTERNS, SYNTHETIC_ACTION_TYPE_LIKE_PATTERNS } from '../synthetic-agents';
 import type { Row, SqlClient } from './actions.repository.shared';
+import { getGuardContextsByIds } from './actions.repository.create';
 
 /**
  * Fetch historical actions for policy simulation.
@@ -143,13 +144,31 @@ export async function listActionsForSimulation(
   days: number | string = 7,
   limit: number | string = 200,
 ): Promise<Row[]> {
-  return sql`
+  const actions = await sql`
     SELECT action_id, agent_id, agent_name, action_type, declared_goal, risk_score,
-           systems_touched, reversible, timestamp_start, status
+           systems_touched, reversible, timestamp_start, status, guard_decision_id
     FROM action_records
     WHERE org_id = ${orgId}
       AND timestamp_start::timestamptz > NOW() - INTERVAL '1 day' * ${parseInt(days as string, 10)}
     ORDER BY timestamp_start DESC
     LIMIT ${parseInt(limit as string, 10)}
   `;
+  // Replay the original server classification, not the potentially truncated
+  // agent goal. Batch the exact same-org guard IDs; never return raw context.
+  const ids = actions.flatMap((a) => typeof a.guard_decision_id === 'string' ? [a.guard_decision_id] : []);
+  const contexts = await getGuardContextsByIds(sql, orgId, ids).catch(() => new Map<string, Record<string, unknown>>());
+  return actions.map((a) => {
+    const context = typeof a.guard_decision_id === 'string' ? contexts.get(a.guard_decision_id) : undefined;
+    const flags = context?.evidence_flags;
+    if (!Array.isArray(flags) || !flags.every((f) => typeof f === 'string')) return a;
+    const types = context?.evidence_action_types;
+    const implied = context?.evidence_implied_types;
+    return {
+      ...a,
+      evidence_flags: flags,
+      ...(Array.isArray(types) && types.every((t) => typeof t === 'string') ? { evidence_action_types: types } : {}),
+      ...(Array.isArray(implied) && implied.every((t) => typeof t === 'string') ? { evidence_implied_types: implied } : {}),
+      ...(typeof context?.declared_action_type === 'string' ? { declared_action_type: context.declared_action_type } : {}),
+    };
+  });
 }
