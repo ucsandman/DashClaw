@@ -200,7 +200,7 @@ export function buildGuardResult(input: GuardFinalizeInput) {
 // (action_type on mismatch, target/write_paths when absent); returns null when
 // there is no gradeable evidence — the zero-behavior-change path.
 export function foldEvidenceIntoContext(context: GuardEvalContext): EvidenceDerivedBreakdown | null {
-  const evidence = classifyAct(context.act);
+  const evidence = classifyAct(context.act, context.cwd);
   if (!evidence) return null;
 
   const declaredType = typeof context.action_type === 'string' ? context.action_type : undefined;

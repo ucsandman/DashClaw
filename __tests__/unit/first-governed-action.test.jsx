@@ -132,7 +132,7 @@ describe('FirstGovernedActionCard', () => {
     const fetchMock = mockGuard({ decision: 'allow', recorded: true, action_id: 'act_2' });
     const { getByText, container } = render(<FirstGovernedActionCard />);
 
-    fireEvent.click(getByText('Send one your Short List holds'));
+    fireEvent.click(getByText('Hold a force push (nothing is pushed)'));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
 
     const [url, init] = fetchMock.mock.calls[0];
@@ -153,7 +153,7 @@ describe('FirstGovernedActionCard', () => {
     });
     const { getByText, container } = render(<FirstGovernedActionCard />);
 
-    fireEvent.click(getByText('Send one your Short List holds'));
+    fireEvent.click(getByText('Hold a force push (nothing is pushed)'));
     await waitFor(() => expect(getByText('Needs approval')).toBeTruthy());
 
     expect(container.querySelector('a[href="/approvals"]')).toBeTruthy();
@@ -172,7 +172,7 @@ describe('FirstGovernedActionCard', () => {
     mockGuard({ decision: 'require_approval', recorded: true, action_id: 'act_held_9' });
     const { getByText, container } = render(<FirstGovernedActionCard approveUrl="https://h.example/approve" />);
 
-    fireEvent.click(getByText('Send one your Short List holds'));
+    fireEvent.click(getByText('Hold a force push (nothing is pushed)'));
     await waitFor(() => expect(getByText('Needs approval')).toBeTruthy());
 
     expect(container.querySelector('a[href="/claim"]')).toBeTruthy();
@@ -261,7 +261,7 @@ describe('v5.1 empty states point at the guided action', () => {
     // cookie the mint just set. A bare href="/connect#first-action" from
     // /connect is a fragment navigation: no request, no card.
     const src = readRepoFile('app/connect/HostedProvisionClient.jsx');
-    const link = src.slice(src.indexOf('href="/connect#first-action"') - 400, src.indexOf('Send your first governed action, no install'));
+    const link = src.slice(src.indexOf('href="/connect#first-action"') - 400, src.indexOf('See a command get stopped'));
     expect(link).toContain('window.location.reload()');
   });
 });

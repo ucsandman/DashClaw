@@ -3,6 +3,9 @@ export interface ProviderModel {
   label: string;
   status: string;
   capabilities: string[];
+  /** Sent as reasoning_effort. Needed for a model that thinks by default: its
+   * thinking counts against the token cap, and it refuses a temperature. */
+  reasoningEffort?: 'none';
 }
 
 export interface ProviderEntry {
@@ -26,10 +29,10 @@ const PROVIDER_REGISTRY: Record<string, ProviderEntry> = Object.freeze({
     supportedUseCases: ['workflow_drafting', 'model_strategies', 'policy_generation', 'semantic_guard', 'predictive_risk'],
     defaults: {
       workflow_drafting: 'gpt-5.4',
-      model_strategies: 'gpt-4.1',
-      semantic_guard: 'gpt-4.1-mini',
-      policy_generation: 'gpt-4.1',
-      predictive_risk: 'gpt-4.1-mini',
+      model_strategies: 'gpt-6-luna',
+      semantic_guard: 'gpt-6-luna',
+      policy_generation: 'gpt-6-luna',
+      predictive_risk: 'gpt-6-luna',
     },
     models: [
       { id: 'gpt-5.5', label: 'GPT-5.5', status: 'active', capabilities: ['chat', 'reasoning'] },
@@ -38,8 +41,10 @@ const PROVIDER_REGISTRY: Record<string, ProviderEntry> = Object.freeze({
       { id: 'gpt-5.4-pro', label: 'GPT-5.4 Pro', status: 'active', capabilities: ['chat', 'reasoning'] },
       { id: 'gpt-5.4-mini', label: 'GPT-5.4 Mini', status: 'active', capabilities: ['chat', 'fast', 'cheap'] },
       { id: 'gpt-5.4-nano', label: 'GPT-5.4 Nano', status: 'active', capabilities: ['chat', 'fast', 'cheap'] },
-      { id: 'gpt-4.1', label: 'GPT-4.1', status: 'active', capabilities: ['chat'] },
-      { id: 'gpt-4.1-mini', label: 'GPT-4.1 Mini', status: 'active', capabilities: ['chat', 'fast', 'cheap'] },
+      { id: 'gpt-6-luna', label: 'GPT-6 Luna', status: 'active', capabilities: ['chat', 'reasoning', 'fast', 'cheap'], reasoningEffort: 'none' },
+      // OpenAI shuts both down on 2027-01-14 and names gpt-6-luna as the replacement.
+      { id: 'gpt-4.1', label: 'GPT-4.1', status: 'deprecated', capabilities: ['chat'] },
+      { id: 'gpt-4.1-mini', label: 'GPT-4.1 Mini', status: 'deprecated', capabilities: ['chat', 'fast', 'cheap'] },
     ],
   },
   anthropic: {
@@ -167,6 +172,10 @@ export function getDefaultProviderModel(provider: string, useCase: string | null
 
 export function isSupportedProviderModel(provider: string, model: string): boolean {
   return getProviderModelEntries(provider).some((entry) => entry.id === model);
+}
+
+export function getModelReasoningEffort(provider: string, model: string): 'none' | undefined {
+  return getProviderModelEntries(provider).find((entry) => entry.id === model)?.reasoningEffort;
 }
 
 export function getProviderLabel(provider: string): string {

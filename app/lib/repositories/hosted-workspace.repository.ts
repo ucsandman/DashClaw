@@ -77,6 +77,15 @@ export async function countActiveTrials(
   return Number(rows[0]?.count || 0);
 }
 
+/** Trials minted in the last 60 minutes, whoever started them. */
+export async function countTrialsStartedLastHour(sql: SqlTag): Promise<number> {
+  const rows = await sql`
+    SELECT COUNT(*)::int AS count FROM organizations
+    WHERE hosted_mode = TRUE AND created_at > NOW() - INTERVAL '1 hour'
+  `;
+  return Number(rows[0]?.count || 0);
+}
+
 export async function provisionHostedWorkspace(
   sql: SqlTag,
   {

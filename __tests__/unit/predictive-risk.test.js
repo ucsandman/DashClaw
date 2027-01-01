@@ -93,7 +93,7 @@ describe('predictive-risk', () => {
       expect(result.adjustment).toBe(12);
       expect(result.reasoning).toBe('High failure rate after hours');
       expect(mockExecuteCompletion.mock.calls[0][2]).toEqual({
-        primary: { provider: 'openai', model: 'gpt-4.1-mini' },
+        primary: { provider: 'openai', model: 'gpt-6-luna' },
         fallback: [{ provider: 'anthropic', model: 'claude-haiku-4-5' }],
         maxRetries: 1,
         maxBudgetUsd: 0.05,
@@ -180,6 +180,24 @@ describe('predictive-risk', () => {
       expect(result.statistical.adjustment).toBe(5);
       expect(result.llm).toBeNull();
       expect(result.llm_skipped).toBe('no_history');
+    });
+  });
+
+  // timestamp_start is TEXT: only a plain text comparison can use the
+  // (org, agent, type, timestamp_start) index. Without one, each check read
+  // every action the agent ever took.
+  describe('the history count reads only its window', () => {
+    const daysAgo = (floor) => (Date.now() - Date.parse(floor)) / 86_400_000;
+
+    it('bounds the stats query by text, a little wider than the exact 30 days', async () => {
+      const sql = createSqlMock({ queryResponses: [[{ total: '3', failures: '0', avg_risk: '40', recent_count: '1' }]] });
+      await getPredictiveRisk(sql, 'org_1', 'agent-1', 'deploy', 10, {});
+      const { text, params } = sql.queryCalls[0];
+      expect(text).toContain('AND timestamp_start >= $4');
+      expect(text).toContain("timestamp_start::timestamptz > NOW() - INTERVAL '30 days'");
+      expect(params[3]).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(daysAgo(params[3])).toBeGreaterThan(31);
+      expect(daysAgo(params[3])).toBeLessThan(34);
     });
   });
 

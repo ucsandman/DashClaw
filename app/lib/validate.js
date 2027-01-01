@@ -250,7 +250,7 @@ export function validateActionRecord(body) {
   // time (act-content grant binding depends on both sides seeing the same act).
   if (isPlainObject(result.data.act)) {
     const before = result.errors.length;
-    validateActField(result.data.act, (msg) => result.errors.push(msg));
+    validateActField(result.data.act, result.data.action_type, (msg) => result.errors.push(msg));
     if (result.errors.length > before) result.valid = false;
   }
   return result;
@@ -387,10 +387,15 @@ const GUARD_INPUT_SCHEMA = {
 // The generic object check in GUARD_INPUT_SCHEMA handles the non-object case;
 // this enforces the wire contract (docs/superpowers/specs/2026-07-05-evidence-first-guard.md §1).
 const ACT_KINDS = ['shell', 'http', 'sql', 'file'];
+// A domain act (`agent_memory.mutation`) the server has no classifier for: its
+// kind is a dotted name and must be the call's own action_type. It is graded
+// from the declaration, like a call with no act, and reaches the org's external
+// provider whole (docs/external-verdict-provider.md).
+const DOMAIN_ACT_KIND = /^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+$/;
 const ACT_MAX_BYTES = 16 * 1024;
 const ACT_HTTP_METHODS = ['GET', 'HEAD', 'OPTIONS', 'POST', 'PUT', 'PATCH', 'DELETE', 'TRACE', 'CONNECT'];
 
-function validateActField(act, addError) {
+function validateActField(act, actionType, addError) {
   let serialized;
   try {
     serialized = JSON.stringify(act);
@@ -402,8 +407,9 @@ function validateActField(act, addError) {
     addError('act exceeds max serialized size of 16KB (ACT_TOO_LARGE)');
     return;
   }
-  if (!ACT_KINDS.includes(act.kind)) {
-    addError(`act.kind must be one of: ${ACT_KINDS.join(', ')}`);
+  const isDomainAct = typeof act.kind === 'string' && act.kind === actionType && DOMAIN_ACT_KIND.test(act.kind);
+  if (!ACT_KINDS.includes(act.kind) && !isDomainAct) {
+    addError(`act.kind must be one of: ${ACT_KINDS.join(', ')}, or a dotted name equal to action_type`);
     return;
   }
   // Bounded to a digest, so nothing else (a raw secret above all) rides in it.
@@ -424,6 +430,8 @@ function validateActField(act, addError) {
         if (act.script.content_excerpt !== undefined && (typeof act.script.content_excerpt !== 'string' || act.script.content_excerpt.length > 6144)) addError('act.script.content_excerpt must be a string of at most 6144 chars');
       }
     }
+    if (act.package_script !== undefined && (typeof act.package_script !== 'string' || act.package_script.length > 2048)) addError('act.package_script must be a string of at most 2048 chars');
+    if (act.database_host !== undefined && !['remote', 'local'].includes(act.database_host)) addError('act.database_host must be "remote" or "local"');
   } else if (act.kind === 'http') {
     if (!isPlainObject(act.request)) { addError('act.request must be an object for kind "http"'); return; }
     if (typeof act.request.method !== 'string' || !ACT_HTTP_METHODS.includes(act.request.method.toUpperCase())) addError('act.request.method must be a valid HTTP method');
@@ -483,7 +491,7 @@ export function validateGuardInput(body) {
   // non-object act already errored and data.act is absent — skip the deep pass.
   if (isPlainObject(result.data.act)) {
     const before = result.errors.length;
-    validateActField(result.data.act, (msg) => result.errors.push(msg));
+    validateActField(result.data.act, result.data.action_type, (msg) => result.errors.push(msg));
     if (result.errors.length > before) result.valid = false;
   }
 

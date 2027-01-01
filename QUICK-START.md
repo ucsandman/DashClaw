@@ -37,7 +37,7 @@ npm i -g @dashclaw/cli
 dashclaw install claude --trial
 ```
 
-The installer opens the trial's `/connect` page, takes the API key you minted, preflights the instance, and wires the Claude Code hooks in **enforce mode** by default (pass `--observe` to log without holding). Trial workspaces are seeded with the catastrophe-only Short List, so your next Claude Code session is governed from the first tool call. To see a hold before you install anything, click **Send one your Short List holds** on the first-action card at `/connect`: it sends a simulated force-push over main, which the Short List holds for your approval. When a risky action is held, it lands in your Approvals inbox at `/approvals` and the paused tool call resumes the moment you approve. Full guide: [docs/integrations/claude-code.md](./docs/integrations/claude-code.md).
+The installer opens the trial's `/connect` page, takes the API key you minted, preflights the instance, and wires the Claude Code hooks in **enforce mode** by default (pass `--observe` to log without holding). Trial workspaces are seeded with the catastrophe-only Short List, so your next Claude Code session is governed from the first tool call. To see a hold before you install anything, click **Hold a force push (nothing is pushed)** on the first-action card at `/connect`: it sends a simulated force-push over main, which the Short List holds for your approval. When a risky action is held, it lands in your Approvals inbox at `/approvals` and the paused tool call resumes the moment you approve. Full guide: [docs/integrations/claude-code.md](./docs/integrations/claude-code.md).
 
 ## Door B: the 1-minute local demo
 
@@ -110,7 +110,7 @@ The starter uses `runGoverned`: policy check, action record, approval when requi
 
 Signed in to your own instance, click **Create a demo hold**. You will find the button on `/setup` (where `npx dashclaw up` lands you), on `/connect`, and on `/approvals` when the queue is empty. It creates one practice action, a force push over main that is **simulated: nothing is pushed**. It appears in `/approvals`, where you click **Allow** or **Deny**, and it stays labelled **Demo** in `/decisions`. A demo never counts toward calibration or posture. Do not use real destructive operations or secret-file writes just to trigger a hold.
 
-A fresh self-hosted instance seeds the **catastrophe-only** pack. It holds classified protected-target destruction, the loss of a whole project folder or database, real-money spend, force pushes, and secret-file writes. A high risk score, or deleting a named folder inside the project, does not trigger a hold by itself. Broader packs are available in `/policies/packs`; review their installed tier before expecting them to interrupt.
+A fresh self-hosted instance seeds the **catastrophe-only** pack. It holds classified protected-target destruction, the loss of a whole project folder or database, server and mailbox deletes, real-money spend, force pushes, and secret-file writes. A high risk score, or deleting a named folder inside the project, does not trigger a hold by itself. Broader packs are available in `/policies/packs`; review their installed tier before expecting them to interrupt.
 
 ### Connect your own agent
 

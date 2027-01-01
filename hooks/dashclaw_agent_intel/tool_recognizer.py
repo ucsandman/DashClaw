@@ -404,6 +404,7 @@ TOOL_ALIASES: dict[str, str] = {
     "terminal": "Bash",      # Hermes
     "exec": "Bash",          # OpenClaw
     "bash": "Bash",          # OpenClaw
+    "Shell": "Bash",         # Cursor, which runs the hooks in ~/.claude/settings.json
     "write_file": "Write",   # Hermes
     "write": "Write",        # OpenClaw
     "edit": "Edit",          # OpenClaw

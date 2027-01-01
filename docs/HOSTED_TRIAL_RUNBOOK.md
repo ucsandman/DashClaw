@@ -24,7 +24,7 @@ Work through [`hosted-deployment-runbook.md`](./hosted-deployment-runbook.md) �
 
 - [ ] All six **required** env vars on Vercel Production, with `DASHCLAW_HOSTED=true` as a normal project var (the landing page reads it at build time)
 - [ ] Optional instant-trial sign-in: `GOOGLE_ID` + `GOOGLE_SECRET`
-- [ ] Caps reviewed: `HOSTED_TRIAL_DAYS` (30), `HOSTED_TRIAL_ACTION_CAP` (10000), `HOSTED_MAX_ACTIVE_TRIALS` (500), `HOSTED_PROVISION_MAX_PER_IP_PER_DAY` (5)
+- [ ] Caps reviewed: `HOSTED_TRIAL_DAYS` (30), `HOSTED_TRIAL_ACTION_CAP` (10000), `HOSTED_MAX_ACTIVE_TRIALS` (500), `HOSTED_PROVISION_MAX_PER_IP_PER_DAY` (5; an office or VPN shares one address, so raise it before a launch), `HOSTED_MAX_TRIALS_PER_HOUR` (0, no hourly limit)
 
 Schema is automatic: the Vercel build runs `node scripts/auto-migrate.mjs` on every deploy. The runner serializes with an advisory lock and uses a checksummed transactional ledger, so an edited applied migration fails instead of being silently accepted. An explicit process `DATABASE_URL` wins over repository dotenv loading. To check the hosted DB from your machine, run `npm run db:migrate` with the hosted `DATABASE_URL` exported.
 
@@ -77,7 +77,9 @@ To rehearse the whole path with nothing deployed, run `npm run drill:hosted -- -
 
 - **Kill switch:** remove `DASHCLAW_HOSTED` in Vercel → redeploy. Provisioning 404s; existing trial keys keep working until expiry/cleanup.
 - **Bad deploy:** promote the last known-good Vercel deployment (env stays).
-- **Runaway signups:** `HOSTED_MAX_ACTIVE_TRIALS` **cannot be set to 0** (the parser only accepts positive integers and falls back to 500) — to pause trials entirely, take the deployment offline instead.
+- **Pause new trials:** set `HOSTED_MAX_ACTIVE_TRIALS=0` and redeploy. `/connect` says new trials are paused and offers `npx dashclaw up`. Existing trials, their keys and every page keep working. Set it back to the old number and redeploy to reopen.
+- **Pause at once, no deploy:** add a custom rule in the Vercel Firewall of the hosted project that denies `POST` on the path `/api/hosted/workspaces`. It applies in seconds, and `/connect` shows the same paused message. Delete or disable the rule to reopen.
+- **Slow new trials down:** set `HOSTED_MAX_TRIALS_PER_HOUR` (default `0`, no hourly limit) and redeploy. Visitors over the limit are asked to come back in a little while.
 
 ## 6. Steady-state
 

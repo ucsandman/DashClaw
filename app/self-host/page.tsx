@@ -5,6 +5,7 @@ import PublicNavbar from '../components/PublicNavbar';
 import PublicFooter from '../components/PublicFooter';
 import CopyMarkdownButton from '../components/CopyMarkdownButton';
 import CopyableCodeBlock from '../components/CopyableCodeBlock';
+import InlineCopyCommand from '../components/InlineCopyCommand';
 import MarketingPageView from '../components/MarketingPageView';
 import SetupTabs from './SetupTabs';
 import type { Metadata } from 'next';
@@ -12,7 +13,7 @@ import { marketingPageMetadata } from '../lib/marketingSeo';
 
 export const metadata: Metadata = marketingPageMetadata({
   title: 'Get Started with DashClaw',
-  description: 'Deploy your own DashClaw dashboard for free with Vercel + Neon, or run locally with Docker.',
+  description: 'Run DashClaw on your computer with one command and no account, or deploy it for free with Vercel + Neon.',
   path: '/self-host',
 });
 
@@ -31,19 +32,26 @@ export default function SelfHostPage() {
           </div>
 
           <div className="flex items-start gap-3 mb-3">
-            <div className="w-10 h-10 rounded-lg bg-brand-subtle flex items-center justify-center">
+            <div className="w-10 h-10 shrink-0 rounded-lg bg-brand-subtle flex items-center justify-center">
               <Terminal size={20} className="text-brand" />
             </div>
             <div>
-              <h1 className="text-3xl sm:text-4xl font-bold tracking-tight">Self-host your own governance control plane</h1>
+              <h1 className="text-3xl sm:text-4xl font-bold tracking-tight">Run DashClaw with one command</h1>
               <p className="mt-2 text-text-secondary max-w-2xl leading-relaxed">
-                Free to deploy. You own the data. Run doctor, connect your first agent, and inspect the first decision record.
+                Paste this into a terminal. You need Node.js 20.9 or newer, and no account.
               </p>
             </div>
           </div>
 
+          <div className="mt-6">
+            <InlineCopyCommand command="npx dashclaw up" placement="get_started" size="lg" highlight />
+            <p className="mt-3 text-sm text-text-secondary max-w-2xl leading-relaxed">
+              It ends with a pretend force push waiting for your yes or no. Nothing is pushed.
+            </p>
+          </div>
+
           <div className="mt-6 flex flex-wrap items-center gap-3">
-            <Link href="/connect" className="inline-flex items-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-hover transition-colors">
+            <Link href="/connect" className="inline-flex items-center gap-2 rounded-lg bg-surface-secondary border border-border px-4 py-2 text-sm font-medium text-text-secondary hover:bg-surface-tertiary hover:text-text-primary hover:border-border-hover transition-colors">
               Connect your first agent <ArrowRight size={16} />
             </Link>
             <a href="https://github.com/ucsandman/DashClaw" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-lg bg-surface-secondary border border-border px-4 py-2 text-sm font-medium text-text-secondary hover:bg-surface-tertiary hover:text-text-primary hover:border-border-hover transition-colors">
@@ -57,6 +65,19 @@ export default function SelfHostPage() {
             <span aria-hidden="true" className="text-text-disabled">·</span>
             <Link href="/setup" className="hover:text-text-secondary transition-colors">Check instance status</Link>
           </div>
+        </div>
+      </section>
+
+      {/* Cloud intro */}
+      <section id="cloud" className="pb-8 px-6 border-t border-border scroll-mt-20">
+        <div className="max-w-5xl mx-auto pt-12">
+          <h2 className="flex items-center gap-2.5 text-2xl font-bold tracking-tight text-text-primary">
+            <Cloud size={20} className="shrink-0 text-text-secondary" aria-hidden="true" />
+            Put it online, so your phone can reach it
+          </h2>
+          <p className="mt-2 text-text-secondary max-w-2xl leading-relaxed">
+            Vercel + Neon free tiers. Accessible from any device with managed HTTPS.
+          </p>
           <div className="mt-5 rounded-xl border border-border bg-surface-secondary p-4">
             <p className="text-xs font-semibold uppercase tracking-[0.18em] text-text-tertiary">Expected evidence after deploy</p>
             <p className="mt-2 text-sm text-text-secondary leading-relaxed">
@@ -66,32 +87,6 @@ export default function SelfHostPage() {
               <code className="font-mono text-text-primary">/approvals</code>, and{' '}
               <code className="font-mono text-text-primary">/api/setup/live-proof</code> can capture setup evidence without exposing secrets.
             </p>
-          </div>
-        </div>
-      </section>
-
-      {/* Two-path intro */}
-      <section className="pb-8 px-6">
-        <div className="max-w-5xl mx-auto">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="rounded-xl bg-surface-secondary border border-border-active p-5">
-              <div className="flex items-center gap-2 mb-2">
-                <Cloud size={18} className="text-brand" />
-                <h3 className="text-sm font-semibold text-text-primary">Cloud (recommended)</h3>
-              </div>
-              <p className="text-sm text-text-secondary leading-relaxed">
-                Vercel + Neon free tiers. Accessible from any device with managed HTTPS.
-              </p>
-            </div>
-            <div className="rounded-xl bg-surface-secondary border border-border p-5">
-              <div className="flex items-center gap-2 mb-2">
-                <Server size={18} className="text-text-tertiary" />
-                <h3 className="text-sm font-semibold text-text-primary">Local</h3>
-              </div>
-              <p className="text-sm text-text-secondary leading-relaxed">
-                Docker + localhost. Good for development or if you want everything on your machine.
-              </p>
-            </div>
           </div>
         </div>
       </section>

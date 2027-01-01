@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, AlertCircle, Sparkles, ArrowRight } from 'lucide-react';
 import { STACK_OPTIONS, renderTemplate } from './hostedTemplates.js';
 import { rememberTrialEndsAt } from './trialExitStorage';
+import TrialUnavailable from './TrialUnavailable';
 
 function CopyButton({ value, label = 'Copy config' }) {
   const [copied, setCopied] = useState(false);
@@ -54,8 +55,19 @@ function mintErrorMessage(status, body) {
     return 'The human check did not go through. Try again.';
   }
   if (status === 429) return 'Too many trials were started from your network today. Try again tomorrow.';
-  if (body.full) return 'All trial places are taken right now. Try again later.';
+  if (body.full) return 'All trial places are taken right now.';
+  if (body.busy) return 'A lot of people are starting trials right now. Try again in a little while.';
+  // A 403 here comes from the host's own firewall, which answers for the route
+  // when signups are switched off there.
+  if (body.paused || status === 403) return 'New trials are paused right now.';
+  if (status >= 500) return 'The trial could not be started. Try again in a minute.';
   return body.error || `HTTP ${status}`;
+}
+
+// The visitor did nothing wrong and cannot fix it: offer the way that needs no
+// place on this server. A failed human check is theirs to retry instead.
+function canRunLocallyInstead(status) {
+  return status === 403 || status === 429 || status >= 500;
 }
 
 export default function HostedProvisionClient({ turnstileSiteKey }) {
@@ -73,10 +85,10 @@ export default function HostedProvisionClient({ turnstileSiteKey }) {
     }
   }, [turnstileSiteKey]);
 
-  function fail(error) {
+  function fail(error, runLocally = false) {
     // A token works once, so every retry needs a new one.
     if (checkRef.current?.childElementCount) window.turnstile?.reset?.(checkRef.current);
-    setState({ status: 'error', error });
+    setState({ status: 'error', error, runLocally });
   }
 
   async function onMint() {
@@ -103,7 +115,7 @@ export default function HostedProvisionClient({ turnstileSiteKey }) {
       });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
-        fail(mintErrorMessage(res.status, body));
+        fail(mintErrorMessage(res.status, body), canRunLocallyInstead(res.status));
         return;
       }
       const body = await res.json();
@@ -171,13 +183,15 @@ export default function HostedProvisionClient({ turnstileSiteKey }) {
           <Sparkles size={14} />
           {state.status === 'loading' ? 'Minting...' : `Mint trial workspace for ${selectedOption.label}`}
         </button>
-        {state.status === 'error' ? (
+        {state.status === 'error' && !state.runLocally ? (
           <div className="flex items-center gap-1.5 text-xs text-status-error">
             <AlertCircle size={12} />
             <span>{state.error}</span>
           </div>
         ) : null}
       </div>
+
+      {state.status === 'error' && state.runLocally ? <TrialUnavailable>{state.error}</TrialUnavailable> : null}
 
       {state.status === 'success' ? (
         <div className="space-y-4 rounded-2xl border border-border bg-surface-tertiary p-5">
@@ -230,13 +244,6 @@ export default function HostedProvisionClient({ turnstileSiteKey }) {
               them to /login. */}
           {state.data.session ? (
             <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
-              <a
-                href="/approvals"
-                className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-sm font-bold text-surface-primary transition-colors hover:bg-brand-hover"
-              >
-                Open your dashboard
-                <ArrowRight size={14} aria-hidden="true" />
-              </a>
               {/* The guided card is rendered server-side from the session cookie
                   set by this mint, so it needs a full page load. The mint
                   happens on /connect itself, where this href is only a
@@ -248,9 +255,17 @@ export default function HostedProvisionClient({ turnstileSiteKey }) {
                   window.location.hash = 'first-action';
                   window.location.reload();
                 }}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-sm font-bold text-surface-primary transition-colors hover:bg-brand-hover"
+              >
+                See a command get stopped
+                <ArrowRight size={14} className="shrink-0" aria-hidden="true" />
+              </a>
+              <a
+                href="/approvals"
                 className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface-tertiary px-4 py-2 text-sm font-semibold text-text-secondary transition-colors hover:border-border-hover hover:text-text-primary"
               >
-                Send your first governed action, no install
+                Open your dashboard
+                <ArrowRight size={14} aria-hidden="true" />
               </a>
               <p className="max-w-md text-xs leading-relaxed text-text-tertiary">
                 Your browser now holds a session for this workspace. Come back
