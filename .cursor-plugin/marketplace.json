@@ -1,0 +1,12 @@
+{
+  "name": "dashclaw",
+  "owner": {"name": "DashClaw"},
+  "metadata": {"description": "DashClaw governance review tools"},
+  "plugins": [
+    {
+      "name": "dashclaw-review",
+      "source": "plugins/grok-bot",
+      "description": "Review decisions, policies, and registered capabilities in a DashClaw workspace."
+    }
+  ]
+}

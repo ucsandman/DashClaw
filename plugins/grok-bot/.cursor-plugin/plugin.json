@@ -1,0 +1,26 @@
+{
+  "name": "dashclaw-review",
+  "description": "Review your DashClaw governance decisions, policies, and registered capabilities using a dedicated read-only workspace key.",
+  "author": {"name": "DashClaw"},
+  "homepage": "https://dashclaw.io",
+  "repository": "https://github.com/ucsandman/DashClaw",
+  "license": "MIT",
+  "keywords": ["governance", "mcp", "approvals", "audit"],
+  "logo": "assets/logo.png",
+  "variables": {
+    "type": "object",
+    "properties": {
+      "DASHCLAW_URL": {
+        "type": "string",
+        "title": "DashClaw workspace URL",
+        "description": "HTTPS base URL of your own DashClaw workspace."
+      },
+      "DASHCLAW_API_KEY": {
+        "type": "string",
+        "title": "Read-only workspace API key",
+        "description": "A dedicated read-only API key for an isolated workspace. Enter only through the client's secure configuration, never in chat."
+      }
+    },
+    "required": ["DASHCLAW_URL", "DASHCLAW_API_KEY"]
+  }
+}
