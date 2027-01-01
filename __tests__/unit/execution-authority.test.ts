@@ -28,6 +28,21 @@ it('claim uses fresh persisted policy authority and current identity', async () 
   expect(mocks.claim).toHaveBeenCalledWith({}, expect.objectContaining({ decisionId: 'fresh_decision', principalId: 'key_1' }));
   expect(mocks.invalidate).toHaveBeenCalledWith('org_1');
 });
+it('a claim looks only at the approval that the guard chose for this row', async () => {
+  const lookedAt = async (row: Record<string, unknown>, context: Record<string, unknown>) => {
+    mocks.evaluate.mockClear();
+    mocks.candidate.mockResolvedValueOnce({ action_id: 'act_1', action_type: 'read', declared_goal: 'fixture', ...row,
+      guard_context: JSON.stringify({ action_type: 'read', ...context }) });
+    await authorizeActionExecution({} as never, input);
+    return (mocks.evaluate.mock.calls[0]?.[1] as { _strict_approval_action_id?: string })._strict_approval_action_id;
+  };
+  const chosen = { _execution_authorization: { kind: 'operator', id: 'act_source' } };
+  expect(await lookedAt({}, chosen)).toBe('act_source');
+  expect(await lookedAt({}, {})).toBe('act_1');
+  expect(await lookedAt({ approved_by: 'operator' }, chosen)).toBe('act_1');
+  expect(await lookedAt({}, { _execution_authorization: { kind: 'plan', id: 'step_1' } })).toBe('act_1');
+  expect(await lookedAt({}, { ...chosen, _durable_approval_context_digest: 'parked' })).toBe('act_1');
+});
 it('verified-subject continuity and eligible record are required', async () => {
   mocks.candidate.mockResolvedValueOnce({ identity_verified: true });
   expect(await authorizeActionExecution({} as never, input)).toBeNull();

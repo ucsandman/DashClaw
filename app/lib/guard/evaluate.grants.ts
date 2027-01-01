@@ -461,6 +461,14 @@ export async function applyInterruptionBudget(deps: GuardPhaseDeps, acc: GuardAc
  * value and no fingerprint of the original is not one exact act, so no approval
  * covers it (isUnboundMaskedAct).
  *
+ * Strict review (an active hard_deny rule): the request carries a fingerprint
+ * of the rules and reasons the operator saw (_durable_review_scope). Another
+ * call can use that approval only when its own evaluation under the current
+ * rules gives the same fingerprint, for the same recorded act and folder. The
+ * same holds the other way: an approval without that fingerprint does not cover
+ * a strict call, which asks again. A restrictive execution profile still needs
+ * the approved row itself.
+ *
  * Like allow_grant, this can NEVER override block — blocks are absolute.
  * Best-effort: a lookup failure (including a pre-0045 schema missing the
  * column) leaves the decision at require_approval (fails closed).
@@ -489,6 +497,10 @@ export async function applyOperatorApprovalGrant(deps: GuardPhaseDeps, acc: Guar
     const longWindow = retryActHash !== null && actionType !== 'containment_promote';
     const isShell = (context.act as { kind?: unknown } | undefined)?.kind === 'shell';
     const folder = typeof context.cwd === 'string' ? context.cwd : null;
+    // A request to park work binds its complete intent, so it keeps its own path.
+    const reviewScope = !context._durable_approval_context_digest && typeof context._durable_review_scope === 'string'
+      ? context._durable_review_scope : null;
+    const verified = context.verification_status === 'verified';
     const rows = await sql`
         SELECT action_id, approved_by, act_content_hash
         FROM action_records AS approval
@@ -500,11 +512,18 @@ export async function applyOperatorApprovalGrant(deps: GuardPhaseDeps, acc: Guar
           AND ((${durableId}::text IS NULL AND execution_protocol = 1
                 AND (${strictLegacyId}::text IS NULL OR action_id = ${strictLegacyId}))
                OR (execution_protocol = 2 AND action_id = ${durableId}))
-          AND (execution_protocol = 2 OR action_id = ${context.action_id ?? null}::text OR NOT EXISTS (
-            SELECT 1 FROM guard_decisions original
-            WHERE original.id = approval.guard_decision_id AND original.org_id = approval.org_id
-              AND original.context::jsonb ->> '_durable_review_scope' IS NOT NULL
-          ))
+          AND (execution_protocol = 2 OR action_id = ${context.action_id ?? null}::text
+            OR (${reviewScope}::text IS NULL AND NOT EXISTS (
+              SELECT 1 FROM guard_decisions original
+              WHERE original.id = approval.guard_decision_id AND original.org_id = approval.org_id
+                AND original.context::jsonb ->> '_durable_review_scope' IS NOT NULL
+            ))
+            OR (act_content_hash IS NOT NULL AND (identity_verified IS DISTINCT FROM TRUE OR ${verified}::boolean) AND EXISTS (
+              SELECT 1 FROM guard_decisions original
+              WHERE original.id = approval.guard_decision_id AND original.org_id = approval.org_id
+                AND original.context::jsonb ->> '_durable_review_scope' = ${reviewScope}::text
+                AND (NOT ${isShell}::boolean OR original.context::jsonb ->> 'cwd' IS NOT DISTINCT FROM ${folder}::text)
+            )))
           AND (${context._execution_principal_id ?? null}::text IS NULL
             OR created_by = ${context._execution_principal_id ?? null}
             OR (action_type = 'containment_promote' AND EXISTS (

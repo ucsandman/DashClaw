@@ -183,7 +183,9 @@ async function reevaluateForClaim(
 ) {
   const context = liveContext ?? readGuardContext(candidate.guard_context);
   if (!context) return null;
-  if (!liveContext) context._strict_approval_action_id = input.actionId;
+  // The approval is on this row, or on the earlier request that the guard chose
+  // for it. The guard looks at that one alone and applies every check again.
+  if (!liveContext) context._strict_approval_action_id = chosenApproval(candidate, context) ?? input.actionId;
   Object.assign(context, { action_id: input.actionId, agent_id: input.identity.agent_id,
     _execution_principal_id: input.principalId,
     ...(liveContext ? {} : { action_type: candidate.action_type, declared_goal: candidate.declared_goal }),
@@ -195,6 +197,14 @@ async function reevaluateForClaim(
   invalidateGuardSettingsCache(input.orgId);
   invalidateGuardRiskTemplateCache(input.orgId);
   return evaluateGuard(input.orgId, context as GuardEvalContext, sql);
+}
+
+/** The earlier request whose approval the recorded decision selected. That field
+ * is written by the server only (evaluate.finalize.ts). */
+function chosenApproval(candidate: Record<string, unknown>, context: Record<string, unknown>): string | null {
+  if (candidate.approved_by || context._durable_approval_context_digest) return null;
+  const chosen = context._execution_authorization as { kind?: unknown; id?: unknown } | null | undefined;
+  return chosen?.kind === 'operator' && typeof chosen.id === 'string' ? chosen.id : null;
 }
 
 function readGuardContext(raw: unknown): GuardEvalContext | null {

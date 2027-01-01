@@ -47,7 +47,8 @@ export async function claimActionExecution(sql: SqlTag, input: {
       WHERE d.id = $6 AND d.org_id = $1
     ), locked_candidate AS MATERIALIZED (
       SELECT a.*, d.context::jsonb -> '_execution_authorization' AS authority,
-        d.context::jsonb ->> 'task_id' AS decision_task_id
+        d.context::jsonb ->> 'task_id' AS decision_task_id,
+        d.context::jsonb ->> '_durable_review_scope' AS decision_review_scope
       FROM action_records a
       LEFT JOIN guard_decisions original ON original.id = a.guard_decision_id AND original.org_id = a.org_id
       JOIN decision_snapshot d ON d.org_id = a.org_id AND d.policy_snapshot_current
@@ -113,7 +114,10 @@ export async function claimActionExecution(sql: SqlTag, input: {
         AND NOT EXISTS (
           SELECT 1 FROM guard_decisions original
           WHERE original.id = source.guard_decision_id AND original.org_id = source.org_id
-            AND (original.context::jsonb ->> '_durable_review_scope' IS NOT NULL
+            AND ((original.context::jsonb ->> '_durable_review_scope' IS NOT NULL AND (
+                original.context::jsonb ->> '_durable_review_scope' IS DISTINCT FROM c.decision_review_scope
+                OR source.act_content_hash IS NULL
+                OR (source.identity_verified IS TRUE AND NOT $8::boolean)))
               OR (original.context::jsonb ->> '_permission_task_revision' IS NOT NULL
                 AND NOT ($8::boolean AND EXISTS (
                   SELECT 1 FROM team_tasks t
