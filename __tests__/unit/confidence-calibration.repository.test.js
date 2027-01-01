@@ -10,6 +10,7 @@ import { getConfidenceCalibration } from '../../app/lib/repositories/actions.rep
 function makeSqlMock({ buckets = [], coverage = [] } = {}) {
   return vi.fn((strings) => {
     const text = queryText([strings]);
+    if (text.includes('governed_run_scores')) return Promise.resolve([]);
     if (text.includes('AS bucket')) return Promise.resolve(buckets);
     if (text.includes('AS stated')) return Promise.resolve(coverage);
     return Promise.resolve([]); // the sqlFragment call
@@ -38,18 +39,31 @@ describe('getConfidenceCalibration', () => {
     expect(statementsOf(sql)).toHaveLength(2);
     expect(result.buckets).toEqual(bucketRows);
     expect(result.coverage).toEqual(coverageRows);
+    expect(result.verified).toBeNull();
   });
 
-  it('scores only rows that stated a confidence — the default 50 is excluded', async () => {
+  it('keeps the panel when the verified read fails', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const base = makeSqlMock({ buckets: [{ agent_id: 'a1' }] });
+    const sql = vi.fn((strings, ...values) => (queryText([strings]).includes('governed_run_scores')
+      ? Promise.reject(new Error('relation does not exist')) : base(strings, ...values)));
+    const result = await getConfidenceCalibration(sql, 'org_1');
+    expect(result.buckets).toEqual([{ agent_id: 'a1' }]);
+    expect(result.verified).toBeNull();
+  });
+
+  it('scores rows that stated a confidence, and an old 50 only when the record says so', async () => {
     const sql = makeSqlMock();
     await getConfidenceCalibration(sql, 'org_1');
 
     const [buckets, coverage] = statementsOf(sql);
-    expect(buckets).toContain('confidence <> 50');
-    // Coverage counts every closed action AND how many stated a confidence, so
-    // the exclusion appears as a FILTER there, never as a WHERE clause.
-    expect(coverage).toContain("COUNT(*) FILTER (WHERE confidence <> 50)");
-    expect(coverage).not.toContain('AND confidence <> 50');
+    const stated = '(confidence_stated OR (confidence_stated IS NULL AND confidence <> 50))';
+    expect(buckets).toContain(stated);
+    // Coverage counts every action, so the rule is a FILTER there and never
+    // narrows the WHERE clause. Old 50s are counted under their own heading.
+    expect(coverage).toContain(stated);
+    expect(coverage.slice(coverage.indexOf('WHERE org_id'))).not.toContain('confidence');
+    expect(coverage).toContain('confidence_stated IS NULL AND confidence = 50)::int AS ambiguous');
   });
 
   it('restricts both statements to the terminal outcome set', async () => {
@@ -97,7 +111,8 @@ describe('getConfidenceCalibration', () => {
     await getConfidenceCalibration(withoutAgent, 'org_1', null);
     expect(withoutAgent.mock.calls.filter((c) => queryText(c).includes('AND agent_id ='))).toHaveLength(0);
     // The inactive fragment is still one empty-template call, shared by both statements.
-    expect(withoutAgent.mock.calls).toHaveLength(3);
+    // Plus the one read of independently checked runs.
+    expect(withoutAgent.mock.calls).toHaveLength(4);
   });
 
   it('groups by agent and bucket and averages the stated confidence', async () => {

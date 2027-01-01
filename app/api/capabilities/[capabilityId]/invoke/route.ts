@@ -266,7 +266,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ cap
       systems_touched: capabilitySystems,
       reversible: true,
       risk_score: riskScore,
-      confidence: 50,
       input_summary: inputSummary,
       act: invocationAct,
       guard_decision_id: guardDecision.decision_id || null,

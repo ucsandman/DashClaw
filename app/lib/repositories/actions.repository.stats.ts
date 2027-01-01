@@ -97,20 +97,26 @@ export async function getActionStats(
 }
 
 /**
- * Predicted vs actual: the agent's stated confidence against what actually
- * completed, per agent, over a rolling window.
+ * Predicted vs actual: the agent's stated confidence against what happened, per
+ * agent, over a rolling window.
  *
- * Two queries, one pass each over the same window:
- *  - `buckets` scores only rows that stated a confidence. `confidence` defaults
- *    to 50 at the column level and hooks never send one, so a row at exactly 50
- *    is a row nobody predicted; scoring it would invent a prediction. Excluded
- *    here, counted below.
- *  - `coverage` is the honest denominator — every closed action, and how many of
- *    them carried a stated confidence. A verdict computed from four scored rows
- *    out of a hundred thousand closed ones has to say so.
+ * The prediction is "this action completes without a human stepping in", so
+ * `unattended` is what it is compared with: completed, and no person approved
+ * the action or the request it is the retry of. `completed` is the plain
+ * completion count. Neither says that the goal was reached.
  *
- * Terminal outcomes only (`completed | partial | failed`): a `pending` row has no
- * actual to compare the prediction against yet.
+ *  - `buckets`: confirmed results that carry a stated confidence. Stated means
+ *    confidence_stated, or on a row from before drizzle/0085 any value other
+ *    than the default of 50.
+ *  - `coverage`: every action in the window under one heading. `closed` has a
+ *    confirmed result. `unknown` is open, lost, or closed by the Stop hook with
+ *    no report. `not_run` was blocked, denied, cancelled, expired, or waits.
+ *    Cancelling stores outcome_status 'failed' although nothing ran, so the
+ *    status is read too.
+ *  - `verified`: results that a trusted adapter checked on its own
+ *    (verifyGovernedRun). That check covers a run, so only a run of one action
+ *    counts: in a longer run it says nothing about each action. NULL when it
+ *    cannot be read.
  *
  * Tagged-template only — no `.query()` mock path. Callers hold the shaping in
  * app/lib/confidence-calibration.ts so the arithmetic stays testable without a DB.
@@ -120,9 +126,9 @@ export async function getConfidenceCalibration(
   orgId: string,
   agentId: string | null = null,
   windowDays = 30,
-): Promise<{ buckets: Row[]; coverage: Row[] }> {
+): Promise<{ buckets: Row[]; coverage: Row[]; verified: Row | null }> {
   const agentFilter = sqlFragment(sql, !!agentId, () => sql`AND agent_id = ${agentId}`);
-  const [buckets, coverage] = await Promise.all([
+  const [buckets, coverage, verified] = await Promise.all([
     sql`
       SELECT
         agent_id,
@@ -135,28 +141,64 @@ export async function getConfidenceCalibration(
         END AS bucket,
         COUNT(*)::int AS n,
         COUNT(*) FILTER (WHERE outcome_status = 'completed')::int AS completed,
+        COUNT(*) FILTER (WHERE outcome_status = 'completed'
+          AND NULLIF(BTRIM(approved_by), '') IS NULL
+          -- The server writes this key, and a quote inside a JSON string is
+          -- escaped, so text from the agent cannot produce a match.
+          AND NOT EXISTS (
+            SELECT 1 FROM guard_decisions d
+            WHERE d.id = action_records.guard_decision_id AND d.org_id = action_records.org_id
+              AND d.context LIKE '%"_execution_authorization":{"kind":"operator"%'
+          ))::int AS unattended,
+        COUNT(*) FILTER (WHERE close_source = 'direct')::int AS logged_after,
         AVG(confidence)::float AS avg_confidence
       FROM action_records
       WHERE org_id = ${orgId}
         ${agentFilter}
         AND created_at > NOW() - make_interval(days => ${windowDays}::int)
         AND outcome_status IN ('completed', 'partial', 'failed')
-        AND confidence <> 50
+        AND COALESCE(status, '') NOT IN ('blocked', 'cancelled', 'expired', 'pending_approval')
+        AND close_source IS DISTINCT FROM 'stop_autoclose'
+        AND (confidence_stated OR (confidence_stated IS NULL AND confidence <> 50))
       GROUP BY agent_id, bucket
     `,
     sql`
       SELECT
         agent_id,
-        MAX(agent_name) AS agent_name,
-        COUNT(*)::int AS closed,
-        COUNT(*) FILTER (WHERE confidence <> 50)::int AS stated
+        COUNT(*) FILTER (WHERE confirmed)::int AS closed,
+        COUNT(*) FILTER (WHERE confirmed AND (confidence_stated OR (confidence_stated IS NULL AND confidence <> 50)))::int AS stated,
+        COUNT(*) FILTER (WHERE confirmed AND confidence_stated IS NULL AND confidence = 50)::int AS ambiguous,
+        COUNT(*) FILTER (WHERE NOT confirmed AND NOT not_run)::int AS unknown,
+        COUNT(*) FILTER (WHERE not_run)::int AS not_run
       FROM action_records
+      CROSS JOIN LATERAL (SELECT COALESCE(status, '') IN ('blocked', 'cancelled', 'expired', 'pending_approval')
+        OR (status = 'failed' AND outcome_status = 'pending') AS not_run) ran
+      CROSS JOIN LATERAL (SELECT NOT not_run AND outcome_status IN ('completed', 'partial', 'failed')
+        AND close_source IS DISTINCT FROM 'stop_autoclose' AS confirmed) result
       WHERE org_id = ${orgId}
         ${agentFilter}
         AND created_at > NOW() - make_interval(days => ${windowDays}::int)
-        AND outcome_status IN ('completed', 'partial', 'failed')
       GROUP BY agent_id
-    `
+    `,
+    sql`
+      SELECT
+        COUNT(*)::int AS checked,
+        COUNT(*) FILTER (WHERE stated)::int AS n,
+        COUNT(*) FILTER (WHERE stated AND completion)::int AS succeeded,
+        (AVG(confidence) FILTER (WHERE stated))::float AS avg_confidence
+      FROM governed_run_scores s
+      JOIN action_records a ON a.org_id = s.org_id AND a.run_id = s.run_id
+      CROSS JOIN LATERAL (SELECT COALESCE(confidence_stated, confidence <> 50, false) AS stated) c
+      WHERE s.org_id = ${orgId}
+        ${agentFilter}
+        AND a.created_at > NOW() - make_interval(days => ${windowDays}::int)
+        AND s.completion IS NOT NULL
+        AND s.evidence->>'verified' = 'true'
+        AND s.evidence->>'attempts' = '1'
+    `.then((rows) => rows[0] ?? null).catch((err: unknown) => {
+      console.warn('[Actions] verified outcomes unavailable:', (err as Error).message);
+      return null;
+    }),
   ]);
-  return { buckets, coverage };
+  return { buckets, coverage, verified };
 }

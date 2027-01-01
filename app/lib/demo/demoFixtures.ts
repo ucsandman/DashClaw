@@ -159,10 +159,11 @@ function buildFixtures(): Record<string, unknown> {
   // /decisions Governance Signals panel renders these fields directly.
   const signals = [
     {
-      severity: 'red',
+      severity: 'info',
       type: 'autonomy_spike',
-      label: 'Governance alert: deploy-bot (142 ungoverned decisions/hr)',
-      detail: 'This agent made 142 decisions in the last hour without proportional oversight, exceeding the governance threshold.',
+      label: 'High activity: deploy-bot (142 actions in the last hour)',
+      detail: 'Above the activity threshold of 100 an hour. Of 142 actions: 131 allowed by policy; 6 approved by a person; 5 stopped or waiting.',
+      help: 'No action needed for volume alone. Nothing was slowed down or stopped.',
       agent_id: 'deploy-bot',
       detected_at: isoFromNow(MS_HOUR),
       created_at: isoFromNow(MS_HOUR),

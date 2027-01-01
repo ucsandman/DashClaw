@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, within, fireEvent, waitFor, cleanup } from '@testing-library/react';
+import { render, screen, within, fireEvent, waitFor, cleanup, act } from '@testing-library/react';
 
 vi.mock('next/link', () => ({
   default: ({ href, children, onClick, ...props }) => <a href={href} onClick={onClick} {...props}>{children}</a>,
@@ -53,6 +53,23 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+});
+
+describe('NotificationCenter — signals', () => {
+  it('lists ordinary activity without a desktop alert, and alerts for a critical signal', async () => {
+    installFetch([]);
+    const desktop = vi.fn();
+    vi.stubGlobal('Notification', Object.assign(desktop, { permission: 'granted' }));
+    render(<NotificationCenter />);
+    act(() => rt.cb('signal.detected', { type: 'autonomy_spike', severity: 'info', label: 'High activity: coder (108 actions in the last hour)' }));
+    expect(desktop).not.toHaveBeenCalled();
+    const panel = await openBell();
+    expect(panel.textContent).toContain('High activity: coder (108 actions in the last hour)');
+    expect(panel.textContent).not.toContain('Risk signal');
+    act(() => rt.cb('signal.detected', { type: 'executed_despite_block', severity: 'red' }));
+    expect(desktop).toHaveBeenCalledWith('Risk signal', { body: 'executed despite block detected' });
+    vi.unstubAllGlobals();
+  });
 });
 
 describe('NotificationCenter — pending approvals', () => {

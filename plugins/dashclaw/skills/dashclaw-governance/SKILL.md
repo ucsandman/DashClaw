@@ -139,9 +139,9 @@ in Approvals and the Decisions ledger.
 - `confidence` — 0-100 that this action completes without a human stepping in. State it on the
   `dashclaw_guard` call, before the act: that is the primary place, and it lands on the record the
   guard creates. When you record without a guard call, state it up front (status `running`), before
-  the outcome is known; never backfill it after the fact. The Decisions ledger scores stated
-  confidence against actual outcomes per agent (Predicted vs actual). The default of 50 means
-  "unstated" and is not scored, so an honest 50 should be 49 or 51.
+  the outcome is known; never backfill it after the fact. The Decisions ledger compares it, per
+  agent, with whether the action completed without a person (Predicted vs actual). Any value you
+  state counts, 50 included. Leave it out when you have no real estimate; never invent one.
 - `agent_id` — normally fixed by the server and not yours to choose. If you are one routine among
   several behind a shared connector, you may name yourself under that identity as
   `<configured id>/<routine>` (the configured id is the `agent_id` echoed in any guard response, e.g.

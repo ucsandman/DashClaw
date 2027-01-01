@@ -17,6 +17,10 @@ describe('filterSignalsBySeverity', () => {
     expect(filterSignalsBySeverity(SIGNALS, 'amber').map((s) => s.id)).toEqual(['s2', 's4']);
   });
 
+  it('returns only activity for severity=info', () => {
+    expect(filterSignalsBySeverity([...SIGNALS, { id: 'i1', severity: 'info' }], 'info').map((s) => s.id)).toEqual(['i1']);
+  });
+
   it('returns all signals when no param / all / unknown', () => {
     expect(filterSignalsBySeverity(SIGNALS, null)).toHaveLength(4);
     expect(filterSignalsBySeverity(SIGNALS, undefined)).toHaveLength(4);

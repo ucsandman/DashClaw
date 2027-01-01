@@ -691,11 +691,17 @@ function parseSubscribedEvents(raw: string): string[] {
   }
 }
 
-/** Filter signals this webhook cares about. */
+/**
+ * Filter signals this webhook cares about. Activity (info) goes to plain
+ * webhooks only: a chat channel or a pager is a person's attention, and one
+ * message cannot show there that nothing is wrong.
+ */
 function filterRelevantSignals(
   subscribedEvents: string[],
-  signals: { type?: string }[],
+  all: { type?: string; severity?: string }[],
+  url: string,
 ): { type?: string }[] {
+  const signals = detectWebhookDestination(url) === 'generic' ? all : all.filter((s) => s.severity !== 'info');
   if (subscribedEvents.includes('all')) return signals;
   return signals.filter((s) => subscribedEvents.includes(s.type as string));
 }
@@ -752,7 +758,7 @@ export async function updateWebhookFailureState(
  */
 export async function fireWebhooksForOrg(
   orgId: string,
-  signals: { type?: string }[] | null | undefined,
+  signals: { type?: string; severity?: string }[] | null | undefined,
   sql: SqlClient,
 ): Promise<{ webhookId: string; success: boolean; signalCount: number }[]> {
   if (!signals || signals.length === 0) return [];
@@ -769,7 +775,7 @@ export async function fireWebhooksForOrg(
 
   for (const wh of webhooks) {
     const subscribedEvents = parseSubscribedEvents(wh.events as string);
-    const relevantSignals = filterRelevantSignals(subscribedEvents, signals);
+    const relevantSignals = filterRelevantSignals(subscribedEvents, signals, wh.url);
     if (relevantSignals.length === 0) continue;
 
     const payload = {

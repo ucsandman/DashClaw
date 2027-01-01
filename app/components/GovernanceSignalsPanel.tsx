@@ -6,14 +6,17 @@ import { AlertTriangle, BellOff, ChevronDown, ChevronRight, RotateCcw, ShieldChe
 import { Card, CardContent } from './ui/Card';
 import { CollapsibleSection } from './ui/CollapsibleSection';
 import { EmptyState } from './ui/EmptyState';
+import { ListSkeleton } from './ui/Skeleton';
 import { useAgentFilter } from '../lib/AgentFilterContext';
 import { filterSignalsBySeverity } from '../lib/security-filter';
-import { SAMPLED_TIME_SIGNAL_TYPES, signalDismissKey } from '../lib/signal-hash';
+import { SAMPLED_TIME_SIGNAL_TYPES, signalDismissKey, spikeGapTime } from '../lib/signal-hash';
 import { usePoll } from '../lib/usePoll';
+
+type Severity = 'red' | 'amber' | 'info';
 
 type Signal = {
   type: string;
-  severity: 'red' | 'amber';
+  severity: Severity;
   label: string;
   detail?: string;
   help?: string;
@@ -29,21 +32,24 @@ type MutedSignal = {
   type: string;
   label: string;
   agent_id?: string | null;
-  severity: 'red' | 'amber';
+  severity: Severity;
   dismiss_key: string;
 };
 
 const SEVERITY_META = {
   red: { label: 'Critical', dot: 'bg-status-error', text: 'text-error' },
   amber: { label: 'Elevated', dot: 'bg-status-warning', text: 'text-warning' },
+  info: { label: 'Activity', dot: 'bg-status-info', text: 'text-info' },
 } as const;
+
+const TIER_ORDER: Record<Severity, number> = { red: 0, amber: 1, info: 2 };
 
 // Human names for the signal types (app/lib/signals.ts builders). Unknown
 // types fall back to the raw slug with underscores spaced.
 const TYPE_LABELS: Record<string, string> = {
   agent_silent: 'Agent heartbeat lost',
-  autonomy_spike: 'Autonomy spikes',
-  high_impact_low_oversight: 'Ungoverned high-risk decisions',
+  autonomy_spike: 'Agent activity',
+  high_impact_low_oversight: 'High-risk actions with no recorded approval',
   repeated_failures: 'Repeated failures',
   assumption_drift: 'Assumption drift',
   stale_assumption: 'Unverified assumptions',
@@ -81,15 +87,21 @@ function formatDetectedAt(ts: string | null | undefined) {
 /**
  * The signals breakdown on the decisions ledger — the landing surface for the
  * SystemStatusBar "N Critical" / "N Elevated" quick links (?severity=red|amber).
+ * Activity (info) is shown here and never counted as a problem.
  * Renders the same /api/signals list the top bar counts, minus the same
  * locally-dismissed set, so the number clicked equals the rows shown.
  */
-export default function GovernanceSignalsPanel({ initialSeverity }: { initialSeverity: 'red' | 'amber' | null }) {
+export default function GovernanceSignalsPanel({ initialSeverity, onShowAgent }: {
+  initialSeverity: Severity | null;
+  /** Filters the ledger on this page to one agent. */
+  onShowAgent?: (agentId: string) => void;
+}) {
   const { agentId } = useAgentFilter();
   const [signals, setSignals] = useState<Signal[] | null>(null);
+  const [failed, setFailed] = useState(false);
   const [muted, setMuted] = useState<MutedSignal[]>([]);
   const [showMuted, setShowMuted] = useState(false);
-  const [severity, setSeverity] = useState<'red' | 'amber' | ''>(initialSeverity || '');
+  const [severity, setSeverity] = useState<Severity | ''>(initialSeverity || '');
   // Deep links must render the section open even if a past collapse was
   // persisted; released on the first manual toggle (same pattern as /policies).
   const [forceOpen, setForceOpen] = useState(!!initialSeverity);
@@ -97,12 +109,14 @@ export default function GovernanceSignalsPanel({ initialSeverity }: { initialSev
   const fetchSignals = useCallback(async () => {
     try {
       const res = await fetch(`/api/signals${agentId ? `?agent_id=${agentId}` : ''}`);
-      if (!res.ok) return;
+      if (!res.ok) throw new Error('signals unavailable');
       const data = await res.json();
       setSignals(data.signals || []);
       setMuted(data.muted || []);
+      setFailed(false);
     } catch {
-      // Panel just stays in its loading-empty state; the ledger below is unaffected.
+      // Said out loud below: an unread list must never look like "All clear".
+      setFailed(true);
     }
   }, [agentId]);
 
@@ -114,9 +128,10 @@ export default function GovernanceSignalsPanel({ initialSeverity }: { initialSev
   const activeSignals = useMemo(() => signals || [], [signals]);
   const redCount = activeSignals.filter((s) => s.severity === 'red').length;
   const amberCount = activeSignals.filter((s) => s.severity === 'amber').length;
+  const infoCount = activeSignals.filter((s) => s.severity === 'info').length;
   const visible = filterSignalsBySeverity(activeSignals, severity || null);
 
-  // One group per signal type: groups with criticals first, then by size.
+  // One group per signal type: worst severity first, then by size.
   const groups = useMemo(() => {
     const byType = new Map<string, Signal[]>();
     for (const s of visible) {
@@ -128,9 +143,9 @@ export default function GovernanceSignalsPanel({ initialSeverity }: { initialSev
       .map(([type, list]) => ({
         type,
         signals: list,
-        redCount: list.filter((s) => s.severity === 'red').length,
+        worst: (['red', 'amber', 'info'] as const).find((tier) => list.some((s) => s.severity === tier)) ?? 'amber',
       }))
-      .sort((a, b) => (b.redCount > 0 ? 1 : 0) - (a.redCount > 0 ? 1 : 0) || b.signals.length - a.signals.length);
+      .sort((a, b) => TIER_ORDER[a.worst] - TIER_ORDER[b.worst] || b.signals.length - a.signals.length);
   }, [visible]);
 
   // Small groups start open; big groups start collapsed so 100+ signals of one
@@ -195,8 +210,8 @@ export default function GovernanceSignalsPanel({ initialSeverity }: { initialSev
   // Dismissal means two different things depending on the signal type, and the
   // operator should not have to guess which. Sampled-time types (rolling-window
   // aggregates) mute durably; everything else suppresses one occurrence.
-  const dismissTitle = (type: string) =>
-    SAMPLED_TIME_SIGNAL_TYPES.has(type)
+  const dismissTitle = (rows: Signal[]) =>
+    rows.some((s) => SAMPLED_TIME_SIGNAL_TYPES.has(s.type) && !spikeGapTime(s))
       ? 'Mute this condition. It stays hidden until you restore it from the Muted list.'
       : 'Dismiss this occurrence. A genuinely new occurrence will re-fire.';
 
@@ -213,12 +228,13 @@ export default function GovernanceSignalsPanel({ initialSeverity }: { initialSev
         id="decisions.signals"
         title="Governance Signals"
         icon={AlertTriangle}
-        iconClassName={redCount > 0 ? 'text-error' : amberCount > 0 ? 'text-warning' : 'text-success'}
+        iconClassName={redCount > 0 ? 'text-error' : amberCount > 0 ? 'text-warning' : signals ? 'text-success' : 'text-tertiary'}
         count={visible.length}
         forceOpen={forceOpen}
         onToggle={() => setForceOpen(false)}
-        actions={
-          <div className="flex items-center gap-1.5" data-testid="signal-severity-chips">
+        // No counts until the list was read: a 0 would be a claim.
+        actions={signals && (
+          <div className="flex flex-wrap items-center gap-1.5" data-testid="signal-severity-chips">
             <button type="button" onClick={() => setSeverity('')} className={chipClass(severity === '')}>
               All {activeSignals.length}
             </button>
@@ -228,6 +244,11 @@ export default function GovernanceSignalsPanel({ initialSeverity }: { initialSev
             <button type="button" onClick={() => setSeverity('amber')} className={chipClass(severity === 'amber')}>
               Elevated {amberCount}
             </button>
+            {(infoCount > 0 || severity === 'info') && (
+              <button type="button" onClick={() => setSeverity('info')} className={chipClass(severity === 'info')}>
+                Activity {infoCount}
+              </button>
+            )}
             {visible.length > 1 && (
               <button
                 type="button"
@@ -252,14 +273,23 @@ export default function GovernanceSignalsPanel({ initialSeverity }: { initialSev
               </button>
             )}
           </div>
-        }
+        )}
       >
         <Card hover={false}>
           <CardContent className="pt-5">
-            {visible.length === 0 ? (
+            {failed && (
+              <p role="alert" className={`text-sm text-secondary ${signals ? 'mb-3' : ''}`}>
+                {signals
+                  ? 'Signals did not refresh. This list may be out of date. It tries again on its own.'
+                  : 'Signals did not load, so there may be some that are not shown. It tries again on its own.'}
+              </p>
+            )}
+            {!signals ? (
+              !failed && <div role="status" aria-label="Loading signals"><ListSkeleton /></div>
+            ) : visible.length === 0 ? (
               <EmptyState
                 icon={ShieldCheck}
-                title={activeSignals.length === 0 ? 'All clear' : `No ${severity ? SEVERITY_META[severity as 'red' | 'amber'].label.toLowerCase() : ''} signals`}
+                title={activeSignals.length === 0 ? 'All clear' : `No ${severity ? SEVERITY_META[severity].label.toLowerCase() : ''} signals`}
                 description={
                   activeSignals.length === 0
                     ? muted.length > 0
@@ -273,7 +303,7 @@ export default function GovernanceSignalsPanel({ initialSeverity }: { initialSev
               <div className="max-h-[28rem] space-y-2 overflow-y-auto pr-1">
                 {groups.map((g) => {
                   const open = isGroupOpen(g.type, g.signals.length);
-                  const groupMeta = g.redCount > 0 ? SEVERITY_META.red : SEVERITY_META.amber;
+                  const groupMeta = SEVERITY_META[g.worst];
                   const Chevron = open ? ChevronDown : ChevronRight;
                   return (
                     <div key={g.type} data-testid="signal-group" className="rounded-lg border border-border bg-surface-tertiary">
@@ -288,7 +318,7 @@ export default function GovernanceSignalsPanel({ initialSeverity }: { initialSev
                           <Chevron size={14} className="shrink-0 text-tertiary" />
                           <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full ${groupMeta.dot}`} />
                           <span className="truncate text-sm font-medium text-white">{typeLabel(g.type)}</span>
-                          <span className="font-mono text-[11px] text-tertiary">{g.type}</span>
+                          <span className="hidden font-mono text-[11px] text-tertiary sm:inline">{g.type}</span>
                           <span className="rounded-full border border-border bg-white/5 px-2 py-0.5 text-[11px] font-medium tabular-nums text-secondary">
                             {g.signals.length}
                           </span>
@@ -297,7 +327,7 @@ export default function GovernanceSignalsPanel({ initialSeverity }: { initialSev
                           type="button"
                           onClick={() => dismissMany(g.signals)}
                           aria-label={`Dismiss all ${typeLabel(g.type)} signals`}
-                          title={dismissTitle(g.type)}
+                          title={dismissTitle(g.signals)}
                           className="shrink-0 rounded-md px-2 py-1 text-[11px] font-medium text-tertiary transition-colors hover:bg-white/5 hover:text-white"
                         >
                           Dismiss {g.signals.length > 1 ? `all ${g.signals.length}` : ''}
@@ -334,6 +364,15 @@ export default function GovernanceSignalsPanel({ initialSeverity }: { initialSev
                                         View the related decision →
                                       </Link>
                                     )}
+                                    {s.type === 'autonomy_spike' && s.agent_id && (
+                                      <Link
+                                        href={`/decisions?agent_id=${encodeURIComponent(s.agent_id)}&risk_min=0`}
+                                        onClick={onShowAgent && ((e) => { e.preventDefault(); onShowAgent(s.agent_id as string); })}
+                                        className="mt-1.5 inline-block text-xs font-medium text-brand transition-colors hover:text-brand-hover"
+                                      >
+                                        View the decisions of this agent →
+                                      </Link>
+                                    )}
                                     {s.assumption_id && (
                                       <Link
                                         href="/assumptions"
@@ -355,7 +394,7 @@ export default function GovernanceSignalsPanel({ initialSeverity }: { initialSev
                                 <button
                                   type="button"
                                   onClick={() => dismissSignal(s)}
-                                  title={dismissTitle(s.type)}
+                                  title={dismissTitle([s])}
                                   aria-label="Dismiss signal"
                                   className="rounded-md p-1 text-tertiary transition-colors hover:bg-white/5 hover:text-white"
                                 >

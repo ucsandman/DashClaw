@@ -83,7 +83,9 @@ export default function SystemStatusBar() {
 
   const redCount = activeSignals.filter(s => s.severity === 'red').length;
   const amberCount = activeSignals.filter(s => s.severity === 'amber').length;
-  const totalCount = activeSignals.length;
+  const infoCount = activeSignals.filter(s => s.severity === 'info').length;
+  // Activity needs no attention, so it is named apart and never counted here.
+  const totalCount = activeSignals.length - infoCount;
 
   const state = computePosture(redCount, amberCount);
 
@@ -139,7 +141,7 @@ export default function SystemStatusBar() {
         title="View the governance signals breakdown: type, severity, agent, and related action"
         className="rounded-sm text-[11px] font-semibold uppercase tracking-[0.14em] tabular-nums text-tertiary transition-colors hover:text-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
       >
-        {totalCount} active governance signal{totalCount !== 1 ? 's' : ''}
+        {totalCount} active governance signal{totalCount !== 1 ? 's' : ''}{infoCount > 0 ? ` · ${infoCount} activity` : ''}
       </Link>
     </div>
   );

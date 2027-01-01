@@ -110,12 +110,12 @@ export function CollapsibleSection({
 
   return (
     <div className="mb-6">
-      <div className="flex items-center gap-2 mb-3">
+      <div className="flex flex-wrap items-center gap-2 mb-3">
         <button
           type="button"
           aria-expanded={isOpen}
           onClick={toggle}
-          className="flex items-center gap-2 flex-1 min-w-0 text-left"
+          className="flex items-center gap-2 flex-auto min-w-0 text-left"
         >
           <ChevronDown
             size={16}
@@ -128,7 +128,7 @@ export function CollapsibleSection({
           )}
         </button>
         {actions && (
-          <div className="flex items-center gap-2 flex-shrink-0" onClick={(e) => e.stopPropagation()}>
+          <div className="flex items-center gap-2 min-w-0" onClick={(e) => e.stopPropagation()}>
             {actions}
           </div>
         )}

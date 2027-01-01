@@ -120,7 +120,8 @@ function readInitialFilters(searchParams: URLSearchParams | null) {
     status: get('status') || (decision ? DECISION_TO_STATUS[decision] || '' : ''),
     outcome: get('outcome_status'),
     swarm: get('swarm_id'),
-    riskMin: /^\d+$/.test(riskMin) ? riskMin : null,
+    // 0 is the "Any risk" option, whose value is empty.
+    riskMin: /^\d+$/.test(riskMin) ? (Number(riskMin) === 0 ? '' : riskMin) : null,
   };
 }
 
@@ -131,11 +132,11 @@ function DecisionsLedgerInner() {
   // Seed once — later filter changes write back to the URL (replaceState),
   // they don't re-read it, so there's no router churn loop.
   const [initialFilters] = useState(() => readInitialFilters(searchParams));
-  // ?severity=red|amber (SystemStatusBar quick links) seeds the signals panel,
+  // ?severity=red|amber|info (SystemStatusBar quick links) seeds the signals panel,
   // not the actions fetch — signals and ledger rows are different objects.
-  const [initialSeverity] = useState<'red' | 'amber' | null>(() => {
+  const [initialSeverity] = useState<'red' | 'amber' | 'info' | null>(() => {
     const s = (searchParams?.get('severity') || '').trim();
-    return s === 'red' || s === 'amber' ? s : null;
+    return s === 'red' || s === 'amber' || s === 'info' ? s : null;
   });
 
   const [actions, setActions] = useState<any[]>([]);
@@ -193,6 +194,23 @@ function DecisionsLedgerInner() {
     setPage(0);
   }, [globalAgentId]);
 
+  // The panels above the ledger link to one agent's decisions. The filters are
+  // seeded from the URL once, so a link to this same page would change nothing.
+  const ledgerRef = useRef<HTMLDivElement>(null);
+  const showAgent = useCallback((agent: string) => {
+    setFilterAgent(agent);
+    // The counts above include reads at risk 0 and actions still running, which
+    // the ledger hides by default. Left hidden, the list would contradict them.
+    setFilterType('');
+    setFilterStatus('');
+    setFilterOutcome('');
+    setFilterSwarm('');
+    setFilterRiskMin('');
+    setHideRoutine(false);
+    setPage(0);
+    ledgerRef.current?.scrollIntoView({ block: 'start' });
+  }, []);
+
   // Keep the URL in sync with the active filters (replaceState — shareable
   // links without history spam). The ?decision= alias is consumed at load;
   // its canonical written form is status.
@@ -208,7 +226,7 @@ function DecisionsLedgerInner() {
     setOrDel('status', filterStatus);
     setOrDel('outcome_status', filterOutcome);
     setOrDel('swarm_id', filterSwarm);
-    setOrDel('risk_min', filterRiskMin, '1');
+    setOrDel('risk_min', filterRiskMin || '0', '1');
     params.delete('decision');
     const qs = params.toString();
     window.history.replaceState(null, '', qs ? `${window.location.pathname}?${qs}` : window.location.pathname);
@@ -540,7 +558,7 @@ function DecisionsLedgerInner() {
 
       {/* Signals breakdown — landing surface for the top-bar "N Critical" /
           "N Elevated" quick links (?severity=). */}
-      <GovernanceSignalsPanel initialSeverity={initialSeverity} />
+      <GovernanceSignalsPanel initialSeverity={initialSeverity} onShowAgent={showAgent} />
 
       {/* Stats rail — instrument strip, not a grid of identical cards */}
       <div className="mb-6 overflow-hidden rounded-xl border border-border bg-surface-tertiary">
@@ -574,11 +592,12 @@ function DecisionsLedgerInner() {
         </div>
       </div>
 
-      {/* Predicted vs actual — the stated confidence beside what actually
-          completed. Reads the same /api/actions/stats the rail above does. */}
-      <ConfidenceCalibrationPanel />
+      {/* Predicted vs actual — the stated confidence beside what happened.
+          Reads the same /api/actions/stats the rail above does. */}
+      <ConfidenceCalibrationPanel onShowAgent={showAgent} />
 
       {/* Filters */}
+      <div ref={ledgerRef} className="scroll-mt-44" />
       <Card hover={false} className="mb-6">
         <div className="p-4">
           {activeFilterChips.length > 0 && (
@@ -747,7 +766,7 @@ function DecisionsLedgerInner() {
                 const sideEffects = parseJsonArray(action.side_effects);
                 const artifacts = parseJsonArray(action.artifacts_created);
                 const outcome = visibleOutcome(action.status, action.outcome_status);
-                const confidence = confidenceLabel(action.confidence);
+                const confidence = confidenceLabel(action.confidence, action.confidence_stated);
 
                 return (
                   <div key={action.action_id} data-entity-type="decision" data-entity-id={action.action_id} data-entity-status={action.status} data-entity-action-type={action.action_type} className="overflow-hidden rounded-lg border border-border bg-surface-tertiary transition-colors hover:border-border-hover">

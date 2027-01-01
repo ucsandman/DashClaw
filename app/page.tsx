@@ -440,10 +440,11 @@ export default function LandingPage() {
                   <h3 className="text-base font-semibold text-text-primary">Predicted vs actual</h3>
                 </div>
                 <p className="text-sm text-text-secondary leading-relaxed">
-                  Recorded actions can carry the agent&apos;s stated confidence. The
-                  ledger compares it with agent-reported terminal outcomes over
-                  30 days. That outcome is an audit assertion; consequential
-                  external state still needs reconciliation.
+                  An agent can state how likely an action is to complete without
+                  a person stepping in. The ledger compares that with what was
+                  reported over 30 days. It gives a verdict only when enough
+                  actions carry a prediction, and a completed action is never
+                  shown as proof that its goal was reached.
                 </p>
               </div>
             </div>

@@ -56,6 +56,14 @@ describe('SystemStatusBar ticker', () => {
     expect(links.some((a) => a.textContent.includes('Elevated'))).toBe(false);
   });
 
+  it('names activity apart and never counts it as a governance signal', async () => {
+    mockSignals([{ severity: 'info', type: 'autonomy_spike', agent_id: 'a1' }]);
+    const { container } = render(<SystemStatusBar />);
+    await waitFor(() => expect(container.textContent).toContain('0 active governance signals · 1 activity'));
+    expect(container.textContent).toContain('No active signals');
+    expect(container.textContent).not.toMatch(/Critical|Elevated/);
+  });
+
   it('migrates a legacy localStorage dismissed set to the server once', async () => {
     localStorage.setItem('dashclaw_dismissed_signals', JSON.stringify(['k1', 'k2']));
     mockSignals([]);

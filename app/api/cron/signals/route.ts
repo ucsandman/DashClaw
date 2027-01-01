@@ -10,6 +10,7 @@ import { getSql } from '../../../lib/db';
 import crypto from 'crypto';
 import { timingSafeCompare } from '../../../lib/timing-safe';
 import { publishOrgEvent, EVENTS } from '../../../lib/events';
+import { spikeGapTime } from '../../../lib/signal-hash';
 import { claimNewSignalSnapshots } from '../../../lib/repositories/signals.repository';
 import { isHostedMode } from '../../../lib/hosted/flag';
 import { listOrganizations } from '../../../lib/repositories/orgs.repository';
@@ -20,6 +21,8 @@ import { listOrganizations } from '../../../lib/repositories/orgs.repository';
  */
 export function hashSignal(signal: {
   type: string;
+  severity?: string | null;
+  detected_at?: string | Date | null;
   agent_id?: string | null;
   action_id?: string | null;
   loop_id?: string | null;
@@ -44,7 +47,10 @@ export function hashSignal(signal: {
     signal.session_id || '',
     signal.provider || '',
     signal.policy_id || '',
-  ].join(':');
+  ].join(':')
+    // Appended only for a red autonomy_spike, so every stored hash stays valid.
+    // Without it, an alert for ordinary activity would use up the one for a gap.
+    + (spikeGapTime(signal) && `:${spikeGapTime(signal)}`);
   // SHA-256 (not MD5): this is a dedup fingerprint, but using a non-broken
   // digest keeps the codebase free of weak-crypto findings. Truncate to 32 hex
   // chars so the stored fingerprint length is unchanged from the MD5 era.
@@ -116,6 +122,9 @@ export async function GET(request: Request) {
 
         // Clean _hash before sending
         const cleanSignals = newSignals.map(({ _hash, ...rest }: Record<string, any>) => rest);
+        // Activity (info) needs nobody's attention: the app and plain webhooks get
+        // it, email, chat and issue trackers do not.
+        const alerts = cleanSignals.filter((s: Record<string, any>) => s.severity !== 'info');
 
         // Log signal detection
         logActivity({
@@ -142,14 +151,14 @@ export async function GET(request: Request) {
           const { deliverNativeNotifications } = await import('../../../lib/notification-adapters/index');
           const { getSettings } = await import('../../../lib/repositories/settings.repository');
           const settings = await getSettings(sql, orgId, { category: 'integration' });
-          const nativeResults = await deliverNativeNotifications(orgId, cleanSignals as Parameters<typeof deliverNativeNotifications>[1], settings as unknown as Parameters<typeof deliverNativeNotifications>[2], sql);
+          const nativeResults = alerts.length === 0 ? [] : await deliverNativeNotifications(orgId, alerts as Parameters<typeof deliverNativeNotifications>[1], settings as unknown as Parameters<typeof deliverNativeNotifications>[2], sql);
           for (const r of nativeResults) {
             if (r.success) {
               summary.native_notifications++;
               logActivity({
                 orgId, actorId: 'system', actorType: 'system',
                 action: `notification.${r.provider}.sent`, resourceType: 'notification',
-                details: { provider: r.provider, signals: cleanSignals.length, message: r.message },
+                details: { provider: r.provider, signals: alerts.length, message: r.message },
               }, sql);
             }
           }
@@ -185,8 +194,8 @@ export async function GET(request: Request) {
           }
 
           const relevantSignals = subscribedTypes.includes('all')
-            ? cleanSignals
-            : cleanSignals.filter((s: Record<string, any>) => subscribedTypes.includes(s.type));
+            ? alerts
+            : alerts.filter((s: Record<string, any>) => subscribedTypes.includes(s.type));
 
           if (relevantSignals.length === 0) continue;
 
