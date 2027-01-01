@@ -58,6 +58,21 @@ describe('computeSignals', () => {
     expect(signals[0].detail).toContain('threshold of 25');
   });
 
+  it('checks server-recorded approval and execution ordering before reporting ungoverned risk', async () => {
+    const queries = [];
+    const sql = (strings) => { queries.push(strings.join(' ')); return Promise.resolve([]); };
+    sql.query = async () => [];
+    await computeSignals('org_1', null, sql);
+    const query = queries.find((text) => text.includes('WHERE reversible = 0'));
+    expect(query).toBeTruthy();
+    expect(query).toMatch(/NULLIF\(BTRIM\(approved_by\), ''\) IS NULL/);
+    expect(query).toContain('approved_at IS NULL');
+    expect(query).toContain('execution_claimed_at < approved_at');
+    expect(query).toContain('approval_grant_used_at < approved_at');
+    expect(query).not.toContain('reasoning');
+    expect(queries.some((text) => text.includes('executed_despite IS NOT NULL'))).toBe(true);
+  });
+
   it('detects high_impact_low_oversight with amber severity', async () => {
     const sql = createSignalSqlMock([
       [],

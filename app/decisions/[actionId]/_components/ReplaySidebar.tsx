@@ -8,6 +8,7 @@ import {
 import { Card, CardHeader, CardContent } from '../../../components/ui/Card';
 import { Badge } from '../../../components/ui/Badge';
 import AgentDefenseCard from '../../../components/AgentDefenseCard';
+import { approvedOpenStatus } from '../../../lib/decision-readout';
 
 interface ReplaySidebarProps {
   action: any;
@@ -39,8 +40,8 @@ export default function ReplaySidebar({
             <div>
               <div className="text-[9px] font-bold text-disabled uppercase tracking-widest mb-1">Status</div>
               <div className="flex items-center gap-2">
-                <div className={`h-2 w-2 rounded-full ${action.status === 'completed' ? 'bg-status-success' : 'bg-status-error'}`} />
-                <span className="text-xs font-semibold text-secondary">{action.status.toUpperCase()}</span>
+                <div className={`h-2 w-2 rounded-full ${action.status === 'completed' ? 'bg-status-success' : approvedOpenStatus(action) ? 'bg-status-info' : 'bg-status-error'}`} />
+                <span className="text-xs font-semibold text-secondary">{String(approvedOpenStatus(action) ?? action.status).toUpperCase()}</span>
               </div>
             </div>
             <div>

@@ -86,8 +86,8 @@ export function buildHighImpactSignals(highImpact: Row[]): Signal[] {
       type: 'high_impact_low_oversight',
       severity: parseInt(action.risk_score, 10) >= 90 ? 'red' : 'amber',
       label: `Ungoverned high-risk decision: ${action.declared_goal?.substring(0, 50) || 'Unknown'}`,
-      detail: `${action.agent_name || action.agent_id} is executing an irreversible decision (risk: ${action.risk_score}) without governance authorization.`,
-      help: 'High-risk irreversible decisions must have explicit authorization_scope. Enforce policy compliance before execution.',
+      detail: `${action.agent_name || action.agent_id} has an irreversible decision (risk: ${action.risk_score}) recorded as running without recorded scope or timely human approval. Execution is not proven by the running status alone.`,
+      help: 'Check the authorization scope, human approval, execution claim and outcome. Enforce policy compliance before execution.',
       agent_id: action.agent_id,
       action_id: action.action_id,
       detected_at: action.timestamp_start,
@@ -532,6 +532,11 @@ export async function computeSignals(
         AND org_id = ${orgId}
         AND risk_score >= 70
         AND (authorization_scope IS NULL OR authorization_scope = '')
+        -- Human approval is server-recorded separately from agent-declared scope.
+        -- Do not call an approved request ungoverned merely because it has not
+        -- been claimed. A claim or grant use predating approval remains suspect.
+        AND (NULLIF(BTRIM(approved_by), '') IS NULL OR approved_at IS NULL
+             OR execution_claimed_at < approved_at OR approval_grant_used_at < approved_at)
         AND status = 'running'
         AND outcome_status <> 'lost_confirmation'
         AND timestamp_start::timestamptz > NOW() - INTERVAL '24 hours'

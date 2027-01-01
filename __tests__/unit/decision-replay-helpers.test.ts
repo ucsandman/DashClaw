@@ -33,6 +33,13 @@ describe('buildTimelineEvents', () => {
     ]);
   });
 
+  it('records approval separately from a request and an execution claim', () => {
+    const approved = { timestamp_start: '2026-07-01T10:00:00Z', status: 'running', approved_by: 'operator', approved_at: '2026-07-01T10:01:00Z' };
+    const inputs = { action: approved, guardDecision: { created_at: '2026-07-01T10:00:00Z', decision: 'require_approval' }, assumptions: [] };
+    expect(buildTimelineEvents(inputs).map(e => e.type)).toEqual(['guard', 'action_start', 'human_approval']);
+    expect(buildTimelineEvents({ ...inputs, action: { ...approved, execution_claimed_at: '2026-07-01T10:02:00Z' } }).map(e => e.type)).toEqual(['guard', 'action_start', 'human_approval', 'execution_claim']);
+  });
+
   it('falls back to action timestamps when assumption dates are missing', () => {
     const events = buildTimelineEvents({
       action,
