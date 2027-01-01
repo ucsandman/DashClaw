@@ -51,7 +51,7 @@ jobs:
                 const page = await context.newPage();
                 await page.goto(base + url, { waitUntil: 'load' });
                 await page.waitForTimeout(1500);
-                await page.screenshot({ path: `pictures/${name}-${size}-top.png` });
+                
                 const facts = await page.evaluate(() => {
                   const w = document.documentElement.clientWidth;
                   const wide = [...document.querySelectorAll('main a, main button, main h1, main h2, section a, section button')]
@@ -62,7 +62,13 @@ jobs:
                 console.log(size, name, JSON.stringify(facts));
                 for (let y = 0; y < facts.height; y += 600) { await page.evaluate((v) => window.scrollTo(0, v), y); await page.waitForTimeout(40); }
                 await page.evaluate(() => window.scrollTo(0, 0));
-                await page.screenshot({ path: `pictures/${name}-${size}-full.png`, fullPage: true });
+                if (name !== 'privacy') await page.screenshot({ path: `pictures/${name}-${size}.jpg`, type: 'jpeg', quality: 60, fullPage: true, clip: { x: 0, y: 0, width: options.viewport.width, height: size === 'phone' ? 1900 : 1500 } });
+                if (name === 'home') {
+                  const last = page.locator('a[href="/self-host"]:visible', { hasText: /install the runtime|run it with one command/i }).last();
+                  await last.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+                  await page.waitForTimeout(300);
+                  await page.screenshot({ path: `pictures/home-end-${size}.jpg`, type: 'jpeg', quality: 60 });
+                }
                 await page.close();
               }
               await context.close();
@@ -71,9 +77,9 @@ jobs:
           })().catch((e) => { console.error(e); process.exit(1); });
           JS
           node shoot.cjs
-      - uses: actions/upload-artifact@v7
+      - name: Print the pictures as text
         if: always()
-        with: { name: "pages-${{ matrix.ref == 'main' && 'before' || 'after' }}", path: pictures, retention-days: 3 }
+        run: for f in pictures/*.jpg; do echo "PICTURE $(basename "$f")"; base64 -w 4000 "$f"; echo "PICTURE-END"; done
 
   trial:
     runs-on: ubuntu-latest
@@ -110,7 +116,10 @@ jobs:
               for (const [size, v] of [['computer', { width: 1280, height: 850 }], ['phone', { width: 390, height: 844 }]]) {
                 await page.setViewportSize(v);
                 await page.waitForTimeout(500);
-                await page.screenshot({ path: path.join(args.shots, name + '-' + size + '.png'), fullPage: true });
+                const mark = page.getByText(/see a command get stopped|no install$|hold a force push \\(|short list holds$|needs approval/i).last();
+                if (await mark.count()) await mark.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+                await page.waitForTimeout(200);
+                await page.screenshot({ path: path.join(args.shots, name + '-' + size + '.jpg'), type: 'jpeg', quality: 60 });
                 console.log('WIDTH', name, size, await page.evaluate(() => document.documentElement.scrollWidth + '/' + document.documentElement.clientWidth));
               }
               await page.setViewportSize(was);
@@ -121,6 +130,6 @@ jobs:
           JS
           node patch.cjs
           npm run drill:hosted -- --local --shots "$PWD/pictures"
-      - uses: actions/upload-artifact@v7
+      - name: Print the pictures as text
         if: always()
-        with: { name: "trial-${{ matrix.ref == 'main' && 'before' || 'after' }}", path: pictures, retention-days: 3 }
+        run: for f in pictures/*.jpg; do echo "PICTURE $(basename "$f")"; base64 -w 4000 "$f"; echo "PICTURE-END"; done
