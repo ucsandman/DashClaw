@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "dashclaw": {
+      "command": "npx",
+      "args": ["-y", "@dashclaw/mcp-server@3.3.0", "--agent-id", "grok-bot"],
+      "env": {
+        "DASHCLAW_URL": "${DASHCLAW_URL}",
+        "DASHCLAW_API_KEY": "${DASHCLAW_API_KEY}"
+      }
+    }
+  }
+}
