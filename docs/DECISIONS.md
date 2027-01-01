@@ -1,5 +1,31 @@
 # Decision log
 
+## 2026-12-31: An act that cannot be undone always waits for a person
+
+**Decision.** No automated pass turns an approval request into a warning when the act cannot be
+undone. This holds for the interruption budget, at both grains, and for the calibration
+controller. Wes's call on 2026-12-31. Everything else about both passes is unchanged.
+
+**Context.** Automatic relief exists because noise once made the operator switch every rule off.
+It is a judgment about a rule, never about an act, so it has no say over an act that leaves
+nothing to restore.
+
+**How.** One function, `automaticReliefRefusal`, answers for both passes. It reads the flags the
+server's own classifier put on the act (deletes, disk writes, dropped or emptied tables, rewritten
+git history, downloaded code that runs, money), or the rule itself where the rule can fire on
+nothing else. The reason is on the decision record. Everyday commands keep the relief, deploys and
+the deletion of a build folder included.
+
+**What a person decides still counts.** An approval, a grant, "don't ask again", an exception on a
+rule and the approval pause work as before.
+
+**Alternatives rejected.**
+- *Marking the default rules `ungrantable`.* It takes away "don't ask again", and existing
+  workspaces would need their stored rules changed.
+- *Dropping automatic relief.* The reason it exists has not gone away.
+
+Files: `app/lib/guard/evaluate.grants.ts`, `app/lib/guard/evaluate.checks.ts`, `app/lib/guard/evaluate.accumulator.ts`, `app/lib/posture/loosening.ts`
+
 ## 2026-12-30: The guard blocks the enforcement test's own write
 
 **Decision.** The guard has a built in block (`builtin:liveness_probe`) for the write that the
