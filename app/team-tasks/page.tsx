@@ -9,6 +9,7 @@ import { EmptyState } from '../components/ui/EmptyState';
 import { CollapsibleSection } from '../components/ui/CollapsibleSection';
 import { useRealtime } from '../hooks/useRealtime';
 import { useListControls, type ListColumn } from '../lib/useListControls';
+import { usePoll } from '../lib/usePoll';
 import { ListControlsBar } from '../components/ListControlsBar';
 import TeamTaskTimeline from './_components/TeamTaskTimeline';
 
@@ -59,11 +60,8 @@ export default function TeamTasksPage() {
     }
   }, []);
 
-  useEffect(() => {
-    fetchTasks();
-    const interval = setInterval(fetchTasks, 30000);
-    return () => clearInterval(interval);
-  }, [fetchTasks]);
+  useEffect(() => { fetchTasks(); }, [fetchTasks]);
+  usePoll(fetchTasks);
 
   useEffect(() => {
     if (selectedId) fetchDetail(selectedId);

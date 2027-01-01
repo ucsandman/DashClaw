@@ -9,6 +9,7 @@ import { EmptyState } from './ui/EmptyState';
 import { useAgentFilter } from '../lib/AgentFilterContext';
 import { filterSignalsBySeverity } from '../lib/security-filter';
 import { SAMPLED_TIME_SIGNAL_TYPES, signalDismissKey } from '../lib/signal-hash';
+import { usePoll } from '../lib/usePoll';
 
 type Signal = {
   type: string;
@@ -105,11 +106,8 @@ export default function GovernanceSignalsPanel({ initialSeverity }: { initialSev
     }
   }, [agentId]);
 
-  useEffect(() => {
-    fetchSignals();
-    const interval = setInterval(fetchSignals, 30000);
-    return () => clearInterval(interval);
-  }, [fetchSignals]);
+  useEffect(() => { fetchSignals(); }, [fetchSignals]);
+  usePoll(fetchSignals);
 
   // Dismissals are subtracted server-side in computeSignals — the fetched
   // list IS the active set, identical to what the status bar counts.

@@ -1,7 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { BellOff, Bell, Loader2 } from 'lucide-react';
+import { usePoll } from '../../lib/usePoll';
 import styles from '../policies.module.css';
 
 /**
@@ -40,33 +41,33 @@ export default function ApprovalPausePanel() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async (isCancelled?: () => boolean) => {
+  // Same cancellation contract as ObserveModeBanner: never set state after
+  // unmount, so a slow response cannot land on a torn-down tree.
+  const unmounted = useRef(false);
+  const load = useCallback(async () => {
     try {
       const res = await fetch('/api/approval-pause', { cache: 'no-store' });
       if (!res.ok) throw new Error(`Could not read the approval pause (HTTP ${res.status})`);
       const data = await res.json();
-      if (isCancelled?.()) return;
+      if (unmounted.current) return;
       setPause(data.pause ?? null);
       setWindows(data.window_hours ?? []);
       setError(null);
     } catch (err) {
-      if (isCancelled?.()) return;
+      if (unmounted.current) return;
       setError((err as Error).message);
     }
   }, []);
 
   useEffect(() => {
-    // Same cancellation contract as ObserveModeBanner: never set state after
-    // unmount, so a slow response cannot land on a torn-down tree.
-    let cancelled = false;
-    const isCancelled = () => cancelled;
-    load(isCancelled);
-    // Coarse on purpose (principle 3, calm under pressure): a pause measured
-    // in hours does not need a per-second countdown, and a ticking clock on an
-    // operational surface reads as an alarm board.
-    const t = setInterval(() => load(isCancelled), 30_000);
-    return () => { cancelled = true; clearInterval(t); };
+    unmounted.current = false;
+    load();
+    return () => { unmounted.current = true; };
   }, [load]);
+  // Coarse on purpose (principle 3, calm under pressure): a pause measured
+  // in hours does not need a per-second countdown, and a ticking clock on an
+  // operational surface reads as an alarm board.
+  usePoll(load);
 
   const mutate = useCallback(async (method: 'POST' | 'DELETE', hours?: number) => {
     setBusy(true);

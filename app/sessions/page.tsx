@@ -15,6 +15,7 @@ import { useAgentFilter } from '../lib/AgentFilterContext';
 import { useSelection } from '../lib/useSelection';
 import { useSelectAllHotkey } from '../lib/useSelectAllHotkey';
 import { useColumnTable, type TableColumn } from '../lib/useColumnTable';
+import { usePoll } from '../lib/usePoll';
 import { ColumnFilters, ColumnSort } from '../components/ColumnControls';
 import { SelectCheckbox } from '../components/selection/SelectCheckbox';
 import { BulkActionBar } from '../components/selection/BulkActionBar';
@@ -156,11 +157,8 @@ export default function SessionsPage() {
     }
   }, [agentId]);
 
-  useEffect(() => {
-    fetchSessions();
-    const interval = setInterval(fetchSessions, 30000);
-    return () => clearInterval(interval);
-  }, [fetchSessions]);
+  useEffect(() => { fetchSessions(); }, [fetchSessions]);
+  usePoll(fetchSessions);
 
   const table = useColumnTable(sessions, COLUMNS);
   const filterStatus = table.values.status || 'all';
