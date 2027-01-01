@@ -62,8 +62,9 @@ async function main() {
         'acceptable thresholds. Recommend proceeding with deployment.';
     } else {
       const response = await openai.chat.completions.create({
-        model: 'gpt-4o-mini',
-        max_tokens: 150,
+        model: 'gpt-6-luna',
+        reasoning_effort: 'none',
+        max_completion_tokens: 150,
         messages: [
           {
             role: 'system',
