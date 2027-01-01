@@ -168,11 +168,12 @@ class NodeFallbackTests(unittest.TestCase):
         self.assertIn("this content may hold a secret (token)", self.err)
         self.assertNotIn(fake, self.out + self.err)
 
-    def approval(self, action, **env):
+    def approval(self, action, claim=None, **env):
         self.guard(verdict("require_approval", **CLAIMS), **{
             "GET /api/actions/act_1": (200, {"action": {"action_id": "act_1", **action}}),
         })
-        self.server.routes["PATCH /api/actions/act_1"] = (200, {"claimed": False})
+        self.server.routes["PATCH /api/actions/act_1"] = claim or (
+            lambda body: (200, {"claimed": True, "action_id": "act_1", "attempt_id": body["attempt_id"]}))
         return self.run_hook(payload("git push --force origin main"),
                              **{"DASHCLAW_APPROVAL_TIMEOUT": "10", **env})
 
@@ -182,6 +183,43 @@ class NodeFallbackTests(unittest.TestCase):
         claim = self.server.sent("PATCH", "/api/actions/act_1")[0]["body"]
         self.assertTrue(claim["claim_execution"])
         self.assertEqual(claim["act"]["command"], "git push --force origin main")
+
+    def test_an_approval_claim_acknowledgement_is_bound_to_its_action(self):
+        for action_id in (None, "act_other", "act_1"):
+            with self.subTest(action_id=action_id):
+                def acknowledgement(body):
+                    answer = {"claimed": True, "attempt_id": body["attempt_id"]}
+                    if action_id is not None:
+                        answer["action_id"] = action_id
+                    return 200, answer
+
+                code = self.approval({"status": "running", "approved_by": "fixture_operator"}, claim=acknowledgement)
+                self.assertEqual(code, 0 if action_id == "act_1" else 2)
+                self.assertEqual(len(self.server.sent("PATCH", "/api/actions/act_1")), 1)
+                self.assertEqual(self.server.sent("POST", "/api/actions/act_1/cancel"), [])
+
+    def test_a_claim_answer_for_another_action_follows_the_claim_policy_without_an_approval(self):
+        for extra in ({}, {"action_id": "act_other"}):
+            with self.subTest(extra=extra):
+                self.guard(verdict("allow", **CLAIMS), **{
+                    "PATCH /api/actions/act_1": lambda body: (
+                        200, {"claimed": True, "attempt_id": body["attempt_id"], **extra}),
+                    "GET /api/actions/act_1": (200, {"action": {"action_id": "act_1"}}),
+                })
+                self.assertEqual(self.run_hook(), 0)
+                self.assertIn("its execution claim did not succeed", self.err)
+                self.assertEqual(self.run_hook(DASHCLAW_EXECUTION_CLAIM_POLICY="block"), 2)
+
+    def test_a_call_on_an_approval_needs_a_confirmed_claim(self):
+        for claim in ((422, {"claimed": False}), (500, {"error": "down"})):
+            self.assertEqual(self.approval({"status": "running", "approved_by": "wes"}, claim=claim), 2)
+            self.assertIn("did not confirm that the approval is still unused", self.err)
+            # Left open: the approval on it may still be good for a retry.
+            self.assertEqual(self.server.sent("POST", "/api/actions/act_1/cancel"), [])
+        for marker in ("builtin:operator_approval", "builtin:plan_grant"):
+            self.guard(verdict("allow", claimed=False, matched_policies=["p1", marker], **CLAIMS),
+                       **{"GET /api/actions/act_1": (200, {"action": {"action_id": "act_1"}})})
+            self.assertEqual(self.run_hook(), 2)
 
     def test_a_denial_stops_the_call_and_shows_the_note(self):
         code = self.approval({"status": "failed", "reasoning": "x\n[HITL Decision: DENY by wes]\nReason: use a branch\x1b[31m"})
@@ -225,7 +263,8 @@ class NodeFallbackTests(unittest.TestCase):
         self.guard(verdict("allow", claimed=False, strict_execution_claim=True, **CLAIMS), **row)
         self.assertEqual(self.run_hook(), 2)
         self.assertIn("confirmed execution claim", self.err)
-        self.assertEqual(len(self.server.sent("POST", cancelled)), 1)
+        # An approval on the call stays good for the retry.
+        self.assertEqual([sent["body"]["keep_approved"] for sent in self.server.sent("POST", cancelled)], [True])
         # The refusal of the claim itself can be what says the policy is strict.
         self.guard(verdict("allow", **CLAIMS), **row, **{"PATCH /api/actions/act_1": refused})
         self.assertEqual(self.run_hook(), 2)

@@ -465,7 +465,9 @@ export async function applyInterruptionBudget(deps: GuardPhaseDeps, acc: GuardAc
  * Best-effort: a lookup failure (including a pre-0045 schema missing the
  * column) leaves the decision at require_approval (fails closed).
  */
-export async function applyOperatorApprovalGrant(deps: GuardPhaseDeps, acc: GuardAccumulator): Promise<void> {
+export async function applyOperatorApprovalGrant(
+  deps: GuardPhaseDeps, acc: GuardAccumulator, { ownRowOnly = false }: { ownRowOnly?: boolean } = {},
+): Promise<void> {
   if (acc.highestDecision !== 'require_approval') return;
   const { context, sql, orgId } = deps;
   if (!Array.isArray(context.client_capabilities) || !context.client_capabilities.includes('execution_claims')) return;
@@ -480,7 +482,8 @@ export async function applyOperatorApprovalGrant(deps: GuardPhaseDeps, acc: Guar
     const restrictiveGate = acc.gatingPolicies.find((gate) => gate.scopedGrantEligible !== undefined);
     // Every protocol-1 claim supplies its action ID during reevaluation. Only
     // a restrictive or previously bound review requires approval on that row.
-    const strictLegacyId = (restrictiveGate || typeof context._durable_review_scope === 'string')
+    // So does a hold raised after the grant passes (ownRowOnly).
+    const strictLegacyId = (ownRowOnly || restrictiveGate || typeof context._durable_review_scope === 'string')
       && typeof context._strict_approval_action_id === 'string' ? context._strict_approval_action_id : null;
     // Recomputed server-side from the retry's act — a NULL here (no act on
     // the retry) can only match rows that were never act-stamped.

@@ -11,10 +11,11 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import postgres from 'postgres';
 import { computeActContentHash } from '../../app/lib/act-content-hash';
-import { claimActionExecution, ExecutionPolicyChangedError } from '../../app/lib/repositories/actions.repository.execution';
+import { cancelAction, claimActionExecution, decisionUsesApproval, ExecutionPolicyChangedError } from '../../app/lib/repositories/actions.repository.execution';
 import { invalidateGuardPolicyCache, loadApplicablePolicies } from '../../app/lib/guard/caches';
 import { newAccumulator } from '../../app/lib/guard/evaluate.accumulator';
 import { applyOperatorApprovalGrant } from '../../app/lib/guard/evaluate.grants';
+import { authorizeActionExecutionDetailed } from '../../app/lib/guard/execution';
 import type { GuardSql } from '../../app/lib/guard/types';
 import type { SqlTag } from '../../app/lib/types/db';
 
@@ -309,6 +310,50 @@ describe.runIf(SHOULD_RUN)('execution claims against PostgreSQL', () => {
     } finally {
       await scopedDb!.unsafe('ALTER TABLE action_records DROP CONSTRAINT IF EXISTS reject_failed_attempt');
     }
+  });
+
+  it('gives one approval to one of several concurrent claims and refuses the rest strictly', async () => {
+    const sql = Object.assign((strings: TemplateStringsArray, ...values: unknown[]) => scopedDb!(strings, ...values as never[]),
+      { query: claimSql.query }) as unknown as SqlTag;
+    const act = { kind: 'shell', command: 'deploy fixture' };
+    const actHash = computeActContentHash(act)!;
+    const race = async (authority: { kind: 'operator' | 'plan'; id: string } | null, shared = {}) => {
+      const targets = await Promise.all(Array.from({ length: 5 }, (_, i) => recordAction(`race_${i}`, { actHash, authority, ...shared })));
+      return Promise.all(targets.map((t) => authorizeActionExecutionDetailed(sql, {
+        orgId: t.orgId, actionId: t.actionId, principalId: t.principalId, attemptId: randomUUID(), act,
+        identity: { agent_id: t.agentId, verified: false, verification_status: 'unverified' },
+        freshDecision: { decision: 'allow', decision_id: t.decisionId },
+      })));
+    };
+    const source = await recordAction('race_source', { actHash, decision: 'require_approval' });
+    await approve(source);
+    const { stepId } = await createPlanGrant('race_plan');
+    await scopedDb!`UPDATE plan_authorization_steps SET act_content_hash = ${actHash} WHERE step_id = ${stepId}`;
+    for (const authority of [{ kind: 'operator' as const, id: source.actionId }, { kind: 'plan' as const, id: stepId }]) {
+      const outcomes = await race(authority);
+      expect(outcomes.filter((o) => o.claim)).toHaveLength(1);
+      const losers = outcomes.filter((o) => !o.claim);
+      expect(losers).toHaveLength(4);
+      for (const loser of losers) expect(loser).toEqual({ claim: null, reason: 'approval_unavailable', strict: true });
+    }
+    // Five ordinary allows share nothing, so all five run.
+    expect((await race(null)).filter((o) => o.claim)).toHaveLength(5);
+    const plain = await recordAction('uses_none', { authority: null });
+    expect(await decisionUsesApproval(sql, plain.orgId, plain.decisionId)).toBe(false);
+  });
+
+  it('keeps an approved row open when a refused call closes its own row', async () => {
+    const approved = await recordAction('keep_approved', { decision: 'require_approval' });
+    await approve(approved);
+    const plain = await recordAction('close_plain', { authority: null });
+    const close = (f: ActionFixture, keepApproved?: boolean) => cancelAction(claimSql, {
+      orgId: f.orgId, actionId: f.actionId, reason: 'not run', ...(keepApproved && { keepApproved }) });
+    const columns = ['close_source text', 'outcome_summary text', 'updated_at timestamptz'];
+    for (const column of columns) await scopedDb!.unsafe(`ALTER TABLE action_records ADD COLUMN IF NOT EXISTS ${column}`);
+    expect((await close(approved, true)).ok).toBe(false);
+    expect((await close(plain, true)).ok).toBe(true);
+    // The cancel route itself still closes an approved row when asked to.
+    expect((await close(approved)).ok).toBe(true);
   });
 
   it('lets a late agent use an approval of one exact act for a day, and any other for 15 minutes', async () => {

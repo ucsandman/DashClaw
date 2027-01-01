@@ -4,13 +4,13 @@ import { durableIntentDigest, attachRecordedApproval } from '../../app/lib/guard
 import { computeApprovalExpiry } from '../../app/lib/repositories/actions.repository.approvals';
 import { authorizeActionExecutionDetailed } from '../../app/lib/guard/execution';
 
-const { evaluateGuard, getExecutionCandidate, claimActionExecution, getActionCancelFacts } = vi.hoisted(() => ({
-  evaluateGuard: vi.fn(), getExecutionCandidate: vi.fn(), claimActionExecution: vi.fn(), getActionCancelFacts: vi.fn(),
+const { evaluateGuard, getExecutionCandidate, claimActionExecution, getActionCancelFacts, decisionUsesApproval } = vi.hoisted(() => ({
+  evaluateGuard: vi.fn(), getExecutionCandidate: vi.fn(), claimActionExecution: vi.fn(), getActionCancelFacts: vi.fn(), decisionUsesApproval: vi.fn(),
 }));
 
 vi.mock('../../app/lib/guard/evaluate', () => ({ evaluateGuard }));
 vi.mock('../../app/lib/repositories/actions.repository.execution', () => ({
-  getExecutionCandidate, claimActionExecution, getActionCancelFacts,
+  getExecutionCandidate, claimActionExecution, getActionCancelFacts, decisionUsesApproval,
 }));
 
 const sql = vi.fn() as unknown as SqlTag;

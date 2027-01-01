@@ -148,6 +148,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
       if (result.reason === 'not_found') {
         return NextResponse.json({ error: 'Action not found' }, { status: 404 });
       }
+      if (result.reason === 'refused') {
+        // The status changed after the check above, for example by a cancel.
+        return NextResponse.json(
+          { error: `Cannot report an outcome for an action in status '${result.current_status}'`, current_status: result.current_status },
+          { status: 409 },
+        );
+      }
       if (result.reason === 'conflict') {
         return NextResponse.json(
           { error: 'outcome already set', current_status: result.current_status },

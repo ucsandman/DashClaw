@@ -103,6 +103,30 @@ describe('containment negotiation (via evaluateGuard)', () => {
     expect(findInsertedDecision(sql)).toBe('require_approval');
   });
 
+  // The hold above goes to a person. When the call they approved is claimed, the
+  // guard judges it again and must let that approval cover the same hold.
+  it('lets the approval of this row cover the hold for a caller without containment', async () => {
+    const claimOf = async (approvals, extra = {}) => {
+      __resetGuardCaches();
+      const base = makeSql({ policies: [makePolicy('risk_threshold', CONTAIN_RULES)] });
+      const sql = Object.assign((strings, ...values) => (
+        /FROM action_records AS approval/i.test(strings.join('?')) ? Promise.resolve(approvals) : base(strings, ...values)
+      ), { query: base.query });
+      return evaluateGuard('org_1', {
+        agent_id: 'agent-a', declared_goal: 'edit the file', act: fileAct, risk_score: 60, action_id: 'act_held',
+        _strict_approval_action_id: 'act_held', client_capabilities: ['execution_claims'], ...extra,
+      }, sql);
+    };
+    const approved = [{ action_id: 'act_held', approved_by: 'operator', act_content_hash: 'h' }];
+
+    expect((await claimOf(approved)).decision).toBe('allow');
+    expect((await claimOf([])).decision).toBe('require_approval');
+    // A caller that can contain the call still gets the contained verdict.
+    expect((await claimOf(approved, { client_capabilities: ['execution_claims', 'allow_contained'] })).decision).toBe('allow_contained');
+    // Outside the claim of its own row nothing changes.
+    expect((await claimOf(approved, { _strict_approval_action_id: undefined })).decision).toBe('require_approval');
+  });
+
   // Database containment (RFC 2026-09-04): a second basis with a second
   // capability string. The matrix below is the whole negotiation contract —
   // an old hook advertising only `allow_contained` can never be handed a
