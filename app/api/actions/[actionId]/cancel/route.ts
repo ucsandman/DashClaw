@@ -19,7 +19,9 @@ const MAX_REASON_LEN = 4000;
  * POST /api/actions/:actionId/cancel — deliberately close an action that was
  * recorded but never executed, without inventing an outcome.
  *
- * Body: { reason: string } (required — the reason is the audit trail).
+ * Body: { reason: string, keep_approved?: boolean } (the reason is required: it
+ * is the audit trail). With keep_approved, a call a person approved stays open,
+ * so the same approval can still cover a retry. The answer then says `kept`.
  *
  * A cancel is only valid while the action is still in its pre-execution
  * state (status 'running', outcome pending, execution never claimed). Once an
@@ -36,7 +38,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
     const orgId = getOrgId(request);
     const { actionId } = await params;
 
-    const body = (await request.json().catch(() => null)) as { reason?: unknown } | null;
+    const body = (await request.json().catch(() => null)) as { reason?: unknown; keep_approved?: unknown } | null;
     const reason = typeof body?.reason === 'string' ? body.reason.trim() : '';
     if (!reason) {
       return NextResponse.json({ error: 'reason is required' }, { status: 400 });
@@ -64,8 +66,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
     const scan = scanSensitiveData(reason);
     const cleanReason = (scan.redacted ?? reason).slice(0, MAX_REASON_LEN);
 
-    const result = await cancelAction(sql, { orgId, actionId, reason: cleanReason });
+    const keepApproved = body?.keep_approved === true;
+    const result = await cancelAction(sql, { orgId, actionId, reason: cleanReason, ...(keepApproved && { keepApproved }) });
     if (!result.ok) {
+      if (keepApproved && result.code === 'NOT_CANCELLABLE' && !result.claimed
+        && result.status === 'running' && result.outcome_status === 'pending') {
+        return NextResponse.json({ ok: true, action_id: actionId, status: 'running', kept: true });
+      }
       if (result.code === 'NOT_FOUND') {
         return NextResponse.json({ error: 'Action not found' }, { status: 404 });
       }

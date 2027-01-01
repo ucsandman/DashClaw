@@ -297,6 +297,12 @@ class PretoolExecutionClaimTests(unittest.TestCase):
         self.assertEqual(raised.code, 2)
         self.assertIn(("POST", "/api/actions/act_1/cancel", {"reason": mock.ANY}), calls)
 
+    def test_only_a_strict_refusal_asks_to_keep_an_approved_call_open(self):
+        for keep, body in ((False, {"reason": "r"}), (True, {"reason": "r", "keep_approved": True})):
+            with mock.patch.object(self.hook, "api_request", return_value={"ok": True}) as request:
+                self.hook._abandon_unclaimed_action("act_1", "r", keep_approved=keep)
+            self.assertEqual(request.call_args.kwargs["body"], body)
+
     def test_a_failed_cancel_is_logged_and_never_raises(self):
         with mock.patch.object(self.hook, "api_request", return_value=None),                 mock.patch.object(self.hook, "_log_hook_error") as logged:
             self.hook._abandon_unclaimed_action("act_1", "execution claim unresolved")
@@ -494,7 +500,7 @@ class StrictClaimParityTests(unittest.TestCase):
                 })
             self.assertEqual(raised.exception.code, 2)
             claim.assert_not_called()
-            cancel.assert_called_once()
+            cancel.assert_called_once_with('act_1', mock.ANY, keep_approved=True)
             write.assert_not_called()
 
     def test_patch_can_report_strict_refusal_after_a_legacy_guard(self):
@@ -517,7 +523,7 @@ class StrictClaimParityTests(unittest.TestCase):
                 })
             self.assertEqual(raised.exception.code, 2)
             request.assert_called_once()
-            cancel.assert_called_once()
+            cancel.assert_called_once_with('act_1', mock.ANY, keep_approved=True)
             write.assert_not_called()
 
 
