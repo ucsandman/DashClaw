@@ -10,6 +10,8 @@ import { getOrgId, getUserId } from '../../../lib/org';
 import { resolveAgentIdentity } from '../../../lib/identity-resolution';
 import { resolveAgentIdentity as resolveGuardIdentity } from '../../../lib/guard-identity';
 import { authorizeActionExecutionDetailed } from '../../../lib/guard/execution';
+import { ATTEMPT_ID_RE } from '../../../lib/guard/route-claim';
+import { claimRecordedApproval } from '../../../lib/repositories/actions.repository.execution';
 import { DURABLE_APPROVAL_PROTOCOL } from '../../../lib/guard/durable-approval';
 import { scanForPromptInjection } from '../../../lib/promptInjection';
 import { EVENTS, publishOrgEvent } from '../../../lib/events';
@@ -100,6 +102,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ acti
         : result.action,
       deviations,
       allowed_next: nextStates(result.action?.status as string | null | undefined),
+      // No protocol: the client that asked does not claim its own execution, so
+      // the caller that waits for the answer claims it (claim_approval below).
+      ...(result.action && result.action.execution_protocol == null && { approval_claim_required: true }),
     });
   } catch (error) {
     return apiErrorResponse(error, 'ACTION_GET');
@@ -123,7 +128,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ ac
 
     if (body.claim_execution !== undefined) {
       if (body.claim_execution !== true || typeof body.attempt_id !== 'string'
-        || !/^[A-Za-z0-9_-]{16,128}$/.test(body.attempt_id)
+        || !ATTEMPT_ID_RE.test(body.attempt_id)
         || Object.keys(body).some((key) => !['claim_execution', 'attempt_id', 'agent_id', 'act', 'guard_context'].includes(key))) {
         return NextResponse.json({ error: 'Invalid execution claim', code: 'INVALID_EXECUTION_CLAIM' }, { status: 400 });
       }
@@ -186,6 +191,25 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ ac
         ...(outcome.strict && { strict_execution_claim: true }),
         ...('durable' in outcome && outcome.durable && { approval_mode: 'durable' }),
       }, { headers: { 'Cache-Control': 'no-store' } });
+    }
+
+    // The run of an approved request whose client does not claim its own
+    // execution. dashclaw_wait_for_approval sends this once it reads the answer.
+    if (body.claim_approval !== undefined) {
+      if (body.claim_approval !== true || typeof body.attempt_id !== 'string' || !ATTEMPT_ID_RE.test(body.attempt_id)
+        || Object.keys(body).some((key) => !['claim_approval', 'attempt_id'].includes(key))) {
+        return NextResponse.json({ error: 'Invalid approval claim', code: 'INVALID_APPROVAL_CLAIM' }, { status: 400 });
+      }
+      const { claimedAt, refusal } = await claimRecordedApproval(sql, {
+        orgId, actionId, principalId: getUserId(request) || '', attemptId: body.attempt_id,
+      });
+      if (refusal === 'not_found') return NextResponse.json({ error: 'Action not found' }, { status: 404 });
+      if (refusal) {
+        return NextResponse.json({ error: 'This approval cannot be claimed by this call.',
+          code: 'APPROVAL_CLAIM_REFUSED', claim_reason: refusal, action_id: actionId }, { status: 409 });
+      }
+      return NextResponse.json({ claimed: true, action_id: actionId, attempt_id: body.attempt_id, claimed_at: claimedAt },
+        { headers: { 'Cache-Control': 'no-store' } });
     }
 
     // Stop-hook contract — see dashclaw_stop.py. When true, the request's close

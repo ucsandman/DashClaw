@@ -112,6 +112,8 @@ describe.runIf(Boolean(DATABASE_URL)).each(['postgres', 'neon'])('records create
       ran_out: { status: 'expired' },
       approved_not_picked_up: { approved: 1 },
       approved_for_a_cooperative_agent: { approved: 1, protocol: null, act: null },
+      picked_up_by_a_cooperative_agent: { approved: 3, claimed: 2, used: 2, protocol: null },
+      cooperative_agent_silent_for_a_day: { approved: 30, claimed: 25, used: 25, protocol: null },
       just_picked_up: { approved: 20, claimed: 0 },
       never_approved: {},
       approved_too_long_ago: { approved: 25 },
@@ -136,7 +138,7 @@ describe.runIf(Boolean(DATABASE_URL)).each(['postgres', 'neon'])('records create
     const swept = (await sweepLostOutcomesForOrg(sql, org, 15))
       .map((row) => String(row.action_id)).filter((id) => id.includes('_sweep_')).map((id) => id.split('_sweep_')[1]);
     expect(swept.sort()).toEqual([
-      'approved_too_long_ago', 'approved_without_an_act', 'never_approved', 'picked_up_and_silent', 'used_by_a_retry',
+      'approved_too_long_ago', 'approved_without_an_act', 'cooperative_agent_silent_for_a_day', 'never_approved', 'picked_up_and_silent', 'used_by_a_retry',
     ]);
   });
 });

@@ -337,6 +337,13 @@ describe('importWorkspaceBundle never imports something a person could answer', 
     };
     expect(await action(approval)).toMatchObject(approval);
   });
+
+  it('an approval that was not used yet counts as used here', async () => {
+    const stored = await action({ status: 'running', approved_by: 'operator', approved_at: '2026-07-05T00:00:00.000Z' });
+    expect(stored.approved_by).toBe('operator');
+    expect(Date.parse(String(stored.approval_grant_used_at))).toBeGreaterThan(Date.now() - 60_000);
+    expect((await action({ status: 'running' })).approval_grant_used_at ?? null).toBeNull();
+  });
 });
 
 describe('importWorkspaceBundle refuses a policy that hands out what POST /api/policies withholds', () => {

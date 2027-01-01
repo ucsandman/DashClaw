@@ -2,7 +2,8 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
   "functions": {
-    "app/api/stream/route.ts": { "supportsCancellation": true }
+    "app/api/stream/route.ts": { "supportsCancellation": true },
+    "app/api/mcp/route.ts": { "supportsCancellation": true }
   },
   "buildCommand": "node scripts/release/derive.mjs --quiet && node scripts/auto-migrate.mjs && next build",
   "ignoreCommand": "[ \"$VERCEL_GIT_COMMIT_REF\" = \"main\" ] && exit 1; case \"$VERCEL_PROJECT_PRODUCTION_URL\" in hosted.dashclaw.io|my-dashclaw.vercel.app) exit 0 ;; *) exit 1 ;; esac"

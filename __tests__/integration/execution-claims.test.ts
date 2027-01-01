@@ -11,7 +11,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import postgres from 'postgres';
 import { computeActContentHash } from '../../app/lib/act-content-hash';
-import { cancelAction, claimActionExecution, decisionUsesApproval, ExecutionPolicyChangedError } from '../../app/lib/repositories/actions.repository.execution';
+import { cancelAction, claimActionExecution, claimRecordedApproval, decisionUsesApproval, ExecutionPolicyChangedError } from '../../app/lib/repositories/actions.repository.execution';
 import { invalidateGuardPolicyCache, loadApplicablePolicies } from '../../app/lib/guard/caches';
 import { newAccumulator } from '../../app/lib/guard/evaluate.accumulator';
 import { applyOperatorApprovalGrant } from '../../app/lib/guard/evaluate.grants';
@@ -553,6 +553,46 @@ describe.runIf(SHOULD_RUN)('execution claims against PostgreSQL', () => {
     `;
     expect(inactive).toHaveLength(2);
     expect(inactive.every((step) => step.grant_used_at === null)).toBe(true);
+  });
+
+  it('gives the run of an approved request without a protocol to one caller', async () => {
+    const take = (a: ActionFixture, principalId = a.principalId) => claimRecordedApproval(claimSql, {
+      orgId: a.orgId, actionId: a.actionId, principalId, attemptId: randomUUID(),
+    });
+    const asked = await recordAction('asked', { executionProtocol: null });
+    expect((await take(asked)).refusal).toBe('not_approved');
+    // Hours pass between the answer and the call that picks it up.
+    await approve(asked, 6 * 60);
+    expect((await take(asked, 'key_other')).refusal).toBe('other_principal');
+    const results = await Promise.all(Array.from({ length: 12 }, () => take(asked)));
+    expect(results.filter((r) => r.refusal === null)).toHaveLength(1);
+    expect(results.filter((r) => r.refusal === 'already_used')).toHaveLength(11);
+    const [row] = await scopedDb!`SELECT execution_attempt_id, execution_claimed_at, approval_grant_used_at FROM action_records WHERE action_id = ${asked.actionId}`;
+    expect(row!.execution_attempt_id).toBeTruthy();
+    expect(row!.execution_claimed_at).toBeTruthy();
+    expect(row!.approval_grant_used_at).toBeTruthy();
+
+    const finished = await recordAction('asked_done', { executionProtocol: null });
+    await approve(finished);
+    await scopedDb!`UPDATE action_records SET status = 'completed', outcome_status = 'completed' WHERE action_id = ${finished.actionId}`;
+    expect((await take(finished)).refusal).toBe('already_used');
+
+    // A record with a protocol is claimed by its own call.
+    const own = await recordAction('own_claim', { authority: 'self' });
+    await approve(own);
+    expect((await take(own)).refusal).toBe('claimed_by_the_call');
+    expect(await claim(own)).not.toBeNull();
+    expect((await take({ ...asked, actionId: 'act_missing' })).refusal).toBe('not_found');
+
+    // A legacy row names no creator. An imported one arrives with its approval used.
+    const legacy = await recordAction('legacy', { executionProtocol: null });
+    await approve(legacy);
+    await scopedDb!`UPDATE action_records SET created_by = NULL WHERE action_id = ${legacy.actionId}`;
+    expect((await take(legacy)).refusal).toBeNull();
+    const imported = await recordAction('imported', { executionProtocol: null });
+    await approve(imported);
+    await scopedDb!`UPDATE action_records SET approval_grant_used_at = NOW() WHERE action_id = ${imported.actionId}`;
+    expect((await take(imported)).refusal).toBe('already_used');
   });
 
   it('rejects a fresh containment requirement for a direct action and accepts the original containment target', async () => {

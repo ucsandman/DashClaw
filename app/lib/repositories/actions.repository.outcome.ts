@@ -527,9 +527,11 @@ export async function sweepLostOutcomesForOrg(
       AND CASE
             WHEN execution_protocol = ${DURABLE_APPROVAL_PROTOCOL} THEN execution_claimed_at
             WHEN COALESCE(approved_by, '') = '' THEN created_at
-            WHEN execution_claimed_at IS NOT NULL OR approval_grant_used_at IS NOT NULL
+            WHEN execution_protocol IS NOT NULL AND (execution_claimed_at IS NOT NULL OR approval_grant_used_at IS NOT NULL)
               THEN GREATEST(approved_at, execution_claimed_at, approval_grant_used_at)
-            ELSE GREATEST(created_at, approved_at) + make_interval(mins => CASE
+            -- No protocol: the agent reports the end itself, often much later,
+            -- so its claim keeps the long window too.
+            ELSE GREATEST(created_at, approved_at, execution_claimed_at) + make_interval(mins => CASE
               WHEN execution_protocol = 1 AND act_content_hash IS NULL
               THEN ${UNBOUND_APPROVAL_USE_MINUTES}::int ELSE ${BOUND_APPROVAL_USE_MINUTES}::int END)
           END < NOW() - make_interval(mins => ${minutes})

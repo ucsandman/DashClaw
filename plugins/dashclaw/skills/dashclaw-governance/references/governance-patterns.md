@@ -46,21 +46,27 @@ Step 2: Inform the user
 Step 3: Wait for the decision
   approval = dashclaw_wait_for_approval(action_id=result.action_id)
 
-Step 4: Handle the result. The response shape is { approved, denied, expired?, action, timed_out }.
+Step 4: Handle the result. The response shape is { approved, denied, expired?, already_used?, next?, action, timed_out }.
   - approved == true → repeat the exact dashclaw_invoke. Its atomic execution
                        claim consumes the approval before the external effect.
+                       For an ordinary MCP action: act once, then close the
+                       same action_id with dashclaw_record.
+  - already_used == true → approved, but its one run was already given out
+                       or is over. Do not act on it. Guard again to ask for
+                       another run.
   - timed_out == true → nobody answered inside the configured timeout
                         (default 300s; override with timeout_seconds).
                         The request stays open for 7 days: wait on the same
                         action_id again later, or stop with an explicit log.
   - denied == true → operator denied. Read denial_reason, then stop.
-  - expired == true → nobody answered for 7 days. The request can no longer
-                       be approved. Ask again if the action is still wanted.
+  - expired == true → nobody answered for 7 days, or the approval was not
+                       picked up within a day. The request is over. Ask again if the action is still wanted.
   - approved == false otherwise → action moved to a non-completed terminal
                                    state. Read denial_reason and action.status, then stop.
 
 For an ordinary MCP action, `dashclaw_guard` + `dashclaw_record` + approval wait
-is cooperative policy state. It does not claim execution authority. Put a
+is cooperative. The wait gives the one run to one caller, but DashClaw does not
+see the tool that does the work. Put a
 consequential effect behind a host interception hook or SDK
 `runGoverned` / `run_governed` callback.
 ```

@@ -13,7 +13,7 @@
  * to decide whether a new tool wrapper is warranted.
  */
 
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { DashClawClient } from "./client.js";
 
 export interface ToolSchemaProperty {
@@ -35,7 +35,8 @@ export interface ToolDefinition {
   inputSchema: ToolInputSchema;
 }
 
-export type ToolHandler = (input: any) => Promise<string>;
+/** `signal` aborts when the client hangs up or cancels the call. */
+export type ToolHandler = (input: any, context?: { signal?: AbortSignal }) => Promise<string>;
 
 export const TOOL_DEFINITIONS: ToolDefinition[] = [
   {
@@ -99,7 +100,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
         cost_estimate: { type: 'number', description: 'Estimated cost in USD' },
         session_id: { type: 'string', description: 'Session to attribute this action to. Defaults to the session started via dashclaw_session_start in this connection.' },
         approval_wait_seconds: { type: 'integer', description: 'For status pending_approval: how long you will poll for the decision (default 300, at most 86400). The request itself stays in the Approvals inbox for 7 days.' },
-        act: { type: 'object', description: 'The actual act this record covers — pass the SAME act object you sent to dashclaw_guard. For status pending_approval the server stamps a content hash from it, binding the operator\'s approval to this exact act. Claim-aware execution paths (dashclaw_invoke, governed SDK callbacks, and supported hooks) must present the same act when claiming that authority. The bare dashclaw_guard/record/wait flow remains cooperative policy and audit; it does not consume or reuse approval authority. Shape matches dashclaw_guard\'s act ({ kind: "shell"|"http"|"sql"|"file", ... }). Optional — omit when no concrete act exists.' },
+        act: { type: 'object', description: 'The actual act this record covers — pass the SAME act object you sent to dashclaw_guard. For status pending_approval the server stamps a content hash from it, binding the operator\'s approval to this exact act. Claim-aware execution paths (dashclaw_invoke, governed SDK callbacks, and supported hooks) must present the same act when claiming that authority. In the bare dashclaw_guard/record/wait flow, dashclaw_wait_for_approval gives the one run to the call that reads the answer; whether the agent honors it stays cooperative. Shape matches dashclaw_guard\'s act ({ kind: "shell"|"http"|"sql"|"file", ... }). Optional — omit when no concrete act exists.' },
         plan_step_id: { type: 'string', description: 'Optional deviation self-report: the plan step (ps_...) this action was supposed to fulfil, when you knowingly departed from it.' },
         deviation_note: { type: 'string', description: 'Optional deviation self-report: how and why this action departed from the approved plan. Recorded as an agent-reported claim (never suppresses or downgrades the server\'s own deviation detection).' },
       },
@@ -162,7 +163,11 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
       'action with status "pending_approval". Polls the action status until it changes. ' +
       'Default timeout is 300 seconds (5 minutes). A reply with timed_out: true means nobody ' +
       'has answered yet: the request stays open for 7 days, so call this again later with the ' +
-      'same action_id instead of asking again. Do not act until it is approved.',
+      'same action_id instead of asking again. Do not act until it is approved. An approval is ' +
+      'good for one run, and approved: true gives that run to this call: act once, then report ' +
+      'the end with dashclaw_record and the same action_id. So wait only on a request whose action ' +
+      'you will run yourself, and come back within a day of the approval. A reply with ' +
+      'already_used: true means the run was already given out, so do not act on it.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -501,6 +506,101 @@ const WAIT_REPLY_ACTION_FIELDS = [
   'agent_id', 'action_type', 'declared_goal',
 ] as const;
 
+/** True when an approved record has nothing left to run on it. */
+function approvalUsed(action: any): boolean {
+  return Boolean(action.execution_claimed_at || action.approval_grant_used_at)
+    || action.status !== 'running'
+    || (action.outcome_status != null && action.outcome_status !== 'pending');
+}
+
+/** The reply for an approved request that has no run left. `current` is the record as the server last sent it. */
+function noRunLeft(current: any): ApprovalUse {
+  const { action } = current;
+  // An older server never stores who took the run, and it gives the same ask
+  // the same request for up to an hour.
+  const older = action.execution_protocol == null && current.approval_claim_required !== true;
+  if (!older && action.outcome_status === 'lost_confirmation' && !action.execution_claimed_at && !action.approval_grant_used_at) {
+    return {
+      approved: false,
+      expired: true,
+      next: 'This request was approved, but nobody picked the approval up within a day, so it ran out. '
+        + 'If the action is still wanted, call dashclaw_guard again and wait for the new request.',
+    };
+  }
+  return {
+    approved: false,
+    already_used: true,
+    next: 'This request was approved, but its one run was already given out or is over. Do not act on it. '
+      + 'If that answer went to you and was lost, check whether the action happened. '
+      + `To run the same thing again, call dashclaw_guard again${older ? ' with a declared_goal that says it is a repeat,' : ''} and wait for the new request.`,
+  };
+}
+
+type ApprovalUse = { approved: boolean } & Record<string, unknown>;
+
+/**
+ * Turn an approved record into a yes for one caller.
+ *
+ * A server that answers `approval_claim_required` holds the run until somebody
+ * claims it, so only a confirmed claim is a yes. Without that field the run is
+ * claimed by the call itself (dashclaw_invoke, a hook, a governed SDK call), or
+ * the server is older and has no such claim. Then the record alone decides.
+ *
+ * A claim whose reply was lost may have been stored. Reading the record back
+ * settles it, because the attempt ID is made here and belongs to this call.
+ */
+async function useApproval(
+  client: DashClawClient, actionId: string, first: any, retryMs: number, signal?: AbortSignal,
+): Promise<ApprovalUse> {
+  const path = `/api/actions/${encodeURIComponent(actionId)}`;
+  if (approvalUsed(first.action)) return noRunLeft(first);
+  if (first.approval_claim_required !== true) {
+    return first.action.execution_protocol == null ? { approved: true } : {
+      approved: true,
+      next: 'Repeat the exact call that was held. It uses this approval when it runs.',
+    };
+  }
+  const attemptId = randomUUID();
+  let detail = '';
+  for (let attempt = 0; attempt < 3 && !signal?.aborted; attempt++) {
+    if (attempt > 0) await pause(retryMs, signal);
+    const reply = await client.patch(path, { claim_approval: true, attempt_id: attemptId }, { timeout: 10000 });
+    const granted = {
+      approved: true,
+      next: `Act once. Then call dashclaw_record with action_id "${actionId}" and the end status.`,
+    };
+    if (!transportFailed(reply) && reply.claimed === true && reply.attempt_id === attemptId) return granted;
+    if (reply?._status === 409 && reply?.claim_reason === 'other_principal') {
+      return { approved: false, next: 'This request was approved for the connection that asked for it. Only that connection can act on it. To run it from here, call dashclaw_guard yourself and wait for the new request.' };
+    }
+    if (reply?._status === 401 || reply?._status === 403) {
+      return { approved: false, next: 'This connection may read the request but not use its approval. Connect with write access, then call dashclaw_wait_for_approval again.' };
+    }
+    detail = transportDetail(reply);
+    const current = await client.get(path, {}, { timeout: 10000 });
+    if (!transportFailed(current) && current.action) {
+      if (current.action.execution_attempt_id === attemptId) return granted;
+      if (approvalUsed(current.action)) return noRunLeft(current);
+    }
+  }
+  return {
+    approved: false,
+    status_confirmed: false,
+    error: `The request is approved, but its one run could not be confirmed for this call (last: ${detail || 'the call was cancelled'}). Do not act yet.`,
+    next: 'Call dashclaw_wait_for_approval again with the same action_id.',
+  };
+}
+
+/** Sleep that ends early when the call is cancelled. */
+function pause(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal?.aborted) return resolve();
+    const done = () => { clearTimeout(timer); signal?.removeEventListener('abort', done); resolve(); };
+    const timer = setTimeout(done, ms);
+    signal?.addEventListener('abort', done);
+  });
+}
+
 const HITL_DENY_MARKER = '[HITL Decision: DENY by ';
 const HITL_DENY_NOTE_PREFIX = '\nReason: ';
 
@@ -828,7 +928,7 @@ export function createToolHandlers(client: DashClawClient): Record<string, ToolH
       return JSON.stringify(sliceResultArray(result, ['policies', 'items'], limit));
     },
 
-    async dashclaw_wait_for_approval(input: any) {
+    async dashclaw_wait_for_approval(input: any, { signal }: { signal?: AbortSignal } = {}) {
       const timeout = (input.timeout_seconds ?? 300) * 1000;
       const interval = (input.poll_interval_seconds ?? 3) * 1000;
       const start = Date.now();
@@ -842,7 +942,8 @@ export function createToolHandlers(client: DashClawClient): Record<string, ToolH
       let pollSuccesses = 0;
       let lastPollError: string | null = null;
 
-      while (Date.now() - start < timeout) {
+      // Nobody reads the answer of a cancelled call, so it must not use the approval.
+      while (Date.now() - start < timeout && !signal?.aborted) {
         const result = await client.get(`/api/actions/${input.action_id}`, {}, { timeout: 10000 });
 
         if (transportFailed(result) || !result.action) {
@@ -858,7 +959,7 @@ export function createToolHandlers(client: DashClawClient): Record<string, ToolH
           }
           pollErrors++;
           lastPollError = transportDetail(result);
-          await new Promise((r) => setTimeout(r, interval));
+          await pause(interval, signal);
           continue;
         }
         pollSuccesses++;
@@ -887,10 +988,13 @@ export function createToolHandlers(client: DashClawClient): Record<string, ToolH
           for (const key of WAIT_REPLY_ACTION_FIELDS) {
             if (result.action[key] !== undefined) action[key] = result.action[key];
           }
+          const use: ApprovalUse = result.action.approved_by
+            ? await useApproval(client, input.action_id, result, Math.min(interval, 1000), signal)
+            : { approved };
           return JSON.stringify({
-            approved,
             denied,
             ...(expired ? { expired: true } : {}),
+            ...use,
             denial_reason: denied
               ? (operatorDenyNote(result.action) || `Operator marked action as ${status}`)
               : (expired ? 'Approval expired before a decision was made' : null),
@@ -899,7 +1003,7 @@ export function createToolHandlers(client: DashClawClient): Record<string, ToolH
           });
         }
 
-        await new Promise((r) => setTimeout(r, interval));
+        await pause(interval, signal);
       }
 
       // Every poll failed → this is an OUTAGE report, not a timeout: the

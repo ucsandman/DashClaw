@@ -286,8 +286,10 @@ export const IMPORTED_APPROVAL_EXPIRED_ERROR =
  *    the staged branch never left the source instance anyway. The linked guard
  *    decision still records `allow_contained`.
  *
- * approved_by / approved_at / approval_grant_used_at pass through: a grant or
- * an execution claim also needs execution_protocol, which never rides a bundle.
+ *  - an approved row that is still running counts as used. Its approval was
+ *    given on the source instance and must not give a run here.
+ *
+ * approved_by / approved_at pass through, and so does a recorded use.
  */
 function importedAsHistory(spec: BundleTableSpec, source: Record<string, unknown>): Record<string, unknown> {
   const row = { ...source };
@@ -313,6 +315,9 @@ function importedAsHistory(spec: BundleTableSpec, source: Record<string, unknown
     if (expiresAt !== null && expiresAt !== undefined && !alreadyPast) {
       row.approval_expires_at = new Date().toISOString();
     }
+  }
+  if (row.approved_by && (row.status ?? 'running') === 'running' && !row.approval_grant_used_at) {
+    row.approval_grant_used_at = new Date().toISOString();
   }
   if (row.containment_status === 'contained' || row.containment_status === 'awaiting_promotion') {
     row.containment_status = null;

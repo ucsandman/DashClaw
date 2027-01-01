@@ -203,6 +203,48 @@ export async function claimActionExecution(sql: SqlTag, input: {
   return claim;
 }
 
+/** What a caller that wants to use a recorded approval needs to know about the row. */
+export type RecordedApprovalRefusal = 'not_found' | 'claimed_by_the_call' | 'not_approved' | 'other_principal' | 'already_used';
+
+/**
+ * Claim the one run of an approved request whose client does not claim its own
+ * execution (execution_protocol NULL: dashclaw_guard or dashclaw_record over
+ * MCP, then dashclaw_wait_for_approval). One UPDATE, so one caller gets it.
+ * A row with a protocol is claimed by the call itself, never here. A legacy row
+ * that names no creator stays open to any caller in the org. As with
+ * every claim, a repeated attempt ID does not grant the run again: after a lost
+ * response the caller reads the row and compares execution_attempt_id.
+ */
+export async function claimRecordedApproval(sql: SqlTag, input: {
+  orgId: string; actionId: string; principalId: string; attemptId: string;
+}): Promise<{ claimedAt: unknown; refusal: null } | { claimedAt: null; refusal: RecordedApprovalRefusal }> {
+  const claimed = await sql.query(
+    `UPDATE action_records
+     SET execution_claimed_at = clock_timestamp(), execution_attempt_id = $4, approval_grant_used_at = clock_timestamp()
+     WHERE org_id = $1 AND action_id = $2 AND (created_by IS NULL OR created_by = $3)
+       AND execution_protocol IS NULL
+       AND status = 'running' AND outcome_status = 'pending'
+       AND NULLIF(approved_by, '') IS NOT NULL
+       AND execution_claimed_at IS NULL AND approval_grant_used_at IS NULL
+     RETURNING execution_claimed_at`,
+    [input.orgId, input.actionId, input.principalId, input.attemptId],
+  );
+  if (claimed[0]) return { claimedAt: claimed[0].execution_claimed_at, refusal: null };
+  const rows = await sql.query(
+    `SELECT (execution_protocol IS NOT NULL) AS has_protocol, (NULLIF(approved_by, '') IS NOT NULL) AS approved,
+            (created_by IS NULL OR created_by = $3) AS same_principal
+     FROM action_records WHERE org_id = $1 AND action_id = $2`,
+    [input.orgId, input.actionId, input.principalId],
+  );
+  const row = rows[0];
+  const refusal: RecordedApprovalRefusal = !row ? 'not_found'
+    : row.has_protocol ? 'claimed_by_the_call'
+    : !row.approved ? 'not_approved'
+    : !row.same_principal ? 'other_principal'
+    : 'already_used';
+  return { claimedAt: null, refusal };
+}
+
 export async function getExecutionCandidate(sql: SqlTag, input: {
   orgId: string; actionId: string; agentId: string; principalId: string; actHash: string | null;
 }) {
