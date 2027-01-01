@@ -180,6 +180,15 @@ export default function LiveDemo() {
           <p className="mt-3 text-sm text-text-secondary max-w-2xl mx-auto leading-relaxed">
             Pick a declared action and inspect the policy decision returned by the demo endpoint. This bare guard call is cooperative and does not bind or execute an external act.
           </p>
+          <p className="mt-2 text-sm text-text-secondary">
+            Want to type your own command?{' '}
+            <a
+              href="#guard-playground"
+              className="text-text-primary underline underline-offset-4 decoration-border-hover hover:text-brand transition-colors"
+            >
+              Try the real guard
+            </a>
+          </p>
         </div>
 
         <div className="rounded-2xl border border-border bg-surface-secondary overflow-hidden shadow-[0_0_0_1px_rgba(255,255,255,0.05),0_30px_90px_rgba(0,0,0,0.55)]">

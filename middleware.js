@@ -73,7 +73,12 @@ const PUBLIC_ROUTES = [
   '/api/prompts/server-setup/raw',
   '/api/prompts/agent-connect/raw',
   '/api/prompts/sdk-coverage/raw',
-  '/api/marketing',  // anonymous funnel telemetry. Route validates allowlisted events, rate limit + 2 MB body cap still apply.
+  // Anonymous marketing surface; the rate limit + 2 MB body cap still apply.
+  //   /api/marketing/event            funnel telemetry; validates allowlisted events.
+  //   /api/marketing/guard-playground landing-page guard playground; a dry run of
+  //        one typed command against the default pack. Never opens the database,
+  //        writes nothing, and adds its own per-visitor limit and length cap.
+  '/api/marketing',
   '/practical-systems',
   '/replay',
 ];
@@ -897,6 +902,18 @@ async function authenticateTrialPage(request) {
   return { session: null, expired: process.env.DASHCLAW_HOSTED === 'true' };
 }
 
+// Send a signed-out visitor to /login and remember the page they asked for, so
+// a phone that opened /approve lands on /approve after sign-in. The login page
+// only honors same-origin paths (app/login/callbackUrl.ts).
+function loginRedirect(request, pathname) {
+  const login = new URL('/login', request.url);
+  const params = new URLSearchParams(request.nextUrl.search);
+  params.delete('_rsc');
+  const query = params.toString();
+  login.searchParams.set('callbackUrl', query ? `${pathname}?${query}` : pathname);
+  return NextResponse.redirect(login);
+}
+
 async function handlePageRequest(request, pathname, clearStaleDemoCookie) {
   // v5.13: explicit trial sign-out from the /connect workspace card. Clears
   // only the trial cookie and lands back on plain /connect. Same-origin
@@ -961,12 +978,12 @@ async function handlePageRequest(request, pathname, clearStaleDemoCookie) {
     } else if (trial.expired) {
       return trialExpiredRedirect(request);
     } else {
-      return NextResponse.redirect(new URL('/login', request.url));
+      return loginRedirect(request, pathname);
     }
   }
 
   const pageHeaders = buildPageOrgHeaders(request, session, authKind);
-  if (!pageHeaders) return NextResponse.redirect(new URL('/login', request.url));
+  if (!pageHeaders) return loginRedirect(request, pathname);
   const response = NextResponse.next({ request: { headers: pageHeaders } });
   // Best-effort: an authenticated visitor still carrying the stale dashclaw_demo
   // cookie (kicked the tires, then signed in) gets it cleared here, on the first

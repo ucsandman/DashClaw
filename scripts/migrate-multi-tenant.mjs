@@ -687,7 +687,7 @@ const PLATFORM_TABLE_STEPS = [
       BEGIN
         IF NOT EXISTS (
           SELECT 1 FROM pg_constraint WHERE conname = 'workflows_org_name_unique'
-        ) THEN
+        ) AND to_regclass('workflows_org_name_unique') IS NULL THEN
           ALTER TABLE workflows ADD CONSTRAINT workflows_org_name_unique UNIQUE (org_id, name);
         END IF;
       END $$
@@ -1631,10 +1631,20 @@ function skipIfMissingTable(err, skipMessage) {
   log('⚠️', skipMessage);
 }
 
+// Asking first keeps a fresh install from logging an ERROR per absent table.
+async function isTableMissing(table) {
+  const rows = await sql.query('SELECT to_regclass($1) IS NULL AS missing', [table]);
+  return rows?.[0]?.missing === true;
+}
+
 // Step 5: Add org_id column to all existing tables
 async function addOrgIdColumns() {
   console.log('Step 5: Adding org_id column to existing tables...');
   for (const table of TENANT_TABLES) {
+    if (await isTableMissing(table)) {
+      log('⚠️', `${table} does not exist — skipping (will be created by schema)`);
+      continue;
+    }
     try {
       await sql.query(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS org_id TEXT`, []);
       log('✅', `${table}.org_id column ready`);
@@ -1648,6 +1658,10 @@ async function addOrgIdColumns() {
 async function backfillOrgIds() {
   console.log('Step 6: Backfilling org_id = org_default...');
   for (const table of TENANT_TABLES) {
+    if (await isTableMissing(table)) {
+      log('⚠️', `${table} does not exist — skipping backfill`);
+      continue;
+    }
     try {
       const result = await sql.query(
         `UPDATE ${table} SET org_id = 'org_default' WHERE org_id IS NULL`,
@@ -1669,6 +1683,10 @@ async function backfillOrgIds() {
 async function enforceOrgIdConstraints() {
   console.log('Step 7: Setting NOT NULL constraints and indexes...');
   for (const table of TENANT_TABLES) {
+    if (await isTableMissing(table)) {
+      log('⚠️', `${table} does not exist — skipping constraints`);
+      continue;
+    }
     try {
       // Set default for new rows
       await sql.query(
@@ -1800,7 +1818,7 @@ async function fixWorkflowsUniqueConstraint() {
         IF NOT EXISTS (
           SELECT 1 FROM pg_constraint
           WHERE conname = 'workflows_org_name_unique'
-        ) THEN
+        ) AND to_regclass('workflows_org_name_unique') IS NULL THEN
           ALTER TABLE workflows ADD CONSTRAINT workflows_org_name_unique UNIQUE (org_id, name);
         END IF;
       END $$
@@ -1929,6 +1947,9 @@ async function run() {
   await runTableSteps(FEATURE_TABLE_STEPS); // Steps 17-40
 
   await verifyMigration(dashboardKey);
+
+  // Close the pool so the process exits now, not after the idle timeout.
+  if (sql.end) await sql.end({ timeout: 5 });
 }
 
 run().catch(err => {

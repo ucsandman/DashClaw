@@ -91,8 +91,31 @@ export function shimChildEnv(env = process.env) {
   return child;
 }
 
+// Set on the child, so a `dashclaw` that resolves back to this file stops with a
+// message and never relaunches itself forever.
+const DEPTH_ENV = 'DASHCLAW_SHIM_DEPTH';
+
+/** This is the first command a new user runs, so it never fails silently. */
+function fail(message) {
+  process.stderr.write(
+    `dashclaw: ${message}\nRun the CLI directly: npx @dashclaw/cli ${process.argv.slice(2).join(' ')}\n`,
+  );
+  process.exit(1);
+}
+
 if (isShimEntry()) {
-  const { cmd, args } = shimSpawnArgs(process.argv.slice(2));
-  const res = spawnSync(cmd, args, { stdio: 'inherit', shell: false, env: shimChildEnv() });
+  if (process.env[DEPTH_ENV]) fail('the launcher started itself instead of @dashclaw/cli.');
+  let spawnArgs;
+  try {
+    spawnArgs = shimSpawnArgs(process.argv.slice(2));
+  } catch (err) {
+    fail(err.message);
+  }
+  const res = spawnSync(spawnArgs.cmd, spawnArgs.args, {
+    stdio: 'inherit',
+    shell: false,
+    env: { ...shimChildEnv(), [DEPTH_ENV]: '1' },
+  });
+  if (res.error) fail(`could not start npm to launch @dashclaw/cli (${res.error.code || res.error.message}).`);
   process.exit(res.status ?? 1);
 }

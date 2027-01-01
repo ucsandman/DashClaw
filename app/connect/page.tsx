@@ -22,6 +22,7 @@ import HostedProvisionSection from './HostedProvisionSection';
 import TrialWorkspaceCard from './TrialWorkspaceCard';
 import FirstGovernedActionCard from './FirstGovernedActionCard';
 import ShortListReceipt from './ShortListReceipt';
+import DemoHoldCard from '../components/DemoHoldCard';
 import TrialExitNotice from './TrialExitNotice';
 import TrialEndsAtMarker from './TrialEndsAtMarker';
 import { getViewerContextFromCookieHeader } from '../lib/sessionViewer.mjs';
@@ -107,6 +108,8 @@ interface OAuthConnectorCardProps {
    * inside the full runbook.
    */
   hero?: boolean;
+  /** This hosted instance's own origin. Null on every other host. */
+  instanceUrl?: string | null;
 }
 
 /**
@@ -115,7 +118,8 @@ interface OAuthConnectorCardProps {
  * hero and as one of the integration-surface cards in the full runbook, so the
  * JSX lives in one place.
  */
-function OAuthConnectorCard({ hero = false }: OAuthConnectorCardProps) {
+function OAuthConnectorCard({ hero = false, instanceUrl = null }: OAuthConnectorCardProps) {
+  const mcpUrl = `${instanceUrl || 'https://YOUR-INSTANCE.vercel.app'}/api/mcp`;
   if (hero) {
     return (
       <section
@@ -134,7 +138,7 @@ function OAuthConnectorCard({ hero = false }: OAuthConnectorCardProps) {
           authorize. No API key needed: the OAuth handshake handles authentication.
         </p>
         <div className="mt-5">
-          <CodeBlock>{`https://YOUR-INSTANCE.vercel.app/api/mcp`}</CodeBlock>
+          <CodeBlock>{mcpUrl}</CodeBlock>
           <p className="mt-3 text-xs text-text-tertiary leading-relaxed max-w-2xl">
             In Claude, open <span className="text-text-secondary">Add custom connector</span>,
             paste the URL, click Connect, log in, and Authorize. On plain chat, governance is
@@ -155,7 +159,7 @@ function OAuthConnectorCard({ hero = false }: OAuthConnectorCardProps) {
         No API key. Paste your instance URL into Claude&apos;s Add custom connector, then log in and authorize. Free tier allows one connector. On plain chat, governance is advisory: it records actions and prompts for approval, not a hard block.
       </p>
       <div className="mt-auto">
-        <CodeBlock>{`https://YOUR-INSTANCE.vercel.app/api/mcp`}</CodeBlock>
+        <CodeBlock>{mcpUrl}</CodeBlock>
         <p className="mt-3 text-[11px] text-text-tertiary leading-relaxed">
           In Claude, open Add custom connector, paste the URL, click Connect, log in, and Authorize.
         </p>
@@ -174,6 +178,8 @@ function OAuthConnectorCard({ hero = false }: OAuthConnectorCardProps) {
 
 interface FullConnectGuideProps {
   showBreadcrumb?: boolean;
+  /** This hosted instance's own origin. Null on every other host. */
+  instanceUrl?: string | null;
 }
 
 /**
@@ -185,7 +191,7 @@ interface FullConnectGuideProps {
  * hosted <details> disclosure, where the outer page already renders its own
  * <nav aria-label="Breadcrumb">, to avoid two identically-named landmarks.
  */
-function FullConnectGuide({ showBreadcrumb = true }: FullConnectGuideProps = {}) {
+function FullConnectGuide({ showBreadcrumb = true, instanceUrl = null }: FullConnectGuideProps = {}) {
   return (
     <>
       {/* Breadcrumb — omitted when a parent context already renders one */}
@@ -203,13 +209,15 @@ function FullConnectGuide({ showBreadcrumb = true }: FullConnectGuideProps = {})
           <header className="mb-10">
             <Eyebrow>Connect an agent</Eyebrow>
             <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight leading-tight text-text-primary">
-              Point your agent at your running DashClaw instance.
+              {instanceUrl ? 'Connect any other agent to your trial.' : 'Point your agent at your running DashClaw instance.'}
             </h1>
             <p className="mt-5 text-lg text-text-secondary max-w-2xl leading-relaxed">
               Pick an integration surface, configure an approval surface, verify with one command. Works with any agent framework that can call an HTTP API or an SDK.
             </p>
 
-            {/* Prerequisite band */}
+            {/* Prerequisite band. On a hosted instance the visitor is already
+                on the running instance, so there is nothing to stand up. */}
+            {instanceUrl ? null : (
             <div className="mt-8 rounded-2xl border border-border-active bg-brand-subtle/40 p-5">
               <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-start gap-3">
@@ -237,6 +245,7 @@ function FullConnectGuide({ showBreadcrumb = true }: FullConnectGuideProps = {})
                 </div>
               </div>
             </div>
+            )}
 
             <p className="mt-5 text-sm text-text-tertiary italic max-w-2xl">
               First connection takes 5 to 15 minutes depending on the integration surface you pick.
@@ -254,13 +263,21 @@ function FullConnectGuide({ showBreadcrumb = true }: FullConnectGuideProps = {})
           {/* Step 1: API key */}
           <section className="mt-10 rounded-2xl border border-border bg-surface-secondary p-6 sm:p-8">
             <StepHeader n={1}>Get your API key</StepHeader>
+            {instanceUrl ? (
+              <p className="text-sm text-text-secondary max-w-2xl leading-relaxed">
+                Mint a trial above and copy the key it shows you. It starts with{' '}
+                <code className="rounded border border-border bg-surface-primary px-1 py-0.5 font-mono text-[12px] text-text-secondary">oc_live_</code>.
+                Then set both values in your terminal:
+              </p>
+            ) : (
             <p className="text-sm text-text-secondary max-w-2xl leading-relaxed">
               From your DashClaw instance settings, copy your API key. It starts with{' '}
               <code className="rounded border border-border bg-surface-primary px-1 py-0.5 font-mono text-[12px] text-text-secondary">oc_live_</code>{' '}
               for self hosted instances. Export it alongside your instance URL:
             </p>
+            )}
             <div className="mt-4">
-              <CodeBlock>{`export DASHCLAW_BASE_URL=https://your-instance.vercel.app
+              <CodeBlock>{`export DASHCLAW_BASE_URL=${instanceUrl || 'https://your-instance.vercel.app'}
 export DASHCLAW_API_KEY=oc_live_...`}</CodeBlock>
             </div>
             <p className="mt-4 text-xs text-text-tertiary leading-relaxed max-w-2xl">
@@ -328,11 +345,13 @@ pip install dashclaw`}</CodeBlock>
                   <h3 className="text-base font-semibold text-text-primary">Claude Code Hooks</h3>
                 </div>
                 <p className="text-sm text-text-secondary leading-relaxed mb-4">
-                  Two Python files dropped into{' '}
-                  <code className="font-mono text-text-primary">.claude/hooks/</code>. Governs Bash, PowerShell, Edit, Write, MultiEdit, sub-agent spawns, and MCP tool calls (mcp__*) such as Gmail/Stripe/Calendar sends. Safe to ship even without DashClaw configured.
+                  One command installs the hooks and wires them into{' '}
+                  <code className="font-mono text-text-primary">~/.claude/settings.json</code>. Governs Bash, PowerShell, Edit, Write, MultiEdit, sub-agent spawns, and MCP tool calls (mcp__*) such as Gmail/Stripe/Calendar sends. Safe to ship even without DashClaw configured.
                 </p>
                 <div className="mt-auto">
-                  <CodeBlock>{`cp hooks/dashclaw_*.py .claude/hooks/`}</CodeBlock>
+                  <CodeBlock>{`npx -y @dashclaw/cli install claude \\
+  --endpoint $DASHCLAW_BASE_URL \\
+  --key $DASHCLAW_API_KEY`}</CodeBlock>
                   <Link href="/guides/claude-code" className="mt-3 inline-flex items-center gap-1.5 text-xs text-brand hover:text-brand-hover transition-colors font-medium">
                     Claude Code guide <ArrowRight size={12} aria-hidden="true" />
                   </Link>
@@ -349,7 +368,7 @@ pip install dashclaw`}</CodeBlock>
                   Framework native plugin for OpenClaw agents. Intercepts before_tool_call and after_tool_call at the gateway, runs guard, records the outcome, and waits for approval automatically. No instance or key yet? The installer offers the hosted trial or a local install.
                 </p>
                 <div className="mt-auto">
-                  <CodeBlock>{`dashclaw install openclaw`}</CodeBlock>
+                  <CodeBlock>{`npx -y @dashclaw/cli install openclaw`}</CodeBlock>
                   <Link href="/guides/openclaw" className="mt-3 inline-flex items-center gap-1.5 text-xs text-brand hover:text-brand-hover transition-colors font-medium">
                     OpenClaw plugin guide <ArrowRight size={12} aria-hidden="true" />
                   </Link>
@@ -357,7 +376,7 @@ pip install dashclaw`}</CodeBlock>
               </div>
 
               {/* OAuth custom connector */}
-              <OAuthConnectorCard />
+              <OAuthConnectorCard instanceUrl={instanceUrl} />
             </div>
           </section>
 
@@ -385,7 +404,7 @@ pip install dashclaw`}</CodeBlock>
                   Always on. Interactive queue with triggering policy, risk score, and replay link.
                 </p>
                 <div className="mt-auto">
-                  <CodeBlock>{`https://<your-instance>/approvals`}</CodeBlock>
+                  <CodeBlock>{`${instanceUrl || 'https://<your-instance>'}/approvals`}</CodeBlock>
                 </div>
               </div>
 
@@ -413,13 +432,17 @@ dashclaw approvals`}</CodeBlock>
                   <h3 className="text-base font-semibold text-text-primary">Mobile PWA</h3>
                 </div>
                 <p className="text-sm text-text-secondary leading-relaxed mb-4">
-                  Add <code className="font-mono text-text-primary">/approve</code> to your home screen on iOS or Android. One tap Allow or Deny from the phone. SSE driven, updates within about one second. Turn on notifications to be told when one is waiting.
+                  Add <code className="font-mono text-text-primary">/approve</code> to your home screen on iOS or Android. One tap Allow or Deny from the phone. SSE driven, updates within about one second.{instanceUrl ? ' On a trial, claim the workspace first and sign in on the phone with the same Google account.' : ' Turn on notifications to be told when one is waiting.'}
                 </p>
                 <div className="mt-auto">
-                  <CodeBlock>{`https://<your-instance>/approve`}</CodeBlock>
+                  <CodeBlock>{`${instanceUrl || 'https://<your-instance>'}/approve`}</CodeBlock>
                 </div>
               </div>
 
+              {/* Discord and Telegram are set through the instance's own
+                  environment, which a hosted trial visitor cannot reach. */}
+              {instanceUrl ? null : (
+              <>
               {/* Discord */}
               <div className="rounded-xl border border-border bg-surface-tertiary p-5 flex flex-col">
                 <div className="flex items-center gap-2 mb-3">
@@ -476,11 +499,15 @@ DISCORD_APPROVER_DASHCLAW_USER_ID=<dashclaw-admin-user-id>`}</CodeBlock>
                   <CodeBlock>{`https://<your-instance>/integrations`}</CodeBlock>
                 </div>
               </div>
+              </>
+              )}
             </div>
-            <p className="mt-4 text-xs text-text-tertiary leading-relaxed">
-              Every chat, email, text, and incident channel answers safe requests only by default. An admin can let one channel answer any request on the{' '}
-              <Link href="/integrations" className="text-brand hover:text-brand-hover transition-colors">Integrations page</Link>.
-            </p>
+            {!instanceUrl && (
+              <p className="mt-4 text-xs text-text-tertiary leading-relaxed">
+                Every chat, email, text, and incident channel answers safe requests only by default. An admin can let one channel answer any request on the{' '}
+                <Link href="/integrations" className="text-brand hover:text-brand-hover transition-colors">Integrations page</Link>.
+              </p>
+            )}
           </section>
 
           {/* Step 4: Verify */}
@@ -724,8 +751,36 @@ async function getTrialWorkspaceForViewer(): Promise<TrialViewerState> {
   }
 }
 
+// A signed-in operator of a self-hosted instance gets the one-click demo hold.
+// Hosted instances have the trial card instead.
+async function isSelfHostOperator(): Promise<boolean> {
+  if (process.env.DASHCLAW_HOSTED === 'true' || process.env.DASHCLAW_MODE === 'demo') return false;
+  try {
+    const headerStore = await headers();
+    const cookieHeader = headerStore.get('cookie') || '';
+    // /connect is public and high-traffic: no session cookie, no verification.
+    if (!/dashclaw-local-session=|next-auth\.session-token/.test(cookieHeader)) return false;
+    const viewer = await getViewerContextFromCookieHeader(cookieHeader, process.env);
+    return viewer?.isAuthenticated === true;
+  } catch {
+    return false;
+  }
+}
+
+// Hosted instances only: the visitor is already on the instance the runbook
+// asks for, so print its real address instead of a placeholder.
+function hostedInstanceUrl(): string | null {
+  if (process.env.DASHCLAW_HOSTED !== 'true' || !process.env.NEXTAUTH_URL) return null;
+  try {
+    return new URL(process.env.NEXTAUTH_URL).origin;
+  } catch {
+    return null;
+  }
+}
+
 export default async function ConnectPage({ searchParams }: ConnectPageProps = {}) {
   const params = await searchParams;
+  const instanceUrl = hostedInstanceUrl();
   const hosted = typeof params?.hosted === 'string' && params.hosted ? params.hosted : undefined;
 
   if (hosted) {
@@ -757,7 +812,7 @@ export default async function ConnectPage({ searchParams }: ConnectPageProps = {
             </header>
 
             {/* Keyless connector — the only first-class step */}
-            <OAuthConnectorCard hero />
+            <OAuthConnectorCard hero instanceUrl={instanceUrl} />
 
             {/* Watch it work — the Approvals inbox */}
             <div className="mt-6 rounded-2xl border border-border bg-surface-secondary p-6 sm:p-8">
@@ -806,7 +861,7 @@ export default async function ConnectPage({ searchParams }: ConnectPageProps = {
                   </Link>{' '}
                   (shown once at creation), then follow the full runbook below.
                 </p>
-                <FullConnectGuide showBreadcrumb={false} />
+                <FullConnectGuide showBreadcrumb={false} instanceUrl={instanceUrl} />
               </div>
             </details>
           </div>
@@ -823,6 +878,7 @@ export default async function ConnectPage({ searchParams }: ConnectPageProps = {
   const trialExpired = params?.trial === 'expired';
   const { workspace: trialWorkspace, otherSession } = await getTrialWorkspaceForViewer();
   const hostedInstance = process.env.DASHCLAW_HOSTED === 'true';
+  const selfHostOperator = await isSelfHostOperator();
 
   return (
     <div className="min-h-screen bg-surface-primary text-text-primary">
@@ -852,14 +908,16 @@ export default async function ConnectPage({ searchParams }: ConnectPageProps = {
                 trialEndsAt={trialWorkspace.trialEndsAt ? String(trialWorkspace.trialEndsAt) : null}
                 trialActionCap={trialWorkspace.trialActionCap == null ? null : Number(trialWorkspace.trialActionCap)}
                 trialActionsUsed={trialWorkspace.trialActionsUsed == null ? null : Number(trialWorkspace.trialActionsUsed)}
+                approveUrl={instanceUrl ? `${instanceUrl}/approve` : null}
               />
               {/* v5.2: the activation step itself — one governed action from
                   the browser, riding the trial session. Only ever rendered in
                   this branch, so anonymous visitors, operators, and self-host
                   instances never see it. */}
-              <FirstGovernedActionCard />
+              <FirstGovernedActionCard approveUrl={instanceUrl ? `${instanceUrl}/approve` : null} />
             </>
           ) : null}
+          {selfHostOperator ? <DemoHoldCard className="mb-10" /> : null}
           {/* Hosted instances only: anonymous trial mint (Turnstile-gated).
               Renders nothing when DASHCLAW_HOSTED is unset (self-host).
               Always rendered — even for a signed-in trial visitor — so a
@@ -868,7 +926,7 @@ export default async function ConnectPage({ searchParams }: ConnectPageProps = {
               forward: mint a fresh workspace. The global/per-IP mint caps,
               not this page, are what bound abuse. */}
           <HostedProvisionSection />
-          <FullConnectGuide />
+          <FullConnectGuide instanceUrl={instanceUrl} />
         </div>
       </main>
 

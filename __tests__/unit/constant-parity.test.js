@@ -185,8 +185,7 @@ const PAIRS = [
 
   // Tool names and permissions.
   { holds: 'tools that write a file', sides: [
-    py(PRETOOL, '_FILE_TOOLS'),
-    py(POSTTOOL, '_WRITE_FILE_TOOLS'),
+    py(RECOGNIZER, 'FILE_TOOLS'),
     js('app/lib/plain-language/index.ts', 'FILE_LABELS'),
     js('app/lib/plain-language/files.ts', 'FILE_HEADLINES'),
   ] },
@@ -206,7 +205,7 @@ const PAIRS = [
   { holds: 'tool categories', sides: [py(RECOGNIZER, '_ALL_CATEGORIES'), js('app/lib/signals.ts', 'CATEGORY_IN_PLAIN_ENGLISH')] },
   { holds: 'tools the Claude Code hooks govern', sides: [
     text('hooks/settings.json', /"matcher": "([^"]+)"/),
-    text('scripts/install-hooks.mjs', /matcher(?::| =) '([^']+)'/),
+    text('scripts/install-hooks.mjs', /GOVERNED_TOOLS = '([^']+)'/),
     text(CLAUDE_INSTALL, /PostToolUse: \{ matcher: '([^']+)'/),
     but(text(CLAUDE_INSTALL, /PreToolUse: \{ matcher: '([^']+)'/), {
       Skill: 'Open: Skill was dropped from the other installs and this one still has it',
@@ -214,19 +213,18 @@ const PAIRS = [
     but(py('hooks/dashclaw_agent_intel/stop_transcript.py', 'GOVERNED_TOOL_RE', choices), {
       Skill: 'Open: the coverage count expects Skill, which most installs no longer govern',
     }),
-    but(text('plugins/dashclaw/hooks/hooks.json', /"matcher": "([^"]+)"/), {
-      Workflow: 'Open: a plugin install does not govern the Workflow tool',
-    }),
-    partOf(text(CODEX_INSTALL, /'matcher = "([^"]+)"'/)),
+    text('plugins/dashclaw/hooks/hooks.json', /"matcher": "([^"]+)"/),
+    but(partOf(text(CODEX_INSTALL, /'matcher = "([^"]+)"'/)), { apply_patch: 'the tool Codex writes files with' }),
   ] },
   { holds: 'hook scripts an install needs', sides: [
-    filesIn('hooks', /\.py$/),
+    filesIn('hooks', /\.(?:py|cjs)$/),
     js('scripts/release/steps/mirrors.mjs', 'HOOK_SCRIPTS'),
     js('scripts/install-hooks.mjs', /for \(const name of (?=\['dashclaw_pretool)/),
     but(js('scripts/install-hooks.mjs', 'MANAGED_HOOK_FILES'), {
       'dashclaw_session_digest.py': 'a retired script that an install still removes',
+      'run_hook.cjs': 'the command that runs it names one of the others too',
     }),
-    together(js(CLAUDE_INSTALL, 'HOOK_FILES'), js(CLAUDE_INSTALL, 'OPTIONAL_HOOK_FILES')),
+    together(js(CLAUDE_INSTALL, 'HOOK_FILES'), js(CLAUDE_INSTALL, 'OPTIONAL_HOOK_FILES'), js(CLAUDE_INSTALL, 'HOOK_SHIM')),
     js(CODEX_INSTALL, 'HOOK_FILES'),
   ] },
   { holds: 'MCP tools', sides: [

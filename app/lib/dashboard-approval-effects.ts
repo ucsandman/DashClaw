@@ -2,6 +2,7 @@ import { after } from 'next/server';
 import { clearApprovalNotifications } from './approvalNotifications';
 import { logActivity } from './audit';
 import { EVENTS, publishOrgEvent } from './events';
+import { isDemoHold } from './first-hold.js';
 import { ingestApprovalAdjudication } from './guard/calibration-feedback';
 import { getActionSummary } from './repositories/actions.repository';
 import { fireWebhooksForApproval } from './webhooks';
@@ -25,6 +26,9 @@ export async function dispatchDashboardApprovalEffects(sql: SqlTag, {
     orgId, actionId, decision, resolvedBy: userId, resolvedVia: 'dashboard',
   }));
 
+  // A verdict on the demo hold is practice: never a calibration label, and
+  // never sent to external webhooks.
+  if (isDemoHold(action)) return;
   const summary = await getActionSummary(sql, orgId, actionId).catch(() => null);
   if (!summary) return;
   const approved = decision === 'allow';

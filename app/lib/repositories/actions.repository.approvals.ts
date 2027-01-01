@@ -1,3 +1,4 @@
+import { DEMO_HOLD_ACTION_TYPE, DEMO_HOLD_AGENT_ID, DEMO_HOLD_OUTPUT, DEMO_HOLD_PRINCIPAL } from '../first-hold.js';
 import { buildPromotionGoal } from '../guard/containment';
 import { invalidateGuardPolicyCache } from '../guard';
 import { assertTransition } from '../action-lifecycle';
@@ -248,10 +249,10 @@ export async function listActionApprovalFacts(
   sql: SqlClient,
   orgId: string,
   actionIds: string[],
-): Promise<Array<{ action_id: string; agent_id: string | null; risk_score: number }>> {
+): Promise<Array<{ action_id: string; agent_id: string | null; action_type: string | null; created_by: string | null; risk_score: number }>> {
   if (actionIds.length === 0) return [];
   const rows = await sql.query(
-    `SELECT action_id, agent_id, risk_score
+    `SELECT action_id, agent_id, action_type, created_by, risk_score
      FROM action_records
      WHERE org_id = $1 AND action_id = ANY($2)`,
     [orgId, actionIds],
@@ -259,6 +260,8 @@ export async function listActionApprovalFacts(
   return rows.map((r: Row) => ({
     action_id: String(r.action_id ?? ''),
     agent_id: (r.agent_id as string | null) ?? null,
+    action_type: (r.action_type as string | null) ?? null,
+    created_by: (r.created_by as string | null) ?? null,
     risk_score: Number(r.risk_score) || 0,
   }));
 }
@@ -742,6 +745,32 @@ export async function createApprovalGrant(
   `;
   if (rows[0]) invalidateGuardPolicyCache(orgId);
   return rows[0] || null;
+}
+
+/**
+ * Close approved demo holds (app/lib/first-hold.js). No agent is waiting on a
+ * demo, so nothing would ever report its outcome and the row would sit in
+ * 'running' forever. No-op for every other row: the creating principal, which
+ * no request body can set, is matched along with agent id and action type.
+ */
+export async function settleApprovedDemoHolds(sql: SqlClient, orgId: string): Promise<Row[]> {
+  const rows = await sql`
+    UPDATE action_records
+    SET status = 'completed',
+        outcome_status = 'completed',
+        outcome_at = NOW(),
+        output_summary = ${DEMO_HOLD_OUTPUT},
+        timestamp_end = ${new Date().toISOString()},
+        updated_at = CURRENT_TIMESTAMP
+    WHERE org_id = ${orgId}
+      AND created_by = ${DEMO_HOLD_PRINCIPAL}
+      AND agent_id = ${DEMO_HOLD_AGENT_ID}
+      AND action_type = ${DEMO_HOLD_ACTION_TYPE}
+      AND status = 'running'
+      AND approved_by IS NOT NULL
+    RETURNING *
+  `;
+  return rows;
 }
 
 /** Lock the pending source before minting, then commit its approval with the new grant. */

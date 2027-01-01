@@ -10,7 +10,8 @@
 #             Can only read the repository.
 #   push      checks what that commit contains (shape.mjs), pushes the tags (v*,
 #             sdk-v*, cli-v*, mcp-v*, plugin-v*), moves the `stable` branch and
-#             creates the GitHub Release. Then it starts release.yml and
+#             creates the GitHub Release. Then it starts prebuilt-server.yml,
+#             which attaches the ready to run server, and release.yml and
 #             release-mcp-server.yml on the new tags. They publish to npm, PyPI
 #             and the MCP Registry through trusted publishing (OIDC): no token
 #             exists for a person or an agent to hold. Installs nothing.
@@ -263,6 +264,24 @@ jobs:
           (cd "$RUNNER_TEMP/assets" && sha256sum -- *.zip > SHA256SUMS)
           node scripts/release/notes.mjs "$RUNNER_TEMP/notes.md"
           gh release create "$TAG" --verify-tag --latest="$NEWEST" --title "DashClaw $TAG" --notes-file "$RUNNER_TEMP/notes.md" "$RUNNER_TEMP"/assets/*
+
+      # `dashclaw up` starts this bundle instead of building the server on the
+      # user's machine. Asked of the release itself, so a rerun of this workflow
+      # finishes a bundle that an earlier run left out. Two runs at once do no
+      # harm: the later one finds the bundle there and stops.
+      - name: Start the build of the ready to run server
+        if: steps.state.outputs.platform_tagged == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.state.outputs.platform_tag }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --json assets --jq '.assets[].name' | grep -Eq '^dashclaw-server-.*\.tgz$'; then
+            echo "$TAG already has its server bundle"
+            exit 0
+          fi
+          gh workflow run prebuilt-server.yml --ref "$TAG"
+          echo "Building the ready to run server for $TAG has started (workflow: prebuilt-server)." >> "$GITHUB_STEP_SUMMARY"
 
       # A tag pushed with the workflow token does not start other workflows, so
       # the publish workflows are started here. Each package is published from

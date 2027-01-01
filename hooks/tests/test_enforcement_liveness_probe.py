@@ -354,6 +354,11 @@ class TestDefaultSettingsPaths(unittest.TestCase):
         self.assertEqual(len(paths), 1)
         self.assertTrue(paths[0].endswith("config.yaml"))
 
+    def test_claude_code_follows_its_own_config_dir(self):
+        with mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": "/srv/claude"}):
+            paths = default_settings_paths("/proj", "claude-code")
+        self.assertEqual(paths[1], os.path.join("/srv/claude", "settings.json"))
+
     def test_claude_code_and_unknown_keep_the_settings_json_pair(self):
         for runtime in ("claude-code", "unknown"):
             paths = default_settings_paths("/proj", runtime)

@@ -38,10 +38,13 @@ PostToolUse / PostToolUseFailure / Stop guards over Bash, PowerShell, Edit, Writ
 `plugins/dashclaw/hooks/` — `hooks.json` (declared via the manifest's `hooks`
 field) plus the Python scripts and the `dashclaw_agent_intel/` module,
 referenced through `${CLAUDE_PLUGIN_ROOT}`. They fire automatically once the
-plugin is enabled (no separate install, no per-folder trust gate) and require
-Python on PATH. The `.py` scripts + module are a generated mirror of the
-canonical `hooks/` tree, built by `npm run derive` and not committed on `main`;
-the authored `hooks.json` is not generated.
+plugin is enabled (no separate install, no per-folder trust gate). Without
+Python 3.9 or newer, `run_hook.cjs` runs the smaller Node checker in
+`dashclaw_agent_intel/pretool_fallback.cjs` instead. Codex and Hermes have no
+such fallback: their hook commands start Python directly. The scripts +
+module are a generated mirror of the canonical `hooks/` tree, built by
+`npm run derive` and not committed on `main`; the authored `hooks.json` is not
+generated.
 
 The **Codex** manifest does not bundle hooks — Codex hooks are filesystem
 artifacts in `~/.codex/config.toml`. Use `dashclaw install codex`, which wires

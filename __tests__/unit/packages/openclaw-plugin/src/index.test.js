@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, it, vi } from 'vitest';
@@ -355,6 +355,64 @@ describe('@dashclaw/openclaw-plugin', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it.each([
+    ['a sensitive file wins over the others', ['*** Update File: src/a.ts', '+x', '*** Add File: config/.env', '+KEY=do-not-copy'], 'config/.env'],
+    ['then one outside the workspace', ['*** Update File: src/a.ts', '*** Move to: ../other/b.ts'], '../other/b.ts'],
+    ['else the first one', ['*** Delete File: src/a.ts', '*** Update File: src/b.ts'], 'src/a.ts'],
+  ])('reads the files of an apply_patch from its text: %s', async (_name, lines, path) => {
+    const calls = installFetchMock();
+    const { api } = await registerPlugin();
+    await api.emit('before_tool_call', {
+      toolName: 'apply_patch',
+      params: { input: ['*** Begin Patch', ...lines, '*** End Patch'].join('\n') },
+      toolCallId: 'call_patch',
+      runId: 'run_patch',
+    });
+    const guard = calls.find((c) => c.url.includes('/api/guard'));
+    const { fingerprint, ...act } = guard.body.act;
+    assert.deepEqual(act, { kind: 'file', file: { path } });
+    assert.match(fingerprint, /^hmac-sha256:[0-9a-f]{64}$/);
+    assert.equal(JSON.stringify(guard.body).includes('do-not-copy'), false);
+  });
+
+  it('reports every file of a call, whichever field names it', async () => {
+    const calls = installFetchMock();
+    const { api } = await registerPlugin();
+    const patch = (...files) => ['*** Begin Patch', ...files.flatMap((f) => [`*** Update File: ${f}`, '+x']), '*** End Patch'].join('\n');
+    const cases = [
+      ['apply_patch', { input: patch('src/a.ts', 'infra/main.tf', 'config/.env') }, ['config/.env', 'src/a.ts', 'infra/main.tf']],
+      ['apply_patch', { input: patch('config/.env'), path: 'notes.md' }, ['config/.env', 'notes.md']],
+      ['apply_patch', { input: patch('src/a.ts'), patch: patch('../b.ts'), file_path: 'src/a.ts' }, ['../b.ts', 'src/a.ts']],
+      ['write', { path: 'config/.env', file_path: 'notes.md', content: 'x' }, ['config/.env', 'notes.md']],
+      ['apply_patch', { input: patch('src/a.ts') }, undefined],
+      ['write', { path: 'src/a.ts', content: 'x' }, undefined],
+    ];
+    for (const [i, [toolName, params, files]] of cases.entries()) {
+      calls.length = 0;
+      await api.emit('before_tool_call', { toolName, params, toolCallId: `call_${i}`, runId: `run_${i}` });
+      const [guard, action] = ['/api/guard', '/api/actions'].map((route) => calls.find((c) => c.url.endsWith(route) && c.body?.act).body);
+      for (const body of [guard, action]) {
+        expect(body.write_paths).toEqual(files);
+        expect(body.act.file.path).toBe(files?.[0] ?? 'src/a.ts');
+        expect(Boolean(body.act.fingerprint)).toBe(Boolean(files) || toolName === 'apply_patch');
+        if (files) expect(body.declared_goal).toBe(`${toolName}: ${files[0]} (and ${files.length - 1} more: ${files.slice(1).join(', ')})`);
+      }
+      expect(guard.risk_score >= 85).toBe(Boolean(files?.[0].endsWith('.env')));
+    }
+  });
+
+  it('never lets two patches of the same file share an approval', async () => {
+    const calls = installFetchMock();
+    const { api } = await registerPlugin();
+    const patch = (removed) => `*** Begin Patch\n*** Update File: a.txt\n-${removed}\n*** End Patch`;
+    for (const [i, input] of [patch('one'), patch('one'), patch('two')].entries()) {
+      await api.emit('before_tool_call', { toolName: 'apply_patch', params: { input }, toolCallId: `call_${i}`, runId: `run_${i}` });
+    }
+    const [first, again, other] = calls.filter((c) => c.url.includes('/api/guard')).map((c) => c.body.act);
+    assert.deepEqual(first, again);
+    assert.notDeepEqual(first, other);
   });
 
   it('carries file-path evidence through both calls without copying file content', async () => {
@@ -863,5 +921,16 @@ describe('@dashclaw/openclaw-plugin — codex absent-usage recovery', () => {
       const [, cfg] = autoPairMock.maybeAutoPair.mock.calls.at(-1);
       assert.equal(cfg.autoPairing, false);
     });
+  });
+});
+
+describe('@dashclaw/openclaw-plugin package', () => {
+  // As a required peer, npm downloads all of openclaw (304 MB) into the plugin
+  // folder, and openclaw then replaces that copy with a link to itself.
+  it('does not make npm download a second openclaw', () => {
+    const read = (file) => JSON.parse(readFileSync(join(process.cwd(), 'packages/openclaw-plugin', file), 'utf8'));
+    assert.equal(read('package.json').peerDependenciesMeta.openclaw.optional, true);
+    assert.equal(read('package.json').dependencies.openclaw, undefined);
+    assert.equal(read('openclaw.plugin.json').version, read('package.json').version);
   });
 });

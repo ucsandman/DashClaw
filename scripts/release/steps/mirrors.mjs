@@ -16,8 +16,8 @@ const SKILL_COPIES = [
   '.claude/skills/dashclaw-governance',
   '.hermes/skills/dashclaw-governance',
 ];
-// Only these are copies. hooks.json and run_hook.cjs in the plugin, and the
-// reminder hooks in .claude/hooks, are authored where they are.
+// Only these are copies. hooks.json in the plugin, and the reminder hooks in
+// .claude/hooks, are authored where they are.
 const HOOK_COPIES = ['plugins/dashclaw/hooks', '.claude/hooks'];
 const HOOK_SCRIPTS = [
   'dashclaw_pretool.py',
@@ -26,6 +26,7 @@ const HOOK_SCRIPTS = [
   'dashclaw_db_containment.py',
   'enforcement_liveness_probe.py',
   'dashclaw_scope_sync.py',
+  'run_hook.cjs', // starts the others, and checks the call itself where Python is missing
 ];
 
 export default {

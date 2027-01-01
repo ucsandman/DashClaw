@@ -72,7 +72,7 @@ export default function AgentsPage() {
             <p>
               Needs Node 20.9+ and a terminal. No account, no OAuth, no browser, no LLM API key.
               It installs the runtime to <code className="font-mono text-text-primary">~/.dashclaw</code>,
-              provisions Postgres (Docker if available, embedded otherwise), generates secrets,
+              provisions Postgres (built in, or Docker on Linux and macOS when it is running), generates secrets,
               applies migrations, mints the workspace API key, and starts the dashboard on{' '}
               <code className="font-mono text-text-primary">http://localhost:3000</code>.
             </p>

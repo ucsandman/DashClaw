@@ -8,7 +8,7 @@ Terminal client for [DashClaw](https://dashclaw.io) — approve agent actions an
 npm install -g @dashclaw/cli
 ```
 
-Needs Node 18.13 or later. `dashclaw up` also runs the DashClaw app, which needs Node 20.9 or later, and unpacks it with the `tar` program that Windows 10+, macOS and most Linux systems include.
+The CLI runs on Node 18.13 or newer. `dashclaw up`, which builds and runs the server, needs Node 20.9 or newer. The hooks that `install claude` and `install codex` set up run on Python 3.9 or newer. Without it a smaller checker written in Node guards the calls, and tool output and token use are not recorded.
 
 ## Configure
 
@@ -47,10 +47,11 @@ Install + start a local DashClaw (one command, resumable).
 npx dashclaw up
 npx dashclaw up --update            # upgrade an existing install in place
 npx dashclaw up --yes               # non-interactive, accept all defaults
-npx dashclaw up --no-browser        # skip opening /setup in the browser
+npx dashclaw up --no-browser        # print the sign-in link instead of opening the browser
+npx dashclaw up --no-demo           # skip the first-run demonstration (see below)
 npx dashclaw up --db docker         # force Docker Postgres
 npx dashclaw up --db embedded       # force embedded Postgres (~40 MB download)
-npx dashclaw up --db url            # bring your own Postgres — prompts for a postgresql:// connection string
+npx dashclaw up --db url            # bring your own Postgres: asks for a postgresql:// address, or reads DASHCLAW_DATABASE_URL
 npx dashclaw up --dir <path>        # install to a custom directory (default: ~/.dashclaw)
 npx dashclaw up --port <n>          # bind to a custom port (default: 3000)
 npx dashclaw up --source-dir <path> # use a local repo checkout instead of the published tarball
@@ -58,13 +59,17 @@ npx dashclaw up --source-dir <path> # use a local repo checkout instead of the p
 
 Re-running `npx dashclaw up` on an existing install boots the server without re-provisioning. Failures checkpoint and resume from where they stopped.
 
+**The first caught action.** Once the server is healthy, `up` sends one simulated tool call (`git push --force origin main`) through the real guard. Nothing is executed. The default policy pack holds a force-push over main, so the Approvals inbox has something to answer straight away, and `up` ends by saying what was caught and where to approve or deny it (`http://localhost:<port>/approvals`). The record names itself: the agent is `dashclaw-up-demo`, shown as "dashclaw up (first-run demonstration)", and the recorded request carries the note "First-run demonstration from dashclaw up. Simulated, nothing is pushed." While `up` keeps running it follows the demonstration: when you answer in the browser the terminal says so, and an approval is closed as cancelled with the reason "Nothing was run", so the ledger never shows a command that did not happen. It is sent once per install, is skipped when the instance has no policies, never stops `up` if it fails, and `--no-demo` turns it off.
+
+**Ports.** The server port is settled before anything is written with it. If the default port (or the one saved by an earlier run) is in use by another program, `up` moves to the next free port, says so, and uses that port in every link it prints and in the hook endpoint. An explicit `--port <n>` is never moved: if it is taken, `up` stops and tells you. If the server process exits before it becomes healthy, `up` stops at once and shows the last lines the server printed.
+
 During `--update`, the CLI verifies that the recorded PID is the DashClaw server for the recorded port and version before stopping it. It then starts the rebuilt app and waits until `/api/health` reports the target version. If the update fails after the previous server stops, the error and `~/.dashclaw/instance.json` show the exact manual rollback command; the CLI does not claim that the previous version restarted automatically.
 
 Postgres prefers host port 5433; when something else already holds it, provisioning scans forward to the first free port and says so (an existing `dashclaw-pg` container keeps whatever port it was created with — data lives in the `dashclaw_pgdata` volume and survives container recreation).
 
 ### `dashclaw down`
 
-Stop the local server (and the Docker DB if `up` started it).
+Stop the local server and the database `up` started for it (the Docker container, or the embedded Postgres when it runs detached). The server and every process it started are stopped together: asked to exit first, then ended if still there after five seconds. A recorded process id that no longer belongs to the DashClaw server is left alone.
 
 ```bash
 npx dashclaw down
@@ -152,7 +157,7 @@ dashclaw install claude --endpoint <url> --key <oc_live_...>
 dashclaw install claude --trial                  # browser signup on hosted.dashclaw.io, paste the key
 ```
 
-Flow: preflight (`/api/health` + an authenticated read — nothing is written until it passes), hooks downloaded from your instance's `/downloads/dashclaw-claude-code-hooks.zip` (or copied from a repo checkout), `python3`/`python` resolved automatically, managed hook entries merged into `~/.claude/settings.json` (`.dashclaw-bak` backup, replace-on-reinstall), credentials written to `~/.dashclaw/claude-hooks/.env` (mode 600 — no secret lands in settings.json). Installs in **observe mode**; flip to enforce by setting `DASHCLAW_HOOK_MODE=enforce` in that `.env`. `--trial` defaults to the public trial at `https://hosted.dashclaw.io`; point it at your own hosted instance with `--endpoint <url>` (or `DASHCLAW_HOSTED_URL`).
+Flow: preflight (`/api/health` + an authenticated read — nothing is written until it passes), hooks downloaded from your instance's `/downloads/dashclaw-claude-code-hooks.zip` (or copied from a repo checkout), `python3`/`python` resolved automatically, managed hook entries merged into `~/.claude/settings.json`, or into the folder `CLAUDE_CONFIG_DIR` names (`.dashclaw-bak` backup, replace-on-reinstall), credentials written to `~/.dashclaw/claude-hooks/.env` (mode 600 — no secret lands in settings.json). Fresh installs start in **enforce mode** (pass `--observe` to log without holding); a re-install keeps the mode already in that `.env`. On a machine without Python 3.9 or newer the entries run through node instead (`run_hook.cjs`), and switch to Python by themselves once it is installed. `--trial` defaults to the public trial at `https://hosted.dashclaw.io`; point it at your own hosted instance with `--endpoint <url>` (or `DASHCLAW_HOSTED_URL`).
 
 ### `dashclaw doctor`
 
@@ -173,9 +178,11 @@ Detect-only classes are never auto-fixed: leaked machine env vars (removal instr
 
 ### `dashclaw install codex`
 
-Provision DashClaw governance into the Codex CLI: copies the governance hooks, merges them into `config.toml`, writes an AGENTS.md governance block into the target project, and (optionally) wires Codex's notify config.
+Provision DashClaw governance into the Codex CLI: installs the governance hooks, merges them into `config.toml`, writes an AGENTS.md governance block into the target project, and (optionally) wires Codex's notify config. No clone is needed: the hooks are downloaded from your instance (or copied from a repo checkout), the MCP server runs through `npx @dashclaw/mcp-server`, and the URL and key are written to the `.env` beside the hooks and to the MCP server's `env` table (both files mode 600). Needs Codex CLI 0.142+; without Python 3.9 or newer the hooks run through node. The installer stops before writing anything when the credentials are missing.
 
 ```bash
+dashclaw install codex --endpoint <url> --key <oc_live_...>   # or DASHCLAW_BASE_URL / DASHCLAW_API_KEY / saved config
+dashclaw install codex --observe                 # log without holding (fresh installs default to enforce)
 dashclaw install codex --project <path>          # default: current directory
 dashclaw install codex --approval-policy on-request
 dashclaw install codex --include-notify          # also wire notify → dashclaw codex notify
@@ -183,7 +190,7 @@ dashclaw install codex --codex-bin <path>        # codex binary for the trust st
 dashclaw install codex --no-trust-hooks          # skip the hook-trust step
 ```
 
-The install ends with a **hook-trust step**: codex-cli 0.142+ silently skips hooks it has not been told to trust — no prompt, no log line, the hook just never fires — so an untrusted install looks governed but enforces nothing. The installer spawns `codex app-server`, reads each hook's trust hash via `hooks/list`, writes the matching `[hooks.state]` entries into `config.toml`, and re-lists to verify every hook reports `trusted`. Binary auto-detection checks `--codex-bin`, OpenClaw's vendored codex copies, then `PATH`, and uses the newest hook-capable (≥ 0.142) binary it finds. If none exists the install still succeeds but prints a loud warning with the fix.
+The install ends with a **hook-trust step**: codex-cli 0.142+ silently skips hooks it has not been told to trust — no prompt, no log line, the hook just never fires — so an untrusted install looks governed but enforces nothing. The installer spawns `codex app-server`, reads each hook's trust hash via `hooks/list`, writes the matching `[hooks.state]` entries into `config.toml`, and re-lists to verify every hook reports `trusted`. Binary auto-detection checks `--codex-bin`, OpenClaw's vendored codex copies, then `PATH`, and uses the newest hook-capable (≥ 0.142) binary it finds. If none exists, or trust fails, the files are left in place and the command says what to do and exits `1`.
 
 ### `dashclaw install openclaw`
 
@@ -197,7 +204,7 @@ dashclaw install openclaw --api-key oc_live_...   # explicit key (or DASHCLAW_AP
 dashclaw install openclaw --write-config          # store the key in openclaw.json instead of .env
 dashclaw install openclaw --openclaw-bin <path>   # openclaw executable, if not on PATH
 dashclaw install openclaw --workspace <path>      # override the workspace resolved from config
-dashclaw install openclaw --plugin-version <v>    # MINIMUM plugin version (default: run `dashclaw install --help`)
+dashclaw install openclaw --plugin-version <v>    # MINIMUM plugin version, installed when yours is older (default: npm's newest)
 dashclaw install openclaw --no-verify             # skip the post-install config validate + plugins doctor check
 ```
 
@@ -209,7 +216,9 @@ The config write then lands **before** the plugin is enabled, and the payload go
 
 The API key is resolved in this order: `--api-key`, then `DASHCLAW_API_KEY` / saved config, then `DASHCLAW_API_KEY` in the profile's `.env`, then a plaintext `dashclawApiKey` left in `openclaw.json` — that last one is rewritten to `.env` and deleted from the config, so a re-install migrates a plaintext key out rather than preserving it. Paths follow `openclaw --profile`: the `.env` is resolved from the directory of whatever `openclaw config file` reports, never a hardcoded `~/.openclaw`.
 
-Re-running is the documented remedy for a broken agent, so the plugin install is **skipped when an equal-or-newer version is already installed** rather than pinning a newer plugin back down to the default version. That makes `--plugin-version` a **minimum, not a pin**: it will install *up* to the version you name and never downgrade past it.
+Re-running is the documented remedy for a broken agent, so the plugin install is **skipped when an equal-or-newer version is already installed** rather than pinning a newer plugin back down. That makes `--plugin-version` a **minimum, not a pin**: it will install *up* to the version you name and never downgrade past it.
+
+On a profile that was never onboarded, `AGENTS.md` goes to OpenClaw's default workspace. The plugin is installed as `npm:@dashclaw/openclaw-plugin`, because OpenClaw 2026.11 and later look a plain package name up in ClawHub only. OpenClaw 2026.9 and later need three extra things: it asks a person to approve an npm package and its declared capabilities (the installer never passes `--force` or `--accept-capabilities` for you: in a terminal you answer OpenClaw's own questions, and without one it prints the commands to run and exits `1`), it installs the downloaded tarball when the install from npm fails with "no valid plugin manifest", and it sets `plugins.entries.dashclaw-governance.hooks.timeoutMs`, without which the gateway never loads the plugin. OpenClaw withholds conversation access from the plugin by default, so token cost is not recorded until you set `hooks.allowConversationAccess`.
 
 Unlike `install claude`/`install codex`, the target agent calls no DashClaw tools itself — the plugin intercepts every tool call automatically, so guard/record/session-start are already satisfied. The install ends with a verification step (`openclaw config validate`, `openclaw plugins doctor`, and a read-back of `plugins.entries.dashclaw-governance.enabled`, skippable with `--no-verify`): the install still completes and files are written even if verification fails, but the command exits `1` and prints what to check, because an install that looks done while governance silently isn't enforcing is the one failure mode this feature exists to prevent. The enabled flag is read back rather than inferred from `plugins enable` exiting 0.
 

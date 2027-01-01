@@ -28,7 +28,7 @@ export default async function ClaudeCodeGuidePage() {
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Agent|Task|Bash|PowerShell|Edit|Write|MultiEdit|mcp__.*",
+        "matcher": "Agent|Task|Workflow|Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit|mcp__.*",
         "hooks": [
           {
             "type": "command",
@@ -40,7 +40,7 @@ export default async function ClaudeCodeGuidePage() {
     ],
     "PostToolUse": [
       {
-        "matcher": "Agent|Task|Bash|PowerShell|Edit|Write|MultiEdit|mcp__.*",
+        "matcher": "Agent|Task|Workflow|Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit|mcp__.*",
         "hooks": [
           {
             "type": "command",
@@ -61,7 +61,7 @@ export default async function ClaudeCodeGuidePage() {
     ],
     "PostToolUseFailure": [
       {
-        "matcher": "Agent|Task|Bash|PowerShell|Edit|Write|MultiEdit|mcp__.*",
+        "matcher": "Agent|Task|Workflow|Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit|mcp__.*",
         "hooks": [
           {
             "type": "command",

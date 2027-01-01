@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import DashClawLogo from '../components/DashClawLogo';
 import PageLayout from '../components/PageLayout';
+import DemoHoldCard from '../components/DemoHoldCard';
 import VerifyReceiptPanel from '../components/VerifyReceiptPanel';
 import { getViewerContextFromCookieHeader } from '../lib/sessionViewer.mjs';
 import { projectReadinessReport, getReadinessReport } from '../lib/readiness.mjs';
@@ -600,6 +601,10 @@ export default async function SetupPage() {
           </p>
         </section>
 
+        {/* One click to the first hold. The card asks the server whether this
+            viewer may create one (self-hosted admin) and hides otherwise. */}
+        {signedIn && !demoShell && !isHostedMode() && <DemoHoldCard />}
+
         <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           <div className="rounded-2xl border border-white/10 bg-white/5 p-5">
             <div className="text-sm text-secondary">Readiness</div>
@@ -1052,6 +1057,15 @@ export default async function SetupPage() {
                           </tbody>
                         </table>
                       </div>
+                    ) : null}
+                    {trialFunnel.drill.minted > 0 ? (
+                      <p className="mt-4 text-xs text-secondary">
+                        Not counted in the four numbers at the top: {trialFunnel.drill.minted} drill{' '}
+                        {trialFunnel.drill.minted === 1 ? 'trial' : 'trials'} minted by the maintainers&apos; own
+                        test walks ({trialFunnel.drill.keyUsed} used the key, {trialFunnel.drill.firstAction}{' '}
+                        acted, {trialFunnel.drill.graduated} exported). The two tables show them under
+                        their own label.
+                      </p>
                     ) : null}
                     {/* Trial exit answers: counts by reason only. Public, like
                         the rest of this card. The free text is never here. */}

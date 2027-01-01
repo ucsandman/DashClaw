@@ -6,6 +6,7 @@ import {
   SYNTHETIC_ACTION_TYPE_LIKE_PATTERNS,
 } from '../calibration-mining.js';
 import { BROWSER_FIRST_ACTION_AGENT_ID } from '../hosted/browser-action.js';
+import { DRILL_MINT_SOURCE } from '../hosted/drill-mint';
 import { getTrialExitReasonCounts } from './trial-exit.repository.js';
 import type { SqlTag } from '../types/db';
 import { decodeStoredJson, toJsonbText } from '../jsonb';
@@ -151,6 +152,10 @@ export async function getHostedWorkspace(
 export async function deleteHostedWorkspace(
   sql: SqlTag,
   orgId: string,
+  // countInFunnel: false is only for the empty org a Google sign-in creates on
+  // the way to a claim. The same person's trial is already counted, so a
+  // snapshot of the empty one would report a second stranger for ever.
+  { countInFunnel = true }: { countInFunnel?: boolean } = {},
 ): Promise<{ deleted: boolean; reason?: string }> {
   const existing = await sql`
     SELECT hosted_mode, claimed_at FROM organizations WHERE id = ${orgId} LIMIT 1
@@ -173,7 +178,7 @@ export async function deleteHostedWorkspace(
   // run); a best-effort write would silently recreate the survivorship bias
   // this table exists to prevent. Keys are already revoked, so the workspace
   // stays dead either way.
-  await snapshotTrialFunnelFacts(sql, orgId);
+  if (countInFunnel) await snapshotTrialFunnelFacts(sql, orgId);
 
   // Most org FKs predate cascade rules (32 of 47 are NO ACTION), and every org
   // has at least its api_keys row, so a bare DELETE FROM organizations always
@@ -488,6 +493,13 @@ export type TrialFunnel = {
   annotations: TrialFunnelAnnotations;
   cohorts: TrialFunnelCohort[];
   source: { live: number; archived: number; truthfulSince: string | null };
+  /**
+   * Drill mints: the maintainers' own scripted walks of the trial path,
+   * force-labelled at mint. Outside this block they appear only under their
+   * own label, in `annotations.bySource` and the weekly rows, so a drill never
+   * moves a number that describes strangers.
+   */
+  drill: TrialFunnelCounts & { graduated: number };
 };
 
 /** A visit that starts more than this after mint counts as a return, not the mint sitting. */
@@ -562,10 +574,18 @@ export function splitDrillMints(
  * Archived rows use the retained_week1 boolean frozen at deletion time.
  */
 export function computeFunnelAggregates(
-  facts: TrialFunnelFacts[],
+  allFacts: TrialFunnelFacts[],
   now: Date,
   { exitReasons = [] }: { exitReasons?: TrialFunnelAnnotations['exitReasons'] } = {},
 ): TrialFunnel {
+  // A drill walks mint, key, first action and export on purpose. Counted with
+  // strangers it reads as activation that never happened, so the headline
+  // funnel, medians and annotation counts leave drill mints out and report them
+  // on their own. The two splits by source and the weekly rows keep them, under
+  // their own label, so a reader can subtract them (splitDrillMints,
+  // scripts/funnel-weekly.mjs).
+  const facts = allFacts.filter((f) => f.mintSource !== DRILL_MINT_SOURCE);
+  const drillFacts = allFacts.filter((f) => f.mintSource === DRILL_MINT_SOURCE);
   const nowMs = now.getTime();
   const isEligible = (f: TrialFunnelFacts) => nowMs - f.mintedAtMs >= WEEK_MS;
   const isRetained = (f: TrialFunnelFacts) =>
@@ -606,7 +626,7 @@ export function computeFunnelAggregates(
   // v6.4: per-channel resolution. Aggregate by label, top-N + 'other' rollup;
   // null labels (pre-v6.4 mints) are an explicit 'unknown' bucket.
   const bySourceMap = new Map<string, { minted: number; firstAction: number }>();
-  for (const f of facts) {
+  for (const f of allFacts) {
     const label = f.mintSource ?? 'unknown';
     const entry = bySourceMap.get(label) ?? { minted: 0, firstAction: 0 };
     entry.minted += 1;
@@ -635,7 +655,7 @@ export function computeFunnelAggregates(
   };
 
   const byWeek = new Map<string, TrialFunnelFacts[]>();
-  for (const f of facts) {
+  for (const f of allFacts) {
     const ws = weekStartUtc(f.mintedAtMs);
     const list = byWeek.get(ws) ?? [];
     list.push(f);
@@ -673,6 +693,10 @@ export function computeFunnelAggregates(
       truthfulSince: facts.length
         ? new Date(Math.min(...facts.map((f) => f.mintedAtMs))).toISOString()
         : null,
+    },
+    drill: {
+      ...count(drillFacts),
+      graduated: drillFacts.filter((f) => f.graduatedAtMs !== null).length,
     },
   };
 }

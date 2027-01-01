@@ -31,6 +31,7 @@ import { OutcomeBadge } from '../components/OutcomeBadge';
 import { ACTION_STATES, ACTION_STATE_LABELS, visibleOutcome } from '../lib/action-lifecycle';
 import { CONFIDENCE_NOT_STATED, confidenceLabel } from '../lib/confidence-calibration';
 import { parseJsonArray } from '../lib/parseJson';
+import { isDemoHold } from '../lib/first-hold.js';
 import { ACTION_TYPES } from '../lib/validate.js';
 import { successRate } from '../lib/success-rate';
 import {
@@ -783,6 +784,7 @@ function DecisionsLedgerInner() {
                               className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] ${getAgentColor(action.agent_id)}`}
                             />
 
+                            {isDemoHold(action) && <Badge variant="info" size="xs">Demo</Badge>}
                             {action.model && (
                               <span className="rounded border border-white/10 px-1.5 py-0.5 text-[10px] font-medium text-tertiary" title="Model">{action.model}</span>
                             )}

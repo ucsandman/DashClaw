@@ -47,8 +47,8 @@ describe('appPlatformVersion', () => {
   });
 });
 
-// `dashclaw install openclaw` installs one plugin version that was tried by hand.
-// Someone raises it on purpose, so it may trail the plugin and never lead it.
+// `dashclaw install openclaw` replaces a plugin older than this. Someone raises
+// it on purpose, so it may trail the plugin and never lead it.
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const resolver = join(root, 'scripts', 'release', 'lib', 'versions.cjs');
 

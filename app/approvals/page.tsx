@@ -28,6 +28,8 @@ import { BulkActionBar } from '../components/selection/BulkActionBar';
 import { bulkAction } from '../lib/bulkAction';
 import { EntityLink } from '../components/context-menu/EntityLink';
 import ApprovalFloodBanner from '../components/ApprovalFloodBanner';
+import DemoHoldCard from '../components/DemoHoldCard';
+import { isDemoHold } from '../lib/first-hold.js';
 import ApprovalPauseBanner from '../components/ApprovalPauseBanner';
 import ObserveModeBanner from '../components/ObserveModeBanner';
 import { RISK_HIGH_MIN } from '../lib/riskThresholds';
@@ -645,6 +647,7 @@ export default function ApprovalsPage() {
                 </Link>
               ) : undefined}
             />
+            <DemoHoldCard className="mx-auto mt-6 max-w-2xl" onCreated={() => fetchPending()} />
           </div>
         ) : (
           <div className="space-y-4">
@@ -690,6 +693,7 @@ export default function ApprovalsPage() {
                           <div className="min-w-0">
                             <div className="mb-2 flex flex-wrap items-center gap-2">
                               <Badge variant="warning">Awaiting Approval</Badge>
+                              {isDemoHold(action) && <Badge variant="info">Demo</Badge>}
                               {action.act_content_hash && (
                                 <span title="This approval is bound to the exact recorded act: an agent retry presenting a different command or request re-queues for approval instead of reusing the grant.">
                                   <Badge variant="info" size="xs">Act-bound</Badge>
@@ -722,6 +726,12 @@ export default function ApprovalsPage() {
                                 className="font-mono text-[11px] text-tertiary"
                               />
                             </div>
+                            {isDemoHold(action) && (
+                              <p className="mb-3 rounded-lg border border-status-info/30 bg-info-subtle px-3 py-2 text-sm text-info">
+                                This is a demo. Nothing runs, whichever you choose. The rest of
+                                this card shows what you would see for a real agent.
+                              </p>
+                            )}
                             <ActionReviewEvidence preview={review} boundActLabel={action.act_content_hash ? 'Bound act' : undefined} requestLabel="Recorded request" restricted={!isAdmin && !isDemo} />
                           </div>
                           <div className="shrink-0 text-right">
@@ -806,7 +816,7 @@ export default function ApprovalsPage() {
                             to press — a grant minted here could not cover such
                             an action anyway (applyAllowGrants refuses it), so
                             offering one would be a promise the guard breaks. */}
-                        {canAllow && (riskKnown && action.risk_score < RISK_HIGH_MIN && permissionModes.length > 0 ? (
+                        {canAllow && !isDemoHold(action) && (riskKnown && action.risk_score < RISK_HIGH_MIN && permissionModes.length > 0 ? (
                           <button
                             aria-label="Review permission (don't ask again)"
                             aria-expanded={grantingId === action.action_id}

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import {
   STACK_OPTIONS,
@@ -22,17 +23,21 @@ describe('hostedTemplates', () => {
     }
   });
 
-  it('renders a URL-mode MCP config for claude-code', () => {
+  it('claude-code is one command a new machine can run, and it installs the hooks', () => {
+    // The JSON this used to print was ignored by Claude Code, and MCP holds
+    // nothing. `dashclaw` alone is not found where the CLI was never installed.
     const { language, code } = renderTemplate('claude-code', SAMPLE);
-    expect(language).toBe('json');
-    expect(code).toContain('https://hosted.example.com/api/mcp');
-    expect(code).toContain('oc_live_abc123def456');
-    expect(code).toContain('x-api-key');
-    expect(code).toContain('mcpServers');
+    expect(language).toBe('bash');
+    expect(code).toBe('npx -y @dashclaw/cli install claude --endpoint https://hosted.example.com --key oc_live_abc123def456');
   });
 
   it('renders a URL-mode MCP config for mcp', () => {
-    const { language, code } = renderTemplate('mcp', SAMPLE);
+    const { language, code, note } = renderTemplate('mcp', SAMPLE);
+    // Claude Code skips a url entry that does not say it is http.
+    expect(JSON.parse(code).mcpServers.dashclaw.type).toBe('http');
+    // Claude Desktop needs the custom connector, which needs a claimed workspace.
+    expect(note).toContain('Claude Desktop does not read this config');
+    expect(note).toContain('https://hosted.example.com/api/mcp');
     expect(language).toBe('json');
     expect(code).toContain('https://hosted.example.com/api/mcp');
     expect(code).toContain('oc_live_abc123def456');
@@ -49,11 +54,18 @@ describe('hostedTemplates', () => {
     expect(code).toContain('DASHCLAW_URL');
   });
 
-  it('renders a Python snippet for langchain', () => {
+  it('the langchain snippet only uses names the Python SDK really has', () => {
     const { language, code } = renderTemplate('langchain', SAMPLE);
+    const sdk = readFileSync(new URL('../../../sdk-python/dashclaw/client.py', import.meta.url), 'utf8');
+    const init = readFileSync(new URL('../../../sdk-python/dashclaw/__init__.py', import.meta.url), 'utf8');
     expect(language).toBe('python');
-    expect(code).toContain('from dashclaw import DashClaw\n');
-    expect(code).toContain('claw.run_governed(');
+    const imported = /from dashclaw import (\w+)/.exec(code)[1];
+    expect(init).toContain(imported);
+    expect(sdk).toContain(`class ${imported}:`);
+    for (const [, method] of code.matchAll(/client\.(\w+)\(/g)) expect(sdk).toContain(`def ${method}(self`);
+    for (const [, arg] of code.matchAll(/^ {4}(\w+)="/gm)) expect(sdk).toContain(`        ${arg}`);
+    // Without its own id a second run reuses the first, spent, approval.
+    expect(code).toContain('"idempotency_key": str(uuid.uuid4())');
     expect(code).toContain('oc_live_abc123def456');
     expect(code).toContain('https://hosted.example.com');
   });

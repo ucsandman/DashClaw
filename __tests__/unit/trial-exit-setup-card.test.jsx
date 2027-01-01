@@ -110,6 +110,7 @@ function funnel(overrides = {}) {
       },
     ],
     source: { live: 9, archived: 0, truthfulSince: '2026-06-10T00:00:00.000Z' },
+    drill: { minted: 3, keyUsed: 2, firstAction: 1, retainedWeek1: 0, week1Eligible: 1, graduated: 1 },
     ...overrides,
   };
 }
@@ -224,6 +225,11 @@ describe('/setup funnel card: weekly minted, of which drill', () => {
       ['2026-12-28', '6', '2', '4', '1'],
       ['2026-12-21', '3', '1', '2', '0'],
     ]);
+  });
+
+  it('says the headline numbers leave drills out', async () => {
+    await renderSetup();
+    expect(screen.getByText(/Not counted in the four numbers at the top: 3 drill trials/)).toBeTruthy();
   });
 
   it('the footnote says exactly what is subtracted and what is not', async () => {

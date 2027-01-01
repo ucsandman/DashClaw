@@ -192,3 +192,25 @@ describe('sweepAbandonedSessions', () => {
     expect(sql.taggedCalls).toHaveLength(1);
   });
 });
+
+describe('first requests of a new server', () => {
+  it('share one table check, and a failed check is tried again', async () => {
+    globalThis.__dashclaw_sessions_table_checked = false;
+    const made = [];
+    let fail = true;
+    const sql = async (strings) => {
+      const text = strings.join('?');
+      if (!/CREATE/.test(text)) return [];
+      made.push(text);
+      await new Promise((resolve) => { setTimeout(resolve, 1); });
+      if (fail) throw new Error('database is gone');
+      return [];
+    };
+    await expect(getSession(sql, 's', 'org')).rejects.toThrow('database is gone');
+    fail = false;
+    made.length = 0;
+    await Promise.all([getSession(sql, 'a', 'org'), getSession(sql, 'b', 'org'), getSession(sql, 'c', 'org')]);
+    expect(made.length).toBe(new Set(made).size);
+    expect(made.length).toBeGreaterThan(3);
+  });
+});

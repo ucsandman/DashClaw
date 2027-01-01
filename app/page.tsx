@@ -18,6 +18,7 @@ import PublicNavbar from './components/PublicNavbar';
 import PublicFooter from './components/PublicFooter';
 import counts from './lib/derived/counts.json';
 import InlineCopyCommand from './components/InlineCopyCommand';
+import GuardPlayground from './components/GuardPlayground';
 import LiveDemo from './components/LiveDemo';
 import UseCases from './components/UseCases';
 import TrackedLink from './components/TrackedLink';
@@ -234,6 +235,10 @@ export default function LandingPage() {
             <HeroDecisionRecord />
           </div>
         </section>
+
+        {/* ── 1b. Guard playground: type a command, get the real guard's verdict
+            against the default pack. No signup, nothing recorded. ── */}
+        <GuardPlayground />
 
         {/* ── 2. Live demo: run a real guard call against a live instance ── */}
         <LiveDemo />

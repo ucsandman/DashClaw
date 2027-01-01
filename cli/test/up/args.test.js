@@ -10,15 +10,15 @@ import { parseUpArgs } from '../../lib/up/args.js';
 describe('parseUpArgs', () => {
   test('defaults', () => {
     assert.deepStrictEqual(parseUpArgs([]), {
-      update: false, yes: false, noBrowser: false,
+      update: false, yes: false, noBrowser: false, noDemo: false,
       db: null, dir: null, port: null, sourceDir: null,
     });
   });
 
   test('parses all flags', () => {
     assert.deepStrictEqual(
-      parseUpArgs(['--update', '--yes', '--no-browser', '--db', 'embedded', '--dir', '/x', '--port', '3210', '--source-dir', '.']),
-      { update: true, yes: true, noBrowser: true, db: 'embedded', dir: '/x', port: 3210, sourceDir: '.' }
+      parseUpArgs(['--update', '--yes', '--no-browser', '--no-demo', '--db', 'embedded', '--dir', '/x', '--port', '3210', '--source-dir', '.']),
+      { update: true, yes: true, noBrowser: true, noDemo: true, db: 'embedded', dir: '/x', port: 3210, sourceDir: '.' }
     );
   });
 
@@ -41,6 +41,11 @@ describe('parseUpArgs', () => {
       () => parseUpArgs(['--prot', '3000']),
       /Unknown flag: --prot/
     );
+  });
+
+  test('--no-demo turns the first-run demonstration off', () => {
+    assert.strictEqual(parseUpArgs(['--no-demo']).noDemo, true);
+    assert.strictEqual(parseUpArgs(['--yes']).noDemo, false);
   });
 
   test('accepts --update without error', () => {

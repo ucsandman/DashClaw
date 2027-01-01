@@ -1,0 +1,244 @@
+name: farm
+
+# The install farm on GitHub-hosted machines: Linux, macOS and Windows walk the
+# documented install paths up to the first caught action.
+# scripts/farm/README.md explains what a cell is and what the two results mean.
+#
+# These runners are developer images (Node, Python, Git and, on Linux, a
+# running Docker are preinstalled). They are not factory-fresh machines. The
+# container matrix in scripts/farm/matrix.mjs covers the bare Linux machines;
+# this workflow covers the operating systems containers cannot.
+#
+# A red cell is a finding: a documented install path did not reach the catch on
+# that machine. The pass table is in the summary of the run.
+
+on:
+  push:
+    branches: ['claude/admiring-lovelace-70woyp']
+    paths:
+      # What a new machine runs, and the farm itself.
+      - 'cli/**'
+      - 'hooks/**'
+      - 'scripts/farm/**'
+      - 'scripts/prebuilt/**'
+      - 'sdk/bin/**'
+      - 'scripts/release/**'
+      - 'release.json'
+      - '.github/workflows/farm.yml'
+  # GitHub offers this only once the file is on the default branch.
+  workflow_dispatch:
+    inputs:
+      app:
+        description: prebuilt is the server bundle a release carries. source installs and builds the app on the machine, which takes much longer.
+        type: choice
+        options: [prebuilt, source]
+        default: prebuilt
+
+permissions:
+  contents: read
+
+concurrency:
+  group: farm-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Read by pack.mjs (below) and run.mjs. An input reaches a script only through
+  # this variable, never by being pasted into a shell line.
+  FARM_APP: ${{ inputs.app || 'prebuilt' }}
+
+jobs:
+  pack:
+    name: Pack the CLI and build the bundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          # Versions are counted from the whole history (release.json).
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      # The bundle is built with these packages.
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund --prefer-offline
+
+      # One bundle fits every operating system. Building it once here means
+      # that every cell installs the same bytes.
+      - name: Pack cli, sdk and app from this commit
+        run: node scripts/farm/pack.mjs --out "$RUNNER_TEMP/farm-pack" --app "$FARM_APP"
+
+      - name: Upload the candidate
+        uses: actions/upload-artifact@v7
+        with:
+          name: farm-pack
+          path: ${{ runner.temp }}/farm-pack
+          retention-days: 3
+          if-no-files-found: error
+
+  cell:
+    name: ${{ matrix.os }} ${{ matrix.path }} ${{ matrix.shell }}${{ matrix.hide != 'none' && ' without python' || '' }}
+    needs: pack
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ inputs.app == 'source' && 50 || 22 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # path is <entry>-<agent>. Entries: bare is `npx dashclaw up`, scoped
+        # is `npx @dashclaw/cli up`, global is `npm i -g @dashclaw/cli` then
+        # `dashclaw up`.
+        # shell is what the stranger types into: default is /bin/sh.
+        # node is 22 unless a cell names another. The newest OpenClaw needs 24,
+        # and on Node 22 npm quietly installs an old one.
+        include:
+          - { os: ubuntu-latest, path: bare-claude, shell: default, hide: none }
+          - { os: ubuntu-latest, path: scoped-codex, shell: default, hide: none }
+          - { os: ubuntu-latest, path: bare-hermes, shell: default, hide: none }
+          - { os: ubuntu-latest, path: global-openclaw, shell: default, hide: none, node: '24' }
+
+          - { os: macos-latest, path: bare-claude, shell: default, hide: none }
+          - { os: macos-latest, path: scoped-codex, shell: default, hide: none }
+          - { os: macos-latest, path: bare-hermes, shell: default, hide: none }
+          - { os: macos-latest, path: global-openclaw, shell: default, hide: none, node: '24' }
+
+          # The same path in the three shells of a Windows machine. powershell
+          # is Windows PowerShell 5.1 started with the policy of a new machine
+          # (Restricted). Before its clock starts, the cell checks that `npx`
+          # is refused there and that `npx.cmd` works, then types `npx.cmd`.
+          - { os: windows-latest, path: bare-claude, shell: cmd, hide: none }
+          - { os: windows-latest, path: bare-claude, shell: powershell, hide: none }
+          - { os: windows-latest, path: bare-claude, shell: pwsh, hide: none }
+          - { os: windows-latest, path: scoped-claude, shell: powershell, hide: none }
+          # Runners ship Python. This cell takes it off PATH, which is what a
+          # new Windows machine looks like to the hook installer.
+          - { os: windows-latest, path: scoped-claude, shell: cmd, hide: python }
+          - { os: windows-latest, path: global-codex, shell: cmd, hide: none }
+          - { os: windows-latest, path: scoped-hermes, shell: pwsh, hide: none }
+          - { os: windows-latest, path: global-openclaw, shell: cmd, hide: none, node: '24' }
+
+          # Other processors and older systems.
+          - { os: ubuntu-24.04-arm, path: bare-claude, shell: default, hide: none }
+          - { os: ubuntu-24.04-arm, path: global-openclaw, shell: default, hide: none, node: '24' }
+          - { os: ubuntu-22.04, path: scoped-hermes, shell: default, hide: none, node: '20' }
+          - { os: windows-11-arm, path: bare-claude, shell: powershell, hide: none }
+          - { os: windows-11-arm, path: scoped-codex, shell: cmd, hide: none, node: '24' }
+          - { os: windows-2022, path: bare-claude, shell: cmd, hide: none, node: '20' }
+          - { os: macos-15-intel, path: bare-claude, shell: default, hide: none }
+    steps:
+      # Only the farm itself. The cell installs DashClaw from the packed files.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/farm
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node || '22' }}
+
+      - name: Download the candidate
+        uses: actions/download-artifact@v8
+        with:
+          name: farm-pack
+          path: farm-pack
+
+      # No `shell:` on purpose. Windows uses PowerShell, so the cell sees the
+      # PATH a Windows user has, not the one of Git Bash. The line holds only
+      # values written in this file. The limits end the cell before the job's
+      # own timeout does, so a slow cell still reports.
+      - name: Run the cell on this machine
+        env:
+          FARM_EXPECTED_CELLS: ${{ strategy.job-total }}
+        run: node scripts/farm/run.mjs --host --path ${{ matrix.path }} --shell ${{ matrix.shell }} --hide ${{ matrix.hide }} --id-prefix gh-${{ matrix.os }} --pack farm-pack --out farm-out --retry-infra 0 --timeout-s ${{ inputs.app == 'source' && 2400 || 1140 }} --health-timeout-s ${{ inputs.app == 'source' && 1500 || 480 }}
+
+      - name: Upload the result
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: farm-result-${{ matrix.os }}-${{ matrix.path }}-${{ matrix.shell }}-${{ matrix.hide }}
+          # The driver masks API keys, passwords and sign-in links before it
+          # prints or stores anything, so these files can be public.
+          path: |
+            farm-out/results-*.json
+            farm-out/logs/**
+          retention-days: 14
+          if-no-files-found: warn
+
+  # Systems no runner has. Alpine is the one that needs its own Postgres, from
+  # its own package mirror.
+  containers:
+    name: Linux containers
+    needs: pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/farm
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Download the candidate
+        uses: actions/download-artifact@v8
+        with:
+          name: farm-pack
+          path: farm-pack
+
+      - name: Run the cells one after another
+        run: node scripts/farm/run.mjs --source candidate --pack farm-pack --cells 'n22a,a320n22,r8n22,py36n22' --serial --out farm-out
+
+      - name: Upload the result
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: farm-result-containers
+          path: |
+            farm-out/results-*.json
+            farm-out/logs/**
+          retention-days: 14
+          if-no-files-found: warn
+
+  summary:
+    name: Pass table
+    needs: [cell, containers]
+    if: ${{ !cancelled() && needs.cell.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/farm
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Download every cell result
+        uses: actions/download-artifact@v8
+        with:
+          pattern: farm-result-*
+          path: farm-results
+
+      - name: Write the pass table
+        run: |
+          node scripts/farm/summarize.mjs farm-results --out farm-summary
+          cat farm-summary/latest.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the summary
+        uses: actions/upload-artifact@v7
+        with:
+          name: farm-summary
+          path: farm-summary
+          retention-days: 30
+          if-no-files-found: error

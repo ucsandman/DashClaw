@@ -16,6 +16,7 @@ import { resolveAgentIdentity } from '../../lib/guard-identity';
 import { statedConfidence, workingFolder, prepareRecordReads, recordRunningAction, attachAssumptionAlerts } from '../../lib/guard/route-record';
 import { tryIdempotentReplay } from '../../lib/guard/route-replay';
 import { requestedAttemptId, attachExecutionClaim } from '../../lib/guard/route-claim';
+import { reservedNameError } from '../../lib/first-hold.js';
 import { attachRecordedApproval, durableIntentDigest, MAX_APPROVAL_WINDOW_SECONDS } from '../../lib/guard/durable-approval';
 import { digestJson } from '../../lib/integrity/canonicalize';
 import { isUnboundMaskedAct } from '../../lib/act-fingerprint';
@@ -112,6 +113,8 @@ export async function POST(request: Request) {
     if (!valid) {
       return NextResponse.json({ error: 'Validation failed', details: errors }, { status: 400 });
     }
+    const reserved = reservedNameError(data);
+    if (reserved) return NextResponse.json(reserved, { status: 400 });
 
     const recordQuery = (request as Request & { nextUrl: URL }).nextUrl.searchParams.get('record');
     const recordParam = recordQuery === 'true';

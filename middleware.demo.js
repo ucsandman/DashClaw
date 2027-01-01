@@ -55,7 +55,12 @@ function getPathSegments(pathname) {
 // fixtures and writes are blocked. /demo?leave=1 exits the sandbox.
 export function handleDemoEntry(request) {
   const leave = request.nextUrl.searchParams.get('leave') === '1';
-  const sandbox = !leave && request.nextUrl.searchParams.get('sandbox') === '1';
+  // The sandbox is never served on a hosted instance (isCookieDemoRequest), so
+  // sending someone into it there only reaches the sign-in wall. They get the
+  // demo on the landing page instead.
+  const sandbox = !leave
+    && process.env.DASHCLAW_HOSTED !== 'true'
+    && request.nextUrl.searchParams.get('sandbox') === '1';
   const target = sandbox ? '/decisions' : '/#live-demo';
   const response = NextResponse.redirect(new URL(target, request.url));
 
@@ -590,9 +595,12 @@ async function handleDemoPolicySimulations(request, pathname, method) {
 // mint are POSTs, and a passthrough that only exempts reads is a no-op for
 // exactly the endpoints it exists to protect.
 async function runDemoPreDispatch(request, pathname, method, isRead) {
-  // Marketing funnel telemetry is reachable in demo mode too — the
+  // The anonymous marketing routes are reachable in demo mode too — the
   // marketing site IS the demo deployment. Pass through to the real
-  // handler; it validates allowlisted event names and writes to Redis.
+  // handlers: funnel telemetry (validates allowlisted event names and writes
+  // to Redis) and the landing-page guard playground (a dry run that writes
+  // nothing). The caller's headers are forwarded untouched, so a handler
+  // behind this branch must not trust x-client-ip.
   if (pathname.startsWith('/api/marketing/')) {
     return forwardWithHeaders(request);
   }

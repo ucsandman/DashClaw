@@ -458,6 +458,19 @@ describe('/api/actions POST', () => {
       expect(mockEvaluateGuard).not.toHaveBeenCalled();
       expect(mockCreateActionRecord).not.toHaveBeenCalled();
     });
+
+    it.each([
+      [{ action_id: 'demo' }, 'RESERVED_ACTION_ID'],
+      [{ agent_id: 'dashclaw-demo' }, 'RESERVED_AGENT_ID'],
+      [{ action_type: 'demo.first_hold' }, 'RESERVED_ACTION_TYPE'],
+    ])('rejects the built-in demo name %o', async (fields, code) => {
+      const body = { ...validBody, ...fields };
+      mockValidateActionRecord.mockReturnValue({ valid: true, data: body, errors: [] });
+      const res = await POST(makeRequest('http://localhost/api/actions', { headers: { 'x-org-id': 'org_1' }, body }));
+      expect(res.status).toBe(400);
+      expect((await res.json()).code).toBe(code);
+      expect(mockCreateActionRecord).not.toHaveBeenCalled();
+    });
   });
 
   it('returns 201 for a valid action with allow decision', async () => {

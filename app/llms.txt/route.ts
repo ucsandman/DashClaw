@@ -38,7 +38,7 @@ Run:
     npx dashclaw up --yes --no-browser
 
 What this does: installs the runtime to ~/.dashclaw, provisions Postgres
-(Docker if available, embedded binary otherwise), generates secrets, applies
+(built in, or Docker on Linux and macOS when running), generates secrets, applies
 migrations, mints the workspace API key, builds, and starts the dashboard on
 http://localhost:3000.
 

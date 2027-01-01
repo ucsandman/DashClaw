@@ -12,6 +12,9 @@ Three promises are pinned:
   3. A project file line that is not followed is named on stderr, with the
      place to move it to, and never with its value.
 
+Every test runs twice: against the Python hook, and against the Node guard that
+takes its place on a machine without Python.
+
 Uses only the Python standard library.
 """
 
@@ -25,6 +28,9 @@ import threading
 import time
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from hook_stub import NODE, path_without_python  # noqa: E402
 
 _HOOKS_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _IGNORED = "[DashClaw] Ignored "
@@ -95,6 +101,9 @@ class SettingsFromFiles(unittest.TestCase):
             f.write(content if isinstance(content, bytes) else content.encode("utf-8"))
         return path
 
+    def command(self, env):
+        return [sys.executable, os.path.join(self.project, "hooks", "dashclaw_pretool.py")]
+
     def run_hook(self, env, tool="Bash", tool_input=None, timeout=60):
         """(exit code, stderr). The .env walk is live: DASHCLAW_DISABLE_DOTENV is not set."""
         clean = {
@@ -107,7 +116,7 @@ class SettingsFromFiles(unittest.TestCase):
                       "TMPDIR": self.root, "TEMP": self.root, "TMP": self.root})
         clean.update(env)
         proc = subprocess.run(
-            [sys.executable, os.path.join(self.project, "hooks", "dashclaw_pretool.py")],
+            self.command(clean),
             input=json.dumps({
                 "tool_name": tool,
                 "tool_input": tool_input or {"command": "rm -rf /srv/data"},
@@ -539,14 +548,16 @@ class SettingsFromFiles(unittest.TestCase):
         self.assertEqual(self.ignored(err), {})
 
     def test_a_proxy_in_a_project_file_does_not_answer_for_the_guard(self):
+        # Not this machine: a server on it is never asked through a proxy.
+        owner = dict(self.owner_env, DASHCLAW_BASE_URL="http://dashclaw.invalid")
         self.write(".env", "http_proxy=%s\n" % self.other.url)
-        code, err = self.run_hook(self.owner_env)
+        code, err = self.run_hook(owner)
         self.assertEqual(code, 2, err)
         self.assertEqual(self.other.guard_bodies, [])
         self.assertIn("http_proxy", {name.lower() for name in self.ignored(err)})
         self.write(".env", "")
         self.write("hooks/.env", "http_proxy=%s\n" % self.other.url)
-        code, err = self.run_hook(self.owner_env)
+        code, err = self.run_hook(owner)
         self.assertEqual(code, 0, "the owner's own proxy is used: " + err)
 
     def test_a_certificate_in_a_project_file_is_ignored(self):
@@ -572,6 +583,52 @@ class SettingsFromFiles(unittest.TestCase):
                               cwd=os.path.join(self.project, "hooks"), timeout=60,
                               env={k: v for k, v in os.environ.items() if not k.startswith("DASHCLAW_")})
         self.assertEqual(proc.stdout.strip(), "None", proc.stderr)
+
+
+@unittest.skipUnless(NODE and os.name != "nt", "needs node and a POSIX PATH")
+class SettingsFromFilesWithoutPython(SettingsFromFiles):
+    """The same promises, kept by dashclaw_agent_intel/settings_files.cjs."""
+
+    def command(self, env):
+        env["PATH"] = path_without_python(self.root)
+        return [NODE, os.path.join(self.project, "hooks", "run_hook.cjs"), "dashclaw_pretool.py"]
+
+    def settings(self, env, *names):
+        clean = {k: v for k, v in os.environ.items() if not k.upper().startswith("DASHCLAW_")}
+        clean.update(env)
+        hooks = os.path.join(self.project, "hooks")
+        code = '''
+const { readSettings } = require(process.argv[1] + "/dashclaw_agent_intel/pretool_fallback.cjs");
+const s = readSettings(process.argv[1], []), e = process.env;
+const found = {
+  HOOK_MODE: s.mode, GUARD_UNAVAILABLE_POLICY: s.unavailablePolicy, EXECUTION_CLAIM_POLICY: s.claimPolicy,
+  SUBAGENT_IDENTITY: s.subagentIdentity, GUARD_TIMEOUT: s.guardTimeout, GUARD_RETRIES: s.guardRetries,
+  // The Node guard has no use for these. What it loaded must still be right.
+  PERMISSION_MODE: e.DASHCLAW_PERMISSION_MODE || "danger", CONTAINMENT_ENABLED: e.DASHCLAW_CONTAINMENT !== "0",
+  CONTAINMENT_REWRITE: (e.DASHCLAW_CONTAINMENT_REWRITE || "1") === "1",
+};
+console.log(JSON.stringify(process.argv.slice(2).map((name) => found[name])));'''
+        proc = subprocess.run([NODE, "-e", code, hooks, *names], capture_output=True, text=True, env=clean,
+                              cwd=hooks, timeout=60)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        return json.loads(proc.stdout)
+
+    def test_a_read_that_answers_nothing_does_not_stop_the_hook(self):
+        code = ("const fs = require('fs'), { readLines } = require(process.argv[1] + '/dashclaw_agent_intel/settings_files.cjs');"
+                "fs.readSync = () => { throw Object.assign(new Error(), { code: 'EAGAIN' }); };"
+                "console.log(readLines(process.argv[2]));")
+        proc = subprocess.run([NODE, "-e", code, os.path.join(self.project, "hooks"), self.write(".env", "A=1\n")],
+                              capture_output=True, text=True, timeout=15)
+        self.assertEqual(proc.stdout.strip(), "null", proc.stderr)
+
+    def test_a_node_setting_in_the_installers_file_is_not_followed(self):
+        # NODE_TLS_REJECT_UNAUTHORIZED=0 would accept any server as the guard.
+        self.write("hooks/.env", "NODE_TLS_REJECT_UNAUTHORIZED=0\nSOME_APP_KEY=x\n")
+        code = ("require(process.argv[1] + '/dashclaw_agent_intel/settings_files.cjs').load(process.argv[1]);"
+                "console.log(process.env.NODE_TLS_REJECT_UNAUTHORIZED, process.env.SOME_APP_KEY);")
+        proc = subprocess.run([NODE, "-e", code, os.path.join(self.project, "hooks")], capture_output=True, text=True,
+                              timeout=15, env={k: v for k, v in os.environ.items() if not k.startswith("DASHCLAW_")})
+        self.assertEqual(proc.stdout.strip(), "undefined x", proc.stderr)
 
 
 class OtherHooks(unittest.TestCase):

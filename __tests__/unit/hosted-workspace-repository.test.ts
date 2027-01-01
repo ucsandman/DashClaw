@@ -149,6 +149,14 @@ describe('deleteHostedWorkspace (v4.6 fail-closed snapshot)', () => {
     expect(orgDeleteIdx).toBeGreaterThan(snapIdx);
   });
 
+  it('leaves no funnel row for the empty org a claim discards', async () => {
+    const sql = makeSqlMock([[{ hosted_mode: true }], [], [], []]);
+    await expect(deleteHostedWorkspace(sql, 'org_abc', { countInFunnel: false })).resolves.toMatchObject({ deleted: true });
+    const texts = sql.calls.map((c) => c.text);
+    expect(texts.some((t) => t.includes('hosted_trial_snapshots'))).toBe(false);
+    expect(texts.some((t) => t.includes('DELETE FROM organizations'))).toBe(true);
+  });
+
   it('aborts the delete when the snapshot write fails', async () => {
     const sql = makeSqlMock(
       [[{ hosted_mode: true }], [], [factsRow]],
@@ -204,6 +212,49 @@ describe('computeFunnelAggregates', () => {
       bySource: [],
       exitReasons: [],
     });
+    expect(agg.drill).toEqual({ minted: 0, keyUsed: 0, firstAction: 0, retainedWeek1: 0, week1Eligible: 0, graduated: 0 });
+  });
+
+  // A drill is the maintainers' own scripted walk of mint, key, first action
+  // and export. Counted with strangers it once made the live funnel show key
+  // use and graduations that no stranger had done.
+  it('drill mints move no number that describes strangers', () => {
+    const minted = NOW.getTime() - 10 * DAY;
+    const stranger = mk({ orgId: 's', mintedAtMs: minted, mintSource: 'reddit' });
+    const drill = mk({
+      orgId: 'd', mintedAtMs: minted - DAY, mintSource: 'drill', keyUsed: true,
+      firstKeyUsedAtMs: minted, firstActionAtMs: minted, lastActionAtMs: minted + 8 * DAY,
+      firstSeenAtMs: minted, lastSeenAtMs: minted + 8 * DAY, firstActionVia: 'agent',
+      graduatedAtMs: minted + DAY,
+    });
+    const archivedDrill = mk({
+      orgId: 'da', mintedAtMs: minted, mintSource: 'drill', archived: true, frozenRetainedWeek1: true, keyUsed: true,
+    });
+    const withDrills = computeFunnelAggregates([stranger, drill, archivedDrill], NOW);
+    const withoutDrills = computeFunnelAggregates([stranger], NOW);
+
+    // The splits by source keep drills, under their own label. Take that label
+    // out and nothing else may differ.
+    const strangersOnly = ({ drill: _drill, cohorts, annotations, ...rest }: typeof withDrills) => ({
+      ...rest,
+      annotations: { ...annotations, bySource: annotations.bySource.filter((s) => s.source !== 'drill') },
+      cohorts: cohorts.map((c) => ({ weekStart: c.weekStart, strangers: splitDrillMints(c.bySource).strangers })).filter((c) => c.strangers > 0),
+    });
+    expect(strangersOnly(withDrills)).toEqual(strangersOnly(withoutDrills));
+    const { drill: counted } = withDrills;
+    expect(withoutDrills.drill.minted).toBe(0);
+    expect(withDrills.funnel).toMatchObject({ minted: 1, keyUsed: 0, firstAction: 0, retainedWeek1: 0 });
+    expect(withDrills.annotations.bySource).toEqual([
+      { source: 'drill', minted: 2, firstAction: 1 }, { source: 'reddit', minted: 1, firstAction: 0 },
+    ]);
+    expect(counted).toEqual({ minted: 2, keyUsed: 2, firstAction: 1, retainedWeek1: 2, week1Eligible: 2, graduated: 1 });
+  });
+
+  it('a caller that only claims to be a drill is still counted as a stranger', () => {
+    // resolveMintSource rewrites a self reported "drill" to "drill-claimed".
+    const agg = computeFunnelAggregates([mk({ mintSource: 'drill-claimed' })], NOW);
+    expect(agg.funnel.minted).toBe(1);
+    expect(agg.drill.minted).toBe(0);
   });
 
   it('a young org is week1Pending, never not-retained', () => {

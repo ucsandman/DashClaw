@@ -2,7 +2,7 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Agent|Task|Workflow|Bash|PowerShell|Edit|Write|MultiEdit|mcp__.*",
+        "matcher": "Agent|Task|Workflow|Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit|mcp__.*",
         "hooks": [
           {
             "type": "command",
@@ -14,7 +14,7 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "Agent|Task|Workflow|Bash|PowerShell|Edit|Write|MultiEdit|mcp__.*",
+        "matcher": "Agent|Task|Workflow|Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit|mcp__.*",
         "hooks": [
           {
             "type": "command",
@@ -35,7 +35,7 @@
     ],
     "PostToolUseFailure": [
       {
-        "matcher": "Agent|Task|Workflow|Bash|PowerShell|Edit|Write|MultiEdit|mcp__.*",
+        "matcher": "Agent|Task|Workflow|Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit|mcp__.*",
         "hooks": [
           {
             "type": "command",

@@ -58,11 +58,12 @@
   },
   "peerDependenciesMeta": {
     "openclaw": {
-      "optional": false
+      "optional": true
     }
   },
   "devDependencies": {
     "@types/node": "^20.11.0",
+    "openclaw": "^2026.4.15",
     "typescript": "^5.4.0"
   },
   "overrides": {

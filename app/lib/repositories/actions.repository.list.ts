@@ -1,3 +1,4 @@
+import { DEMO_HOLD_AGENT_ID } from '../first-hold.js';
 import { effectiveOutcome } from '../action-lifecycle';
 import { sqlFragment, type Row, type SqlClient } from './actions.repository.shared';
 
@@ -322,6 +323,7 @@ export async function isFirstActionForOrg(
     SELECT 1 FROM action_records
     WHERE org_id = ${orgId}
       AND action_id != ${excludingActionId}
+      AND agent_id IS DISTINCT FROM ${DEMO_HOLD_AGENT_ID}
     LIMIT 1
   `;
   return rows.length === 0;

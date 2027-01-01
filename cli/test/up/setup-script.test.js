@@ -7,7 +7,7 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 
-import { runSetupScriptReal, scrubSetupLine } from '../../lib/up/index.js';
+import { runSetupScriptReal, scrubSetupLine, setupLineFilter } from '../../lib/up/index.js';
 
 const silentLogger = { error() {}, log() {} };
 
@@ -51,6 +51,26 @@ describe('runSetupScriptReal — success', () => {
   });
 });
 
+describe('runSetupScriptReal: port', () => {
+  const ok = { status: 0, stdout: '{"ok":true,"apiKey":"k","adminPassword":null}\n' };
+  const argvOf = async (extra) => {
+    let seen;
+    const inner = fakeSpawn(ok);
+    const spawn = (cmd, args, opts) => { seen = [cmd, ...args].join(' '); return inner(cmd, args, opts); };
+    await runSetupScriptReal({ ...runArgs, ...extra, spawn });
+    return seen;
+  };
+
+  test('a port other than 3000 is passed on as --port so setup writes the matching local URL', async () => {
+    assert.match(await argvOf({ port: 3301 }), /--skip-install --skip-build --port 3301$/);
+  });
+
+  test('the default port adds nothing', async () => {
+    assert.ok(!(await argvOf({ port: 3000 })).includes('--port'));
+    assert.ok(!(await argvOf({})).includes('--port'));
+  });
+});
+
 describe('runSetupScriptReal — streaming', () => {
   test('streams the child stderr lines to the logger as progress, scrubbed', async () => {
     const seen = [];
@@ -58,12 +78,12 @@ describe('runSetupScriptReal — streaming', () => {
     const spawn = fakeSpawn({
       status: 0,
       stdout: '{"ok":true,"apiKey":"k","adminPassword":null}\n',
-      stderr: '  [1/6] Database connection\n    oc_live_deadbeef1234\n  Local admin password: hunter2hunter2 (printed ONCE)\n',
+      stderr: '  [1/6] Database connection\n    oc_live_deadbeef1234\n  [warn] key oc_live_deadbeef1234 was replaced\n  Local admin password: hunter2hunter2 (printed ONCE)\n',
     });
     await runSetupScriptReal({ ...runArgs, logger, spawn });
     const joined = seen.join('\n');
     assert.match(joined, /\[1\/6\] Database connection/);
-    assert.match(joined, /oc_live_\*\*\*/);
+    assert.match(joined, /key oc_live_\*\*\* was replaced/);
     assert.doesNotMatch(joined, /deadbeef/);
     assert.match(joined, /password: \*\*\*/);
     assert.doesNotMatch(joined, /hunter2/);
@@ -126,5 +146,28 @@ describe('scrubSetupLine', () => {
     assert.strictEqual(scrubSetupLine('Local admin password: s3cretst3ak (printed ONCE)'), 'Local admin password: *** (printed ONCE)');
     assert.strictEqual(scrubSetupLine('[ok] Local admin password already set'), '[ok] Local admin password already set');
     assert.strictEqual(scrubSetupLine('  [1/6] Database connection'), '  [1/6] Database connection');
+  });
+});
+
+describe('setupLineFilter', () => {
+  const shown = (lines) => lines.filter(setupLineFilter());
+
+  test('a finished setup shows its steps and none of the advice for a checkout', () => {
+    assert.deepStrictEqual(shown([
+      '  ======', '   DashClaw Setup', '  ======', '  [1/6] Database connection', '  [ok] Using DATABASE_URL',
+      '  API key: ***8b0a', '    oc_live_abc', '  Dashboard URL: http://localhost:3000',
+      '  [5/6] Running database migrations', '  [ok] auto-migrate', '  [ok] migrate-prompts', '  [ok] All migrations completed',
+      '   Setup Complete', '  Next steps:', '     Command: npm run dev', '       DASHCLAW_AGENT_ID=my-agent',
+    ]), ['  [1/6] Database connection', '  [ok] Using DATABASE_URL', '  [5/6] Running database migrations', '  [ok] All migrations completed']);
+  });
+
+  test('a warning or failure is shown wherever it comes', () => {
+    const trouble = ['  [fail] migrate-x: boom', '  [warn] Build step did not finish cleanly.', '  Error: connect ECONNREFUSED'];
+    assert.deepStrictEqual(shown(['  [5/6] Running database migrations', trouble[0], '   Setup Complete', trouble[1], trouble[2]]).slice(1), trouble);
+  });
+
+  test('an unfinished setup keeps its whole report', () => {
+    const report = ['   Setup Not Finished Yet', '  Next steps:', '  1. Re-run the build once the error above is fixed.'];
+    assert.deepStrictEqual(shown(report), report);
   });
 });

@@ -12,11 +12,14 @@ import {
   getActionStatus,
   isApprovalOverdue,
   expireOverdueApproval,
+  settleApprovedDemoHolds,
 } from '../../../lib/repositories/actions.repository';
 import { clearApprovalNotifications } from '../../../lib/approvalNotifications';
 import { dispatchDashboardApprovalEffects } from '../../../lib/dashboard-approval-effects';
 import { loadApprovalGate } from '../../../lib/approval-channels/policy';
 import { nextStates, statusForDecision } from '../../../lib/action-lifecycle';
+import { isDemoHold } from '../../../lib/first-hold.js';
+import { createDemoHoldResponse, demoHoldAvailabilityResponse } from '../../../lib/first-hold.server';
 import { DURABLE_APPROVAL_PROTOCOL } from '../../../lib/guard/durable-approval';
 
 // Truthful response for acting on a dead approval (roadmap v2.3): the request
@@ -37,15 +40,36 @@ function approvalExpiredResponse(action: Record<string, unknown>, includeAction 
 }
 
 
+export async function GET(request: Request, { params }: { params: Promise<{ actionId: string }> }) {
+  const { actionId } = await params;
+  if (actionId !== 'demo') return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  return demoHoldAvailabilityResponse(request);
+}
+
 /**
  * POST /api/actions/[actionId]/approve
  * Human-in-the-loop approval handler.
  *
  * Body: { decision: 'allow' | 'deny', reasoning?: string }
+ *
+ * The reserved id 'demo' with no decision in the body (POST /api/approvals/demo)
+ * instead creates one simulated held action on self-hosted instances; GET on it
+ * reports whether the caller may. See app/lib/first-hold.server.ts. A body that
+ * carries a decision is always answered here: a human's Deny must reach the
+ * action it names, whatever that action's id is.
  */
 export async function POST(request: Request, { params }: { params: Promise<{ actionId: string }> }) {
   try {
     const { actionId } = await params;
+    let demoBody: Record<string, unknown> | null = null;
+    if (actionId === 'demo') {
+      const raw = await request.text();
+      try { demoBody = raw.trim() ? JSON.parse(raw) : null; } catch {
+        return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
+      }
+      const answers = demoBody !== null && typeof demoBody === 'object' && 'decision' in demoBody;
+      if (!answers) return createDemoHoldResponse(request);
+    }
     const orgId = getOrgId(request);
     const role = getOrgRole(request);
     const userId = getUserId(request);
@@ -65,7 +89,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
       );
     }
 
-    const body = await request.json();
+    const body = demoBody ?? await request.json();
     const { decision } = body;
     // The note is printed to the denied agent's terminal by the hook: keep it
     // a bounded string with no control characters (newline and tab stay).
@@ -165,7 +189,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
     const newStatus = statusForDecision(decision);
     const errorMessage = decision === 'deny' ? (safeReasoning || 'Denied by human operator') : null;
 
-    const updatedAction = await recordApproval(sql, orgId, actionId, {
+    let updatedAction = await recordApproval(sql, orgId, actionId, {
       newStatus,
       errorMessage,
       decision,
@@ -186,6 +210,18 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
         { error: 'Action was already resolved by another approver' },
         { status: 409 }
       );
+    }
+
+    // Nothing waits on the demo hold, so an approval also finishes it.
+    if (decision === 'allow' && isDemoHold(updatedAction)) {
+      // The approval is already saved, so a failure here must not cost its
+      // audit row below. The next approved demo settles this one too.
+      try {
+        const settled = await settleApprovedDemoHolds(sql, orgId);
+        updatedAction = settled.find((row) => row.action_id === actionId) ?? updatedAction;
+      } catch (err) {
+        console.warn('[APPROVALS] demo hold settle failed:', (err as Error)?.message);
+      }
     }
 
     await dispatchDashboardApprovalEffects(sql, {

@@ -8,6 +8,8 @@ interface TrialWorkspaceCardProps {
   trialEndsAt: string | null;
   trialActionCap: number | null;
   trialActionsUsed: number | null;
+  /** Full /approve address on this instance, for typing into a phone. */
+  approveUrl?: string | null;
 }
 
 /*
@@ -20,6 +22,7 @@ export default function TrialWorkspaceCard({
   trialEndsAt,
   trialActionCap,
   trialActionsUsed,
+  approveUrl = null,
 }: TrialWorkspaceCardProps) {
   return (
     <section className="mb-10 rounded-3xl border border-brand/30 bg-surface-secondary p-6 sm:p-8">
@@ -71,6 +74,12 @@ export default function TrialWorkspaceCard({
         a self-hosted instance with{' '}
         <code className="font-mono text-xs">dashclaw import</code>. The trial
         cap is a door, not a wall.
+      </p>
+      <p className="mt-3 max-w-2xl text-sm text-text-secondary leading-relaxed">
+        <span className="font-semibold text-text-primary">Want to approve from your phone?</span>{' '}
+        Claim the workspace here first. Then open{' '}
+        <span className="font-mono text-xs text-text-primary">{approveUrl || '/approve'}</span>{' '}
+        on your phone and sign in with the same Google account.
       </p>
 
       <div className="mt-5 flex flex-wrap items-center gap-3">

@@ -46,6 +46,7 @@ import { getLatestPatchRefs } from '../../lib/repositories/artifacts.repository'
 import { findInheritedConfidence, guardDecisionExists } from '../../lib/repositories/guard.repository';
 import { deleteSyntheticAgentTraces, deleteAgentTracesByIds } from '../../lib/repositories/agents.repository';
 import crypto from 'crypto';
+import { isDemoHold, reservedNameError, FIRST_HOLD_ACT } from '../../lib/first-hold.js';
 
 // Most expired approvals whose channel messages one sweep rewrites. Each clear
 // can call several providers, so the fan-out has to stay bounded.
@@ -99,7 +100,9 @@ export async function enrichWithPlainLanguage(
     const taskRevision = context?._permission_task_revision;
     const plain = describeAction({
       action_type: row.action_type as string | null,
-      declared_goal: row.declared_goal as string | null,
+      // The demo hold's goal says it is a demo; its sentence is read from the
+      // pretend command so the card shows what a real hold would say.
+      declared_goal: isDemoHold(row) ? `Bash: ${FIRST_HOLD_ACT.command}` : (row.declared_goal as string | null),
       risk_score: row.risk_score as number | null,
       target: (context?.target as string | null) ?? null,
       intel: (context?.intel as never) ?? null,
@@ -318,6 +321,8 @@ export async function POST(request: Request) {
         { status: 400 },
       );
     }
+    const reserved = reservedNameError(data);
+    if (reserved) return NextResponse.json(reserved, { status: 400 });
 
     // Fleet attribution (v4.3): the pretool hook stamps the harness session uuid
     // (fan-out grouping key) on every record, and the subagent instance uuid on

@@ -218,6 +218,24 @@ describe('install-hooks python interpreter selection (Linux python3 fix)', () =>
     expect(blocks.Stop[0].hooks[0].command).toBe('python3 "$CLAUDE_PROJECT_DIR/.claude/hooks/dashclaw_stop.py" --agent-id claude-code');
   });
 
+  it('without Python (null) runs every hook through node, and a re-install still finds them', () => {
+    const blocks = [hookBlocks(null), globalGovernanceBlocks('C:\\Projects\\DashClaw', null)];
+    expect(blocks[0].PreToolUse[0].hooks[0].command)
+      .toBe('node "$CLAUDE_PROJECT_DIR/.claude/hooks/run_hook.cjs" dashclaw_pretool.py --agent-id claude-code');
+    expect(blocks[1].PreToolUse[0].hooks[0].command)
+      .toBe('node "C:/Projects/DashClaw/hooks/run_hook.cjs" dashclaw_pretool.py --agent-id claude-code');
+    const commands = blocks.flatMap((b) => Object.values(b).flat()).flatMap((entry) => entry.hooks.map((h) => h.command));
+    for (const command of commands) expect(isManagedHookCommand(command), command).toBe(true);
+  });
+
+  it('sends every shell and file tool of Claude Code to the hook', () => {
+    for (const { matcher } of [hookBlocks().PreToolUse[0], globalGovernanceBlocks('/repo').PreToolUse[0]]) {
+      for (const tool of ['Bash', 'PowerShell', 'Write', 'Edit', 'MultiEdit', 'NotebookEdit']) {
+        expect(new RegExp(`^(?:${matcher})$`).test(tool), tool).toBe(true);
+      }
+    }
+  });
+
   it('threads the interpreter through the global Stop merge', () => {
     const merged = mergeGlobalStopHook({}, 'C:\\Projects\\DashClaw', { python: 'python3' });
     expect(merged.hooks.Stop[0].hooks[0].command).toBe('python3 "C:/Projects/DashClaw/hooks/dashclaw_stop.py" --agent-id claude-code');

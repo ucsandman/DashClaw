@@ -316,6 +316,8 @@ interface ActionClassification {
   reversible: boolean;
   systemsTouched: string[];
   declaredGoal: string;
+  /** Every file of a call that changes more than one. */
+  writePaths?: string[];
   act?: GuardAct;
 }
 
@@ -491,17 +493,49 @@ function classifyCommandToken(
   return { actionType: 'other', riskScore: defaultRisk, reversible: true, systemsTouched: ['shell'], declaredGoal: goal };
 }
 
+const PATCH_HEADER_PATTERN = /^[ \t]*\*\*\*[ \t]*(?:(?:add|update|delete|move)[ \t]+file|move[ \t]+to)[ \t]*:(.*)$/gim;
+
+/** How much a changed file matters: 2 a sensitive one, 1 one outside the workspace. */
+function fileConcern(file: string): number {
+  if (SENSITIVE_PATH_PATTERN.test(file)) return 2;
+  return /^(?:[/\\~]|[a-z]:)|(?:^|[/\\])\.\.(?:[/\\]|$)/i.test(file) ? 1 : 0;
+}
+
+/**
+ * The files a write tool changes, the most sensitive first. `apply_patch` names
+ * its files inside the patch text (`input`), often several. A call can also fill
+ * two fields that mean the same, and only the tool knows which one it reads, so
+ * every file named anywhere counts.
+ */
+function writePaths(params: Record<string, unknown> | undefined): string[] {
+  const named = [params?.file_path, params?.path].filter(Boolean).map(String);
+  const patched = patchTexts(params)
+    .flatMap((patch) => [...patch.matchAll(PATCH_HEADER_PATTERN)])
+    .flatMap((header) => header[1].split('->'))
+    .map((file) => file.trim())
+    .filter(Boolean);
+  return [...new Set([...named, ...patched])].sort((a, b) => fileConcern(b) - fileConcern(a));
+}
+
+const patchTexts = (params: Record<string, unknown> | undefined) =>
+  [params?.input, params?.patch].filter((text): text is string => typeof text === 'string');
+
 function classifyFile(
   toolName: string,
   params: Record<string, unknown> | undefined,
   defaultRisk: number,
 ): ActionClassification {
-  const filePath = String(params?.file_path ?? params?.path ?? '');
-  const goal = `${toolName}: ${maskCommand(filePath) || '(unknown)'}`;
-  if (SENSITIVE_PATH_PATTERN.test(filePath)) {
-    return { actionType: 'security', riskScore: 85, reversible: true, systemsTouched: ['filesystem'], declaredGoal: goal };
-  }
-  return { actionType: 'apply', riskScore: defaultRisk, reversible: true, systemsTouched: ['filesystem'], declaredGoal: goal };
+  const [filePath = '', ...others] = writePaths(params);
+  const more = others.length ? ` (and ${others.length} more: ${others.map(maskCommand).join(', ')})` : '';
+  const result = {
+    reversible: true,
+    systemsTouched: ['filesystem'],
+    declaredGoal: `${toolName}: ${maskCommand(filePath) || '(unknown)'}${more}`.slice(0, 2000),
+    ...(others.length ? { writePaths: [filePath, ...others] } : {}),
+  };
+  return SENSITIVE_PATH_PATTERN.test(filePath)
+    ? { actionType: 'security', riskScore: 85, ...result }
+    : { actionType: 'apply', riskScore: defaultRisk, ...result };
 }
 
 function classifyToolCall(
@@ -516,6 +550,11 @@ function classifyToolCall(
     .find((result): result is ActionClassification => result !== null);
   const base = classified ?? classifyDefaultTool(toolName, params, defaultRisk);
   const act = buildGuardAct(toolName, params, workspace);
+  if (act?.kind === 'file' && (base.writePaths || patchTexts(params).length)) {
+    // The act names one file of a call that can change several, and none of
+    // its lines, so the fingerprint says which patch this is.
+    return { ...base, act: { ...act, fingerprint: fingerprint(canonicalJson(params), config.dashclawApiKey) } };
+  }
   if (act) return { ...base, act: bindAct(act, config.dashclawApiKey) };
 
   // Without an act, an approval covers the goal text. Two calls whose goal does
@@ -708,8 +747,8 @@ function buildGuardAct(
   }
 
   if (WRITE_TOOLS.has(toolName)) {
-    const path = params?.file_path ?? params?.path;
-    if (typeof path === 'string' && path.length > 0 && path.length <= 1024) {
+    const [path] = writePaths(params);
+    if (path && path.length <= 1024) {
       return { kind: 'file', file: { path } };
     }
   }
@@ -997,6 +1036,7 @@ async function guardClassifiedAction(
         systems_touched: classification.systemsTouched,
         client_capabilities: ['execution_claims'],
         ...(classification.act ? { act: classification.act } : {}),
+        ...(classification.writePaths ? { write_paths: classification.writePaths } : {}),
       });
     const validated = validateGuardDecision(raw, config.requireExecutionClaims);
     if ('reason' in validated) {
@@ -1101,7 +1141,7 @@ async function openActionRecord(ctx: OpenActionContext): Promise<HookResult> {
 async function createGovernanceAction(
   ctx: OpenActionContext,
 ): Promise<{ value: CreatedAction } | { result: HookResult }> {
-  const { actionType, declaredGoal, riskScore, reversible, systemsTouched, act } =
+  const { actionType, declaredGoal, riskScore, reversible, systemsTouched, writePaths: files, act } =
     ctx.classification;
   // The SDK's hourly goal key merges separate edits to the same path. Bind
   // retries to the host invocation instead. Without an ID only retries of
@@ -1118,6 +1158,7 @@ async function createGovernanceAction(
       systems_touched: systemsTouched,
       client_capabilities: ['execution_claims'],
       ...(act ? { act } : {}),
+      ...(files ? { write_paths: files } : {}),
       idempotency_key: retryKey,
       metadata: { openclaw_tool_name: ctx.toolName },
     });

@@ -220,9 +220,10 @@ describe('the scripts of the plugin, which run with nothing installed', () => {
   });
 
   it('need only Node itself to start', () => {
-    const imports = ships.filter((f) => /\.[cm]?js$/.test(f)).flatMap((f) => scan(f).imports.map((name) => `${f} imports ${name}`));
+    const imports = ships.filter((f) => /\.[cm]?js$/.test(f)).flatMap((f) => scan(f).imports.map((name) => ({ f, name })));
     expect(imports.length).toBeGreaterThan(0);
-    expect(imports.filter((line) => !isBuiltin(line.split(' ').at(-1)))).toEqual([]);
+    const shipped = ({ f, name }) => name.startsWith('.') && ships.includes(posix.join(posix.dirname(f), name));
+    expect(imports.filter((i) => !isBuiltin(i.name) && !shipped(i)).map(({ f, name }) => `${f} imports ${name}`)).toEqual([]);
   });
 });
 

@@ -29,8 +29,23 @@ fi
 echo -e "${GREEN}[OK]${NC} Node.js found: $(node --version)"
 echo ""
 
+# Work from the checkout, wherever this script was started from.
+cd "$(dirname "$0")" || exit 1
+
+if ! node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 20 || (a === 20 && b >= 9) ? 0 : 1)'; then
+    echo -e "${RED}[ERROR] DashClaw needs Node.js 20.9 or newer. Install a current LTS from https://nodejs.org/ and run this again.${NC}"
+    exit 1
+fi
+
+# Dependencies first: the setup script loads TypeScript through tsx.
+if ! npm install; then
+    echo ""
+    echo -e "${RED}[ERROR] npm install failed. See errors above.${NC}"
+    exit 1
+fi
+
 # Run the interactive setup script
-node scripts/setup.mjs
+npm run setup -- "$@"
 
 if [ $? -ne 0 ]; then
     echo ""

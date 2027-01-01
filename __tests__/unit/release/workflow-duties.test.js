@@ -8,7 +8,7 @@ import { load as parse } from 'js-yaml';
  * builds this repository's packages.
  */
 const load = (name) => parse(readFileSync(`.github/workflows/${name}`, 'utf8'));
-const WORKFLOWS = ['release-on-merge.yml', 'release.yml', 'release-mcp-server.yml'];
+const WORKFLOWS = ['release-on-merge.yml', 'release.yml', 'release-mcp-server.yml', 'prebuilt-server.yml'];
 
 const jobs = WORKFLOWS.flatMap((file) => {
   const wf = load(file);
@@ -25,6 +25,7 @@ const powerful = jobs.filter((j) => Object.values(j.permissions).includes('write
 describe('release workflows keep power and package code apart', () => {
   it('finds the jobs that hold power', () => {
     expect(powerful.map((j) => j.id).sort()).toEqual([
+      'prebuilt-server.yml attach',
       'release-mcp-server.yml publish',
       'release-on-merge.yml push',
       'release.yml publish-npm',
@@ -53,7 +54,7 @@ describe('release workflows keep power and package code apart', () => {
   });
 
   it('reads the check from main, never from the commit under test', () => {
-    for (const file of ['release.yml', 'release-mcp-server.yml']) {
+    for (const file of ['release.yml', 'release-mcp-server.yml', 'prebuilt-server.yml']) {
       const steps = load(file).jobs.verify.steps;
       expect(steps.some((s) => s.with?.ref === 'main' && s.with?.path === '.trusted'), file).toBe(true);
       expect(steps.map((s) => s.uses).filter((u) => u?.includes('verify-release'))).toEqual(['./.trusted/.github/actions/verify-release']);
@@ -68,6 +69,16 @@ describe('release workflows keep power and package code apart', () => {
     const action = parse(readFileSync('.github/actions/verify-release/action.yml', 'utf8'));
     const all = [...jobs.flatMap((j) => j.uses), ...action.runs.steps.map((s) => s.uses).filter(Boolean)];
     expect(all.filter((u) => !u.startsWith('./') && !/@[0-9a-f]{40}$/.test(u))).toEqual([]);
+  });
+
+  it('attaches a server bundle that was built from a checked tag and started on every platform', () => {
+    const { jobs: server } = load('prebuilt-server.yml');
+    expect(server.verify.steps.at(-1).with.units).toBe('platform');
+    expect(server.build.needs).toBe('verify');
+    expect(server.attach.needs).toEqual(['build', 'smoke']);
+    expect(server.attach.steps.map((s) => s.uses ?? '').join()).not.toContain('checkout');
+    const push = load('release-on-merge.yml').jobs.push.steps.map((s) => s.name);
+    expect(push.indexOf('Start the build of the ready to run server')).toBeGreaterThan(push.indexOf('GitHub Release'));
   });
 
   it('publishes every unit that a registry serves, from its own tag', () => {

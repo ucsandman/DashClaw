@@ -46,10 +46,12 @@ export default function PublicFooter() {
             <Download size={14} />
             Downloads
           </Link>
-          <Link href="/demo?sandbox=1" className="flex items-center gap-1.5 hover:text-text-primary transition-colors">
+          {/* Plain <a>: a prefetch would set the demo cookie on every page
+              view, and client navigation drops the #live-demo hash. */}
+          <a href="/demo?sandbox=1" className="flex items-center gap-1.5 hover:text-text-primary transition-colors">
             <ExternalLink size={14} />
             Live Demo
-          </Link>
+          </a>
           <Link href="/self-host" className="hover:text-text-primary transition-colors">
             Get Started
           </Link>

@@ -39,9 +39,11 @@ export default function PublicNavbar() {
           </a>
         </div>
         <div className="flex items-center gap-3">
-          <Link href="/demo?sandbox=1" className="px-4 py-1.5 rounded-lg bg-brand text-surface-primary text-sm font-medium hover:bg-brand-hover transition-colors whitespace-nowrap">
+          {/* Plain <a>: a prefetch would set the demo cookie on every page
+              view, and client navigation drops the #live-demo hash. */}
+          <a href="/demo?sandbox=1" className="px-4 py-1.5 rounded-lg bg-brand text-surface-primary text-sm font-medium hover:bg-brand-hover transition-colors whitespace-nowrap">
             Live Demo
-          </Link>
+          </a>
           <Link href="/self-host" className="hidden sm:inline-flex px-4 py-1.5 rounded-lg bg-surface-tertiary border border-border-hover text-text-secondary text-sm font-medium hover:bg-surface-elevated hover:text-text-primary transition-colors whitespace-nowrap">
             Get Started
           </Link>

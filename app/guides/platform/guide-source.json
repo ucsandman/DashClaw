@@ -1540,6 +1540,22 @@
           "file": "app/api/approvals/floods/route.ts"
         },
         {
+          "id": "get-api-approvals-actionid",
+          "name": "GET /api/approvals/{actionId}",
+          "kind": "api",
+          "status": "experimental",
+          "interface": "GET /api/approvals/demo",
+          "purpose": "Say whether this caller can create a demo hold: one simulated, labelled held action to Allow or Deny. `demo` is the only id it answers.",
+          "auth": "x-api-key or a signed in session, resolved to org via middleware",
+          "inputs": {
+            "pathParams.actionId": "'demo'"
+          },
+          "response": "{ available: boolean }. True on a self hosted instance for an admin.",
+          "errors": "404 Not found for any other id",
+          "gotchas": "POST /api/approvals/demo (admin, no body) creates the hold and answers 201 { action_id, demo: true, approval_path, decision_path }. Hosted instances answer 404 to it. A repeat while the hold is pending returns the same action.",
+          "file": "app/api/approvals/[actionId]/route.ts"
+        },
+        {
           "id": "post-api-approvals-actionid",
           "name": "POST /api/approvals/{actionId}",
           "kind": "api",
@@ -2916,6 +2932,22 @@
       "segment": "marketing",
       "title": "Marketing",
       "items": [
+        {
+          "id": "post-api-marketing-guard-playground",
+          "name": "POST /api/marketing/guard-playground",
+          "kind": "api",
+          "status": "experimental",
+          "interface": "POST /api/marketing/guard-playground",
+          "purpose": "The home page box where a visitor types a command and sees what the guard decides. Runs the real engine in dry run mode against the starter rules of a new install.",
+          "auth": "public — listed in middleware.js PUBLIC_ROUTES ('/api/marketing'); no API key or session required",
+          "inputs": {
+            "body.command": "string, required, 1 to 500 characters after trimming"
+          },
+          "response": "{ decision, reason, policies[], warnings[], risk_score, classified_as, evaluated_as, rules_checked, rejected_before_evaluation, simulated: true }",
+          "errors": "400 'invalid_json' / 'command_required' / 'command_too_long'; 413 'body_too_large'; 429 'rate_limited' with Retry-After; 503 'unavailable'",
+          "gotchas": "Never runs the command, never opens a database connection and records nothing. 20 requests per minute per visitor on top of the middleware limit, 8 KB body cap.",
+          "file": "app/api/marketing/guard-playground/route.ts"
+        },
         {
           "id": "post-api-marketing-event",
           "name": "POST /api/marketing/event",
@@ -7383,7 +7415,7 @@
           "kind": "plugin",
           "status": "stable",
           "statusEvidence": "Docstring labeled 'PreToolUse Hook v2 for Claude Code'; evaluates tool calls via the dashclaw_agent_intel classifier; wired in hooks.json with a 3660s timeout (the field is seconds; a ms-scale value overflows the harness timer and cancels the hook, failing open - fixed in v4.72.1) so the hook's own 3600s approval wait always resolves first.",
-          "interface": "hooks.json PreToolUse, matcher `Agent|Task|Bash|PowerShell|Edit|Write|MultiEdit|Skill|mcp__.*`, invoked via `node run_hook.cjs dashclaw_pretool.py`",
+          "interface": "hooks.json PreToolUse, matcher `Agent|Task|Workflow|Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit|mcp__.*`, invoked via `node run_hook.cjs dashclaw_pretool.py`",
           "purpose": "Guards every governed tool call against DashClaw policy: calls guard(), blocks (exit 2) on `block`, waits on `require_approval`, and records the opened action_id for the Stop hook to close out.",
           "envVars": [
             "DASHCLAW_DISABLE_DOTENV",
@@ -7408,7 +7440,7 @@
           "kind": "plugin",
           "status": "stable",
           "statusEvidence": "Docstring labeled 'PostToolUse Hook v2 for Claude Code'; v2 explicitly adds richer outcome reporting (500-char summaries, structured outcome_metadata, error classification) over a documented v1.",
-          "interface": "hooks.json PostToolUse, matcher `Agent|Task|Bash|PowerShell|Edit|Write|MultiEdit|mcp__.*`, invoked via `node run_hook.cjs dashclaw_posttool.py`",
+          "interface": "hooks.json PostToolUse, matcher `Agent|Task|Workflow|Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit|mcp__.*`, invoked via `node run_hook.cjs dashclaw_posttool.py`",
           "purpose": "Records the outcome of the action opened by dashclaw_pretool.py — exit_code, error_type classification (timeout/permission/not_found/runtime), and output summary.",
           "envVars": [
             "DASHCLAW_DISABLE_DOTENV",

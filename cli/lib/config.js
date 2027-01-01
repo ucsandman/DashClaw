@@ -1,10 +1,12 @@
 // cli/lib/config.js
-// Config resolution: env vars -> ~/.dashclaw/config.json -> interactive prompt.
+// Config resolution: env vars -> ~/.dashclaw/config.json -> the instance `up`
+// runs on this machine -> interactive prompt.
 import readline from 'node:readline';
 import { existsSync, readFileSync, writeFileSync, mkdirSync, unlinkSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { bold, dim, green, red, yellow } from './render.js';
+import { loadInstance } from './up/instance.js';
 
 const CONFIG_DIR = resolve(homedir(), '.dashclaw');
 const CONFIG_PATH = resolve(CONFIG_DIR, 'config.json');
@@ -133,7 +135,17 @@ function warnIfInsecureBaseUrl(baseUrl) {
 }
 
 /**
- * Resolve config from env, then file, then interactive prompt.
+ * The address and key of the instance `dashclaw up` set up here, or null.
+ * config.json gets them only once Claude Code is connected, which is minutes
+ * too late, or never, for someone who came for another agent.
+ */
+export function localInstanceConfig(dir = CONFIG_DIR) {
+  const inst = loadInstance(dir);
+  return inst?.apiKey && inst.port ? { baseUrl: `http://localhost:${inst.port}`, apiKey: inst.apiKey } : null;
+}
+
+/**
+ * Resolve config from env, then file, then the local instance, then a prompt.
  * @returns {Promise<{ baseUrl, apiKey, agentId, source } | null>}
  *   Returns null if missing and stdin is not a TTY (so caller can error out).
  */
@@ -154,6 +166,10 @@ export async function resolveConfig({ env = process.env, interactive = true } = 
       source = 'file';
     }
     if (!agentId && file.agentId) agentId = file.agentId;
+    // Both or neither: a local key must never go to an address set elsewhere.
+    const local = baseUrl || apiKey ? null : localInstanceConfig();
+    if (local) ({ baseUrl, apiKey } = local);
+    if (local) source = 'local instance';
   }
 
   if (baseUrl && apiKey) {

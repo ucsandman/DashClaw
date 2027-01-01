@@ -144,6 +144,7 @@ export default function PublicReplayPage() {
   const [defense, setDefense] = useState<AgentDefense | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [signedOut, setSignedOut] = useState(false);
   const [copied, setCopied] = useState(false);
 
   const fetchData = useCallback(async () => {
@@ -151,6 +152,7 @@ export default function PublicReplayPage() {
       const res = await fetch(`/api/actions/${actionId}`);
       if (!res.ok) {
         if (res.status === 404) { setError('Decision not found'); return; }
+        if (res.status === 401) { setSignedOut(true); setError('Sign in to see this decision.'); return; }
         throw new Error('Failed to fetch');
       }
       const data = await res.json();
@@ -228,7 +230,15 @@ export default function PublicReplayPage() {
       <div className="min-h-screen bg-surface-primary flex flex-col items-center justify-center p-6">
         <DashClawLogo size={48} className="mb-8 opacity-20" />
         <div className="text-tertiary font-medium text-center">{error || 'Replay unavailable'}</div>
-        <Link href="/" className="mt-6 text-brand text-sm hover:underline">Back to DashClaw</Link>
+        {signedOut ? (
+          <Link
+            href={`/login?callbackUrl=${encodeURIComponent(`/replay/${actionId}`)}`}
+            className="mt-6 rounded-lg bg-brand px-4 py-2 text-sm font-bold text-surface-primary transition-colors hover:bg-brand-hover"
+          >
+            Sign in
+          </Link>
+        ) : null}
+        <Link href="/" className="mt-4 text-brand text-sm hover:underline">Back to DashClaw</Link>
       </div>
     );
   }

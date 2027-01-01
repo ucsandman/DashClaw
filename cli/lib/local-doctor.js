@@ -324,7 +324,7 @@ function extractHookScriptPaths(command) {
 }
 
 async function checkHooksTrust(ctx) {
-  const settingsPath = join(ctx.homedir, '.claude', 'settings.json');
+  const settingsPath = join(ctx.env.CLAUDE_CONFIG_DIR || join(ctx.homedir, '.claude'), 'settings.json');
   let settings;
   try {
     settings = JSON.parse(ctx.fs.readFileSync(settingsPath, 'utf8'));

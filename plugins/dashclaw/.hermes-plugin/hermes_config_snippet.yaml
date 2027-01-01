@@ -4,6 +4,10 @@
 # `hooks:` block). The install scripts under scripts/install-hermes-plugin.*
 # do this for you and substitute the absolute path for ${DASHCLAW_REPO}.
 #
+# Adding it by hand? Put your own interpreter in place of `python` (many
+# machines only have `python3`). Hermes lets a tool call run when a hook fails
+# to start or runs out of time, so keep the pre_tool_call timeout at 300.
+#
 # All hooks read JSON from stdin and emit JSON to stdout. They require the
 # same env vars the Claude Code / Codex installations use:
 #   DASHCLAW_BASE_URL, DASHCLAW_API_KEY,
@@ -19,13 +23,13 @@
 hooks:
   # 1. PreToolUse equivalent — block / require_approval / record.
   pre_tool_call:
-    - matcher: "^(Bash|Edit|Write|MultiEdit|terminal|str_replace_editor|create_file)$"
+    - matcher: "^(Bash|Edit|Write|MultiEdit|terminal|write_file|patch|str_replace_editor|create_file)$"
       command: "python ${DASHCLAW_REPO}/.hermes/hooks/dashclaw_pretool_hermes.py"
-      timeout: 60
+      timeout: 300
 
   # 2. PostToolUse equivalent — outcome recording, MCP health update.
   post_tool_call:
-    - matcher: "^(Bash|Edit|Write|MultiEdit|terminal|str_replace_editor|create_file)$"
+    - matcher: "^(Bash|Edit|Write|MultiEdit|terminal|write_file|patch|str_replace_editor|create_file)$"
       command: "python ${DASHCLAW_REPO}/.hermes/hooks/dashclaw_posttool_hermes.py"
       timeout: 30
 

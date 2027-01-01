@@ -117,8 +117,8 @@ async function main() {
     //    /claim: an empty hosted personal org and the users row bound to it.
     const past = new Date(Date.now() + 7 * 86_400_000).toISOString();
     await sql`
-      INSERT INTO organizations (id, name, slug, plan, hosted_mode, trial_ends_at, trial_action_cap, trial_actions_used)
-      VALUES (${personalOrgId}, ${'Drill Claimer\'s workspace'}, ${`ws-drill-${runId}`}, 'free', TRUE, ${past}, 10, 0)
+      INSERT INTO organizations (id, name, slug, plan, hosted_mode, trial_ends_at, trial_action_cap, trial_actions_used, trial_mint_source)
+      VALUES (${personalOrgId}, ${'Drill Claimer\'s workspace'}, ${`ws-drill-${runId}`}, 'free', TRUE, ${past}, 10, 0, 'drill')
     `;
     await sql`
       INSERT INTO users (id, org_id, email, name, provider, provider_account_id, role)

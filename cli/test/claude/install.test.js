@@ -15,10 +15,12 @@ import {
   resolvePythonCommand,
   buildHookEntries,
   buildHookEnv,
+  downloadHooksBundle,
   mergeClaudeSettings,
   isManagedHookEntry,
   DEFAULT_HOSTED_TRIAL_URL,
 } from '../../lib/claude/install.js';
+import { makeZip } from '../helpers/zip.js';
 
 const silentLogger = { log() {}, error() {} };
 
@@ -159,6 +161,15 @@ describe('installClaude', () => {
     assert.ok(fs.existsSync(path.join(result.hooksDir, 'dashclaw_db_containment.py')));
   });
 
+  it('writes to the folder that CLAUDE_CONFIG_DIR names, the only one Claude Code then reads', async () => {
+    const home = makeTempHome();
+    const configDir = path.join(home, 'my claude');
+    const { settingsPath } = await installClaude({ ...BASE_OPTS, homeDir: home, configDir });
+    assert.equal(settingsPath, path.join(configDir, 'settings.json'));
+    assert.ok(JSON.parse(fs.readFileSync(settingsPath, 'utf8')).hooks.PreToolUse.some(isManagedHookEntry));
+    assert.equal(fs.existsSync(path.join(home, '.claude')), false);
+  });
+
   it('fresh install writes enforce + 120s timeout; --observe opts back to observe', async () => {
     const home = makeTempHome();
     const observed = await installClaude({ ...BASE_OPTS, homeDir: home, observe: true });
@@ -232,12 +243,33 @@ describe('installClaude', () => {
     }
   });
 
-  it('rejects when no python at all is available', async () => {
+  it('without Python every hook runs through node, and the person is told', async () => {
     const home = makeTempHome();
-    await assert.rejects(
-      installClaude({ ...BASE_OPTS, homeDir: home, pythonProbe: pythonProbeWith([]) }),
-      /No python3 or python found/,
+    const lines = [];
+    const result = await installClaude({
+      ...BASE_OPTS, homeDir: home, pythonProbe: pythonProbeWith([]), logger: { log: (l) => lines.push(l), error() {} },
+    });
+    assert.equal(result.python, null);
+    const settings = JSON.parse(fs.readFileSync(result.settingsPath, 'utf8'));
+    const [pre] = settings.hooks.PreToolUse.filter(isManagedHookEntry);
+    assert.equal(
+      pre.hooks[0].command,
+      `node "${path.join(result.hooksDir, 'run_hook.cjs')}" dashclaw_pretool.py --agent-id "claude-code"`,
     );
+    for (const entries of Object.values(settings.hooks)) {
+      for (const entry of entries) assert.ok(isManagedHookEntry(entry), 'a second install must find and replace it');
+    }
+    assert.ok(fs.existsSync(path.join(result.hooksDir, 'dashclaw_agent_intel', 'pretool_fallback.cjs')));
+    assert.match(lines.join('\n'), /checker written in Node/);
+  });
+
+  it('refuses hooks from an older server that cannot run without Python, and writes nothing', async () => {
+    const dir = path.join(makeTempHome(), 'hooks');
+    const fetchImpl = async () => new Response(makeZip({ 'hooks/dashclaw_pretool.py': '' }));
+    await assert.rejects(downloadHooksBundle('http://old.example', dir, { python: null, fetchImpl }), /No Python 3\.9 or newer.*update the server/s);
+    assert.equal(fs.existsSync(dir), false);
+    await downloadHooksBundle('http://old.example', dir, { python: 'python3', fetchImpl });
+    assert.ok(fs.existsSync(path.join(dir, 'dashclaw_pretool.py')));
   });
 
   it('--trial without a key prints/opens the signup URL and accepts the pasted key', async () => {

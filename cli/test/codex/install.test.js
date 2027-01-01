@@ -111,7 +111,7 @@ describe('buildConfigTomlBlock', () => {
     assert.match(built, /\[\[hooks\.PostToolUse\]\]/);
     assert.match(built, /\[\[hooks\.Stop\]\]/);
     assert.match(built, /\[\[hooks\.SessionStart\]\]/);
-    assert.match(built, /matcher = "Bash\|Edit\|Write\|MultiEdit"/);
+    assert.match(built, /matcher = "Bash\|apply_patch\|Edit\|Write\|MultiEdit"/);
   });
 
   it('wires the SessionStart enforcement-liveness probe (v8.2)', () => {
@@ -364,6 +364,8 @@ describe('installCodex (end-to-end)', () => {
     const repoRoot = makeTempDir('dc-codex-underived-');
     fs.mkdirSync(path.join(repoRoot, 'mcp-server', 'bin'), { recursive: true });
     fs.writeFileSync(path.join(repoRoot, 'mcp-server', 'bin', 'dashclaw-mcp.js'), '');
+    fs.mkdirSync(path.join(repoRoot, 'hooks')); // what makes it a checkout
+    fs.writeFileSync(path.join(repoRoot, 'hooks', 'dashclaw_pretool.py'), '');
     const codexHomeDir = path.join(makeTempDir('dc-codex-home-'), 'codex');
 
     await assert.rejects(

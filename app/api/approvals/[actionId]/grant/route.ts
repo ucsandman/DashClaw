@@ -35,6 +35,7 @@ import {
   GRANT_DEFAULT_MAX_RISK,
 } from '../../../../lib/policy-shapes';
 import { RISK_HIGH_MIN } from '../../../../lib/riskThresholds';
+import { isDemoHold } from '../../../../lib/first-hold.js';
 
 /** Hours the operator may pick. 1h / 24h / 7d / 30d. */
 const ALLOWED_TTL_HOURS = [1, 24, 168, 720];
@@ -76,6 +77,9 @@ async function prepareGrant(sql: ReturnType<typeof getSql>, orgId: string, actio
   }
   if (userId !== 'operator' && userId !== `trial:${orgId}` && action.created_by === userId) {
     return { error: 'The credential that created this action cannot grant it.', code: 'SELF_APPROVAL_FORBIDDEN', status: 403 } as const;
+  }
+  if (isDemoHold(action)) {
+    return { error: 'This is a demo hold. There is nothing to stop asking about.', code: 'DEMO_HOLD', status: 400 } as const;
   }
   if (action.risk_score >= RISK_HIGH_MIN) {
     return { error: `This action scored ${action.risk_score}. Anything at or above ${RISK_HIGH_MIN} needs a human decision every time and cannot be granted away. To change that, loosen the rule on /policies.`, code: 'GRANT_RISK_CEILING', status: 403 } as const;
@@ -166,6 +170,9 @@ async function prepareScopedGrant(
   }
   if (action.status !== 'pending_approval') return { error: 'Action is not pending approval', code: 'NOT_PENDING', status: 400 } as const;
   if (action.created_by === userId) return { error: 'The credential that created this action cannot grant it.', code: 'SELF_APPROVAL_FORBIDDEN', status: 403 } as const;
+  if (isDemoHold(action)) {
+    return { error: 'This is a demo hold. There is nothing to stop asking about.', code: 'DEMO_HOLD', status: 400 } as const;
+  }
   if (!permissionRiskCovered(action.risk_score)) {
     return { error: 'The recorded action exceeds the scope risk ceiling or has no verified risk score.', code: 'GRANT_RISK_CEILING', status: 403 } as const;
   }

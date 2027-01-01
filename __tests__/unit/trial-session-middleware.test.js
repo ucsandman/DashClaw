@@ -192,6 +192,17 @@ describe('trial session — page routes', () => {
     expect(res.headers.get('location')).toContain('/login');
   });
 
+  it('remembers the page a signed-out phone asked for, without Next.js internals', async () => {
+    const target = async (path) => {
+      const res = await middleware(req(path, {}));
+      const url = new URL(res.headers.get('location'));
+      expect(url.pathname).toBe('/login');
+      return url.searchParams.get('callbackUrl');
+    };
+    expect(await target('/approve')).toBe('/approve');
+    expect(await target('/decisions?agent=a&_rsc=x1')).toBe('/decisions?agent=a');
+  });
+
   it('/login with a live trial session redirects to /approvals', async () => {
     sqlMock.mockResolvedValue([liveTrialOrgRow()]);
     const cookie = `dashclaw-trial-session=${await trialJwt({ orgId: uniqueOrg() })}`;

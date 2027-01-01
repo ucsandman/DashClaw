@@ -680,7 +680,14 @@ describe('installOpenclaw', () => {
       baseUrl: 'https://dc.example.com', apiKey: 'k', agentId: 'a', pluginVersion: '1.6.2',
       envPath, run, preflightImpl: async () => {}, logger: { info() {}, warn() {} },
     });
-    expect(calls).toContain('plugins install @dashclaw/openclaw-plugin@1.6.2');
+    expect(calls).toContain('plugins install npm:@dashclaw/openclaw-plugin@1.6.2');
+
+    // Without a version: npm's newest, like the command in every guide.
+    await installOpenclaw({
+      baseUrl: 'https://dc.example.com', apiKey: 'k', agentId: 'a',
+      envPath, run, preflightImpl: async () => {}, logger: { info() {}, warn() {} },
+    });
+    expect(calls).toContain('plugins install npm:@dashclaw/openclaw-plugin');
   });
 
   it('fails verification when plugins enable exited 0 without enabling anything', async () => {
@@ -724,6 +731,41 @@ describe('installOpenclaw', () => {
     expect(calls.some((c) => c.startsWith('config patch'))).toBe(false);
     expect(calls.some((c) => c.startsWith('plugins enable'))).toBe(false);
     expect(existsSync(envPath)).toBe(false);
+  });
+
+  // openclaw 2026.11.36: `plugins doctor` tidied openclaw's database while
+  // `config validate` read it, so a healthy install ended in "verification failed".
+  it.each([
+    ['config validate', 1, true],
+    ['plugins doctor', 1, true],
+    ['config validate', 2, false],
+  ])('asks a failed check (%s, failing %i times) once more, alone', async (name, failures, healthy) => {
+    const warnings = [];
+    let running = 0;
+    const asked = [];
+    const run = async (argv) => {
+      const cmd = argv.join(' ');
+      if (cmd === 'config file') return { ok: true, stdout: '/tmp/openclaw.json', stderr: '' };
+      if (cmd.startsWith('config get') && !cmd.endsWith('.enabled')) return { ok: true, stdout: JSON.stringify(workspaceDir), stderr: '' };
+      running += 1;
+      await new Promise((r) => { setImmediate(r); });
+      const alongside = running - 1;
+      running -= 1;
+      if (cmd === name) {
+        asked.push(alongside);
+        if (asked.length <= failures) return { ok: false, stdout: '', stderr: 'OpenClaw state is undergoing offline maintenance' };
+      }
+      return { ok: true, stdout: 'true', stderr: '' };
+    };
+    const envPath = join(mkdtempSync(join(tmpdir(), 'oc-env-')), '.env');
+    const res = await installOpenclaw({
+      baseUrl: 'https://dc.example.com', apiKey: SAMPLE_KEY, agentId: 'a',
+      envPath, run, preflightImpl: async () => {}, logger: { info() {}, warn(m) { warnings.push(m); } },
+    });
+    expect(asked).toHaveLength(2);
+    expect(asked[1]).toBe(0);
+    expect(res.verified.config && res.verified.plugins && res.verified.enabled).toBe(healthy);
+    expect(/verification failed/.test(warnings.join('\n'))).toBe(!healthy);
   });
 
   it('keeps the api key out of a warning built from config validate / plugins doctor stderr', async () => {

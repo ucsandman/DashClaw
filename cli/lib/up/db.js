@@ -5,7 +5,7 @@
 // Three modes:
 //   docker   — starts/reuses a `dashclaw-pg` Docker container (host port 5433,
 //              or the next free port when 5433 is taken by something else)
-//   embedded — downloads and runs embedded Postgres via embedded-postgres (~40 MB, first run)
+//   embedded — installs (pg-runtime.js, ~40 MB, first run) and runs embedded Postgres
 //   url      — prompts for a postgresql:// connection string from the user
 //
 // Port policy: prefer DEFAULT_DB_PORT (5433, mirroring the repo's
@@ -18,11 +18,13 @@
 
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { existsSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
+import { provisionEmbedded } from './embedded.js';
+import { hasApk, runtimeGlibc } from './pg-alpine.js';
+import { loadBinaries, platformPackage, PG_VERSION } from './pg-runtime.js';
 
-// Keep this in sync with the "embedded-postgres" version in cli/package.json.
-const EMBEDDED_PG_VERSION = 'embedded-postgres@18.4.0-beta.17';
+const EMBEDDED_PG_VERSION = `embedded-postgres@${PG_VERSION}`;
 
 // Force a UTF-8 cluster regardless of host locale. Without this, initdb on
 // Windows inherits the OS locale (e.g. English_United States.1252) and
@@ -111,31 +113,12 @@ export function missingVcRuntime({ platform = process.platform, exists = existsS
  * the preflight passed (a different DLL may be the missing one).
  */
 export function embeddedFailureMessage(err) {
-  // embedded-postgres rejects with NO value when the postgres process exits
-  // before it is ready (its start() does `reject()` bare) — the real reason is
-  // in the log lines it already printed. Guard, or this helper itself crashes
-  // with "Cannot read properties of undefined" and eats the actual error
-  // (observed live in Windows Sandbox).
-  const detail = err?.message
-    ?? 'the Postgres process exited before it was ready — the reason is in the log lines above';
+  const detail = err.message;
   const base = `Embedded Postgres (${EMBEDDED_PG_VERSION}) failed: ${detail}`;
   if (String(detail).includes(STATUS_DLL_NOT_FOUND)) {
     return `${base} — this exit code means a required system DLL is missing. ${VC_REDIST_HINT}`;
   }
   return `${base}. Retry with --db docker or --db url.`;
-}
-
-/**
- * Extra embedded-postgres options when running as root on POSIX (the fresh
- * root-VPS case, caught live by the first `drill:fresh-linux --as-root` run):
- * postgres refuses to run as root, and embedded-postgres's escape hatch is
- * `createPostgresUser: true` (it provisions a `postgres` system user and runs
- * the cluster as that user). No-op everywhere else — including Windows, where
- * the elevated-token case is handled by the pg_ctl lifecycle instead.
- */
-export function rootPostgresOptions({ platform = process.platform, getuid = process.getuid } = {}) {
-  if (platform === 'win32' || typeof getuid !== 'function') return {};
-  return getuid() === 0 ? { createPostgresUser: true } : {};
 }
 
 export const DEFAULT_DB_PORT = 5433;
@@ -151,9 +134,82 @@ export const LOCAL_DB_URL = localDbUrlFor(DEFAULT_DB_PORT);
 
 const CONTAINER = 'dashclaw-pg';
 
-/** Returns true when the `docker` binary is available and responsive. */
-export function dockerAvailableSync() {
-  return spawnSync('docker', ['--version'], { stdio: 'ignore' }).status === 0;
+// How long to wait for the Docker daemon to answer before calling it stopped.
+const DOCKER_PROBE_TIMEOUT_MS = 8000;
+
+/**
+ * Whether Docker can actually run a container right now.
+ *
+ *   'ready'   the daemon answered
+ *   'stopped' the `docker` binary works but no daemon answered: Docker Desktop
+ *             not started, the service stopped, or a user who may not use the
+ *             socket. `docker --version` succeeds in all of these, which is
+ *             why checking only the binary sent first runs into a dead end
+ *             ("docker run failed: failed to connect to the docker API").
+ *   'windows' the daemon runs Windows containers, which cannot run the Linux
+ *             Postgres image. Trying costs a registry round trip first.
+ *   'absent'  no usable `docker` binary
+ */
+export function dockerStatusSync({ spawn = spawnSync } = {}) {
+  const version = spawn('docker', ['--version'], { stdio: 'ignore', timeout: DOCKER_PROBE_TIMEOUT_MS });
+  if (version.error || version.status !== 0) return 'absent';
+  const info = spawn('docker', ['info', '--format', '{{.OSType}}'], {
+    stdio: ['ignore', 'pipe', 'ignore'], encoding: 'utf8', timeout: DOCKER_PROBE_TIMEOUT_MS,
+  });
+  if (info.error || info.status !== 0) return 'stopped';
+  return String(info.stdout).trim() === 'windows' ? 'windows' : 'ready';
+}
+
+/**
+ * On Windows the built in Postgres is the pick, without asking Docker: the
+ * first `docker` commands on a machine take over ten seconds there, and Docker
+ * would then download an image. The exception is a machine without the runtime
+ * the built in Postgres needs, where installing it takes an admin prompt.
+ */
+export function embeddedFirst({ platform = process.platform, missingRuntime = missingVcRuntime } = {}) {
+  return platform === 'win32' && !missingRuntime();
+}
+
+/** Returns true when Docker is installed AND its daemon is answering. */
+export function dockerAvailableSync(opts) {
+  return dockerStatusSync(opts) === 'ready';
+}
+
+/** One line telling the user why Docker was passed over, or '' when it was not. */
+export function dockerSkipNote(status) {
+  if (status === 'windows') {
+    return 'Docker is set to Windows containers, so the database will be embedded Postgres instead. (Switch Docker to Linux containers and pass --db docker to use it.)';
+  }
+  return status === 'stopped'
+    ? 'Docker is installed but not running, so the database will be embedded Postgres instead. (Start Docker and pass --db docker to use it.)'
+    : '';
+}
+
+/**
+ * Why the built in Postgres cannot run on this system, or null when it can.
+ *
+ * It is published for a fixed list of systems, and the Linux builds are linked
+ * against glibc. On a musl system they fail with a bare "ENOENT", after the app
+ * was already downloaded. Alpine is such a system, and there Postgres comes from
+ * its own packages (pg-alpine.js). Node reports a glibc version only when it is
+ * itself running on glibc.
+ */
+export function embeddedUnsupported({
+  platform = process.platform, arch = process.arch, glibcVersion = runtimeGlibc(), apk = hasApk,
+} = {}) {
+  const published = platformPackage({ platform, arch });
+  if (published && (platform !== 'linux' || glibcVersion)) return null;
+  if (platform === 'linux' && !glibcVersion && apk()) return null;
+  const why = published
+    ? 'The built in Postgres needs glibc, and this system does not have it. '
+    : `There is no built in Postgres for ${platform} on ${arch}. `;
+  return `${why}Start Docker and run this again, or use a Postgres you already have: `
+    + 'set DASHCLAW_DATABASE_URL to its postgresql:// address and run this again.';
+}
+
+/** The operator's own database, given without a prompt. */
+export function ownDatabaseUrl(env = process.env) {
+  return (env.DASHCLAW_DATABASE_URL ?? '').trim();
 }
 
 /**
@@ -161,8 +217,10 @@ export function dockerAvailableSync() {
  *
  * Priority:
  *   1. Explicit --db flag
- *   2. Non-interactive (--yes): docker if available, otherwise embedded
- *   3. Interactive prompt
+ *   2. DASHCLAW_DATABASE_URL is set: url
+ *   3. Non-interactive (--yes): docker if available, otherwise embedded.
+ *      Docker is not asked where embedded comes first (dockerStatus 'not_asked')
+ *   4. Interactive prompt
  *
  * @param {object} opts
  * @param {string|null} opts.flagDb   - explicit --db value or null
@@ -171,15 +229,20 @@ export function dockerAvailableSync() {
  * @param {Function}    [opts.promptFn] - async (message) => string
  * @returns {Promise<'docker'|'embedded'|'url'>}
  */
-export async function chooseDbMode({ flagDb, dockerAvailable, yes = false, promptFn, logger = console }) {
+export async function chooseDbMode({ flagDb, dockerAvailable, dockerStatus, yes = false, promptFn, logger = console, env = process.env }) {
   if (flagDb) return flagDb;
-  if (yes) return dockerAvailable ? 'docker' : 'embedded';
+  if (ownDatabaseUrl(env)) return 'url';
+  const skipNote = dockerAvailable ? '' : dockerSkipNote(dockerStatus);
+  if (yes) {
+    if (skipNote) logger.error(`[note] ${skipNote}`);
+    return dockerAvailable ? 'docker' : 'embedded';
+  }
 
   const lines = [
     'Database — pick one:',
     dockerAvailable
       ? '  1. Docker Postgres (Docker detected)   [default]'
-      : '  1. Docker Postgres (Docker NOT detected)',
+      : `  1. Docker Postgres (${{ stopped: 'Docker is installed but NOT running', windows: 'Docker is set to Windows containers', not_asked: 'needs Docker running' }[dockerStatus] ?? 'Docker NOT detected'})`,
     `  2. Embedded Postgres (no Docker needed, ~40 MB download)${dockerAvailable ? '' : '   [default]'}`,
     '  3. I have a postgresql:// URL',
   ];
@@ -362,14 +425,19 @@ async function dockerProvision({ preferredPort, ops, isFree, logger }) {
  * @param {string}   [opts.savedDatabaseUrl] - databaseUrl from a prior run (port continuity)
  * @param {object}   [opts.dockerOps] - injectable docker effects (default realDockerOps)
  * @param {Function} [opts.isFree]    - injectable port probe (default isPortFree)
- * @param {Function} [opts.waitForDbPort] - injectable readiness wait (default waitForPort)
+ * @param {Function} [opts.waitForDb]  - injectable readiness wait (default waitForPostgres)
  * @param {object}   [opts.logger]  - object with .error(); defaults to console
- * @returns {Promise<{ databaseUrl: string, stop: () => Promise<void> }>}
+ * @returns {Promise<{ databaseUrl: string, stop: () => Promise<void>, embedded?: object }>}
+ *   `embedded` is set for the built in Postgres, which runs detached; the
+ *   caller saves it so `dashclaw down` can stop that server.
  */
 export async function provisionDatabase({
-  mode, baseDir, promptFn, savedDatabaseUrl,
-  dockerOps = realDockerOps, isFree = isPortFree, waitForDbPort = waitForPort, logger = console,
+  mode, baseDir, promptFn, savedDatabaseUrl, update = false,
+  dockerOps = realDockerOps, isFree = isPortFree, waitForDb = waitForPostgres, logger = console,
   checkVcRuntime = missingVcRuntime, installVc = installVcRedist,
+  provisionServer = provisionEmbedded,
+  loadEmbeddedBinaries = loadBinaries, createDatabase = createDashclawDatabase,
+  unsupported = embeddedUnsupported, env = process.env, onStart,
 }) {
   let preferredPort = DEFAULT_DB_PORT;
   if (savedDatabaseUrl) {
@@ -377,18 +445,24 @@ export async function provisionDatabase({
   }
 
   if (mode === 'url') {
-    const url = (await promptFn('postgresql:// connection string: ')).trim();
-    if (!url.startsWith('postgresql://')) throw new Error('That is not a postgresql:// URL.');
+    const given = ownDatabaseUrl(env);
+    const url = given || (await promptFn('postgresql:// connection string: ')).trim();
+    if (!url.startsWith('postgresql://')) {
+      throw new Error(`${given ? 'DASHCLAW_DATABASE_URL' : 'That'} is not a postgresql:// URL.`);
+    }
+    if (given) logger.log(`[ok] Using your own Postgres (${new URL(url).host}, from DASHCLAW_DATABASE_URL)`);
     return { databaseUrl: url, stop: async () => {} };
   }
 
   if (mode === 'docker') {
     const port = await dockerProvision({ preferredPort, ops: dockerOps, isFree, logger });
-    await waitForDbPort(port, 30_000);
+    await waitForDb(port, 60_000);
     return { databaseUrl: localDbUrlFor(port), stop: async () => {} };
   }
 
   // mode === 'embedded'
+  const cannotRun = unsupported();
+  if (cannotRun) throw new Error(cannotRun);
   if (checkVcRuntime()) {
     // Fresh Windows machines (and Windows Sandbox) don't ship the VC++
     // runtime the Postgres binaries link against. Install it in-flow instead
@@ -398,155 +472,27 @@ export async function provisionDatabase({
       throw new Error(`The VC++ runtime installer finished but the runtime DLLs are still missing. ${VC_REDIST_HINT}`);
     }
   }
-  const pgDir = join(baseDir, 'pg');
-  if (process.platform === 'win32') {
-    // postgres.exe hard-refuses an elevated (admin) token — the norm in
-    // Windows Sandbox and admin terminals. pg_ctl creates the restricted
-    // token PostgreSQL requires, so on Windows the server lifecycle goes
-    // through pg_ctl instead of embedded-postgres spawning postgres directly.
-    return provisionEmbeddedWindows({ baseDir, pgDir, preferredPort, isFree, logger });
-  }
-  const port = await pickDbPort({ preferred: preferredPort, isFree, logger });
-  const { default: EmbeddedPostgres } = await import('embedded-postgres');
-  // Record whether the data dir existed BEFORE this run.
-  // Only clean up on failure when WE created it (a pre-existing dir means
-  // a working prior install whose data we must not delete).
-  const dirPreExisted = existsSync(pgDir);
-  // Derive credentials from LOCAL_DB_URL so the local dev creds live in
-  // exactly one place rather than being duplicated as bare literals here.
+  // The local credentials live in one place, LOCAL_DB_URL.
   const localDb = new URL(LOCAL_DB_URL);
-  const pg = new EmbeddedPostgres({
-    databaseDir: pgDir,
-    user: localDb.username,
-    password: localDb.password,
-    port,
-    persistent: true,
-    initdbFlags: INITDB_FLAGS,
-    ...rootPostgresOptions(),
-  });
+  let started;
   try {
-    // initdb refuses a non-empty data dir, so only initialise a cluster that
-    // does not exist yet (PG_VERSION marks an initialised cluster) — without
-    // this, every resumed `up` with an embedded DB fails at re-init.
-    if (!clusterInitialised(pgDir)) await pg.initialise();
-    await pg.start();
+    started = await provisionServer({
+      baseDir, pgDir: join(baseDir, 'pg'), preferredPort,
+      pickPort: (preferred) => pickDbPort({ preferred, isFree, logger }),
+      user: localDb.username, password: localDb.password,
+      initdbFlags: INITDB_FLAGS, version: EMBEDDED_PG_VERSION,
+      bins: await loadEmbeddedBinaries({ baseDir, logger, update }), logger, onStart,
+    });
+    await createDatabase({ port: started.port, localDb });
   } catch (e) {
-    if (!dirPreExisted) {
-      rmSync(pgDir, { recursive: true, force: true });
-    }
+    if (started && !started.reused) await started.stop();
     throw new Error(embeddedFailureMessage(e));
   }
-  // embedded-postgres's start() only drains the postgres server child's
-  // stderr (node_modules/embedded-postgres/dist/index.js) — its stdout pipe
-  // is created (spawn()'s default stdio) but nothing ever reads it. Once
-  // accumulated stdout output crosses the OS pipe buffer (~64KB), the actual
-  // `postgres` process blocks forever on write() and stops servicing every
-  // query — every migration in setup.mjs then hangs indefinitely with no
-  // error. Drain it ourselves so a verbose platform build can't wedge the
-  // server (observed live: `dashclaw up` hanging silently after "Running
-  // setup" on macOS CI, mid-migration, with no timeout or error surfaced).
-  pg.process?.stdout?.on('data', () => {});
-  try { await pg.createDatabase('dashclaw'); } catch { /* already exists on resume — fine */ }
-  logger.error(`[ok] Embedded Postgres running (port ${port}, data in ${pgDir})`);
-  return { databaseUrl: localDbUrlFor(port), stop: () => pg.stop() };
-}
-
-/** True when pgDir already holds an initialised cluster (initdb completed). */
-export function clusterInitialised(pgDir, exists = existsSync) {
-  return exists(join(pgDir, 'PG_VERSION'));
-}
-
-/** Last lines of the pg_ctl server log, for actionable start-failure errors. */
-async function pgLogTail(logFile, lines = 12) {
-  try {
-    const { readFileSync } = await import('node:fs');
-    const content = readFileSync(logFile, 'utf8').trim().split(/\r?\n/);
-    return ` Server log (${logFile}):\n${content.slice(-lines).join('\n')}`;
-  } catch {
-    return '';
-  }
-}
-
-/**
- * Windows lifecycle for the embedded cluster, via pg_ctl.
- *
- * Why not embedded-postgres's own start(): it spawns postgres.exe directly,
- * and postgres.exe refuses to run under a token with admin privileges
- * ("Execution of PostgreSQL by a user with administrative permissions is not
- * permitted"). initdb self-restricts its token, pg_ctl restricts the token it
- * starts postgres with — postgres itself does not. Routing start/stop through
- * pg_ctl works from BOTH elevated and normal shells. Consequence: the server
- * is detached from this process, so a previous `up` may have left it running —
- * `pg_ctl status` first, and reuse it on its saved port.
- *
- * All effects are injectable for unit tests.
- */
-export async function provisionEmbeddedWindows({
-  baseDir, pgDir, preferredPort, isFree = isPortFree, logger = console,
-  bins,                    // { pg_ctl } — default: @embedded-postgres/windows-x64
-  spawn = spawnSync,
-  initCluster,             // default: embedded-postgres initialise()
-  connectClient,           // default: pg Client — async (port) => { query, end }
-}) {
-  const localDb = new URL(LOCAL_DB_URL);
-  const pgCtl = bins?.pg_ctl ?? (await import('@embedded-postgres/windows-x64')).pg_ctl;
-  const logFile = join(baseDir, 'pg.log');
-
-  const running = spawn(pgCtl, ['-D', pgDir, 'status'], { stdio: 'ignore' }).status === 0;
-  let port = preferredPort;
-  if (running) {
-    // A detached server from a previous `up` is still serving — reuse it on
-    // the port it was started with (the saved databaseUrl's port). Probing
-    // for a free port here would wrongly route around our own server.
-    logger.error(`[ok] Embedded Postgres already running (port ${port}, data in ${pgDir})`);
-  } else {
-    port = await pickDbPort({ preferred: preferredPort, isFree, logger });
-    const dirPreExisted = existsSync(pgDir);
-    try {
-      if (!clusterInitialised(pgDir)) {
-        if (initCluster) {
-          await initCluster({ pgDir, user: localDb.username, password: localDb.password });
-        } else {
-          const { default: EmbeddedPostgres } = await import('embedded-postgres');
-          await new EmbeddedPostgres({
-            databaseDir: pgDir,
-            user: localDb.username,
-            password: localDb.password,
-            port,
-            persistent: true,
-            initdbFlags: INITDB_FLAGS,
-          }).initialise();
-        }
-      }
-      const res = spawn(
-        pgCtl,
-        ['-D', pgDir, '-o', `-p ${port}`, '-l', logFile, '-w', '-t', '60', 'start'],
-        { stdio: 'ignore' },
-      );
-      if (res.error || res.status !== 0) {
-        const reason = res.error ? res.error.message : `pg_ctl start exited ${res.status}.`;
-        throw new Error(`${reason}${await pgLogTail(logFile)}`);
-      }
-    } catch (e) {
-      if (!dirPreExisted) {
-        rmSync(pgDir, { recursive: true, force: true });
-      }
-      throw new Error(embeddedFailureMessage(e));
-    }
-    logger.error(`[ok] Embedded Postgres running (port ${port}, data in ${pgDir})`);
-  }
-
-  await createDashclawDatabase({ port, localDb, connectClient });
-  return {
-    databaseUrl: localDbUrlFor(port),
-    stop: async () => {
-      spawn(pgCtl, ['-D', pgDir, '-m', 'fast', 'stop'], { stdio: 'ignore' });
-    },
-  };
+  return { databaseUrl: localDbUrlFor(started.port), stop: started.stop, embedded: started.lifecycle };
 }
 
 /** CREATE DATABASE dashclaw, tolerating "already exists" (resume). */
-async function createDashclawDatabase({ port, localDb, connectClient }) {
+export async function createDashclawDatabase({ port, localDb, connectClient }) {
   const connect = connectClient ?? (async (p) => {
     const { default: pg } = await import('pg');
     const client = new pg.Client({
@@ -567,18 +513,41 @@ async function createDashclawDatabase({ port, localDb, connectClient }) {
   }
 }
 
-/** Polls :port until it accepts TCP connections, or throws on timeout. */
-async function waitForPort(port, timeoutMs) {
-  const net = await import('node:net');
+/**
+ * Waits until Postgres on `port` answers a query, or throws.
+ *
+ * An open port is not enough for a container: Docker accepts connections on the
+ * published port as soon as the container exists, and drops them until the
+ * server inside listens. The image also runs a private server first, to create
+ * the database, and restarts it. Setup that starts in that window fails with
+ * `read ECONNRESET`.
+ */
+export async function waitForPostgres(port, timeoutMs, { connectClient = connectLocalDb, retryMs = 250 } = {}) {
   const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    const ok = await new Promise((resolve) => {
-      const s = net.connect(port, '127.0.0.1');
-      s.once('connect', () => { s.destroy(); resolve(true); });
-      s.once('error', () => resolve(false));
-    });
-    if (ok) return;
-    await new Promise((r) => setTimeout(r, 500));
-  }
-  throw new Error(`Postgres did not accept connections on :${port} within ${timeoutMs / 1000}s.`);
+  let last;
+  do {
+    try {
+      const client = await connectClient(port);
+      try { await client.query('SELECT 1'); } finally { await client.end().catch(() => {}); }
+      return;
+    } catch (e) {
+      // A SQLSTATE means a server read the request and refused it. Only
+      // "still starting up" (57P03) is worth asking again.
+      if (/^[0-9A-Z]{5}$/.test(e.code ?? '') && e.code !== '57P03') {
+        throw new Error(`Postgres on port ${port} refused the connection: ${e.message}`);
+      }
+      last = e;
+    }
+    await new Promise((r) => setTimeout(r, retryMs));
+  } while (Date.now() < deadline);
+  throw new Error(`Postgres on port ${port} did not answer within ${timeoutMs / 1000}s (${last.message || last.code}).`);
+}
+
+/** A client on the `dashclaw` database of the local container. */
+async function connectLocalDb(port) {
+  const { default: pg } = await import('pg');
+  const client = new pg.Client({ connectionString: localDbUrlFor(port), connectionTimeoutMillis: 3000 });
+  client.on('error', () => {}); // a dropped idle connection must not end the process
+  await client.connect();
+  return client;
 }

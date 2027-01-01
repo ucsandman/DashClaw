@@ -55,7 +55,11 @@ Requires Docker running and port 3000 free. It pulls the demo image, starts a lo
 npx dashclaw up
 ```
 
-Interactive with defaults: installs the app to `~/.dashclaw`, provisions Postgres (Docker if you have it, embedded otherwise — no accounts, no extra installs), generates secrets, mints your API key, applies migrations, starts on http://localhost:3000, and offers to wire Claude Code hooks. Re-run any time to start it again; `npx dashclaw down` stops it; `npx dashclaw up --update` upgrades.
+Interactive with defaults: installs the app to `~/.dashclaw`, provisions Postgres (built in, or Docker on Linux and macOS when it is running; no accounts, no extra installs), generates secrets, mints your API key, applies migrations, starts on http://localhost:3000, and offers to wire Claude Code hooks. Re-run any time to start it again; `npx dashclaw down` stops it; `npx dashclaw up --update` upgrades.
+
+The run ends with one simulated force push waiting for you in the Approvals inbox. Allow or deny it, and the terminal shows what a real agent would have been told. Nothing runs either way. `--no-demo` skips it.
+
+On a new Windows machine PowerShell may answer "running scripts is disabled on this system". Run `npx.cmd dashclaw up` instead.
 
 <details><summary>Working from a clone instead (contributors)</summary>
 
@@ -91,7 +95,7 @@ Open `/setup` on your instance to verify the database connection and environment
 
 ### Run the starter agent
 
-> This step needs the repo on disk (`npx dashclaw up` installs the app without the examples): `git clone https://github.com/ucsandman/DashClaw.git`. No clone handy? The browser first action on `/connect` appears only in a hosted trial session; on a self-hosted instance, follow the starter or SDK path on `/connect` instead.
+> This step needs the repo on disk (`npx dashclaw up` installs the app without the examples): `git clone https://github.com/ucsandman/DashClaw.git`. No clone handy? Use the one-click demo hold described below, then follow the SDK path on `/connect`.
 
 ```bash
 cd examples/openai-governed-agent
@@ -104,7 +108,9 @@ The starter uses `runGoverned`: policy check, action record, approval when requi
 
 ### See the approval gate fire
 
-A fresh self-hosted instance seeds the **catastrophe-only** pack. It holds classified protected-target destruction, real-money spend, force pushes, and secret-file writes. A high risk score or ordinary project deletion alone is not a protected-target event. For a harmless approval demonstration, configure a temporary Short List rule for the starter simulation in `/policies`, run it, and choose **Allow** or **Deny** at `/approvals`. Do not use real destructive operations or secret-file writes just to trigger a hold. Broader packs are available in `/policies/packs`; review their installed tier before expecting them to interrupt.
+Signed in to your own instance, click **Create a demo hold**. You will find the button on `/setup` (where `npx dashclaw up` lands you), on `/connect`, and on `/approvals` when the queue is empty. It creates one practice action, a force push over main that is **simulated: nothing is pushed**. It appears in `/approvals`, where you click **Allow** or **Deny**, and it stays labelled **Demo** in `/decisions`. A demo never counts toward calibration or posture. Do not use real destructive operations or secret-file writes just to trigger a hold.
+
+A fresh self-hosted instance seeds the **catastrophe-only** pack. It holds classified protected-target destruction, real-money spend, force pushes, and secret-file writes. A high risk score or ordinary project deletion alone is not a protected-target event. Broader packs are available in `/policies/packs`; review their installed tier before expecting them to interrupt.
 
 ### Connect your own agent
 

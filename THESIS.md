@@ -367,7 +367,7 @@ source of truth for the gate, live in `contracts/surface-budget.json`:
 
 | Surface | Ceiling | Counted from |
 |---|---|---|
-| Active API routes | 140 | `app/api/**/route.{js,ts,tsx}` (must export ≥1 HTTP method) |
+| Active API routes | 141 | `app/api/**/route.{js,ts,tsx}` (must export ≥1 HTTP method) |
 | App pages | 60 | `app/**/page.{js,jsx,ts,tsx}` |
 | MCP tools | 17 | `mcp-server/src/tools.ts` |
 | MCP resources | 3 | `mcp-server/src/resources.ts` |
@@ -385,6 +385,19 @@ Raising any ceiling requires amending this section **and**
 recorded, deliberate act that falsifier #3 (Regrowth) watches for.
 
 **Amendment log:**
+- **2026-12-30: API routes 140 to 141 (`POST /api/marketing/guard-playground`).**
+  The box on the public home page where a visitor types a command and sees what
+  the guard decides. A stranger could read that DashClaw holds a force push, but
+  could not see it happen without installing anything, and the hosted funnel
+  shows most people leave before that point. The route runs the real engine in
+  its dry run mode over the real starter rules, so the page cannot drift from
+  what an install does. It opens no database connection, records nothing, never
+  runs the text, and has its own per visitor limit and length cap. It does not
+  fold into an existing route: `POST /api/guard` needs a key, belongs to a
+  tenant and writes a decision, and `POST /api/marketing/event` is telemetry,
+  which this deliberately is not. A marketing surface, not an agent surface.
+  Zero new policy types, tables, migrations, pages, MCP tools, SDK methods or
+  CLI commands.
 - **2026-12-31: App pages 58 to 60 (`/fleet`, `/fleet/[agentId]`).** The list
   of agents and one page per agent, under a new "Agents" group in the menu.
   An approval, a decision and a policy each name an agent, and until now the

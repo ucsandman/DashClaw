@@ -46,6 +46,9 @@ async function run() {
   }
 
   console.log('\n=== Migration Complete ===\n');
+
+  // Close the pool so the process exits now, not after the idle timeout.
+  if (sql.end) await sql.end({ timeout: 5 });
 }
 
 run().catch(err => {

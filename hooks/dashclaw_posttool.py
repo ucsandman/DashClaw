@@ -34,9 +34,9 @@ from dashclaw_agent_intel.http_client import request_with_retry, encode_json_bod
 from dashclaw_agent_intel.stop_state import contained_turn_path as _contained_turn_path
 from dashclaw_agent_intel.command_mask import (
     ENV_FILE, mask_env_value, mask_text_value, scrub_command_text, scrub_file_values, scrub_quoted_values)
-from dashclaw_agent_intel.command_parser import parse_command as _parse_command
 from dashclaw_agent_intel.stop_transcript import reported_exit_code as _reported_exit_code
-from dashclaw_agent_intel.written_paths_ledger import record_written_paths as _ledger_record
+from dashclaw_agent_intel.written_paths_ledger import record_written_paths as _ledger_record, written_paths as _written_paths
+from dashclaw_agent_intel.tool_recognizer import FILE_TOOLS, SHELL_TOOLS, TOOL_ALIASES, normalize_tool_call, tool_call_id, tool_result
 
 # Database containment (basis db_branch, RFC 2026-09-04): schema diff + the
 # connection-URL scrub. Optional import for the same reason as in
@@ -231,7 +231,6 @@ def _extract_outcome(tool_response):
     return "completed", output_val[:MAX_SUMMARY], metadata
 
 
-_SHELL_TOOLS = ("Bash", "PowerShell")
 _INTERRUPTED_SUMMARY = "Interrupted. How far it got is not known."
 _BACKGROUND_SUMMARY = "Still running in the background when this was recorded."
 
@@ -252,9 +251,9 @@ def _outcome_from_event(data, tool_name):
         error = str(data.get("error") or "The tool call failed.")
         return _extract_outcome({"error": error, "exit_code": _reported_exit_code(error)})
 
-    tool_response = data.get("tool_response")
+    tool_response = tool_result(data)
     status, summary, metadata = _extract_outcome(tool_response or {})
-    if status == "completed" and tool_name in _SHELL_TOOLS:
+    if status == "completed" and TOOL_ALIASES.get(tool_name, tool_name) in SHELL_TOOLS:
         if isinstance(tool_response, dict):
             if tool_response.get("interrupted") is True:
                 return "unconfirmed", summary or _INTERRUPTED_SUMMARY, metadata
@@ -1012,7 +1011,7 @@ def _require_configured():
 def _require_tool_use(data):
     """Return (tool_name, tool_use_id), exiting when the hook payload is unusable."""
     tool_name = data.get("tool_name") or ""
-    tool_use_id = data.get("tool_use_id") or ""
+    tool_use_id = tool_call_id(data)
     if tool_use_id:
         return tool_name, tool_use_id
     _log("exit_early", "no tool_use_id (tool_name=" + tool_name + ")")
@@ -1046,36 +1045,6 @@ def _patch_body(status, output_summary, outcome_metadata):
     return body
 
 
-_WRITE_FILE_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
-_URL_SCHEME_RE = re.compile(r"^[a-z][a-z0-9+.-]*://", re.IGNORECASE)
-
-
-def _written_paths_from_command(command):
-    """File paths a shell command writes: redirection targets, tee targets,
-    and the two ubiquitous downloaders' output flags (curl -o / wget -O) —
-    spec §3.2. Other flag-value writers are documented residuals (§7)."""
-    parsed = _parse_command(command)
-    segments = list(parsed.get("chains") or []) or [parsed]
-    for seg in list(segments):
-        segments.extend(seg.get("pipes") or [])
-    paths = []
-    for seg in segments:
-        for r in seg.get("redirections") or []:
-            target = r.get("target")
-            if target:
-                paths.append(target)
-        base = (seg.get("base_command") or "").rsplit("/", 1)[-1].rsplit("\\", 1)[-1].lower()
-        targets = seg.get("targets") or []
-        flags = seg.get("flags") or []
-        if base == "tee":
-            paths.extend(targets)
-        elif base == "curl" and any(f in ("-o", "--output") for f in flags):
-            paths.extend(t for t in targets if not _URL_SCHEME_RE.match(t))
-        elif base == "wget" and any(f in ("-O", "--output-document") for f in flags):
-            paths.extend(t for t in targets if not _URL_SCHEME_RE.match(t))
-    return paths
-
-
 def _record_written_paths(data):
     """Write side of the script-then-execute ledger (spec §3.2): this hook
     firing is proof the write executed. Fail-soft — never blocks the PATCH."""
@@ -1083,22 +1052,17 @@ def _record_written_paths(data):
         session_id = data.get("session_id") or ""
         if not session_id:
             return
-        tool_name = data.get("tool_name") or ""
-        tool_input = data.get("tool_input") or {}
+        tool_name, tool_input = normalize_tool_call(data.get("tool_name") or "", data.get("tool_input"))
+        if tool_input is None:
+            return
         cwd = data.get("cwd") or ""
+        if isinstance(tool_input.get("workdir"), str):
+            cwd = os.path.join(cwd, os.path.expanduser(tool_input["workdir"]))
         paths = []
-        if tool_name in _WRITE_FILE_TOOLS:
-            p = (
-                tool_input.get("file_path")
-                or tool_input.get("path")
-                or tool_input.get("notebook_path")
-            )
-            if p:
-                paths.append(p)
-        elif tool_name in ("Bash", "PowerShell"):
-            command = str(tool_input.get("command") or "")
-            if command:
-                paths = _written_paths_from_command(command)
+        if tool_name in FILE_TOOLS:
+            paths = tool_input.get("write_paths") or [p for p in [tool_input.get("file_path")] if p]
+        elif tool_name in SHELL_TOOLS and tool_input["command"]:
+            paths = _written_paths(tool_input["command"], powershell=tool_name == "PowerShell") + (tool_input.get("write_paths") or [])
         if paths:
             _ledger_record(session_id, _INSTANCE_STATE_SUFFIX, paths, cwd)
     except Exception:
@@ -1137,7 +1101,7 @@ def main():
         sys.exit(0)
 
     # Extract the structured outcome from the event
-    tool_response = data.get("tool_response") or {}
+    tool_response = tool_result(data) or {}
     status, output_summary, outcome_metadata = _outcome_from_event(data, tool_name)
 
     # v4.3 fleet attribution: an Agent/Task/Workflow spawn's tool_response

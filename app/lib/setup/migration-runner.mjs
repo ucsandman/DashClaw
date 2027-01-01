@@ -240,11 +240,15 @@ export async function runSchemaMigrations(sql, migrations, { recordMigrations = 
         allStatements.push(statement);
         const needsVector = statement.includes('vector(') && !statement.startsWith('CREATE EXTENSION');
         if (needsVector && pgvectorAvailable === null) {
-          try {
-            await tx.savepoint((savepoint) => savepoint.unsafe('CREATE EXTENSION IF NOT EXISTS vector'));
-            pgvectorAvailable = true;
-          } catch {
-            pgvectorAvailable = false;
+          // Ask the catalog first: creating an absent extension logs a server ERROR.
+          const listed = await tx`SELECT 1 FROM pg_available_extensions WHERE name = 'vector'`;
+          pgvectorAvailable = listed.length > 0;
+          if (pgvectorAvailable) {
+            try {
+              await tx.savepoint((savepoint) => savepoint.unsafe('CREATE EXTENSION IF NOT EXISTS vector'));
+            } catch {
+              pgvectorAvailable = false;
+            }
           }
         }
         if (needsVector && pgvectorAvailable === false) {

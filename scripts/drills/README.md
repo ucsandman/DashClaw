@@ -20,6 +20,10 @@ not distribution/packaging breaks).
 npm run drill:fresh-windows   # Windows Sandbox — factory-fresh Windows 11
 npm run drill:fresh-linux     # Docker container — factory-fresh Linux
 npm run drill:hosted          # hosted-trial equivalent (built separately)
+npm run drill:hosted -- --local   # the whole hosted trial on this machine:
+                              # mint, key use, held action, phone approval,
+                              # day 8 return, funnel. Never leaves localhost
+                              # except to fetch the published CLI from npm.
 npm run drill:claim           # claim-your-workspace path (v5.13): mint →
                               # preview → claim → ownership/rebind/discard →
                               # trial-cookie revocation. Needs a hosted-mode
@@ -35,6 +39,45 @@ Each accepts flags (see each script's header comment for the full list):
 ```bash
 npm run drill:fresh-windows -- --cli @dashclaw/cli@latest --timeout-min 25
 npm run drill:fresh-linux   -- --cli @dashclaw/cli@latest --image node:20-bookworm --timeout-min 20
+npm run drill:fresh-linux   -- --entry bare      # the README's literal `npx dashclaw up`
+```
+
+### `--entry bare|scoped` (fresh-linux)
+
+`drill:fresh-linux` can type either of the two commands a stranger might type:
+
+| `--entry` | command run in the container | what it goes through |
+|---|---|---|
+| `scoped` (default) | `npm exec --package=<cli> -- dashclaw up --yes --db embedded --no-browser` | the `@dashclaw/cli` package, named directly |
+| `bare` | `npx --yes dashclaw up --yes --db embedded --no-browser` | the bare npm name first: the `dashclaw` package's launcher (`sdk/bin/dashclaw-shim.js`), which then starts `@dashclaw/cli` |
+
+`scoped` stays the default so existing invocations and their seeded-break
+forms behave as before. It skips the launcher, though, and the launcher is the
+first thing the README command touches. A launcher that exits 0 without doing
+anything (the shim no-op on Linux and macOS) passes every `scoped` run and is
+only visible with `--entry bare`. Run the `bare` form before any release that
+touches `sdk/bin/**`. With `--entry bare`, `--cli` is ignored: the launcher
+resolves the CLI itself.
+
+When the `up` process exits before the platform is healthy, the drill now
+prints its exit code and how many lines of its own it wrote (npm's notices are
+not counted). Exit code 0 with 0 lines is the silent launcher no-op.
+
+`--docker-arg <arg>` (repeatable) adds one argument to `docker run`, for
+example a CA bundle mount on a network that re-terminates TLS.
+
+### The install farm
+
+These drills check one path each. The install farm in `scripts/farm/` runs the
+same idea as a matrix: Node 20, 22 and 24, slim, full and Alpine images, root
+and normal users, Docker absent or stopped, the `bare`, `scoped` and `global`
+entry commands, and each supported agent, up to the first caught action. It
+can also install a tree that is not released yet. Start with
+[`scripts/farm/README.md`](../farm/README.md):
+
+```bash
+node scripts/farm/run.mjs --source candidate --app prebuilt --parallel 2   # this working tree
+node scripts/farm/run.mjs --source published --cells tag=baseline
 ```
 
 ## Seeded-break form (verify the drill actually catches regressions)
@@ -73,9 +116,46 @@ npm run drill:fresh-linux -- --cli-tarball /tmp/dashclaw-<version>.tgz
 - **fresh-linux** (`fresh-linux.mjs`): the same proof inside a disposable
   `docker run --rm` container (default `node:20-bookworm`) instead of a VM —
   cheaper and faster to run than the sandbox, useful as a first check before
-  burning sandbox time.
+  burning sandbox time. `--entry bare` runs the README's literal
+  `npx dashclaw up` instead of naming the CLI package (see above).
 - **hosted** (`drill:hosted`, built separately): the equivalent proof for a
   stranger hitting the hosted trial cold, with no local machine involved.
+- **hosted, local** (`drill:hosted -- --local`, `hosted-local.mjs`): the same
+  trial walked in a real browser against a hosted mode server on this machine.
+  It starts its own Postgres in Docker, builds the app, and runs it with made up
+  secrets. Needs no token, no account and no `.env` file, and hides the ones
+  this checkout has. See below.
+
+## hosted, local: the whole stranger path
+
+```bash
+npm run drill:hosted -- --local                 # about a minute with the build
+npm run drill:hosted -- --local --skip-build    # reuse the last drill's build
+npm run drill:hosted -- --local --shots out/    # also save screenshots
+```
+
+| Step | What must be true |
+|---|---|
+| `mint` | Two clicks from the landing page to a key, labelled `drill` |
+| `held-in-browser` | The Short List button on the page holds an action |
+| `approve-in-browser` | The same browser can allow it, and the card explains it in plain words |
+| `key-use` | The command the page prints runs in an empty home folder and wires Claude Code |
+| `phone-signed-out` | A phone with no session is told to claim first, and will return to `/approve` |
+| `claim` | The trial moves to a Google account |
+| `approve-on-phone` | One tap at 390 px releases the waiting agent hook |
+| `come-back` | 8 days later the browser that never claimed still opens its workspace |
+| `key-on-return` | Both keys still work |
+| `funnel` | Only the `drill` block of `/api/hosted/funnel` moved, by exactly two people |
+
+Time is simulated by moving the two workspaces' own dates back in the database.
+Two outside services are stood in for: the Cloudflare widget, and the redirect to
+Google (the session is signed with the drill's own secret, as in `claim-flow.mjs`).
+So a green run does not prove that Turnstile or Google sign in is configured on
+the real instance. The middleware's Neon driver is served by
+`hosted-local-standin.mjs`, which only ever listens on 127.0.0.1.
+
+`--skip-build` needs a build made by this drill: the landing page reads
+`DASHCLAW_HOSTED` at build time. A normal `npm run build` afterwards replaces it.
 
 ## Cadence
 

@@ -13,10 +13,10 @@ dashclaw install openclaw
 Installing the plugin directly also works:
 
 ```bash
-openclaw plugins install @dashclaw/openclaw-plugin
+openclaw plugins install npm:@dashclaw/openclaw-plugin
 ```
 
-but the raw install only puts the plugin on disk — it is not enabled and has no configuration until you complete the steps below. Already ran it? `dashclaw install openclaw` detects the installed plugin, keeps it (it never downgrades an equal-or-newer version), and finishes the rest. Full walkthrough: [dashclaw.io/guides/openclaw](https://www.dashclaw.io/guides/openclaw).
+(keep the `npm:`: since OpenClaw 2026.11 a plain package name is looked up in ClawHub only), but the raw install only puts the plugin on disk — it is not enabled and has no configuration until you complete the steps below. Already ran it? `dashclaw install openclaw` detects the installed plugin, keeps it (it never downgrades an equal-or-newer version), and finishes the rest. Full walkthrough: [dashclaw.io/guides/openclaw](https://www.dashclaw.io/guides/openclaw).
 
 ## Configure
 
@@ -86,7 +86,7 @@ Every tool call delivered to the installed OpenClaw `before_tool_call` hook flow
 
 1. Agent decides to call a tool (e.g. `bash`, `write`, a custom HTTP tool).
 2. The plugin **classifies the tool call** — parsing bash commands, inspecting file paths, and detecting deploy/destructive/network intents — to determine the DashClaw action type, risk score, reversibility, and systems touched.
-3. The plugin calls DashClaw `/api/guard` with the full classification (`action_type`, `risk_score`, `declared_goal`, `reversible`, `systems_touched`) and canonical act evidence: the full shell command for `bash`/`exec`, or the file target for `write`/`edit`/`apply_patch`. DashClaw can therefore derive risk from what will run and match protected paths. File content is never copied into evidence. If the verdict is `block`, the tool call is rejected immediately.
+3. The plugin calls DashClaw `/api/guard` with the full classification (`action_type`, `risk_score`, `declared_goal`, `reversible`, `systems_touched`) and canonical act evidence: the full shell command for `bash`/`exec`, or the file target for `write`/`edit`/`apply_patch`. A call that changes several files lists all of them in `write_paths`. DashClaw can therefore derive risk from what will run and match protected paths. File content is never copied into evidence. If the verdict is `block`, the tool call is rejected immediately.
 4. On `allow`, `warn`, or `require_approval`, the plugin opens a governance record via `/api/actions` with the same act evidence. The server re-runs current policy and is authoritative for HITL gating. It may return `action.status === 'pending_approval'` even when the earlier guard said `allow`.
    The plugin uses the agent, run, and tool call IDs to identify retries. Two edits to the same path with different call IDs get separate creation keys. A retry with the same IDs keeps its key across hour boundaries. Without a tool call ID, the plugin blocks overlapping calls to the same tool within a run. Once a call closes, the plugin cannot distinguish a new invocation from a redelivery without an ID.
 5. If the action is `pending_approval`, the plugin pauses on `waitForApproval(action.action_id)`. You approve from the DashClaw dashboard, the CLI (`dashclaw approve <id>`), or the mobile PWA. The wait uses SSE plus concurrent authoritative action polling, so a connected stream cannot hide a missed event.

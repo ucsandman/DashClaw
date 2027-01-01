@@ -25,6 +25,7 @@ export {
   recordBulkApprovals,
   resolveContainment,
   setContainmentAwaiting,
+  settleApprovedDemoHolds,
   stampExecutedDespite,
   stampPromotionApproval,
   sweepExpiredApprovals,

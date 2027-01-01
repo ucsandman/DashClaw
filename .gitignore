@@ -225,6 +225,7 @@ artifacts/mobile-acceptance/
 /plugins/dashclaw/hooks/dashclaw_db_containment.py
 /plugins/dashclaw/hooks/enforcement_liveness_probe.py
 /plugins/dashclaw/hooks/dashclaw_scope_sync.py
+/plugins/dashclaw/hooks/run_hook.cjs
 /plugins/dashclaw/hooks/dashclaw_agent_intel/
 /.claude/hooks/dashclaw_pretool.py
 /.claude/hooks/dashclaw_posttool.py
@@ -232,6 +233,7 @@ artifacts/mobile-acceptance/
 /.claude/hooks/dashclaw_db_containment.py
 /.claude/hooks/enforcement_liveness_probe.py
 /.claude/hooks/dashclaw_scope_sync.py
+/.claude/hooks/run_hook.cjs
 /.claude/hooks/dashclaw_agent_intel/
 /docs/api-inventory.json
 /docs/api-inventory.md

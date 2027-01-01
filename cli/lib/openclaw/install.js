@@ -1,9 +1,9 @@
 // cli/lib/openclaw/install.js
 
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync, copyFileSync, mkdirSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, copyFileSync, mkdirSync, mkdtempSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { replaceManagedBlock, AGENTS_MANAGED_START, AGENTS_MANAGED_END } from '../codex/install.js';
 import { preflight } from '../claude/install.js';
 import { winSafeSpawnArgs } from '../up/run.js';
@@ -88,6 +88,10 @@ export function isCodexAuthoredBlock(source) {
 }
 
 export const PLUGIN_ENTRY_KEY = 'dashclaw-governance';
+
+// Time openclaw allows the plugin's tool hook (its maximum). See the patch in
+// installOpenclaw for why this has to be set at all.
+export const HOOK_TIMEOUT_MS = 600_000;
 
 /**
  * The object handed to `openclaw config patch`. Objects merge recursively and
@@ -247,14 +251,18 @@ export function isVersionAtLeast(actual, wanted) {
  * argument, and the only way to keep an API key out of argv and the process
  * table.
  */
-export function runOpenclaw(argv, { bin = 'openclaw', input = null, spawnImpl = spawn } = {}) {
+export function runOpenclaw(argv, { bin = 'openclaw', input = null, interactive = false, spawnImpl = spawn } = {}) {
   return new Promise((resolve) => {
     const safe = winSafeSpawnArgs(bin, argv);
     let stdout = '';
     let stderr = '';
     let child;
     try {
-      child = spawnImpl(safe.cmd, safe.args, { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], ...safe.opts });
+      // `interactive` hands openclaw the person's terminal so it can ask its own
+      // questions (it prompts only when stdin and stdout are both a TTY). stderr
+      // stays piped, and echoed, so a failure can still be read.
+      const stdio = interactive ? ['inherit', 'inherit', 'pipe'] : ['pipe', 'pipe', 'pipe'];
+      child = spawnImpl(safe.cmd, safe.args, { windowsHide: true, stdio, ...safe.opts });
     } catch (err) {
       resolve({ ok: false, stdout: '', stderr: String(err?.message || err) });
       return;
@@ -274,7 +282,10 @@ export function runOpenclaw(argv, { bin = 'openclaw', input = null, spawnImpl = 
     child.stdout?.setEncoding('utf8');
     child.stderr?.setEncoding('utf8');
     child.stdout?.on('data', (d) => { stdout += d; });
-    child.stderr?.on('data', (d) => { stderr += d; });
+    child.stderr?.on('data', (d) => {
+      stderr += d;
+      if (interactive) process.stderr.write(d);
+    });
     // A spawn that never started still gets its stdin written to; swallow the
     // EPIPE so the real failure (the 'error' event) is what the caller sees.
     child.stdin?.on('error', () => {});
@@ -298,12 +309,16 @@ export async function resolveConfigPath({ run }) {
  * from the cwd is precisely how a Codex protocol landed in an OpenClaw
  * workspace and fail-closed the agent.
  */
-export async function resolveWorkspace({ run }) {
+export async function resolveWorkspace({ run, runtimeDefault = null }) {
   const res = await run(['config', 'get', 'agents.defaults.workspace']);
   const raw = lastLine(res.stdout);
   // 'null'/'undefined' are what `config get` prints for a configured-but-empty
   // workspace. Treating them as a path joins them against the cwd, which is
   // exactly the cwd-resolution this function exists to prevent.
+  // A profile that was never onboarded has no authored workspace, and openclaw
+  // says exactly that. It then runs in its documented default, which the caller
+  // supplies, so that is where AGENTS.md belongs. Any other failure still throws.
+  if (/valid but unset/i.test(res.stderr) && runtimeDefault) return runtimeDefault;
   if (!res.ok || !raw || raw === 'null' || raw === 'undefined' || raw === '""') {
     throw new Error(
       `openclaw config get agents.defaults.workspace failed: ${res.stderr.trim() || raw || 'no output'}. ` +
@@ -365,6 +380,52 @@ export function resolveApiKey({ apiKey = null, envPath = null, configPath = null
   return { apiKey: null, source: null, migrate: false };
 }
 
+const configAllowsPlugin = (config, id = PLUGIN_ENTRY_KEY) => {
+  const plugins = config?.plugins ?? {};
+  const listed = (list) => Array.isArray(list) && list.includes(id);
+  return plugins.entries?.[id]?.enabled === true
+    && plugins.enabled !== false
+    && !listed(plugins.deny)
+    && (!plugins.allow?.length || listed(plugins.allow));
+};
+
+/** openclaw.json as plain JSON. null when it is not, or when it pulls in other files or variables. */
+function readPlainConfig(configPath) {
+  try {
+    const text = readFileSync(configPath, 'utf8');
+    return /\$include|\$\{/.test(text) ? null : JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * What this installer needs to know about an ordinary profile, read from disk.
+ * Every openclaw command takes seconds to start (far more on Windows), so the
+ * three questions asked before the first write are answered here when the answer
+ * is certain: the default binary, no OPENCLAW_* setting that moves the profile,
+ * and a plain JSON config in the default place. null means: ask openclaw.
+ *
+ * `version` is null when the plugin is certainly absent and undefined when only
+ * openclaw can tell (it can also load plugins from other folders).
+ */
+export function readProfile({ bin = 'openclaw', env = process.env, home = env.HOME || env.USERPROFILE || homedir() } = {}) {
+  const moved = ['OPENCLAW_HOME', 'OPENCLAW_STATE_DIR', 'OPENCLAW_CONFIG_PATH', 'OPENCLAW_PROFILE', 'OPENCLAW_NIX_MODE'];
+  if (bin !== 'openclaw' || moved.some((name) => env[name])) return null;
+  const configPath = join(home, '.openclaw', 'openclaw.json');
+  const config = readPlainConfig(configPath);
+  if (!config) return null;
+  const workspace = config.agents?.defaults?.workspace;
+  let version = null;
+  const folder = join(home, '.openclaw', 'extensions', PLUGIN_ENTRY_KEY);
+  if (existsSync(folder)) {
+    version = readPlainConfig(join(folder, 'package.json'))?.version;
+  } else if (config.plugins?.entries?.[PLUGIN_ENTRY_KEY] || config.plugins?.load || config.plugins?.installs) {
+    version = undefined;
+  }
+  return { configPath, workspace: typeof workspace === 'string' && workspace ? workspace : null, version };
+}
+
 /** Version of the already-installed governance plugin, or null if absent. */
 export async function installedPluginVersion({ run, id = PLUGIN_ENTRY_KEY }) {
   const res = await run(['plugins', 'list', '--json']);
@@ -375,6 +436,83 @@ export async function installedPluginVersion({ run, id = PLUGIN_ENTRY_KEY }) {
   } catch {
     return null;
   }
+}
+
+/**
+ * openclaw 2026.9 `plugins doctor` exits 1 when it withholds a non-bundled
+ * plugin's conversation hooks. Those hooks only attribute token cost and close
+ * the agent session; the tool hook that holds actions is unaffected. True when
+ * that is the ONLY thing the doctor reports.
+ */
+export function onlyConversationAccessNotes(output) {
+  const lines = String(output ?? '').split(/\r?\n/).map((l) => l.trim());
+  const start = lines.indexOf('Diagnostics:');
+  if (start === -1) return false;
+  const rest = lines.slice(start + 1);
+  const end = rest.indexOf('');
+  const items = (end === -1 ? rest : rest.slice(0, end)).filter(Boolean);
+  return items.length > 0 && items.every((l) => l.startsWith(`- ${PLUGIN_ENTRY_KEY}:`) && l.includes('allowConversationAccess'));
+}
+
+/**
+ * Download `spec` with npm and return the tarball's path (in a fresh temp dir).
+ */
+export async function packPlugin(spec, { spawnImpl = spawn } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'dashclaw-openclaw-'));
+  const packed = await runOpenclaw(['pack', spec, '--pack-destination', dir], { bin: 'npm', spawnImpl });
+  const file = readdirSync(dir).find((name) => name.endsWith('.tgz'));
+  if (!packed.ok || !file) throw new Error(`npm pack ${spec} failed: ${packed.stderr.trim() || 'no tarball'}`);
+  return join(dir, file);
+}
+
+// openclaw's wording when it wants a person to approve something it cannot ask
+// about, because it has no terminal.
+const NEEDS_CONSENT = /rerun with --force|--accept-capabilities/i;
+
+/**
+ * Run an openclaw command that may ask the person to approve something. Those
+ * approvals (`--force` for a non-ClawHub source, `--accept-capabilities`) are
+ * reviews openclaw wants from a human, so this never passes the flags itself:
+ * on a terminal openclaw asks its own question, otherwise the failure is
+ * returned with `needsConsent` set.
+ */
+export async function runWithConsent({ run, argv, interactive }) {
+  const result = await run(argv);
+  if (result.ok || !NEEDS_CONSENT.test(`${result.stderr}\n${result.stdout}`)) return result;
+  if (!interactive) return { ...result, needsConsent: true };
+  return run(argv, { interactive: true });
+}
+
+/**
+ * Install the plugin from npm. The `npm:` in front matters: since 2026.11 openclaw
+ * looks a plain package name up in ClawHub only and never tries npm.
+ *
+ * Versions before 2026.4 do not know `npm:`, and some 2026.9 builds fail with "no
+ * valid plugin manifest" for npm packages (its own @openclaw ones too). A tarball
+ * installs from disk in both, so fall back to fetching the package with npm. The
+ * plain name is never tried, because it could be somebody else's in ClawHub.
+ */
+export async function installPlugin({ run, spec, interactive = false, pack = packPlugin, logger = console }) {
+  const attempt = (target) => runWithConsent({ run, argv: ['plugins', 'install', target], interactive });
+  const result = await attempt(`npm:${spec}`);
+  if (result.ok || !/unsupported npm spec|no valid plugin manifest/i.test(`${result.stderr}\n${result.stdout}`)) return result;
+  logger.info(`openclaw could not install ${spec} from npm directly. Downloading it and installing the file.`);
+  try {
+    return await attempt(await pack(spec));
+  } catch (err) {
+    return { ...result, stderr: `${result.stderr}\n${err.message}` };
+  }
+}
+
+/** What a person without a terminal here has to run to approve the plugin. */
+export function manualPluginInstall(spec, bin = 'openclaw') {
+  return [
+    `openclaw wants a person to approve ${spec}, and there is no terminal here to ask in. Nothing was installed.`,
+    'Either run `dashclaw install openclaw` in a terminal and answer openclaw\'s questions,',
+    `or review the package (\`npm pack ${spec}\` downloads it without installing it),`,
+    'then run this (the flags are your approval) and run this installer again:',
+    `  ${bin} plugins install npm:${spec} --force --accept-capabilities`,
+  ].join('\n');
 }
 
 /**
@@ -449,6 +587,9 @@ function backupConfigOnce(configPath, knownKey = null) {
 }
 
 export const OPENCLAW_PLUGIN_SPEC = '@dashclaw/openclaw-plugin';
+// The oldest plugin this installer accepts when one is already there. A new
+// install takes npm's newest, as every guide does, so a fix in the plugin reaches
+// new users without a CLI release, and this never names a version npm lacks.
 export const OPENCLAW_PLUGIN_VERSION = '1.6.8';
 
 /**
@@ -466,13 +607,15 @@ export async function installOpenclaw({
   writeConfig = false,
   openclawBinPath = null,
   workspace = null,
-  pluginVersion = OPENCLAW_PLUGIN_VERSION,
+  pluginVersion = null,
   verify = true,
   envPath = null,
   env = process.env,
   logger = console,
   run = null,
+  profile = undefined,
   preflightImpl = preflight,
+  interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY),
 }) {
   if (!baseUrl) throw new Error('baseUrl is required — pass --base-url or set DASHCLAW_BASE_URL');
 
@@ -482,7 +625,8 @@ export async function installOpenclaw({
   // The .env lives beside openclaw.json so it follows --profile. A hardcoded
   // ~/.openclaw/.env writes the key into the DEFAULT profile no matter which
   // profile the rest of the install just configured.
-  let configPath = null;
+  const known = profile === undefined ? (run ? null : readProfile({ bin, env })) : profile;
+  let configPath = known?.configPath ?? null;
   let resolvedEnvPath = envPath;
   const locate = async () => {
     if (!configPath) configPath = await resolveConfigPath({ run: exec });
@@ -508,9 +652,18 @@ export async function installOpenclaw({
   // 2-3. Locate config and workspace. Both read-only, and both resolved BEFORE
   // the first write: the workspace used to be read at the last step, so an
   // unset agents.defaults.workspace exited 1 with governance already live and
-  // no summary ever printed.
-  await locate();
-  const ws = expandHome(workspace || (await resolveWorkspace({ run: exec })));
+  // no summary ever printed. Each openclaw command takes seconds to start, so
+  // what readProfile could not answer is asked at the same time.
+  const [, workspaceRead, present] = await Promise.all([
+    locate(),
+    workspace || known ? null : exec(['config', 'get', 'agents.defaults.workspace']),
+    known && known.version !== undefined ? known.version : installedPluginVersion({ run: exec }),
+  ]);
+  // Mirrors openclaw's own default: OPENCLAW_WORKSPACE_DIR, else `workspace`
+  // inside the state directory that holds openclaw.json.
+  const runtimeDefault = env.OPENCLAW_WORKSPACE_DIR?.trim() || join(dirname(configPath), 'workspace');
+  const ws = expandHome(workspace
+    || (known ? known.workspace ?? runtimeDefault : await resolveWorkspace({ run: async () => workspaceRead, runtimeDefault })));
   const agentsMdPath = join(ws, 'AGENTS.md');
   logger.info(`OpenClaw config: ${configPath}`);
   if (keySource && keySource !== 'argument') logger.info(`Using the API key found in ${keySource}`);
@@ -518,16 +671,19 @@ export async function installOpenclaw({
   // 4. Plugin. Skipped when an equal-or-newer build is already installed:
   // re-running this installer is the documented remedy for a broken agent, and
   // an unconditional pinned install silently DOWNGRADES a user on a newer one.
-  const spec = `${OPENCLAW_PLUGIN_SPEC}@${pluginVersion}`;
-  const present = await installedPluginVersion({ run: exec });
+  const spec = pluginVersion ? `${OPENCLAW_PLUGIN_SPEC}@${pluginVersion}` : OPENCLAW_PLUGIN_SPEC;
+  const atLeast = pluginVersion || OPENCLAW_PLUGIN_VERSION;
   let resolvedPluginVersion = present;
-  if (present && isVersionAtLeast(present, pluginVersion)) {
-    logger.info(`${PLUGIN_ENTRY_KEY} ${present} already installed (>= ${pluginVersion}) — keeping it.`);
+  if (present && isVersionAtLeast(present, atLeast)) {
+    logger.info(`${PLUGIN_ENTRY_KEY} ${present} already installed (>= ${atLeast}) — keeping it.`);
   } else {
-    const installed = await exec(['plugins', 'install', spec]);
+    const installed = await installPlugin({ run: exec, spec, interactive, logger });
+    if (installed.needsConsent) throw new Error(manualPluginInstall(spec, bin));
     if (!installed.ok) {
-      throw new Error(`openclaw plugins install ${spec} failed: ${redactKey(installed.stderr.trim(), key)}`);
+      const said = [installed.stderr, installed.stdout].map((t) => String(t ?? '').trim()).filter(Boolean).join('\n');
+      throw new Error(`openclaw plugins install npm:${spec} failed: ${redactKey(said, key)}`);
     }
+    // Null means npm's newest: which one that was is openclaw's to say.
     resolvedPluginVersion = pluginVersion;
   }
 
@@ -563,7 +719,20 @@ export async function installOpenclaw({
   const configBackup = backupConfigOnce(configPath, key);
   const backupNote = configBackup ? ` (backup: ${configBackup})` : '';
   const patch = buildPluginConfigPatch({ agentId, baseUrl, apiKey: key, writeConfig });
-  const patched = await exec(['config', 'patch', '--stdin'], { input: JSON.stringify(patch) });
+  const applyPatch = () => exec(['config', 'patch', '--stdin'], { input: JSON.stringify(patch) });
+  // openclaw 2026.9 starts a hook-only plugin with the gateway only when its
+  // entry carries an explicit hook policy; without one the plugin reads as
+  // enabled and no tool call is ever checked. A hook timeout is such a policy
+  // and grants nothing. It also replaces openclaw's 15s default, which would
+  // cut off a tool call that is waiting for a human approval.
+  const entry = patch.plugins.entries[PLUGIN_ENTRY_KEY];
+  entry.hooks = { timeoutMs: HOOK_TIMEOUT_MS };
+  let patched = await applyPatch();
+  // An older openclaw rejects the unknown key, and does not need it.
+  if (!patched.ok && /hooks/i.test(`${patched.stderr}\n${patched.stdout}`)) {
+    delete entry.hooks;
+    patched = await applyPatch();
+  }
   if (!patched.ok) {
     throw new Error(
       `openclaw config patch failed: ${redactKey(patched.stderr.trim(), key)}. ` +
@@ -581,8 +750,11 @@ export async function installOpenclaw({
 
   // 7. Now make it live. `plugins enable` also owns plugins.allow (see
   // buildPluginConfigPatch) and does not overwrite the config just patched —
-  // both verified against the real CLI.
-  const enabled = await exec(['plugins', 'enable', PLUGIN_ENTRY_KEY]);
+  // both verified against the real CLI. An ordinary profile that restricts no
+  // plugins is already complete after the patch, which the file itself shows.
+  const complete = () => Boolean(known) && configAllowsPlugin(readPlainConfig(configPath));
+  const enabled = complete() ? { ok: true }
+    : await runWithConsent({ run: exec, argv: ['plugins', 'enable', PLUGIN_ENTRY_KEY], interactive });
   if (!enabled.ok) {
     throw new Error(
       `openclaw plugins enable ${PLUGIN_ENTRY_KEY} failed: ${redactKey(enabled.stderr.trim(), key)}. ` +
@@ -603,19 +775,37 @@ export async function installOpenclaw({
   // back rather than inferred from `plugins enable` exiting 0.
   let verified = null;
   if (verify) {
-    const validated = await exec(['config', 'validate']);
-    const doctor = await exec(['plugins', 'doctor']);
-    const live = await exec(['config', 'get', `plugins.entries.${PLUGIN_ENTRY_KEY}.enabled`]);
+    const getEnabled = ['config', 'get', `plugins.entries.${PLUGIN_ENTRY_KEY}.enabled`];
+    let [validated, doctor, live] = await Promise.all([
+      exec(['config', 'validate']),
+      exec(['plugins', 'doctor']),
+      complete() ? { ok: true, stdout: 'true' } : exec(getEnabled),
+    ]);
+    // Side by side saves seconds, but one command can lock openclaw's own
+    // database for a moment ("undergoing offline maintenance") and fail the
+    // other. So what failed is asked once more, alone.
+    if (!validated.ok) validated = await exec(['config', 'validate']);
+    if (!doctor.ok && !onlyConversationAccessNotes(doctor.stdout)) doctor = await exec(['plugins', 'doctor']);
+    if (!live.ok) live = await exec(getEnabled);
     const isEnabled = live.ok && lastLine(live.stdout) === 'true';
-    verified = { config: validated.ok, plugins: doctor.ok, enabled: isEnabled };
-    if (!validated.ok || !doctor.ok || !isEnabled) {
+    const conversationOnly = !doctor.ok && onlyConversationAccessNotes(doctor.stdout);
+    const pluginsOk = doctor.ok || conversationOnly;
+    verified = { config: validated.ok, plugins: pluginsOk, enabled: isEnabled };
+    if (conversationOnly) {
+      logger.info(
+        'Note: openclaw withholds conversation access from the plugin, so token cost is not recorded and ' +
+          'agent sessions are not closed. Tool calls are still governed. To allow it: ' +
+          `openclaw config set plugins.entries.${PLUGIN_ENTRY_KEY}.hooks.allowConversationAccess true`,
+      );
+    }
+    if (!validated.ok || !pluginsOk || !isEnabled) {
       // Both of these read openclaw.json, which under --write-config holds the
       // credential — a validator that quotes the offending value quotes the key.
       const safe = (t) => redactKey(String(t ?? '').trim(), key);
       logger.warn(
         'WARNING: install completed but verification failed — governance may not be enforcing.\n' +
         `  config validate: ${validated.ok ? 'ok' : safe(validated.stderr)}\n` +
-        `  plugins doctor:  ${doctor.ok ? 'ok' : safe(doctor.stderr)}\n` +
+        `  plugins doctor:  ${pluginsOk ? 'ok' : safe(doctor.stderr) || safe(doctor.stdout)}\n` +
         `  plugin enabled:  ${isEnabled ? 'ok' : safe(lastLine(live.stdout)) || safe(live.stderr) || 'not enabled'}`,
       );
     }

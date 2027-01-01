@@ -14,10 +14,10 @@ import { timingSafeEqual } from 'node:crypto';
  *   placeholder can never arm the bypass.
  * - Comparison is timing-safe.
  * - A drill mint is force-labeled source='drill' (the caller's self-reported
- *   attribution is ignored), so drill traffic is visible-and-excludable in
- *   the funnel, the reach cohort read, and the public aggregates — while the
- *   workspace row stays a real capped trial, because exercising the real
- *   path is the point.
+ *   attribution is ignored). The funnel leaves drill mints out of every
+ *   number that describes strangers and reports them in a block of their
+ *   own (computeFunnelAggregates), while the workspace row stays a real
+ *   capped trial, because exercising the real path is the point.
  * - The per-IP provisioning rate limit still applies to drill mints.
  */
 export const DRILL_MINT_SOURCE = 'drill';

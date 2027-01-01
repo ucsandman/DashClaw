@@ -228,7 +228,8 @@ class ActMaskingTests(unittest.TestCase):
         """Promote replays the recorded command, and its secret is masked there."""
         containment = mock.Mock(**{
             "has_pg_url_literal.return_value": False, "detect_db_target.return_value": "postgres://db"})
-        with mock.patch.object(self.hook, "dashclaw_db_containment", containment):
+        with mock.patch.object(self.hook, "dashclaw_db_containment", containment), \
+                mock.patch.dict("os.environ", {"NEON_API_KEY": "napi_test"}):
             def available(command):
                 return self.hook._db_containment_available("Bash", {"command": command})
             self.assertTrue(available("psql -f a.sql"))

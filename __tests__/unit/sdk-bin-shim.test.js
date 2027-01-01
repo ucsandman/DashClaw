@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
@@ -10,6 +10,40 @@ const SHIM_FILE = resolve(__dirname, '../../sdk/bin/dashclaw-shim.js');
 
 const TEST_NODE = 'C:\\Program Files\\nodejs\\node.exe';
 const TEST_NPM_CLI = 'C:\\Program Files\\nodejs\\node_modules\\npm\\bin\\npm-cli.js';
+
+const FORWARD_PREFIX = ['exec', '--yes', '--', '@dashclaw/cli'];
+
+// A stand-in for npm-cli.js that prints the argv it was given.
+const PROBE = 'process.stdout.write(JSON.stringify(process.argv.slice(2)))';
+
+/**
+ * Lays out what `npx dashclaw` creates: the package under node_modules/dashclaw
+ * and (on POSIX) the launcher symlink node_modules/.bin/dashclaw.
+ */
+function installLayout({ withSymlink }) {
+  const dir = mkdtempSync(join(tmpdir(), 'dashclaw-shim-'));
+  const binDir = join(dir, 'node_modules', 'dashclaw', 'bin');
+  mkdirSync(binDir, { recursive: true });
+  // The shim is an ES module by package.json "type", so the copy needs one too.
+  writeFileSync(join(dir, 'node_modules', 'dashclaw', 'package.json'), '{"type":"module"}');
+  const shim = join(binDir, 'dashclaw-shim.js');
+  copyFileSync(SHIM_FILE, shim);
+  const probe = join(dir, 'npm-cli.js');
+  writeFileSync(probe, PROBE);
+  let entry = shim;
+  if (withSymlink) {
+    mkdirSync(join(dir, 'node_modules', '.bin'), { recursive: true });
+    entry = join(dir, 'node_modules', '.bin', 'dashclaw');
+    symlinkSync('../dashclaw/bin/dashclaw-shim.js', entry);
+  }
+  return { dir, shim, entry, probe };
+}
+
+function runEntry(entry, probe, argv, extraEnv = {}) {
+  const env = { ...process.env, npm_execpath: probe, ...extraEnv };
+  if (!('DASHCLAW_SHIM_DEPTH' in extraEnv)) delete env.DASHCLAW_SHIM_DEPTH;
+  return spawnSync(process.execPath, [entry, ...argv], { encoding: 'utf8', shell: false, env });
+}
 
 describe('sdk bin shim', () => {
   it('forwards argv to @dashclaw/cli via npm exec', () => {
@@ -145,5 +179,66 @@ describe('sdk bin shim', () => {
       });
       expect(env).toEqual({ PATH: '/usr/bin', npm_config_yes: 'true' });
     });
+  });
+});
+
+// The whole launcher, started the way npx starts it from an installed package.
+describe('sdk bin shim: as an installed package', () => {
+  it.skipIf(process.platform === 'win32')('forwards when launched through node_modules/.bin, as npx does', () => {
+    const { dir, entry, probe } = installLayout({ withSymlink: true });
+    try {
+      const result = runEntry(entry, probe, ['up', '--yes', '--no-browser']);
+      expect(result.stderr).toBe('');
+      expect(result.status).toBe(0);
+      // An empty stdout here is the original bug.
+      expect(result.stdout).not.toBe('');
+      expect(JSON.parse(result.stdout)).toEqual([...FORWARD_PREFIX, 'up', '--yes', '--no-browser']);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('forwards when launched on the real file, as the Windows launcher does', () => {
+    const { dir, entry, probe } = installLayout({ withSymlink: false });
+    try {
+      const result = runEntry(entry, probe, ['doctor']);
+      expect(result.stderr).toBe('');
+      expect(result.status).toBe(0);
+      expect(JSON.parse(result.stdout)).toEqual([...FORWARD_PREFIX, 'doctor']);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('refuses to relaunch itself instead of looping', () => {
+    const { dir, entry, probe } = installLayout({ withSymlink: false });
+    try {
+      const result = runEntry(entry, probe, ['up'], { DASHCLAW_SHIM_DEPTH: '1' });
+      expect(result.status).toBe(1);
+      expect(result.stdout).toBe('');
+      expect(result.stderr).toMatch(/npx @dashclaw\/cli up/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('marks the child so a relaunch can be detected', () => {
+    const { dir, entry, probe } = installLayout({ withSymlink: false });
+    try {
+      writeFileSync(probe, 'process.stdout.write(String(process.env.DASHCLAW_SHIM_DEPTH))');
+      expect(runEntry(entry, probe, ['up']).stdout).toBe('1');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('passes the exit code of the CLI back to the caller', () => {
+    const { dir, entry, probe } = installLayout({ withSymlink: false });
+    try {
+      writeFileSync(probe, 'process.exit(7)');
+      expect(runEntry(entry, probe, ['up']).status).toBe(7);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

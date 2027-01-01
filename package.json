@@ -36,6 +36,7 @@
     "hosted:smoke": "node scripts/smoke-hosted.mjs",
     "drill:fresh-windows": "node scripts/drills/fresh-windows.mjs",
     "drill:fresh-linux": "node scripts/drills/fresh-linux.mjs",
+    "farm": "node scripts/farm/run.mjs",
     "drill:hosted": "node scripts/drills/hosted-stranger.mjs",
     "drill:claim": "node scripts/drills/claim-flow.mjs",
     "openapi:generate": "node scripts/generate-openapi.mjs",

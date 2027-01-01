@@ -168,6 +168,10 @@ npx dashclaw up
 
 One command provisions Postgres (Docker or embedded), generates secrets, mints your API key, applies migrations, starts on `:3000`, offers to wire Claude Code hooks, and opens your browser already signed in. No account required on the path to your first caught action.
 
+It ends with one: a simulated `git push --force origin main` waiting for your answer in the Approvals inbox. Allow or deny it. Nothing runs either way. For another one later, click **Create a demo hold** on `/setup` or on an empty `/approvals`.
+
+> **Windows PowerShell says "running scripts is disabled on this system"?** That is PowerShell's default on a new machine and it stops every `npx` command, not only this one. Run `npx.cmd dashclaw up` instead.
+
 <details>
 <summary><strong>Deploy to the cloud, or try the hosted inbox first</strong></summary>
 
@@ -212,9 +216,11 @@ The OpenAPI file and the API inventory are built at release time, so links to th
 ```bash
 npm i -g @dashclaw/cli
 dashclaw install claude                          # wires ~/.claude/settings.json, fresh installs default to enforce
-dashclaw install codex --project /path/to/repo   # wires manifest, hooks, AGENTS.md protocol
-bash scripts/install-hermes-plugin.sh            # macOS / Linux (.ps1 on Windows)
+dashclaw install codex --project /path/to/repo   # wires MCP server, hooks, AGENTS.md protocol
+bash scripts/install-hermes-plugin.sh --endpoint <url> --key <oc_live_...>   # from a clone (.ps1 on Windows)
 ```
+
+The hooks run on Python 3.9 or newer. Without it, `dashclaw install claude` sets up a smaller checker written in Node: it holds the same calls, but records no tool output or token use.
 
 This repo is also a native Claude Code plugin marketplace — no CLI needed:
 
@@ -235,7 +241,7 @@ echo '{"tool_name":"Bash","tool_input":{"command":"echo hello"},"tool_use_id":"t
 dashclaw install openclaw
 ```
 
-Run it bare in a terminal and it walks you through everything you're missing: no DashClaw instance yet? it offers the hosted trial or a local install (`dashclaw up`) inline; no API key? it collects one; then it suggests a per-machine agent id (`<hostname>-openclaw`). With `--base-url`, `--api-key`, and `--agent-id` (or the matching env vars) it runs non-interactively. Full guide: [dashclaw.io/guides/openclaw](https://www.dashclaw.io/guides/openclaw).
+Run it bare in a terminal and it walks you through everything you're missing: no DashClaw instance yet? it offers the hosted trial or a local install (`dashclaw up`) inline; no API key? it collects one; then it suggests a per-machine agent id (`<hostname>-openclaw`). With `--base-url`, `--api-key`, and `--agent-id` (or the matching env vars) it runs non-interactively. OpenClaw 2026.9 asks a person to approve a plugin from npm, so a first install there needs a terminal; without one the command prints what to run and exits `1`. Full guide: [dashclaw.io/guides/openclaw](https://www.dashclaw.io/guides/openclaw).
 
 **MCP server (zero code).** [`@dashclaw/mcp-server`](mcp-server) exposes **governance MCP tools** across core governance, retrospection, identity, team tasks, and plans, plus read-only resources (`dashclaw://policies`, `dashclaw://agent/{agent_id}/history`, `dashclaw://status`).
 

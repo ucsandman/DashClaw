@@ -160,6 +160,19 @@ describe('importWorkspaceBundle validation', () => {
 });
 
 describe('importWorkspaceBundle inserts', () => {
+  it('drops a system principal: an edited bundle cannot pass a row off as the built-in demo', async () => {
+    const { sql, calls } = makeSql(() => [1] as unknown[]);
+    const row = { agent_id: 'dashclaw-demo', action_type: 'demo.first_hold', status: 'pending_approval' };
+    await importWorkspaceBundle(sql, 'org_t', emptyBundle({
+      action_records: [
+        { ...row, action_id: 'act_1', created_by: 'system:demo-hold' },
+        { ...row, action_id: 'act_2', created_by: 'key_1' },
+      ],
+    }));
+    expect(calls[0]!.params).not.toContain('system:demo-hold');
+    expect(calls[1]!.params).toContain('key_1');
+  });
+
   it('global-unique tables use ON CONFLICT DO NOTHING; imported vs skipped follows RETURNING', async () => {
     let first = true;
     const { sql, calls } = makeSql(() => {

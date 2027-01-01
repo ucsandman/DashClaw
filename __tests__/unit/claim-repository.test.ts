@@ -126,7 +126,8 @@ describe('discardAbandonedPersonalOrg', () => {
     const sql = makeSqlMock([emptinessRow()]);
     const result = await discardAbandonedPersonalOrg(sql, 'org_old');
     expect(result).toEqual({ discarded: true });
-    expect(deleteHostedWorkspace).toHaveBeenCalledWith(sql, 'org_old');
+    // The person is already counted once, by the trial they claimed.
+    expect(deleteHostedWorkspace).toHaveBeenCalledWith(sql, 'org_old', { countInFunnel: false });
   });
 
   it.each([

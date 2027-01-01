@@ -8,13 +8,15 @@ import DashClawLogo from '../components/DashClawLogo';
 import GithubIcon from '../components/GithubIcon';
 import LocalPasswordForm from './LocalPasswordForm';
 import { useEffectiveRole } from '../hooks/useEffectiveRole';
-import { postLoginPath } from './callbackUrl';
+import { DEFAULT_POST_LOGIN_PATH, postLoginPath, sameOriginPath } from './callbackUrl';
 
 interface LoginClientProps {
   localAuthEnabled?: boolean;
+  /** Hosted trials: explain why a trial from another browser is not here. */
+  hostedMode?: boolean;
 }
 
-export default function LoginClient({ localAuthEnabled }: LoginClientProps) {
+export default function LoginClient({ localAuthEnabled, hostedMode = false }: LoginClientProps) {
   // BUG-03b: the previous `useSession().status === 'authenticated'` redirect
   // missed local-password admins (NextAuth doesn't see the local-session
   // cookie), so visiting /login while already signed in via the local path
@@ -39,20 +41,7 @@ export default function LoginClient({ localAuthEnabled }: LoginClientProps) {
     const params = new URLSearchParams(window.location.search);
     const ott = params.get('ott');
     if (!ott) return;
-    // Only same-origin paths — never a protocol-relative or absolute URL — so
-    // the link can't be abused as an open redirect. Resolved through the URL
-    // constructor because browsers normalize `\` to `/` (a bare leading-slash
-    // regex passes `/\evil.com`, which navigates cross-origin).
-    const next = params.get('next');
-    let dest = '/approvals';
-    if (next) {
-      try {
-        const resolved = new URL(next, window.location.origin);
-        if (resolved.origin === window.location.origin && next.startsWith('/')) {
-          dest = resolved.pathname + resolved.search + resolved.hash;
-        }
-      } catch { /* best-effort: unparseable next param — keep the default */ }
-    }
+    const dest = sameOriginPath(params.get('next'), window.location.origin) ?? DEFAULT_POST_LOGIN_PATH;
     // Strip the token from the address bar (and history) before exchanging.
     window.history.replaceState(null, '', '/login');
     setOttStatus('exchanging');
@@ -148,6 +137,16 @@ export default function LoginClient({ localAuthEnabled }: LoginClientProps) {
 
           {localPasswordEnabled && <LocalPasswordForm />}
         </div>
+
+        {hostedMode && (
+          <div className="mt-6 rounded-lg border border-border bg-surface-secondary p-4 text-sm leading-relaxed text-secondary">
+            <p className="font-medium text-primary">Started a trial in another browser?</p>
+            <p className="mt-1">
+              Open DashClaw in that browser and press Claim workspace first. Then sign in here with the
+              same Google account. If you sign in before that, you get a new empty workspace.
+            </p>
+          </div>
+        )}
 
         {!isProd && !providers.some(p => p.id === 'oidc') && (
           <div className="mt-6 rounded-lg border border-border bg-surface-secondary p-3 text-center text-xs text-secondary">

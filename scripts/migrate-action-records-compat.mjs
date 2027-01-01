@@ -152,6 +152,9 @@ async function main() {
   await addIndexes();
 
   console.log('OK: action_records compatibility migration applied.');
+
+  // Close the pool so the process exits now, not after the idle timeout.
+  if (sql.end) await sql.end({ timeout: 5 });
 }
 
 main().catch((err) => {

@@ -39,9 +39,29 @@ Configure which categories are governed via the `DASHCLAW_GOVERNED_CATEGORIES` e
 
 > **Narrowing this is visible on the dashboard.** A category you exclude never reaches the server at all — the hook exits before the guard call — so its tool calls are simply absent from `/decisions`, which looks identical to "that agent did nothing". Since v5.20 the hook declares the gap on the calls it *does* still make, and any category dropped below the default raises a red **Governance scope narrowed** signal naming what is unwatched. That is a visibility guarantee, not an enforcement one: the variable lives on the agent's own machine, so a compromised client can still lie about its scope. It catches the case that actually happens — an honest agent misconfigured, or a typo that silently dropped a real category.
 
-> **Claude Code routing note.** Which tool calls reach the hook is decided by the `PreToolUse` / `PostToolUse` **matcher** in `.claude/settings.json`, which ships as `Agent|Task|Workflow|Bash|PowerShell|Edit|Write|MultiEdit|Skill|mcp__.*`. So **sub-agent spawns are governed** (the `Agent` tool — named `Task` before Claude Code 2.1.63) and so are **Workflow fan-outs** (v4.3 — the spawn is guard-evaluated and recorded as `orchestration` before the run starts), alongside Bash, PowerShell and file edits. The `mcp__.*` segment puts **MCP tool calls inside the matcher too**, so connected-MCP actions (Gmail/Stripe/Calendar sends, etc.) are intercepted by the hook path before execution. `Skill` invocations fire the advisory skill auto-scan in PreToolUse (no PostToolUse entry — intentional). `PreToolUse` also fires *inside* sub-agents, so a sub-agent's own Bash/PowerShell/Edit/Write calls are governed too and recorded with sub-agent provenance (see "Sub-agent governance & tracking" below). Still outside the default matcher: `interactive` tools — govern those via the SDK/MCP server or by adding the names to the matcher. (Codex and Hermes installers wire their own routing.)
+> **Claude Code routing note.** Which tool calls reach the hook is decided by the `PreToolUse` / `PostToolUse` **matcher** in `.claude/settings.json`, which ships as `Agent|Task|Workflow|Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit|Skill|mcp__.*`. So **sub-agent spawns are governed** (the `Agent` tool — named `Task` before Claude Code 2.1.63) and so are **Workflow fan-outs** (v4.3 — the spawn is guard-evaluated and recorded as `orchestration` before the run starts), alongside Bash and file edits. The `mcp__.*` segment puts **MCP tool calls inside the matcher too**, so connected-MCP actions (Gmail/Stripe/Calendar sends, etc.) are intercepted by the hook path before execution. `Skill` invocations fire the advisory skill auto-scan in PreToolUse (no PostToolUse entry — intentional). `PreToolUse` also fires *inside* sub-agents, so a sub-agent's own Bash/Edit/Write calls are governed too and recorded with sub-agent provenance (see "Sub-agent governance & tracking" below). Still outside the default matcher: `interactive` tools — govern those via the SDK/MCP server or by adding the names to the matcher. (Codex and Hermes installers wire their own routing.)
 >
 > **An existing installation keeps the matcher it was installed with.** The matcher is in your settings file, not in the hook scripts. Run the installer you used again to get a new one. `PowerShell` was added on 2026-12-31, after v5.43.0.
+
+### Tool names of other agents
+
+A shell command is graded the same way whatever the agent calls its shell tool, and so is a file change. The list is `TOOL_ALIASES` in `dashclaw_agent_intel/tool_recognizer.py`. A name goes on it only when it was seen in the agent's own code or in a hook payload.
+
+| Agent | Shell tools | File tools |
+|---|---|---|
+| Claude Code | `Bash`, `PowerShell` | `Write`, `Edit`, `MultiEdit`, `NotebookEdit` |
+| Codex (0.142 to 0.180) | `Bash` | `apply_patch` |
+| Hermes | `terminal` | `write_file`, `patch` |
+| OpenClaw (2026.12.23) | `exec`, `bash` | `write`, `edit`, `apply_patch` |
+
+- The command can be text or a list of arguments. `["bash", "-lc", "git push"]` is graded as `git push`.
+- A patch can change many files. All of them are sent, so a protected path rule matches any of them, and the most sensitive one is shown first. This includes a patch that Codex applies from its shell tool. Codex 0.180 reports such a patch twice, once as `Bash` and once as `apply_patch`, so a patch that needs approval is asked about twice.
+- `tool.name` keeps the agent's own name. A policy that lists tools has to list `terminal` to match Hermes and `Bash` to match Claude Code.
+- A shell call without a readable command does not run in enforce mode, and neither does a file call from another agent without a readable path.
+- Hermes puts the call id in `extra.tool_call_id` and the result in `extra.result`. Both hooks read them there, so its payload needs no translation.
+- OpenClaw normally uses its own DashClaw plugin instead of these hooks.
+
+Any other name counts as an unknown tool. It still reaches the guard, but without the command, so a force push inside it is not recognised.
 
 ### Sub-agent governance & tracking
 
@@ -153,7 +173,7 @@ Then merge the hooks block from `hooks/settings.json` into your `.claude/setting
 cp hooks/settings.json .claude/settings.json
 ```
 
-> The committed `settings.json` template invokes the hooks through the `run_hook.cjs` node shim, which probes `python3` then `python` automatically — no manual interpreter edit is needed on any platform.
+> The committed `settings.json` template invokes the hooks through the `run_hook.cjs` node shim, which probes `python3` then `python` automatically — no manual interpreter edit is needed on any platform. It needs Python 3.9 or newer. With none on the machine, the shim uses the Node checker described in [Machines without Python](#machines-without-python).
 
 ### Environment variables
 
@@ -332,6 +352,26 @@ Rollout safety, in the order it matters:
 - **Version skew only tightens.** An older hook never advertises `allow_contained:db`, so a newer server downgrades to `require_approval`; an older server never sends the basis, so a newer hook stays on the worktree path.
 
 If DashClaw is unconfigured (`DASHCLAW_BASE_URL` or `DASHCLAW_API_KEY` missing), the hooks exit silently and Claude Code operates normally. If DashClaw is configured but unreachable, behavior is governed by `DASHCLAW_GUARD_UNAVAILABLE_POLICY` (default `block`). See the Failure safety section below for the full policy table. The hooks never crash your session.
+
+## Machines without Python
+
+When `run_hook.cjs` finds no Python 3.9 or newer, it hands the call to `dashclaw_agent_intel/pretool_fallback.cjs`, which uses only what Node includes. It asks the same server the same question and obeys the answer the same way: allow, warn, block, or wait for an approval, in enforce and in observe mode. An unreachable server, a rejected key or an unreadable payload stops the call in enforce mode. The agent shows one message per session that says the smaller checker is running and how to get the full one.
+
+This covers hooks that start through `run_hook.cjs`: the Claude Code plugin, the committed `settings.json` template, and what `dashclaw install claude`, `dashclaw install codex` and `scripts/install-hooks.mjs` write on a machine without Python. The settings files and the masking of secrets follow the same rules as in the Python hook, and the same tests run against both.
+
+What differs from the Python hook:
+
+- **Shell risk is graded by the server.** The Node checker sends the command, the script it runs, the file it writes to and an action type from the same word lists. It has no score of its own except for an unknown program, a write to a system folder, a patch, or a call that `DASHCLAW_PERMISSION_MODE=readonly` does not allow. Scores for deletes, `git reset --hard` and downloads piped to a shell usually come out 5 to 15 points lower (35 for `rmdir`), which matters to a policy that names only a risk threshold. PowerShell commands are sent without a type.
+- **A script written earlier in the session is not remembered.** The script a command runs is still read and sent.
+- **Staged changes (`allow_contained`) are not available.** The checker never offers them, so the server asks for approval instead.
+- **Tool output, token use, the model name and MCP server health are not recorded.** The outcome is recorded as completed or failed, or as not confirmed when the agent did not report it.
+- **Scope sync and the liveness probe do not run at session start.**
+- **A demo server is not announced.**
+- **Redirects are not followed**, and extra certificates come from `NODE_EXTRA_CA_CERTS`, not `SSL_CERT_FILE`.
+
+## Proxies
+
+A server on this machine (`localhost`, `127.0.0.0/8` or `::1`) is always contacted directly, whatever `HTTP_PROXY` or `HTTPS_PROXY` say. For any other host the hooks honour `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY`.
 
 ## Failure safety
 

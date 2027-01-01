@@ -25,6 +25,7 @@ import {
   SETUP_MIGRATION_SCRIPTS,
 } from '../app/lib/setup/runtime-prerequisites.mjs';
 import { parseSetupArgs } from './lib/setup-args.mjs';
+import { parseSetupPort, localDashboardUrl } from '../app/lib/setup/setup-port.mjs';
 
 const cliArgs = parseSetupArgs(process.argv.slice(2));
 
@@ -400,8 +401,10 @@ async function configureDatabase(env) {
   return dockerInstalled;
 }
 
-async function configureDeploymentUrl(env) {
+async function configureDeploymentUrl(env, port) {
   step(2, TOTAL_SETUP_STEPS, 'Deployment mode');
+  // --port is an explicit choice of a local server, so it wins over .env.local.
+  if (port !== null) return localDashboardUrl(port);
   let deployUrl = env.NEXTAUTH_URL;
   if (!deployUrl || deployUrl === 'http://localhost:3000') {
     if (cliArgs.yes) {
@@ -596,8 +599,9 @@ function printDatabaseNextSteps({ setupStatus, env, dockerInstalled, nextStepNum
   return nextStepNumber + 1;
 }
 
-function printReadyNextSteps({ deployUrl, signInMethods, nextStepNumber }) {
-  const isCloud = deployUrl !== 'http://localhost:3000';
+function printReadyNextSteps({ deployUrl, signInMethods, nextStepNumber, port }) {
+  const localUrl = localDashboardUrl(port);
+  const isCloud = deployUrl !== localUrl;
   if (isCloud) {
     log(`  ${nextStepNumber}. Push this repo to GitHub, add the values from .env.local to your host, and deploy.`);
     nextStepNumber += 1;
@@ -606,11 +610,11 @@ function printReadyNextSteps({ deployUrl, signInMethods, nextStepNumber }) {
     log(`  ${nextStepNumber}. Start the app locally.`);
     log('     Command: npm run dev');
     nextStepNumber += 1;
-    log(`  ${nextStepNumber}. Open http://localhost:3000/dashboard and sign in with ${signInMethods[0]}.`);
+    log(`  ${nextStepNumber}. Open ${localUrl}/dashboard and sign in with ${signInMethods[0]}.`);
   }
 }
 
-function printNextSteps({ databaseReady, signInReady, buildOk, setupStatus, env, dockerInstalled, deployUrl, signInMethods }) {
+function printNextSteps({ databaseReady, signInReady, buildOk, setupStatus, env, dockerInstalled, deployUrl, signInMethods, port }) {
   log('\n  Next steps:');
   let nextStepNumber = 1;
 
@@ -632,7 +636,7 @@ function printNextSteps({ databaseReady, signInReady, buildOk, setupStatus, env,
   }
 
   if (databaseReady && signInReady && buildOk) {
-    printReadyNextSteps({ deployUrl, signInMethods, nextStepNumber });
+    printReadyNextSteps({ deployUrl, signInMethods, nextStepNumber, port });
   } else {
     log(`  ${nextStepNumber}. Re-run node scripts/setup.mjs after you fix the items above.`);
   }
@@ -656,9 +660,10 @@ function printSetupReport(context) {
 
 async function main() {
   banner('DashClaw Setup');
+  const port = parseSetupPort(process.argv.slice(2));
   const env = loadLocalEnv();
   const dockerInstalled = await configureDatabase(env);
-  const deployUrl = await configureDeploymentUrl(env);
+  const deployUrl = await configureDeploymentUrl(env, port);
   await configureSecretsAndLogin(env, deployUrl);
   if (!cliArgs.skipInstall) {
     installDependencies();
@@ -688,7 +693,7 @@ async function main() {
     );
   }
   const buildOk = cliArgs.skipBuild ? true : buildDashboard(migrationState.migrationEnv);
-  printSetupReport({ env, deployUrl, dockerInstalled, buildOk, ...migrationState });
+  printSetupReport({ env, deployUrl, port, dockerInstalled, buildOk, ...migrationState });
   if (cliArgs.json) {
     console.log(JSON.stringify({
       ok: true,

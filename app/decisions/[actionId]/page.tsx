@@ -22,6 +22,8 @@ import AssumptionsTab from './_components/AssumptionsTab';
 import SignalsTab from './_components/SignalsTab';
 import EvidenceTab from './_components/EvidenceTab';
 import ReplaySidebar from './_components/ReplaySidebar';
+import { isDemoHold } from '../../lib/first-hold.js';
+import { Badge } from '../../components/ui/Badge';
 import { readAction } from '../../lib/decision-readout';
 import { CONFIDENCE_NOT_STATED, confidenceLabel } from '../../lib/confidence-calibration';
 
@@ -291,6 +293,11 @@ export default function DecisionReplayPage() {
       maturity="stable"
       actions={
         <div className="flex items-center gap-3">
+          {isDemoHold(action) && (
+            <span title="A practice action created from this dashboard. Nothing was run.">
+              <Badge variant="info">Demo, nothing was run</Badge>
+            </span>
+          )}
           {action.containment_status && CONTAINMENT_CHIP[action.containment_status] && (() => {
             const chip = CONTAINMENT_CHIP[action.containment_status];
             if (!chip) return null;

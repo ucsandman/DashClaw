@@ -3,8 +3,8 @@ import { ShieldAlert, Check, Zap, ShieldCheck } from 'lucide-react';
 
 /*
  * The hero artifact: one governed action rendered end to end, the way the
- * product renders it. Static example data, labeled as such; the real call is
- * one scroll below in LiveDemo. Rows stage in with the existing fadeSlideIn
+ * product renders it. Static example data, labeled as such; the real calls
+ * are just below, in GuardPlayground and LiveDemo. Rows stage in with the existing fadeSlideIn
  * keyframe from globals.css so the record "happens" on load; the global
  * prefers-reduced-motion block collapses the choreography to an instant
  * render.
@@ -107,7 +107,12 @@ export default function HeroDecisionRecord() {
         Illustrative approval flow. Held, approved, and recorded.{' '}
         <a href="#live-demo" className="text-text-secondary underline underline-offset-4 decoration-border-hover hover:text-brand transition-colors">
           Run a live policy evaluation
+        </a>{' '}
+        or{' '}
+        <a href="#guard-playground" className="text-text-secondary underline underline-offset-4 decoration-border-hover hover:text-brand transition-colors">
+          type your own command
         </a>
+        .
       </figcaption>
     </figure>
   );

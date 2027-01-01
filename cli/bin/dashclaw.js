@@ -12,9 +12,11 @@ import {
 } from '../lib/render.js';
 import { runDoctor as runDoctorCommand } from '../lib/doctor.js';
 import { resolveConfig, clearConfigFile, configPath, ask, askSecret, readConfigFile, writeConfigFile } from '../lib/config.js';
-import { installCodex, codexConfigPath, codexHooksDir } from '../lib/codex/install.js';
+import { installCodex, isCheckout, codexConfigPath, codexHooksDir } from '../lib/codex/install.js';
 import { isHelpInvocation } from '../lib/argv.js';
+import { restartWithEnvProxy } from '../lib/env-proxy.js';
 import { installClaude } from '../lib/claude/install.js';
+import { mustPrompt } from '../lib/trial.js';
 import { cliVersion } from '../lib/version.js';
 import { installOpenclaw, OPENCLAW_PLUGIN_VERSION } from '../lib/openclaw/install.js';
 import { resolveOpenclawOnboarding } from '../lib/openclaw/wizard.js';
@@ -80,9 +82,12 @@ ${bold('Usage:')}
     --update                             Re-fetch + rebuild from the latest published version
     --yes                                Non-interactive (auto-pick DB, auto-connect Claude Code)
     --db docker|embedded|url             Database mode (default: prompt; docker if detected)
-    --port <n>                           Server port (default: 3000)
+    --port <n>                           Server port (default: 3000; if that is taken, the next free
+                                         port is used and announced. An explicit --port never moves)
     --no-browser                         Do not open the browser when ready
-  dashclaw down                          Stop the local DashClaw server (and Docker DB if we started it)
+    --no-demo                            Skip the first-run demonstration (one simulated, held action
+                                         in the Approvals inbox; nothing is executed)
+  dashclaw down                          Stop the local DashClaw server (and the database we started for it)
   dashclaw import <bundle.json>          Import a workspace carry-out bundle (from /api/workspace/export)
                                          into this instance — idempotent; keys/secrets never ride a bundle
   dashclaw approvals                     Interactive approval inbox
@@ -108,6 +113,9 @@ ${bold('Usage:')}
     --agent-id <id>                      Agent id for governed actions (default: claude-code)
     --observe                            Start in observe mode (fresh installs default to enforce)
   dashclaw install codex                 Provision DashClaw governance into Codex CLI
+    --endpoint <url>                     Your DashClaw instance URL (or DASHCLAW_BASE_URL)
+    --key <key>                          API key (or DASHCLAW_API_KEY)
+    --observe                            Start in observe mode (fresh installs default to enforce)
     --project <path>                     Project to receive AGENTS.md (default: cwd)
     --approval-policy <p>                Codex approval_policy (default: on-request)
     --agent-id <id>                      Ledger identity for governed tool calls (default: codex)
@@ -130,8 +138,9 @@ ${bold('Usage:')}
                                          beside it (the .env follows openclaw --profile)
     --openclaw-bin <path>                openclaw executable, if not on PATH
     --workspace <path>                   Override the workspace resolved from config
-    --plugin-version <v>                 Minimum plugin version (default: ${OPENCLAW_PLUGIN_VERSION}); an
-                                         equal-or-newer installed build is kept, never downgraded
+    --plugin-version <v>                 Minimum plugin version. Without it, a plugin older than
+                                         ${OPENCLAW_PLUGIN_VERSION} is replaced by npm's newest. An equal or
+                                         newer installed build is kept, never downgraded
     --no-verify                          Skip the post-install check (config validate, plugins
                                          doctor, and reading plugins.entries.*.enabled back)
   dashclaw install telegram              Wire Telegram approvals to your instance: BotFather
@@ -458,11 +467,23 @@ async function cmdInstallCodex() {
   const trustHooks = !args.includes('--no-trust-hooks');
   const codexBin = getFlag('--codex-bin') || null;
 
+  const observe = args.includes('--observe');
+
   try {
+    let endpoint = getFlag('--endpoint') || baseUrl;
+    let key = getFlag('--key') || apiKey;
+    // A checkout can install without credentials (hooks read them from the
+    // environment). The published package needs them to fetch the hooks.
+    if (!isCheckout(REPO_ROOT) && process.stdin.isTTY) {
+      if (!endpoint) endpoint = await mustPrompt(ask, 'DashClaw instance URL (e.g. http://localhost:3000): ');
+      if (!key) key = await mustPrompt(askSecret, 'API key (oc_live_...): ');
+    }
     const result = await installCodex({
       repoRoot: REPO_ROOT,
       projectDir,
-      baseUrl,
+      baseUrl: endpoint,
+      apiKey: key,
+      observe,
       approvalPolicy,
       agentId: installAgentId,
       includeNotify,
@@ -472,12 +493,16 @@ async function cmdInstallCodex() {
     });
 
     console.log();
-    console.log(`  ${green('Done.')} DashClaw governance is wired into Codex.`);
+    const trust = result.trust || { ok: false, reason: 'skipped' };
+    if (trust.ok || trust.reason === 'skipped') {
+      console.log(`  ${green('Done.')} DashClaw governance is wired into Codex${result.hookMode ? ` (mode: ${result.hookMode})` : ''}.`);
+    } else {
+      console.log(`  ${red('Not finished.')} Files are in place, but Codex will not run the hooks yet.`);
+    }
     console.log(`  ${dim('Hooks:')}  ${result.hooks.hooksDst}`);
     console.log(`  ${dim('Config:')} ${result.config.path}${result.config.backup ? dim(' (backup: ' + result.config.backup + ')') : ''}`);
     console.log(`  ${dim('AGENTS:')} ${result.agentsMd.path}${result.agentsMd.backup ? dim(' (backup: ' + result.agentsMd.backup + ')') : ''}`);
     console.log();
-    const trust = result.trust || { ok: false, reason: 'skipped' };
     if (trust.ok && trust.reason === 'trusted') {
       console.log(`  ${green('Hooks trusted.')} ${trust.trusted} hook(s) via codex ${trust.version}${trust.verified ? ' (verified)' : ''}.`);
       console.log(`  Next: open a new Codex session in ${projectDir} and run a governed tool call.`);
@@ -489,8 +514,9 @@ async function cmdInstallCodex() {
       console.log(`  ${yellow('WARNING: hooks are installed but NOT trusted.')}`);
       console.log(`  codex >= 0.142 silently skips untrusted hooks — nothing will enforce yet.`);
       console.log(`  Reason: ${trust.detail || trust.reason}`);
-      console.log(`  Fix: re-run with --codex-bin <path-to-codex(.exe) 0.142+> so the`);
-      console.log(`  installer can trust the hooks through codex itself.`);
+      console.log(`  Fix: install codex (npm install -g @openai/codex) or pass`);
+      console.log(`  --codex-bin <path-to-codex(.exe) 0.142+>, then run this command again.`);
+      process.exitCode = 1;
     }
   } catch (err) {
     console.error(`Error: ${err.message}`);
@@ -1187,4 +1213,8 @@ async function main() {
   process.exitCode = 1;
 }
 
-main();
+// Behind a proxy, Node's fetch ignores HTTPS_PROXY unless the process was
+// started with that support switched on. restartWithEnvProxy() starts the CLI
+// once more with it on and returns true; that process runs the command and
+// this one only passes on its exit code.
+if (!restartWithEnvProxy()) main();

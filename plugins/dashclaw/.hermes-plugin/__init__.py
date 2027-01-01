@@ -16,8 +16,22 @@ import urllib.request
 from pathlib import Path
 
 PLUGIN_ROOT = Path(__file__).resolve().parent
-SKILLS_ROOT = PLUGIN_ROOT.parent / "skills"
-REPO_ROOT = PLUGIN_ROOT.parent.parent.parent  # plugins/dashclaw/.hermes-plugin -> repo root
+
+
+def _repo_root() -> Path:
+    """The checkout this plugin came from.
+
+    A symlinked plugin resolves back into it. `--copy` leaves the path in a
+    file, because a copy cannot tell where it was made.
+    """
+    try:
+        return Path((PLUGIN_ROOT / "repo-root.txt").read_text(encoding="utf-8").strip())
+    except OSError:
+        return PLUGIN_ROOT.parent.parent.parent  # plugins/dashclaw/.hermes-plugin
+
+
+REPO_ROOT = _repo_root()
+SKILLS_ROOT = REPO_ROOT / "plugins" / "dashclaw" / "skills"
 HOOKS_ROOT = REPO_ROOT / ".hermes" / "hooks"
 
 REQUIRED_HOOKS = (
@@ -240,7 +254,7 @@ def register(ctx):
         ):
             skill_path = SKILLS_ROOT / rel
             if skill_path.exists():
-                ctx.register_skill(name=name, path=str(skill_path))
+                ctx.register_skill(name=name, path=skill_path)
 
     # Slash commands (CLI + gateway sessions).
     if hasattr(ctx, "register_command"):
@@ -256,22 +270,31 @@ def register(ctx):
         ctx.register_cli_command(
             name="dashclaw",
             help="DashClaw governance and instrumentation",
-            setup_fn=None,
-            handler_fn=lambda args: _dispatch_cli(args),
+            setup_fn=_setup_cli,
+            handler_fn=_dispatch_cli,
         )
 
 
+_CLI_HANDLERS = {
+    "setup":    _cli_setup,
+    "status":   _cli_status,
+    "doctor":   _cli_doctor,
+    "skills":   _cli_skills,
+    "policies": _cli_policies,
+}
+
+
+def _setup_cli(parser):
+    """Hermes hands over the argparse parser of `hermes dashclaw`."""
+    parser.add_argument("dashclaw_command", nargs="?", choices=list(_CLI_HANDLERS), metavar="|".join(_CLI_HANDLERS))
+
+
 def _dispatch_cli(args):
-    sub = (args[0] if args else "").strip()
-    rest = args[1:] if len(args) > 1 else []
-    handlers = {
-        "setup":    _cli_setup,
-        "status":   _cli_status,
-        "doctor":   _cli_doctor,
-        "skills":   _cli_skills,
-        "policies": _cli_policies,
-    }
-    if sub in handlers:
-        return handlers[sub](rest)
-    print("Usage: hermes dashclaw <setup|status|doctor|skills|policies>")
-    return 2
+    """Hermes calls this with the parsed arguments and ignores what it returns."""
+    sub = getattr(args, "dashclaw_command", None)
+    if not sub:
+        print("Usage: hermes dashclaw <" + "|".join(_CLI_HANDLERS) + ">")
+        raise SystemExit(2)
+    code = _CLI_HANDLERS[sub]([])
+    if code:
+        raise SystemExit(code)
