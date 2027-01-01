@@ -25,8 +25,12 @@ describe('audit operator UI contracts', () => {
     const list = read('app/decisions/page.tsx');
     const detail = read('app/decisions/[actionId]/page.tsx');
     expect(confidenceLabel(0)).toBe('0%');
-    expect(list).toContain('confidenceLabel(action.confidence)');
-    expect(detail).toContain('confidenceLabel(action.confidence)');
+    expect(confidenceLabel(50, true)).toBe('50%');
+    expect(confidenceLabel(50, false)).toBe('Not stated');
+    expect(confidenceLabel(50)).toBe('Not stated');
+    expect(confidenceLabel(100, null)).toBe('100%');
+    expect(list).toContain('confidenceLabel(action.confidence, action.confidence_stated)');
+    expect(detail).toContain('confidenceLabel(action.confidence, action.confidence_stated)');
     expect(list).toContain('Verified identity');
     expect(detail).toContain('Payload signed');
   });

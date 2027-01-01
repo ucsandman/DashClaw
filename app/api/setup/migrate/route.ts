@@ -12,7 +12,7 @@ import {
   ACTION_RECORDS_RUNTIME_INDEX_DEFINITIONS,
   ACTION_RECORDS_RUNTIME_CONSTRAINT_DEFINITIONS,
 } from '../../../lib/setup/action-records-runtime-schema.mjs';
-import { runSchemaMigrations } from '../../../lib/setup/migration-runner.mjs';
+import { limitLockWait, runSchemaMigrations } from '../../../lib/setup/migration-runner.mjs';
 
 export {
   ACTION_RECORDS_RUNTIME_COLUMN_DEFINITIONS,
@@ -102,6 +102,7 @@ export async function POST(request: Request) {
 
     const migrationResult = await runSchemaMigrations(sql, migrations, { recordMigrations });
     await sql.begin(async (transaction) => {
+      await limitLockWait(transaction);
       await reconcileActionRecordsRuntimeSchema(transaction);
     });
 
@@ -289,6 +290,7 @@ CREATE TABLE IF NOT EXISTS "action_records" (
   "reversible" integer DEFAULT 1,
   "risk_score" integer DEFAULT 0,
   "confidence" integer DEFAULT 50,
+  "confidence_stated" boolean,
   "recommendation_id" text,
   "recommendation_applied" integer DEFAULT 0,
   "recommendation_override_reason" text,

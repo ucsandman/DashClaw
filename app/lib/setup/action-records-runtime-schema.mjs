@@ -46,7 +46,9 @@ export const ACTION_RECORDS_RUNTIME_COLUMN_DEFINITIONS = [
   // Fleet attribution (drizzle/0049, v4.3): harness session uuid (fan-out
   // grouping key) + subagent instance uuid (leaf lineage evidence).
   { name: 'harness_session_id', sql: 'text' },
-  { name: 'subagent_uuid', sql: 'text' }
+  { name: 'subagent_uuid', sql: 'text' },
+  // Whether the agent stated its confidence (drizzle/0085). NULL = older row.
+  { name: 'confidence_stated', sql: 'boolean' }
 ];
 
 export const ACTION_RECORDS_RUNTIME_COLUMNS = ACTION_RECORDS_RUNTIME_COLUMN_DEFINITIONS.map((column) => column.name);

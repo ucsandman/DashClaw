@@ -447,7 +447,7 @@ export function baselineKindForEvent(event: string, payload: unknown): BaselineK
     case 'guard.decision.created':
       return p.decision === 'block' || p.decision === 'require_approval' ? 'brand' : 'info';
     case 'signal.detected':
-      return 'warning';
+      return p.severity === 'info' ? 'info' : 'warning';
     case 'decision.created':
       return 'info';
     default:

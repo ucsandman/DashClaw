@@ -58,7 +58,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
         action_type: { type: 'string', description: 'Category of action (e.g., deploy, send_email, database_write, api_call)' },
         declared_goal: { type: 'string', description: 'What you intend to do, in plain language' },
         risk_score: { type: 'integer', description: 'Estimated risk 0-100. Use 70+ for production systems.' },
-        confidence: { type: 'integer', description: 'Your honest 0-100 confidence, stated BEFORE acting, that this action completes without a human stepping in. Stored on the action record and scored against the real outcome on /decisions (Predicted vs actual). Leave it out rather than guess; exactly 50 is treated as unstated.' },
+        confidence: { type: 'integer', description: 'Your honest 0-100 confidence, stated BEFORE acting, that this action completes without a human stepping in. Stored on the action record and compared on /decisions (Predicted vs actual) with whether the action completed without a person. Leave it out rather than guess; any value you state counts, 50 included.' },
         agent_id: { type: 'string', description: 'Fallback identity when no server-level agent id is configured (the configured id wins). With a configured id you may name a sub-agent under it as "<configured id>/<name>" (e.g. claude-desktop/nightly-seo) so this routine gets its own row on /decisions; anything else falls back to the configured id.' },
         systems_touched: { type: 'array', items: { type: 'string' }, description: 'Systems affected (e.g., production, database, email)' },
         reversible: { type: 'boolean', description: 'Whether the action can be undone' },
@@ -88,7 +88,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
         risk_score: { type: 'integer', description: 'Risk level 0-100 (default 30)' },
         agent_id: { type: 'string', description: 'Fallback identity when no server-level agent id is configured (the configured id wins). With a configured id you may name a sub-agent under it as "<configured id>/<name>" (e.g. claude-desktop/nightly-seo) so this routine gets its own row on /decisions; anything else falls back to the configured id.' },
         reasoning: { type: 'string', description: 'Why this action was chosen' },
-        confidence: { type: 'integer', description: 'Your honest 0-100 confidence, stated BEFORE acting, that this action completes without a human stepping in. Scored against the real outcome on /decisions (Predicted vs actual). State it on dashclaw_guard where possible; here it belongs on the up-front record (status running/pending_approval), never backfilled onto a close. Leave it out rather than guess; exactly 50 is treated as unstated. A value stated on the preceding dashclaw_guard call for the same agent/action_type/declared_goal is carried over automatically — no need to restate it here.' },
+        confidence: { type: 'integer', description: 'Your honest 0-100 confidence, stated BEFORE acting, that this action completes without a human stepping in. Compared on /decisions (Predicted vs actual) with whether the action completed without a person. State it on dashclaw_guard where possible; here it belongs on the up-front record (status running/pending_approval), never backfilled onto a close. Leave it out rather than guess; any value you state counts, 50 included. A value stated on the preceding dashclaw_guard call for the same agent/action_type/declared_goal is carried over automatically — no need to restate it here.' },
         systems_touched: { type: 'array', items: { type: 'string' }, description: 'Systems affected' },
         reversible: { type: 'boolean', description: 'Whether the action can be undone' },
         output_summary: { type: 'string', description: 'Brief summary of what was produced' },
@@ -646,7 +646,7 @@ export function createToolHandlers(client: DashClawClient): Record<string, ToolH
         // Stated confidence: the prediction belongs at guard time, before the
         // act. Forwarded only when the model actually stated an integer — a
         // fabricated or coerced value would be a prediction no agent made,
-        // and the server's column default (50) already reads as "unstated".
+        // and the server records a missing one as not stated.
         ...(Number.isInteger(input.confidence) ? { confidence: input.confidence } : {}),
         // Context enrichment toward hook parity: the guard input schema accepts
         // target / write_paths / content / tool, so protected-path, secret-scan,

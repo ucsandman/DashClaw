@@ -65,6 +65,8 @@ export const REQUIRED_SETUP_COLUMNS = [
   { table: 'action_records', name: 'execution_guard_decision_id' },
   { table: 'action_records', name: 'identity_verified' },
   { table: 'action_records', name: 'payload_signature_status' },
+  // createActionRecord writes it, so every create needs it.
+  { table: 'action_records', name: 'confidence_stated' },
 ];
 
 export function buildSetupMigrationCommands(scripts = SETUP_MIGRATION_SCRIPTS) {

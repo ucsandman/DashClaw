@@ -39,6 +39,7 @@ export async function GET(request: Request) {
       counts: {
         red: filteredSignals.filter((s: { severity: string }) => s.severity === 'red').length,
         amber: filteredSignals.filter((s: { severity: string }) => s.severity === 'amber').length,
+        info: filteredSignals.filter((s: { severity: string }) => s.severity === 'info').length,
         total: filteredSignals.length
       },
       lastUpdated: new Date().toISOString()
@@ -46,7 +47,7 @@ export async function GET(request: Request) {
   } catch (error) {
     console.error('Risk Signals API error:', error);
     return NextResponse.json(
-      { error: 'An error occurred while computing risk signals', signals: [], muted: [], counts: { red: 0, amber: 0, total: 0 } },
+      { error: 'An error occurred while computing risk signals', signals: [], muted: [], counts: { red: 0, amber: 0, info: 0, total: 0 } },
       { status: 500 }
     );
   }

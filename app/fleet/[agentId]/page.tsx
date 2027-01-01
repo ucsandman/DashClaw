@@ -384,8 +384,8 @@ export default function AgentPage() {
                   <ul className="mt-3 space-y-1.5">
                     {signals.slice(0, 3).map((s, i) => (
                       <li key={i} className="flex items-start gap-2 text-xs text-secondary">
-                        <span className={`mt-1 h-1.5 w-1.5 shrink-0 rounded-full ${s.severity === 'red' ? 'bg-status-error' : 'bg-status-warning'}`} aria-hidden="true" />
-                        <span className="min-w-0 break-words"><span className="sr-only">{s.severity === 'red' ? 'Urgent: ' : 'Warning: '}</span>{s.label}</span>
+                        <span className={`mt-1 h-1.5 w-1.5 shrink-0 rounded-full ${s.severity === 'red' ? 'bg-status-error' : s.severity === 'info' ? 'bg-status-info' : 'bg-status-warning'}`} aria-hidden="true" />
+                        <span className="min-w-0 break-words"><span className="sr-only">{s.severity === 'red' ? 'Urgent: ' : s.severity === 'info' ? 'Activity: ' : 'Warning: '}</span>{s.label}</span>
                       </li>
                     ))}
                     {signals.length > 3 && <li><Link href={`/decisions?agent_id=${id}`} className={LINK}>See {signals.length - 3} more in Decisions <ArrowRight size={12} /></Link></li>}

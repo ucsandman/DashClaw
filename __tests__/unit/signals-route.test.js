@@ -64,7 +64,7 @@ describe('GET /api/signals', () => {
 
     expect(res.status).toBe(200);
     expect(data.signals).toHaveLength(0);
-    expect(data.counts).toEqual({ red: 0, amber: 0, total: 0 });
+    expect(data.counts).toEqual({ red: 0, amber: 0, info: 0, total: 0 });
   });
 
   it('passes agent_id filter to computeSignals', async () => {
@@ -115,7 +115,7 @@ describe('GET /api/signals', () => {
     expect(res.status).toBe(500);
     expect(data.error).toBeDefined();
     expect(data.signals).toEqual([]);
-    expect(data.counts).toEqual({ red: 0, amber: 0, total: 0 });
+    expect(data.counts).toEqual({ red: 0, amber: 0, info: 0, total: 0 });
   });
 });
 

@@ -2,6 +2,7 @@ import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import {
   buildStalePresenceSignals,
   buildAutonomySpikeSignals,
+  buildExecutedDespiteSignals,
   buildHighImpactSignals,
   buildRepeatedFailureSignals,
   buildAssumptionDriftSignals,
@@ -39,14 +40,37 @@ describe('severity thresholds', () => {
     expect(amber.severity).toBe('amber');
   });
 
-  it('autonomy_spike: red strictly above 2x the org threshold', () => {
-    const rows = [
-      { agent_id: 'a1', action_count: '201' },
-      { agent_id: 'a2', action_count: '200' },
-    ];
-    const [red, amber] = buildAutonomySpikeSignals(rows, 100);
-    expect(red.severity).toBe('red');
-    expect(amber.severity).toBe('amber');
+  it('autonomy_spike: info at any volume, red only with an action that ran without clearance', () => {
+    const [busy, blocked, unapproved] = buildAutonomySpikeSignals([
+      { agent_id: 'a1', action_count: '9000', allowed: '9000' },
+      { agent_id: 'a2', action_count: '101', allowed: '100', ran_blocked: '1' },
+      { agent_id: 'a3', action_count: '101', allowed: '100', ran_unapproved: '1' },
+    ], 100);
+    expect([busy.severity, blocked.severity, unapproved.severity]).toEqual(['info', 'red', 'red']);
+    expect(busy.detail).not.toMatch(/unclear|ungoverned/);
+    expect(blocked.label).toContain('1 action ran without clearance');
+  });
+
+  it('autonomy_spike: whatever the query did not classify is unknown, never allowed', () => {
+    const [s] = buildAutonomySpikeSignals([{ agent_id: 'a1', action_count: '120', allowed: '50', approved: '10', held: '5' }], 100);
+    expect(s.evidence).toEqual({
+      evaluations: 120, records: 120, allowed: 50, approved: 10, held: 5, gaps: 0, unknown: 55, threshold: 100, window_minutes: 60,
+    });
+    expect(s.detail).toContain('55 unclear');
+  });
+
+  it('executed_despite_block: says whether the hook saw it or the record shows it', () => {
+    const [seen, blocked, late, none] = buildExecutedDespiteSignals([
+      { action_id: '1', agent_id: 'a', executed_despite: 'block' },
+      { action_id: '2', agent_id: 'a', decision: 'block' },
+      { action_id: '3', agent_id: 'a', decision: 'require_approval', has_approver: true },
+      { action_id: '4', agent_id: 'a', decision: 'require_approval', has_approver: false },
+    ]);
+    expect([seen, blocked, late, none].every((s) => s.severity === 'red')).toBe(true);
+    expect(seen.detail).toContain('tool call executed anyway');
+    expect(blocked.detail).toContain('blocked by policy, but its record shows that it ran');
+    expect(late.detail).toContain('before the approval was given');
+    expect(none.detail).toContain('ran without one');
   });
 
   it('high_impact_low_oversight: red at risk_score >= 90', () => {

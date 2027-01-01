@@ -20,7 +20,8 @@ type SqlClient = {
 // (UI + notification pipeline) read by name and the union is open-ended.
 interface Signal {
   type: string;
-  severity: 'red' | 'amber';
+  // red = Critical, amber = Elevated, info = Activity: worth seeing, nothing wrong.
+  severity: 'red' | 'amber' | 'info';
   label: string;
   detail: string;
   help: string;
@@ -36,6 +37,26 @@ interface Signal {
   // mcp_degraded only: the degraded server's name. It, not agent_id, is what
   // identifies the signal — see signalDismissKey in ./signal-hash.
   mcp_server?: string | null;
+  // autonomy_spike only: what the count is made of.
+  evidence?: ActivityEvidence;
+}
+
+/** One agent's last hour, each evaluation counted once under one heading. */
+export interface ActivityEvidence {
+  /** Distinct policy evaluations. Records that share one evaluation are one. */
+  evaluations: number;
+  records: number;
+  allowed: number;
+  /** Held, then approved by a person before it ran. */
+  approved: number;
+  /** Blocked, waiting, denied or cancelled, with no sign that it ran. */
+  held: number;
+  /** Ran although it was blocked, or without a valid approval. */
+  gaps: number;
+  /** The record does not say: no policy decision, or an unclear approval or outcome. */
+  unknown: number;
+  threshold: number;
+  window_minutes: number;
 }
 
 // DB rows from the various signal queries are dynamic; fields are read by name.
@@ -63,20 +84,69 @@ export function buildStalePresenceSignals(stalePresence: Row[]): Signal[] {
   return signals;
 }
 
+const ACTIVITY_WINDOW_MINUTES = 60;
+
+/**
+ * Lower bound for timestamp_start as text, an hour wider than the window for
+ * clock skew. Every write stores ISO UTC (validate.js), so text order is time
+ * order and idx_action_records_org_ts can serve the range. The ::timestamptz
+ * test next to it decides; on its own it casts the whole ledger of the org.
+ */
+const startedFloor = (hours: number) => new Date(Date.now() - (hours + 1) * 3_600_000).toISOString();
+
+const plural = (n: number, one: string, many: string) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
+
+/**
+ * An agent above the hourly activity threshold. Volume alone is never a
+ * governance problem, so it is `info` at any count. Only recorded evidence that
+ * something ran without clearance makes it red, the severity each of those
+ * actions also gets on its own from buildExecutedDespiteSignals.
+ */
 export function buildAutonomySpikeSignals(autonomySpikes: Row[], spikeThreshold: number): Signal[] {
-  const signals: Signal[] = [];
-  for (const spike of autonomySpikes) {
-    signals.push({
+  const int = (value: unknown) => parseInt(String(value ?? 0), 10) || 0;
+  return autonomySpikes.map((spike) => {
+    const name = spike.agent_name || spike.agent_id;
+    const ranBlocked = int(spike.ran_blocked);
+    const ranUnapproved = int(spike.ran_unapproved);
+    const evaluations = int(spike.action_count);
+    const known = { allowed: int(spike.allowed), approved: int(spike.approved), held: int(spike.held), gaps: ranBlocked + ranUnapproved };
+    const evidence: ActivityEvidence = {
+      evaluations,
+      records: int(spike.record_count) || evaluations,
+      ...known,
+      // The remainder, so nothing unclassified can pass for allowed.
+      unknown: Math.max(0, evaluations - known.allowed - known.approved - known.held - known.gaps),
+      threshold: spikeThreshold,
+      window_minutes: ACTIVITY_WINDOW_MINUTES,
+    };
+    const { gaps, unknown } = evidence;
+    const actions = plural(evaluations, 'action', 'actions');
+    const parts = [
+      ranBlocked > 0 && `${ranBlocked.toLocaleString('en-US')} ran although policy blocked ${ranBlocked === 1 ? 'it' : 'them'}`,
+      ranUnapproved > 0 && `${ranUnapproved.toLocaleString('en-US')} ran without a valid approval`,
+      known.allowed > 0 && `${known.allowed.toLocaleString('en-US')} allowed by policy`,
+      known.approved > 0 && `${known.approved.toLocaleString('en-US')} approved by a person`,
+      known.held > 0 && `${known.held.toLocaleString('en-US')} stopped or waiting`,
+      unknown > 0 && `${unknown.toLocaleString('en-US')} unclear (no policy decision, approval time or result on record)`,
+    ].filter(Boolean);
+    return {
       type: 'autonomy_spike',
-      severity: parseInt(spike.action_count, 10) > spikeThreshold * 2 ? 'red' : 'amber',
-      label: `Governance alert: ${spike.agent_name || spike.agent_id} (${spike.action_count} ungoverned decisions/hr)`,
-      detail: `This agent made ${spike.action_count} decisions in the last hour without proportional oversight, exceeding the governance threshold of ${spikeThreshold}.`,
-      help: 'High decision frequency without oversight may indicate ungoverned autonomy. Review recent decisions and enforce policy throttling.',
+      severity: gaps > 0 ? 'red' : 'info',
+      label: gaps > 0
+        ? `${plural(gaps, 'action', 'actions')} ran without clearance: ${name} (${actions} in the last hour)`
+        : `High activity: ${name} (${actions} in the last hour)`,
+      detail: `Above the activity threshold of ${spikeThreshold} an hour. Of ${actions}: ${parts.join('; ')}.`,
+      help: gaps > 0
+        ? 'Open the decisions that ran without clearance, check what changed, and check that the hooks of this agent enforce.'
+        : unknown > 0
+          ? 'Open the decisions of this agent and check the unclear ones. Nothing was slowed down or stopped.'
+          : 'No action needed for volume alone. Nothing was slowed down or stopped.',
       agent_id: spike.agent_id,
-      detected_at: spike.last_seen || null,
-    });
-  }
-  return signals;
+      // For a gap, its own time: the dismissal and the alert are keyed on it.
+      detected_at: (gaps > 0 ? spike.last_gap : spike.last_seen) || null,
+      evidence,
+    };
+  });
 }
 
 export function buildHighImpactSignals(highImpact: Row[]): Signal[] {
@@ -85,7 +155,7 @@ export function buildHighImpactSignals(highImpact: Row[]): Signal[] {
     signals.push({
       type: 'high_impact_low_oversight',
       severity: parseInt(action.risk_score, 10) >= 90 ? 'red' : 'amber',
-      label: `Ungoverned high-risk decision: ${action.declared_goal?.substring(0, 50) || 'Unknown'}`,
+      label: `High-risk action with no recorded approval: ${action.declared_goal?.substring(0, 50) || 'Unknown'}`,
       detail: `${action.agent_name || action.agent_id} has an irreversible decision (risk: ${action.risk_score}) recorded as running without recorded scope or timely human approval. Execution is not proven by the running status alone.`,
       help: 'Check the authorization scope, human approval, execution claim and outcome. Enforce policy compliance before execution.',
       agent_id: action.agent_id,
@@ -393,20 +463,35 @@ export function buildUngovernedScopeSignals(recentDecisions: Row[] | null): Sign
 }
 
 /**
- * Executed-despite witnesses (F0, governance gap audit 2026-08-05): action
- * rows where PostToolUse recorded that a block / require_approval verdict did
- * not stop execution. Each row is a concrete enforcement failure — the exact
- * evidence class whose absence let an unenforced ledger read as healthy.
+ * Actions that ran against their verdict, each one a concrete enforcement
+ * failure at any volume. Two kinds of evidence:
+ *  - `executed_despite`: PostToolUse saw the tool call run (F0, governance gap
+ *    audit 2026-08-05).
+ *  - the record itself: the server's own decision was a block or a hold, and the
+ *    record has an execution claim or a reported result, with no approval or
+ *    with one that came after the action ran.
  */
 export function buildExecutedDespiteSignals(executedDespiteRows: Row[] | null): Signal[] {
   const signals: Signal[] = [];
   for (const row of executedDespiteRows || []) {
+    const witnessed = row.executed_despite as string | null | undefined;
+    const gated = (witnessed || row.decision) === 'require_approval';
+    const goal = `"${String(row.declared_goal || 'unknown action').slice(0, 200)}"`;
+    const recorded = !gated
+      ? 'was blocked by policy, but its record shows that it ran'
+      : row.has_approver
+        ? 'needed an approval, and its record shows that it ran before the approval was given'
+        : 'needed an approval, and its record shows that it ran without one';
     signals.push({
       type: 'executed_despite_block',
       severity: 'red',
-      label: `Executed despite ${row.executed_despite === 'require_approval' ? 'approval gate' : 'block'}: ${row.agent_id}`,
-      detail: `"${String(row.declared_goal || 'unknown action').slice(0, 200)}" was ${row.executed_despite === 'require_approval' ? 'gated on approval' : 'blocked'} but the tool call executed anyway — enforcement did not stop it (observe mode, or a bypass).`,
-      help: 'Set DASHCLAW_HOOK_MODE=enforce and restart the agent session. Review the action in /decisions to assess what ran.',
+      label: `Executed despite ${gated ? 'approval gate' : 'block'}: ${row.agent_id}`,
+      detail: witnessed
+        ? `${goal} was ${gated ? 'gated on approval' : 'blocked'} but the tool call executed anyway — enforcement did not stop it (observe mode, or a bypass).`
+        : `${goal} ${recorded}.`,
+      help: witnessed
+        ? 'Set DASHCLAW_HOOK_MODE=enforce and restart the agent session. Review the action in /decisions to assess what ran.'
+        : 'Open the decision, check what changed, and check why the agent did not wait for the verdict.',
       agent_id: row.agent_id,
       action_id: row.action_id,
       detected_at: row.timestamp_start || null,
@@ -489,10 +574,10 @@ export async function computeSignals(
   // unaffected.
   mutedOut?: Signal[],
 ): Promise<Signal[]> {
-  // Autonomy-spike threshold (decisions/hr) is configurable per org. A fixed
-  // low bar is noise on a busy fleet — claude-code alone runs ~280/hr of normal
-  // tool-call actions. Default 100; override via the
-  // DASHCLAW_AUTONOMY_SPIKE_THRESHOLD org setting. Red fires at 2x the threshold.
+  // Activity threshold: distinct policy evaluations by one agent in a rolling
+  // hour, and the signal fires strictly above it. Default 100; override via the
+  // DASHCLAW_AUTONOMY_SPIKE_THRESHOLD org setting. It only decides when the
+  // activity is worth showing. It sets no severity, and it slows or blocks nothing.
   let spikeThreshold = 100;
   try {
     const rows = await sql`
@@ -514,14 +599,67 @@ export async function computeSignals(
   };
 
   const [autonomySpikes, highImpact, repeatedFailures, assumptionDrift, staleAssumptions, staleRunning, stalePresence, staleApprovals, connections, health, stalledSessions, recentDecisions, recentMcpDecisions, greenDecisions, executedDespiteRows] = (await Promise.all([
+    // One pass over the last hour, then a join for the agents above the
+    // threshold only. The hour is counted on created_at, the server's clock:
+    // timestamp_start comes from the client, so it only narrows the index scan,
+    // with a day of room. guard_decision_id is stamped by the server, so the
+    // decision is not a claim by the agent. authorization_scope and the
+    // declared risk are, so neither is read here. One verdict class per record,
+    // and the worst one wins per evaluation:
+    //   1 ran although blocked   2 ran without a valid approval   3 unclear
+    //   4 stopped or waiting     5 approved by a person           6 allowed
+    // Keep 1 and 2 in step with the executed_despite_block query below.
     sql`
-      SELECT agent_id, agent_name, COUNT(*) as action_count,
-             MAX(timestamp_start::timestamptz) AS last_seen
-      FROM action_records
-      WHERE timestamp_start::timestamptz > NOW() - INTERVAL '1 hour'
-        AND org_id = ${orgId}
-      GROUP BY agent_id, agent_name
-      HAVING COUNT(*) > ${spikeThreshold}
+      WITH recent AS MATERIALIZED (
+        SELECT agent_id, agent_name, created_at::timestamptz AS recorded,
+               COALESCE(guard_decision_id, action_id) AS evaluation_id, guard_decision_id,
+               status, outcome_status, executed_despite, approved_at,
+               NULLIF(BTRIM(approved_by), '') AS approver,
+               outcome_status IN ('completed', 'partial', 'failed')
+                 AND COALESCE(status, '') NOT IN ('cancelled', 'blocked')
+                 AND close_source IS DISTINCT FROM 'stop_autoclose' AS reported,
+               execution_claimed_at, approval_grant_used_at, outcome_at
+        FROM action_records
+        WHERE org_id = ${orgId}
+          AND timestamp_start >= ${startedFloor(24)}
+          AND created_at::timestamptz > NOW() - INTERVAL '1 hour'
+      ), busy AS (
+        SELECT agent_id FROM recent GROUP BY agent_id
+        HAVING COUNT(DISTINCT evaluation_id) > ${spikeThreshold}
+      ), graded AS (
+        SELECT r.agent_id, r.evaluation_id, MAX(r.agent_name) AS agent_name,
+               MAX(r.recorded) AS last_seen, COUNT(*) AS records,
+               MIN(CASE
+                 WHEN r.executed_despite = 'block' THEN 1
+                 WHEN r.executed_despite IS NOT NULL THEN 2
+                 WHEN d.decision IN ('allow', 'warn', 'allow_contained') THEN 6
+                 WHEN d.decision = 'block' AND (r.reported OR r.execution_claimed_at IS NOT NULL) THEN 1
+                 WHEN d.decision = 'require_approval' AND (r.reported OR r.execution_claimed_at IS NOT NULL)
+                   AND (r.approver IS NULL OR LEAST(r.execution_claimed_at, r.approval_grant_used_at,
+                        CASE WHEN r.reported THEN r.outcome_at END) < r.approved_at) THEN 2
+                 WHEN d.decision = 'require_approval' AND r.approver IS NOT NULL AND r.approved_at IS NOT NULL THEN 5
+                 WHEN d.decision IN ('block', 'require_approval') AND r.approver IS NULL
+                   AND (r.outcome_status = 'pending' OR r.status IN ('cancelled', 'blocked')) THEN 4
+                 ELSE 3 END) AS verdict
+        FROM recent r
+        JOIN busy b ON b.agent_id = r.agent_id
+        -- LIMIT 1 on a primary key changes no result. It keeps this one lookup
+        -- per recent row, where the planner may otherwise read every decision
+        -- of the org.
+        LEFT JOIN LATERAL (SELECT decision FROM guard_decisions
+          WHERE id = r.guard_decision_id AND org_id = ${orgId} LIMIT 1) d ON true
+        GROUP BY r.agent_id, r.evaluation_id
+      )
+      SELECT agent_id, MAX(agent_name) AS agent_name, MAX(last_seen) AS last_seen,
+             MAX(last_seen) FILTER (WHERE verdict <= 2) AS last_gap,
+             COUNT(*) AS action_count, SUM(records) AS record_count,
+             COUNT(*) FILTER (WHERE verdict = 1) AS ran_blocked,
+             COUNT(*) FILTER (WHERE verdict = 2) AS ran_unapproved,
+             COUNT(*) FILTER (WHERE verdict = 4) AS held,
+             COUNT(*) FILTER (WHERE verdict = 5) AS approved,
+             COUNT(*) FILTER (WHERE verdict = 6) AS allowed
+      FROM graded
+      GROUP BY agent_id
       ORDER BY action_count DESC
     `,
     sql`
@@ -677,16 +815,46 @@ export async function computeSignals(
       ${filterAgentId ? sql`AND agent_id = ${filterAgentId}` : sql``}
       ORDER BY created_at DESC LIMIT 10
     `.catch(warnNull('green_insufficient')),
-    // Executed-despite witnesses (F0, drizzle/0066) — column may predate this
-    // schema on an un-migrated instance; skip silently (null).
+    // Ran against the verdict: seen by the hook (F0, drizzle/0066), or shown by
+    // the record. Columns may predate this schema on an un-migrated instance;
+    // skip (null). An approver with no time is unclear, so it is not listed.
+    // It starts from the decisions that stopped something in the last week, so a
+    // client clock cannot hide a row, and a request held days ago that runs today
+    // is found. "Ran" is in the last 24 hours by server times.
     sql`
-      SELECT action_id, agent_id, agent_name, declared_goal, executed_despite, timestamp_start
-      FROM action_records
-      WHERE org_id = ${orgId}
-        AND executed_despite IS NOT NULL
-        AND timestamp_start::timestamptz > NOW() - INTERVAL '24 hours'
-      ${filterAgentId ? sql`AND agent_id = ${filterAgentId}` : sql``}
-      ORDER BY timestamp_start DESC LIMIT 10
+      WITH gated AS MATERIALIZED (
+        SELECT id, decision FROM guard_decisions
+        WHERE org_id = ${orgId}
+          AND created_at >= ${startedFloor(7 * 24)}
+          AND decision IN ('block', 'require_approval')
+      ), found AS (
+        SELECT a.action_id, g.decision
+        FROM gated g
+        JOIN action_records a ON a.org_id = ${orgId} AND a.guard_decision_id = g.id
+        UNION
+        SELECT action_id, NULL FROM action_records
+        WHERE org_id = ${orgId}
+          AND timestamp_start >= ${startedFloor(24)}
+          AND executed_despite IS NOT NULL
+          AND (guard_decision_id IS NULL OR guard_decision_id NOT IN (SELECT id FROM gated))
+      )
+      SELECT a.action_id, a.agent_id, a.agent_name, a.declared_goal, a.executed_despite, a.timestamp_start,
+             f.decision, r.approver IS NOT NULL AS has_approver
+      FROM found f
+      JOIN action_records a ON a.org_id = ${orgId} AND a.action_id = f.action_id
+      CROSS JOIN LATERAL (SELECT a.outcome_status IN ('completed', 'partial', 'failed')
+        AND COALESCE(a.status, '') NOT IN ('cancelled', 'blocked')
+        AND a.close_source IS DISTINCT FROM 'stop_autoclose' AS reported) o
+      CROSS JOIN LATERAL (SELECT NULLIF(BTRIM(a.approved_by), '') AS approver,
+        CASE WHEN o.reported THEN a.outcome_at END AS reported_at) r
+      WHERE GREATEST(a.created_at::timestamptz, a.execution_claimed_at, r.reported_at) > NOW() - INTERVAL '24 hours'
+        AND (a.executed_despite IS NOT NULL
+          OR ((o.reported OR a.execution_claimed_at IS NOT NULL)
+            AND (f.decision = 'block' OR r.approver IS NULL
+              OR LEAST(a.execution_claimed_at, a.approval_grant_used_at, r.reported_at) < a.approved_at)))
+        ${filterAgentId ? sql`AND a.agent_id = ${filterAgentId}` : sql``}
+      -- Dismissed rows are taken out after this limit, so it leaves room for them.
+      ORDER BY GREATEST(a.created_at::timestamptz, a.execution_claimed_at, r.reported_at) DESC LIMIT 50
     `.catch(warnNull('executed_despite_block')),
     // Tuple cast: each Promise.all result is a non-empty Row[] (or null for a
     // failed best-effort query); a plain array type makes destructured
@@ -793,12 +961,9 @@ export async function computeSignals(
     }
   } catch (e) { warnNull('signal_dismissals')(e); }
 
-  // Sort: red first, then amber
-  filteredSignals.sort((a, b) => {
-    if (a.severity === 'red' && b.severity !== 'red') return -1;
-    if (a.severity !== 'red' && b.severity === 'red') return 1;
-    return 0;
-  });
+  // Sort: red first, then amber, then info
+  const order = { red: 0, amber: 1, info: 2 };
+  filteredSignals.sort((a, b) => order[a.severity] - order[b.severity]);
 
   return filteredSignals;
 }

@@ -5,23 +5,32 @@ import {
   GAP_THRESHOLD,
 } from '../../app/lib/confidence-calibration.js';
 
-// Shorthand for a row of the buckets query.
-function bucket(agent_id, bucketKey, n, completed, avg_confidence, agent_name = null) {
-  return { agent_id, agent_name, bucket: bucketKey, n, completed, avg_confidence };
+// Shorthand for a row of the buckets query. Nobody stepped in unless a test says so.
+function bucket(agent_id, bucketKey, n, completed, avg_confidence, agent_name = null, unattended = completed) {
+  return { agent_id, agent_name, bucket: bucketKey, n, completed, unattended, avg_confidence };
 }
+
+// Every confirmed action of the agent carried a confidence, so coverage is no obstacle.
+const full = (agent_id, n) => ({ agent_id, closed: n, stated: n });
 
 describe('buildConfidenceCalibration — empty input', () => {
   it('never throws and reports zero coverage rather than a clean verdict', () => {
     const result = buildConfidenceCalibration([], [], 30);
     expect(result.window_days).toBe(30);
-    expect(result.coverage).toEqual({ closed: 0, stated: 0 });
+    expect(result.coverage).toEqual({ closed: 0, stated: 0, pct: 0, ambiguous: 0, unknown: 0, not_run: 0 });
     expect(result.overall).toEqual({
       n: 0,
+      completed: 0,
       stated_avg: 0,
       observed_rate: 0,
       gap: 0,
+      unattended_rate: 0,
+      unattended_range: null,
+      unattended_gap: 0,
       verdict: 'insufficient',
+      verdict_reason: 'few_scored',
     });
+    expect(result.verified).toBeNull();
     expect(result.agents).toEqual([]);
   });
 
@@ -35,7 +44,7 @@ describe('buildConfidenceCalibration — bucket math', () => {
   it('computes n, stated_avg, observed_rate and gap per bucket', () => {
     const result = buildConfidenceCalibration(
       [bucket('a1', 'b90_plus', 10, 6, 90, 'Deployer')],
-      [{ agent_id: 'a1', closed: 40, stated: 10 }],
+      [{ agent_id: 'a1', closed: 12, stated: 10 }],
       30,
     );
 
@@ -48,14 +57,14 @@ describe('buildConfidenceCalibration — bucket math', () => {
     expect(agent.observed_rate).toBe(60);
     expect(agent.gap).toBe(30);
     expect(agent.verdict).toBe('overconfident');
-    expect(agent.coverage).toEqual({ closed: 40, stated: 10 });
+    expect(agent.coverage).toMatchObject({ closed: 12, stated: 10, pct: 83.33 });
     expect(agent.buckets).toEqual([
-      { bucket: 'b90_plus', label: '90 and up', n: 10, stated_avg: 90, observed_rate: 60, gap: 30 },
+      { bucket: 'b90_plus', label: '90 and up', n: 10, stated_avg: 90, observed_rate: 60, gap: 30, unattended_rate: 60, unattended_gap: 30 },
     ]);
     // Overall mirrors the single agent.
     expect(result.overall.n).toBe(10);
     expect(result.overall.gap).toBe(30);
-    expect(result.coverage).toEqual({ closed: 40, stated: 10 });
+    expect(result.coverage).toMatchObject({ closed: 12, stated: 10, pct: 83.33 });
   });
 
   it('emits buckets in canonical order and omits empty ones', () => {
@@ -84,7 +93,7 @@ describe('buildConfidenceCalibration — bucket math', () => {
       ],
       30,
     );
-    expect(result.coverage).toEqual({ closed: 1000, stated: 10 });
+    expect(result.coverage).toMatchObject({ closed: 1000, stated: 10, pct: 1 });
     // The silent agent has nothing to score, so it gets no row of dashes.
     expect(result.agents.map((a) => a.agent_id)).toEqual(['a1']);
   });
@@ -97,7 +106,7 @@ describe('buildConfidenceCalibration — weighted stated_avg', () => {
         bucket('a1', 'b90_plus', 10, 5, 90),
         bucket('a1', 'b50_69', 30, 30, 60),
       ],
-      [],
+      [full('a1', 40)],
       30,
     );
     const agent = result.agents[0];
@@ -115,7 +124,7 @@ describe('buildConfidenceCalibration — weighted stated_avg', () => {
         bucket('big', 'b50_69', 90, 90, 60),
         bucket('small', 'b90_plus', 10, 0, 100),
       ],
-      [],
+      [full('big', 90), full('small', 10)],
       30,
     );
     // (60*90 + 100*10) / 100 = 64. Averaging the two agents would give 80.
@@ -128,7 +137,7 @@ describe('buildConfidenceCalibration — weighted stated_avg', () => {
 
 describe('buildConfidenceCalibration — verdict thresholds', () => {
   const verdictAt = (n, completed, avg) =>
-    buildConfidenceCalibration([bucket('a1', 'b90_plus', n, completed, avg)], [], 30).overall;
+    buildConfidenceCalibration([bucket('a1', 'b90_plus', n, completed, avg)], [full('a1', n)], 30).overall;
 
   it(`declines a verdict at n = ${MIN_SCORED - 1} however extreme the gap`, () => {
     const overall = verdictAt(MIN_SCORED - 1, 0, 100);
@@ -143,30 +152,57 @@ describe('buildConfidenceCalibration — verdict thresholds', () => {
     expect(overall.verdict).toBe('overconfident');
   });
 
-  it(`calls a gap of ${GAP_THRESHOLD - 1} calibrated`, () => {
-    const overall = verdictAt(20, 16, 99);
-    expect(overall.stated_avg).toBe(99);
-    expect(overall.observed_rate).toBe(80);
-    expect(overall.gap).toBe(19);
-    expect(overall.verdict).toBe('calibrated');
+  // 1,000 scored actions keep the range narrow, so the gap alone decides.
+  it(`needs a gap of ${GAP_THRESHOLD} for overconfident`, () => {
+    expect(verdictAt(1000, 800, 100)).toMatchObject({ gap: 20, verdict: 'overconfident', verdict_reason: null });
+    expect(verdictAt(1000, 800, 99)).toMatchObject({ gap: 19, verdict: 'insufficient', verdict_reason: 'uncertain' });
   });
 
-  it(`calls a gap of exactly ${GAP_THRESHOLD} overconfident`, () => {
-    const overall = verdictAt(20, 16, 100);
-    expect(overall.gap).toBe(20);
-    expect(overall.verdict).toBe('overconfident');
+  it(`needs a gap of -${GAP_THRESHOLD} for underconfident`, () => {
+    expect(verdictAt(1000, 800, 60)).toMatchObject({ gap: -20, verdict: 'underconfident', verdict_reason: null });
+    expect(verdictAt(1000, 800, 61)).toMatchObject({ gap: -19, verdict: 'insufficient', verdict_reason: 'uncertain' });
   });
 
-  it(`calls a gap of exactly -${GAP_THRESHOLD} underconfident`, () => {
-    const overall = verdictAt(20, 16, 60);
-    expect(overall.gap).toBe(-20);
-    expect(overall.verdict).toBe('underconfident');
+  it('says calibrated only when the whole range is inside the threshold', () => {
+    expect(verdictAt(1000, 800, 85).verdict).toBe('calibrated');
+    // Same rate and same gap, but 10 actions cannot carry the claim.
+    expect(verdictAt(10, 8, 85)).toMatchObject({ gap: 5, verdict: 'insufficient', verdict_reason: 'uncertain' });
   });
 
-  it(`calls a gap of -${GAP_THRESHOLD - 1} calibrated`, () => {
-    const overall = verdictAt(20, 16, 61);
-    expect(overall.gap).toBe(-19);
-    expect(overall.verdict).toBe('calibrated');
+  it('gives no verdict below the coverage minimum, at any volume', () => {
+    const at = (closed) => buildConfidenceCalibration(
+      [bucket('a1', 'b50_69', 500, 500, 60)], [{ agent_id: 'a1', closed, stated: 500 }], 30).overall;
+    expect(at(1000)).toMatchObject({ verdict: 'underconfident', verdict_reason: null });
+    expect(at(1001)).toMatchObject({ verdict: 'insufficient', verdict_reason: 'low_coverage' });
+  });
+
+  it('describes 53 scored of 19,547 without a verdict (production, 0.27% coverage)', () => {
+    const result = buildConfidenceCalibration(
+      [bucket('a1', 'b70_89', 53, 53, 78)], [{ agent_id: 'a1', closed: 19547, stated: 53 }], 30);
+    expect(result.coverage.pct).toBe(0.27);
+    expect(result.overall).toMatchObject({ n: 53, observed_rate: 100, verdict: 'insufficient', verdict_reason: 'low_coverage' });
+    // 53 of 53 is not certainty.
+    expect(result.overall.unattended_range).toEqual({ low: 93, high: 100 });
+  });
+});
+
+describe('buildConfidenceCalibration — what is compared with what', () => {
+  // observed_rate and gap shipped as plain completion. A client that reads them must not see another meaning.
+  it('keeps observed_rate and gap as plain completion, and reports unattended completion apart', () => {
+    const { overall } = buildConfidenceCalibration(
+      [bucket('a1', 'b90_plus', 100, 100, 95, null, 40)], [full('a1', 100)], 30);
+    expect(overall).toMatchObject({
+      observed_rate: 100, gap: -5, unattended_rate: 40, unattended_gap: 55, verdict: 'overconfident',
+    });
+  });
+
+  it('keeps verified outcomes apart, and an unreadable check apart from none', () => {
+    const build = (row) => buildConfidenceCalibration([], [], 30, row).verified;
+    expect(build({ checked: 9, n: '4', succeeded: '1', avg_confidence: 80.4 }))
+      .toEqual({ checked: 9, n: 4, succeeded: 1, success_rate: 25, stated_avg: 80 });
+    expect(build({ checked: 0, n: 0, succeeded: 0, avg_confidence: null }))
+      .toEqual({ checked: 0, n: 0, succeeded: 0, success_rate: 0, stated_avg: 0 });
+    expect(build(null)).toBeNull();
   });
 });
 
@@ -179,7 +215,7 @@ describe('buildConfidenceCalibration — sorting', () => {
         bucket('over_mid', 'b90_plus', 50, 10, 95),
         bucket('under_big', 'b50_69', 200, 200, 55),
       ],
-      [],
+      [full('calibrated_big', 100), full('over_small', 10), full('over_mid', 50), full('under_big', 200)],
       30,
     );
     expect(result.agents.map((a) => a.agent_id)).toEqual([
@@ -202,7 +238,7 @@ describe('buildConfidenceCalibration — coercion', () => {
     const result = buildConfidenceCalibration(
       [
         { agent_id: 'a1', agent_name: null, bucket: 'lt50', n: '10', completed: null, avg_confidence: undefined },
-        { agent_id: 'a1', agent_name: 'Named later', bucket: 'b90_plus', n: '10', completed: '10', avg_confidence: '95.4' },
+        { agent_id: 'a1', agent_name: 'Named later', bucket: 'b90_plus', n: '10', completed: '10', unattended: '10', avg_confidence: '95.4' },
       ],
       [{ agent_id: 'a1', closed: '30', stated: undefined }],
       30,
@@ -214,9 +250,8 @@ describe('buildConfidenceCalibration — coercion', () => {
     expect(agent.stated_avg).toBe(48);
     expect(agent.observed_rate).toBe(50);
     expect(agent.gap).toBe(-2);
-    expect(agent.verdict).toBe('calibrated');
-    expect(agent.coverage).toEqual({ closed: 30, stated: 0 });
-    expect(result.coverage).toEqual({ closed: 30, stated: 0 });
+    expect(agent.coverage).toMatchObject({ closed: 30, stated: 0 });
+    expect(result.coverage).toMatchObject({ closed: 30, stated: 0 });
   });
 
   it('survives a row with a missing agent_id and non-numeric junk', () => {
@@ -228,6 +263,6 @@ describe('buildConfidenceCalibration — coercion', () => {
     // n coerced to 0, so the row contributes no scored actions at all.
     expect(result.agents).toEqual([]);
     expect(result.overall.n).toBe(0);
-    expect(result.coverage).toEqual({ closed: 0, stated: 0 });
+    expect(result.coverage).toMatchObject({ closed: 0, stated: 0, pct: 0 });
   });
 });

@@ -16,6 +16,9 @@ interface Signal {
  * the surfaces where operators read verdicts — otherwise a ledger full of
  * "blocked" rows manufactures false confidence while nothing is enforced.
  * Renders nothing when every reporting agent is enforcing.
+ *
+ * A gated action that ran is shown too, but only a hook that reports observe
+ * mode is called that: an SDK agent that ignored its verdict has no such setting.
  */
 export default function ObserveModeBanner() {
   const [observeAgents, setObserveAgents] = useState<string[]>([]);
@@ -47,7 +50,7 @@ export default function ObserveModeBanner() {
     <div role="alert" className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border border-status-error bg-status-error-subtle px-4 py-3">
       <ShieldOff size={16} className="shrink-0 text-status-error" aria-hidden="true" />
       <span className="text-sm font-medium text-primary">
-        Observe mode — verdicts are logged, not enforced
+        {observeAgents.length > 0 ? 'Observe mode — verdicts are logged, not enforced' : 'Gated actions ran anyway'}
       </span>
       <span className="text-xs text-secondary">
         {observeAgents.length > 0 && (
@@ -57,12 +60,16 @@ export default function ObserveModeBanner() {
         )}
         {executedCount > 0 && (
           <>
-            {' '}<Link href="/decisions?status=blocked" className="font-medium text-status-error underline decoration-dotted underline-offset-2 hover:decoration-solid">
-              {executedCount} gated action{executedCount === 1 ? '' : 's'} executed anyway
-            </Link>{' '}in the last 24h.
+            {' '}<Link href="/decisions?severity=red" className="font-medium text-status-error underline decoration-dotted underline-offset-2 hover:decoration-solid">
+              {executedCount} gated action{executedCount === 1 ? '' : 's'} ran
+            </Link>{' '}in the last 24h although policy blocked {executedCount === 1 ? 'it' : 'them'} or no valid approval was on record.
           </>
         )}
-        {' '}Set <code className="font-mono">DASHCLAW_HOOK_MODE=enforce</code> and restart the agent session to arm enforcement.
+        {observeAgents.length > 0 ? (
+          <>
+            {' '}Set <code className="font-mono">DASHCLAW_HOOK_MODE=enforce</code> and restart the agent session to arm enforcement.
+          </>
+        ) : ' Each one is listed under Governance Signals.'}
       </span>
     </div>
   );

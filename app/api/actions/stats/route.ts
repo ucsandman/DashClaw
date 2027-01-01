@@ -47,8 +47,8 @@ export async function GET(request: Request) {
 
     let confidence = null;
     try {
-      const { buckets, coverage } = await getConfidenceCalibration(sql, orgId, agentId, CALIBRATION_WINDOW_DAYS);
-      confidence = buildConfidenceCalibration(buckets, coverage, CALIBRATION_WINDOW_DAYS);
+      const { buckets, coverage, verified } = await getConfidenceCalibration(sql, orgId, agentId, CALIBRATION_WINDOW_DAYS);
+      confidence = buildConfidenceCalibration(buckets, coverage, CALIBRATION_WINDOW_DAYS, verified);
     } catch (error) {
       console.error('Actions Stats API confidence calibration error:', error);
     }

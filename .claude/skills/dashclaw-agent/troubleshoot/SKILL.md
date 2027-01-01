@@ -80,9 +80,9 @@ DashClaw computes 17 signal types (`computeSignals` in `app/lib/signals.ts`). Th
 
 > **`ungoverned_scope` ("Governance scope narrowed") is the one to check first when the ledger looks too clean.** It fires when `DASHCLAW_GOVERNED_CATEGORIES` drops a category below the default set, which means the hook exits before the guard call for that category — those tool calls produce no row at all, so an empty ledger looks the same as a well-behaved agent. Remove the variable or set it to `all`, and check it for typos; a misspelled category is simply never governed. `search` and `system` are ungoverned by default and never raise it.
 
-### 1. Autonomy Spikes
-**Trigger:** >10 ungoverned actions/hour
-**Fix:** Add guard checks before actions. Use `claw.guard()` before `claw.createAction()`.
+### 1. Agent Activity (`autonomy_spike`)
+**Trigger:** One agent goes above the hourly activity threshold (default 100 actions, org setting `DASHCLAW_AUTONOMY_SPIKE_THRESHOLD`). Nothing is slowed down or blocked.
+**Fix:** None for volume alone (severity `info`). When it is red, some of those actions ran although they were blocked or had no valid approval: open them and check that the hooks enforce. When it reports unclear actions, call `claw.guard()` before `claw.createAction()` so each record carries a policy decision.
 
 ### 2. High Impact, Low Oversight
 **Trigger:** Irreversible decisions with risk ≥70 and no approval
