@@ -72,7 +72,7 @@ export async function runChecks({ env = process.env } = {}) {
   // cold start resets the hit map. Warn the operator so they know the
   // per-IP limit is effectively a soft hint under cold-start load.
   const isServerless = !!(env.VERCEL || env.NETLIFY || env.AWS_LAMBDA_FUNCTION_NAME);
-  const hasSharedStore = !!(env.UPSTASH_REDIS_REST_URL || env.REDIS_URL);
+  const hasSharedStore = !!(env.UPSTASH_REDIS_REST_URL && env.UPSTASH_REDIS_REST_TOKEN);
   checks.push({
     id: 'hosted_rate_limiter_backing',
     category: 'hosted',
@@ -81,14 +81,14 @@ export async function runChecks({ env = process.env } = {}) {
     message: !isServerless
       ? 'In-memory rate limiter is adequate for long-lived server deployments.'
       : hasSharedStore
-        ? 'A shared store (Redis/Upstash) is configured — rate-limit state survives cold starts.'
-        : 'Serverless platform detected and no shared store is configured — the per-IP provisioning rate limit resets on every cold start and provides little protection under real traffic. Rely on Turnstile as the primary defence or wire in Upstash/Redis.',
+        ? 'A shared store (Upstash) is configured — the per-IP limit is counted once across all instances.'
+        : 'Serverless platform detected and no shared store is configured — the per-IP provisioning rate limit resets on every cold start and provides little protection under real traffic. Rely on Turnstile as the primary defence or wire in Upstash.',
     likelyCause: !isServerless || hasSharedStore
       ? ''
       : 'Serverless instances do not share the in-memory rate-limit map across cold starts.',
     nextAction: !isServerless || hasSharedStore
       ? ''
-      : 'Configure UPSTASH_REDIS_REST_URL or REDIS_URL before relying on per-IP rate limits in serverless production.',
+      : 'Configure UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN before relying on per-IP rate limits in serverless production.',
     fix: null,
   });
 
