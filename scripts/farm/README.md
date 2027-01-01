@@ -78,6 +78,10 @@ was found on disk afterwards (`app_served`).
    `GET /api/actions?status=pending_approval`. That moment is `t_first_catch`.
 8. Run `dashclaw down` and list any server or Postgres process left behind.
 
+A run that installs the real release also fails when the app was built from
+source although the CLI can use the release's server bundle (stage `app_form`).
+`up` works either way, only minutes slower, so a catch alone would hide it.
+
 A stop signal alone is not a pass. The hooks fail closed, so a hook that cannot
 reach the server also stops the call. Only the pending approval proves the
 action was caught and is waiting for a human.
@@ -222,6 +226,12 @@ Linux, four on macOS, eight on Windows. One job packs the CLI and builds the
 prebuilt bundle, and every cell installs those same files. The last job writes
 the pass table into the summary of the run and keeps the result files as
 artifacts. If a machine reports nothing, the table says how many did not.
+
+The `published` job is different: it packs nothing. It types the README command
+in an empty container, on Linux, on macOS and on Windows, and gets the CLI from
+npm and the app from the GitHub release over the runner's own connection. It
+also runs by itself each time a release gets its server bundle. A fix turns it
+green only once it is released.
 
 A red cell means that a documented install path did not reach the catch on that
 machine. It does not mean that the workflow is broken.

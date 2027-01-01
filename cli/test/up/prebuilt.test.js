@@ -278,7 +278,7 @@ describe('findPrebuilt', () => {
   test('prefers the platform bundle when both exist', async () => {
     const version = '9.8.7';
     const urls = prebuiltCandidates({ version, platform: 'linux', arch: 'x64' });
-    const fetchImpl = fetchFor({ [urls[0].url]: 'x', [urls[2].url]: 'x' });
+    const fetchImpl = fetchFor({ [urls[0].sha256Url]: 'x', [urls[2].sha256Url]: 'x' });
     const found = await findPrebuilt({ version, platform: 'linux', arch: 'x64', fetchImpl });
     assert.equal(found.target, 'linux-x64');
   });
@@ -287,10 +287,11 @@ describe('findPrebuilt', () => {
     const version = '9.8.7';
     const calls = [];
     const wanted = prebuiltAssetUrl({ version, target: 'any', tag: `platform-v${version}` });
-    const found = await findPrebuilt({ version, platform: 'win32', arch: 'x64', fetchImpl: fetchFor({ [wanted]: 'x' }, calls) });
+    const found = await findPrebuilt({ version, platform: 'win32', arch: 'x64', fetchImpl: fetchFor({ [`${wanted}.sha256`]: `${'a'.repeat(64)}  x` }, calls) });
     assert.equal(found.url, wanted);
     assert.equal(found.tag, 'platform-v9.8.7');
-    assert.ok(calls.every((c) => c.method === 'HEAD'), 'existence checks download nothing');
+    assert.equal(found.sha256, 'a'.repeat(64));
+    assert.ok(calls.every((c) => c.url.endsWith('.sha256')), 'looking downloads no bundle');
     assert.equal(calls.length, 4);
   });
 
@@ -298,6 +299,15 @@ describe('findPrebuilt', () => {
     assert.equal(await findPrebuilt({ version: '9.8.7', fetchImpl: fetchFor({}) }), null);
     const down = async () => { throw new Error('getaddrinfo ENOTFOUND github.com'); };
     assert.equal(await findPrebuilt({ version: '9.8.7', fetchImpl: down }), null);
+  });
+
+  test('an answer that is not a plain 404 is reported, a plain 404 is not', async () => {
+    const why = [];
+    const onUnclear = (w) => why.push(w);
+    await findPrebuilt({ version: '9.8.7', fetchImpl: fetchFor({}), onUnclear });
+    assert.deepEqual(why, []);
+    await findPrebuilt({ version: '9.8.7', fetchImpl: async () => new Response(null, { status: 403 }), onUnclear });
+    assert.deepEqual(why, ['GitHub answered 403']);
   });
 });
 
@@ -318,6 +328,24 @@ describe('fetchPrebuiltApp', () => {
     assert.ok(existsSync(join(out.appDir, PREBUILT_MANIFEST)));
     assert.ok(existsSync(join(out.appDir, 'dashclaw-server.js')));
     assert.equal(JSON.parse(readFileSync(join(out.appDir, 'package.json'), 'utf8')).version, version);
+  });
+
+  // Found on the first walk of a real release: the signed link behind a release
+  // asset answered 401 to HEAD and 200 to GET, and every install built from source.
+  test('a network that refuses HEAD still gets the bundle', async () => {
+    const { bytes, sha256 } = await makeArchive();
+    const serve = fetchFor({ [anyUrl]: bytes, [`${anyUrl}.sha256`]: sha256 });
+    const fetchImpl = async (url, opts = {}) => (opts.method === 'HEAD' ? new Response(null, { status: 401 }) : serve(url, opts));
+    const out = await fetchPrebuiltApp({ ...here, baseDir: tempDir(), fetchImpl });
+    assert.equal(out?.manifest.version, version);
+  });
+
+  test('says why when GitHub cannot be asked, because the build that follows is slow', async () => {
+    const notes = [];
+    const fetchImpl = async () => new Response(null, { status: 401 });
+    const out = await fetchPrebuiltApp({ ...here, baseDir: tempDir(), fetchImpl, logger: { error: (m) => notes.push(m) } });
+    assert.equal(out, null);
+    assert.match(notes.join('\n'), /GitHub answered 401.*Building from source instead/);
   });
 
   test('a second run reuses the extracted bundle without touching the network', async () => {
@@ -368,11 +396,15 @@ describe('fetchPrebuiltApp', () => {
     assert.ok(!existsSync(join(baseDir, 'app', version)));
   });
 
-  test('only existence checks are made when no bundle is published', async () => {
+  test('only checksum files are asked for when no bundle is published, and nothing is said', async () => {
     const calls = [];
-    const out = await fetchPrebuiltApp({ ...here, baseDir: tempDir(), fetchImpl: fetchFor({}, calls) });
+    const notes = [];
+    const out = await fetchPrebuiltApp({
+      ...here, baseDir: tempDir(), fetchImpl: fetchFor({}, calls), logger: { error: (m) => notes.push(m) },
+    });
     assert.equal(out, null);
-    assert.ok(calls.every((c) => c.method === 'HEAD'));
+    assert.ok(calls.every((c) => c.url.endsWith('.sha256')));
+    assert.deepEqual(notes, []);
   });
 
   test('opt-outs: DASHCLAW_NO_PREBUILT, an app tarball override, a source dir', async () => {

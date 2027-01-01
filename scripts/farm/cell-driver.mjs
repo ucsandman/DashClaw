@@ -287,6 +287,17 @@ function shell(command, { env, cwd, timeoutMs = 120_000, input = null, shellName
 export const API_KEY_MARK = 'oc_live_***';
 
 /**
+ * Why a run that reached its catch is still not a pass, or null. A release
+ * carries the server already built, and a CLI that knows how to use it must
+ * not build it again: that turns seconds into minutes for every stranger, and
+ * `up` works all the same, so nothing else in a cell would notice.
+ */
+export function unexpectedSourceBuild({ pass, app_requested: requested, app_served: served, cli, t_health: health }) {
+  if (!pass || requested !== 'release' || served !== 'source' || !cli?.has_prebuilt) return null;
+  return `The app was built from source (healthy after ${health}s), although @dashclaw/cli ${cli.version} can use the server bundle of the release. The release has no bundle, or the CLI did not get it.`;
+}
+
+/**
  * Logs an install command and runs it. The command holds API_KEY_MARK where the
  * key goes, and the key takes its place only on the way to the shell.
  */
@@ -1427,6 +1438,8 @@ async function runCell(cell) {
     }
     // Which CLI this was, asked after every timing is taken.
     result.cli = installedCli(env);
+    const slow = unexpectedSourceBuild(result);
+    if (slow) Object.assign(result, { pass: false, failed_stage: 'app_form', failure: slow });
     if (!result.started_at) {
       result.demo = { status: 'not_run', reason: 'The entry command was never typed.' };
     } else if (result.demo.status !== 'held') {

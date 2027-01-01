@@ -259,30 +259,45 @@ export function commandLooksLikePrebuiltServer(command, port, entry = 'dashclaw-
 
 // ── Finding and fetching ─────────────────────────────────────────────────────
 
-/**
- * The best existing candidate for `version`, or null. All candidates are
- * asked at once (one HEAD each), so a miss on the preferred ones costs no
- * extra time; the order of prebuiltCandidates decides between the hits.
- */
-export async function findPrebuilt({
-  version, platform = process.platform, arch = process.arch, tags = undefined,
-  fetchImpl = fetch, timeoutMs = 10_000,
-}) {
-  const candidates = prebuiltCandidates({ version, platform, arch, ...(tags ? { tags } : {}) });
-  const found = await Promise.all(candidates.map(async (candidate) => {
-    try {
-      const res = await fetchImpl(candidate.url, { method: 'HEAD', signal: AbortSignal.timeout(timeoutMs) });
-      return res.ok;
-    } catch {
-      return false; // unreachable counts as absent: the caller builds from source
-    }
-  }));
-  return candidates[found.indexOf(true)] ?? null;
-}
-
 function parseSha256(text) {
   const m = /^\s*([a-f0-9]{64})(?:\s|$)/i.exec(String(text ?? ''));
   return m ? m[1].toLowerCase() : null;
+}
+
+/**
+ * The best existing candidate for `version` with the checksum its `.sha256`
+ * file names, or null. The checksum files are what is asked for, all at once:
+ * they are about 100 bytes, a bundle is never used without one, and a plain
+ * GET is answered everywhere a download works. A HEAD is not: a release asset
+ * is a redirect to a signed storage link, and some networks answer 401 or 403
+ * to a HEAD of it while the download itself succeeds. The order of
+ * prebuiltCandidates decides between the hits.
+ *
+ * @param {object} opts
+ * @param {(why: string) => void} [opts.onUnclear]  called when nothing was
+ *   found and at least one answer was not a plain "not there" (404)
+ * @returns {Promise<null | { target: string, tag: string, name: string, url: string, sha256Url: string, sha256: string|null }>}
+ */
+export async function findPrebuilt({
+  version, platform = process.platform, arch = process.arch, tags = undefined,
+  fetchImpl = fetch, timeoutMs = 10_000, onUnclear = () => {},
+}) {
+  const candidates = prebuiltCandidates({ version, platform, arch, ...(tags ? { tags } : {}) });
+  const answers = await Promise.all(candidates.map(async (candidate) => {
+    try {
+      const res = await fetchImpl(candidate.sha256Url, { signal: AbortSignal.timeout(timeoutMs) });
+      if (res.ok) return { found: { ...candidate, sha256: parseSha256(await res.text()) } };
+      await res.body?.cancel?.().catch(() => {});
+      return { unclear: res.status === 404 ? null : `GitHub answered ${res.status}` };
+    } catch (e) {
+      return { unclear: e?.cause?.code || e?.message || 'network error' }; // the caller builds from source
+    }
+  }));
+  const hit = answers.find((a) => a.found);
+  if (hit) return hit.found;
+  const unclear = answers.find((a) => a.unclear);
+  if (unclear) onUnclear(unclear.unclear);
+  return null;
 }
 
 /**
@@ -319,7 +334,11 @@ export async function fetchPrebuiltApp({
   if (existsSync(join(target, 'package.json'))) return null; // a source tree from an earlier run
   if (existsSync(join(target, '.env.local'))) return null;   // never extract over a folder that holds keys
 
-  const candidate = await findPrebuilt({ version, platform, arch, tags, fetchImpl });
+  const candidate = await findPrebuilt({
+    version, platform, arch, tags, fetchImpl,
+    // Said out loud, because the build below takes minutes instead of seconds.
+    onUnclear: (why) => logger.error(`[note] Could not look for the prebuilt bundle (${why}). Building from source instead, which takes a few minutes.`),
+  });
   if (!candidate) return null;
 
   const fallBack = (why) => {
@@ -333,13 +352,10 @@ export async function fetchPrebuiltApp({
   let bytes = 0;
   const file = `${target}.download`;
   try {
-    const [archive, checksum] = await Promise.all([fetchImpl(candidate.url), fetchImpl(candidate.sha256Url)]);
+    const expected = candidate.sha256;
+    if (!expected) return fallBack('its checksum file is unreadable');
+    const archive = await fetchImpl(candidate.url);
     if (!archive.ok || !archive.body) return fallBack(`download answered ${archive.status}`);
-    const expected = checksum.ok ? parseSha256(await checksum.text()) : null;
-    if (!expected) {
-      await archive.body.cancel?.().catch(() => {});
-      return fallBack('its checksum file is missing or unreadable');
-    }
     rmSync(target, { recursive: true, force: true }); // leftovers of an interrupted extract
     mkdirSync(target, { recursive: true });
     // Nothing is unpacked before the whole download matches its checksum.
