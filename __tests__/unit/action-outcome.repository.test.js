@@ -126,6 +126,12 @@ describe('setActionOutcome', () => {
     expect(result).toEqual({ ok: false, reason: 'conflict', current_status: 'failed' });
   });
 
+  it('returns refused with the lifecycle status when the outcome is still open', async () => {
+    const sql = makeSqlMock([[], [{ status: 'cancelled', outcome_status: 'pending' }]]);
+    const result = await setActionOutcome(sql, 'org_1', 'act_1', { status: 'completed' });
+    expect(result).toEqual({ ok: false, reason: 'refused', current_status: 'cancelled' });
+  });
+
   it('accepts lost_confirmation (system sweep path)', async () => {
     const sql = makeSqlMock([[
       {

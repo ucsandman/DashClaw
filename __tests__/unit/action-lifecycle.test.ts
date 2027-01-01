@@ -324,6 +324,13 @@ describe('SQL parity: every literal lifecycle gate equals the table', () => {
     expect(open).toEqual(sorted(allowedFrom('failed', 'agent')));
   });
 
+  it('setActionOutcome refusal gate == ACTION_STATES_REFUSING_OUTCOME', async () => {
+    const sql = makeSql([[{ action_id: 'act_1', outcome_status: 'completed' }]]);
+    await setActionOutcome(sql, 'org_1', 'act_1', { status: 'completed' });
+    const refused = quotedSet(sql.calls[0]!.text, /status NOT IN \(([^)]*)\)/);
+    expect(refused).toEqual(sorted(ACTION_STATES_REFUSING_OUTCOME));
+  });
+
   it('sweepLostOutcomesForOrg primary CASE == allowedFrom(unknown, cron); backfill == allowedFrom(completed|failed|unknown, cron)', async () => {
     const sql = makeSql([[], []]);
     await sweepLostOutcomesForOrg(sql, 'org_1', 15);

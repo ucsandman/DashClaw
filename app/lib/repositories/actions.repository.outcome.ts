@@ -331,6 +331,7 @@ type SetActionOutcomeResult =
   | { ok: true; outcome: ActionOutcomeShape }
   | { ok: false; reason: 'invalid_status' }
   | { ok: false; reason: 'not_found' }
+  | { ok: false; reason: 'refused'; current_status: unknown }
   | { ok: false; reason: 'conflict'; current_status: unknown };
 
 /**
@@ -341,6 +342,11 @@ type SetActionOutcomeResult =
  *                                         post-update shape (same format as
  *                                         getActionOutcome).
  *   { ok: false, reason: 'not_found' } — action does not exist in this org.
+ *   { ok: false, reason: 'refused',
+ *     current_status }                  — no outcome is recorded, because the
+ *                                         action's lifecycle status refuses
+ *                                         one. current_status carries that
+ *                                         status, for example 'cancelled'.
  *   { ok: false, reason: 'conflict',
  *     current_status }                  — action exists but outcome is already
  *                                         terminal. current_status carries the
@@ -411,6 +417,9 @@ export async function setActionOutcome(
     WHERE action_id = ${actionId}
       AND org_id    = ${orgId}
       AND outcome_status = 'pending'
+      -- Keep the route's lifecycle refusal atomic with this write: a cancel
+      -- or approval decision may land after the route's status pre-read.
+      AND (status IS NULL OR status NOT IN ('blocked', 'pending_approval', 'cancelled', 'failed', 'expired'))
     RETURNING
       action_id,
       outcome_status,
@@ -440,14 +449,17 @@ export async function setActionOutcome(
     }
   }
 
-  // Gate failed. Distinguish "not found" from "already terminal" with a
-  // single follow-up read scoped to this org.
+  // Gate failed. Distinguish "not found", "refused by the lifecycle status" and
+  // "already terminal" with a single follow-up read scoped to this org.
   const current = await sql`
-    SELECT outcome_status FROM action_records
+    SELECT status, outcome_status FROM action_records
     WHERE action_id = ${actionId} AND org_id = ${orgId}
     LIMIT 1
   `;
   if (current.length === 0) return { ok: false, reason: 'not_found' };
+  if (current[0]?.outcome_status === 'pending') {
+    return { ok: false, reason: 'refused', current_status: current[0]?.status };
+  }
   return { ok: false, reason: 'conflict', current_status: current[0]?.outcome_status };
 }
 

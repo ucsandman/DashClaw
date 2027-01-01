@@ -42,7 +42,17 @@ describe('cancelAction', () => {
       'org_1',
       'act_1',
       'probe never executed the destructive branch',
+      false,
     ]);
+  });
+
+  it('can leave a row with an approval on it open', async () => {
+    const sql = makeQuerySqlMock([[], [{ action_id: 'act_1', status: 'running', claimed: false, approved: true }]]);
+    const result = await cancelAction(sql, { orgId: 'org_1', actionId: 'act_1', reason: 'not run', keepApproved: true });
+    expect(result).toMatchObject({ ok: false, code: 'NOT_CANCELLABLE', status: 'running' });
+    const [text, params] = sql.queryCalls[0];
+    expect(text).toContain("COALESCE(approved_by, '') = ''");
+    expect(params[3]).toBe(true);
   });
 
   it('trims and caps the reason at 4000 chars', async () => {

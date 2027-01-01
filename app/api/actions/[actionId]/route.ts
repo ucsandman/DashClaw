@@ -175,7 +175,9 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ ac
           return NextResponse.json({ error: 'Action is not eligible for a new execution attempt. Reconcile its state before retrying.',
             code: 'EXECUTION_CLAIM_CONFLICT', ...(strict && { strict_execution_claim: true }), action_id: actionId }, { status: 409 });
         }
-        return NextResponse.json({ error: 'Execution claim could not be resolved; no competing attempt holds this action.',
+        return NextResponse.json({ error: reason === 'approval_unavailable'
+          ? 'The approval for this action was already used by another call or has run out. Ask again if it should run once more.'
+          : 'Execution claim could not be resolved; no competing attempt holds this action.',
           code: strict ? 'STRICT_EXECUTION_CLAIM_REFUSED' : 'EXECUTION_CLAIM_UNAVAILABLE',
           ...(strict && { strict_execution_claim: true }), claim_reason: reason, action_id: actionId }, { status: 422 });
       }
