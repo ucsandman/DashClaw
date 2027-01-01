@@ -125,6 +125,16 @@ describe('/api/guard?record=true — folded execution claim', () => {
       claim_error: 'STRICT_EXECUTION_CLAIM_REFUSED', claim_reason: 'execution_policy_changed' });
   });
 
+  it('blocks, and closes the unused row, when the approval is no longer available', async () => {
+    mockAuthorize.mockResolvedValue({ claim: null, reason: 'approval_unavailable', strict: true });
+    const body = await (await post({ ...baseAction, claim_execution: true, attempt_id: ATTEMPT })).json();
+    expect(body).toMatchObject({ decision: 'block', claimed: false, strict_execution_claim: true,
+      claim_error: 'STRICT_EXECUTION_CLAIM_REFUSED', claim_reason: 'approval_unavailable' });
+    expect(body.reason).toMatch(/already used by another call/);
+    const cancel = mockSql.query.mock.calls.find(([text]) => /SET status = 'cancelled'/.test(text));
+    expect(cancel?.[1]).toEqual(['org_1', body.action_id, expect.any(String), true]);
+  });
+
   it('answers claimed:false with the PATCH conflict code when another attempt holds the slot', async () => {
     mockAuthorize.mockResolvedValue({ claim: null, reason: 'claim_conflict' });
     const body = await (await post({ ...baseAction, claim_execution: true, attempt_id: ATTEMPT })).json();

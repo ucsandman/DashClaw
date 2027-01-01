@@ -46,7 +46,7 @@ function recordedRow(row: Record<string, unknown>, security?: Record<string, unk
  * Deliberately NOT in GUARD_INPUT_SCHEMA: a schema entry would 400 the guard
  * hot path on a bad value, and an optional advisory field must never gain the
  * power to refuse a governed call. A junk value is dropped instead, leaving
- * the column default (50) to read as "unstated".
+ * the record marked as not stated (confidence_stated false).
  */
 export function statedConfidence(value: unknown): number | undefined {
   const n = typeof value === 'number'

@@ -47,7 +47,8 @@ export async function claimActionExecution(sql: SqlTag, input: {
       WHERE d.id = $6 AND d.org_id = $1
     ), locked_candidate AS MATERIALIZED (
       SELECT a.*, d.context::jsonb -> '_execution_authorization' AS authority,
-        d.context::jsonb ->> 'task_id' AS decision_task_id
+        d.context::jsonb ->> 'task_id' AS decision_task_id,
+        d.context::jsonb ->> '_durable_review_scope' AS decision_review_scope
       FROM action_records a
       LEFT JOIN guard_decisions original ON original.id = a.guard_decision_id AND original.org_id = a.org_id
       JOIN decision_snapshot d ON d.org_id = a.org_id AND d.policy_snapshot_current
@@ -113,7 +114,10 @@ export async function claimActionExecution(sql: SqlTag, input: {
         AND NOT EXISTS (
           SELECT 1 FROM guard_decisions original
           WHERE original.id = source.guard_decision_id AND original.org_id = source.org_id
-            AND (original.context::jsonb ->> '_durable_review_scope' IS NOT NULL
+            AND ((original.context::jsonb ->> '_durable_review_scope' IS NOT NULL AND (
+                original.context::jsonb ->> '_durable_review_scope' IS DISTINCT FROM c.decision_review_scope
+                OR source.act_content_hash IS NULL
+                OR (source.identity_verified IS TRUE AND NOT $8::boolean)))
               OR (original.context::jsonb ->> '_permission_task_revision' IS NOT NULL
                 AND NOT ($8::boolean AND EXISTS (
                   SELECT 1 FROM team_tasks t
@@ -232,6 +236,18 @@ export interface ActionCancelFacts {
   status: string | null;
   outcome_status: string | null;
   claimed: boolean;
+  /** A person approved this row, so running it spends that approval. */
+  approved: boolean;
+}
+
+/** True when the decision lets its call run on a person's approval or an
+ * approved plan step: the same field the claim statement spends. */
+export async function decisionUsesApproval(sql: SqlTag, orgId: string, decisionId: string): Promise<boolean> {
+  const rows = await sql`
+    SELECT COALESCE(context::jsonb -> '_execution_authorization', 'null'::jsonb) <> 'null'::jsonb AS uses_approval
+    FROM guard_decisions WHERE id = ${decisionId} AND org_id = ${orgId}
+  `;
+  return rows[0]?.uses_approval === true;
 }
 
 /** Pre-execution lifecycle facts needed to authorize and attempt a cancel. */
@@ -242,7 +258,8 @@ export async function getActionCancelFacts(
 ): Promise<ActionCancelFacts | null> {
   const rows = await sql.query(
     `SELECT action_id, agent_id, created_by, status, outcome_status,
-            (execution_claimed_at IS NOT NULL) AS claimed
+            (execution_claimed_at IS NOT NULL) AS claimed,
+            (COALESCE(approved_by, '') <> '') AS approved
      FROM action_records
      WHERE org_id = $1 AND action_id = $2
      LIMIT 1`,
@@ -259,6 +276,8 @@ export interface CancelActionInput {
   actionId: string;
   /** Why the action was deliberately never executed. Recorded on the row. */
   reason: string;
+  /** Leave a row with an approval on it open: that approval may still be good. */
+  keepApproved?: boolean;
 }
 
 export interface CancelActionResult {
@@ -300,8 +319,9 @@ export async function cancelAction(
        AND status = 'running'
        AND outcome_status = 'pending'
        AND execution_claimed_at IS NULL
+       AND (NOT $4::boolean OR COALESCE(approved_by, '') = '')
      RETURNING action_id, agent_id`,
-    [input.orgId, input.actionId, reason],
+    [input.orgId, input.actionId, reason, input.keepApproved === true],
   );
   if (cancelled.length > 0) {
     const row = cancelled[0] as { action_id: string; agent_id: string | null };

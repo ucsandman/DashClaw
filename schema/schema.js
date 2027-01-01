@@ -188,6 +188,9 @@ export const actionRecords = pgTable('action_records', {
   reversible: integer('reversible').default(1),
   riskScore: integer('risk_score').default(0),
   confidence: integer('confidence').default(50),
+  // drizzle/0085: true = the agent stated it, false = nobody did, NULL = older
+  // row, where a 50 can be either.
+  confidenceStated: boolean('confidence_stated'),
   recommendationId: text('recommendation_id'),
   recommendationApplied: integer('recommendation_applied').default(0),
   recommendationOverrideReason: text('recommendation_override_reason'),

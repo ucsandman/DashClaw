@@ -266,4 +266,34 @@ describe('GovernanceSignalsPanel', () => {
     await waitFor(() => expect(screen.getAllByTestId('signal-row')).toHaveLength(1));
     expect(global.fetch.mock.calls.length).toBe(callsBefore);
   });
+
+  const ACTIVITY = {
+    type: 'autonomy_spike', severity: 'info', label: 'High activity: Bot (108 actions in the last hour)', agent_id: 'bot/one', detected_at: '2026-01-01T09:00:00Z',
+  };
+  const answer = (signals) => vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ signals, muted: [] }) })));
+
+  it('shows activity calmly, apart from Critical and Elevated, and filters the ledger to that agent', async () => {
+    answer([ACTIVITY]);
+    const onShowAgent = vi.fn();
+    render(<GovernanceSignalsPanel initialSeverity={null} onShowAgent={onShowAgent} />);
+    await screen.findByText(ACTIVITY.label);
+    expect(screen.getByText('Critical 0')).toBeTruthy();
+    expect(screen.getByText('Elevated 0')).toBeTruthy();
+    expect(screen.getByText('Activity 1')).toBeTruthy();
+    const link = screen.getByText(/View the decisions of this agent/);
+    expect(link.getAttribute('href')).toBe('/decisions?agent_id=bot%2Fone&risk_min=0');
+    fireEvent.click(link);
+    expect(onShowAgent).toHaveBeenCalledWith('bot/one');
+  });
+
+  it('never says All clear while loading or after a failed read', async () => {
+    let fail;
+    vi.stubGlobal('fetch', vi.fn(() => new Promise((_, reject) => { fail = reject; })));
+    render(<GovernanceSignalsPanel initialSeverity={null} />);
+    expect(screen.getByLabelText('Loading signals')).toBeTruthy();
+    expect(screen.queryByText('All clear')).toBeNull();
+    fail(new Error('offline'));
+    expect((await screen.findByRole('alert')).textContent).toContain('Signals did not load');
+    expect(screen.queryByText('All clear')).toBeNull();
+  });
 });

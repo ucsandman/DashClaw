@@ -152,8 +152,13 @@ export default function NotificationCenter() {
 
     // Risk signal detected
     if (event === 'signal.detected') {
-      const signalType = (payload?.type || 'risk signal').replace(/_/g, ' ');
-      addNotification('error', `${signalType} detected`, 'Risk signal');
+      // Activity is listed, without the desktop alert that a risk signal raises.
+      if (payload?.severity === 'info') {
+        addNotification('info', payload.label || 'High activity', 'Agent activity');
+      } else {
+        const signalType = (payload?.type || 'risk signal').replace(/_/g, ' ');
+        addNotification('error', `${signalType} detected`, 'Risk signal');
+      }
     }
 
     // Keep the pending-approvals list + badge fresh as actions arrive or resolve,

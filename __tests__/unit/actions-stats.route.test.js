@@ -32,9 +32,10 @@ const defaultStats = {
 // stated 95 vs observed 50 -> a gap of 45, comfortably overconfident.
 const defaultCalibration = {
   buckets: [
-    { agent_id: 'agent_42', agent_name: 'Deployer', bucket: 'b90_plus', n: 20, completed: 10, avg_confidence: 95 },
+    { agent_id: 'agent_42', agent_name: 'Deployer', bucket: 'b90_plus', n: 20, completed: 12, unattended: 10, avg_confidence: 95 },
   ],
-  coverage: [{ agent_id: 'agent_42', closed: 500, stated: 20 }],
+  coverage: [{ agent_id: 'agent_42', closed: 30, stated: 20 }],
+  verified: null,
 };
 
 describe('GET /api/actions/stats', () => {
@@ -102,12 +103,14 @@ describe('GET /api/actions/stats', () => {
 
     expect(body.confidence.window_days).toBe(30);
     // The honest denominator rides along with the verdict.
-    expect(body.confidence.coverage).toEqual({ closed: 500, stated: 20 });
+    expect(body.confidence.coverage).toMatchObject({ closed: 30, stated: 20, pct: 66.67 });
     expect(body.confidence.overall).toMatchObject({
       n: 20,
       stated_avg: 95,
-      observed_rate: 50,
-      gap: 45,
+      observed_rate: 60,
+      unattended_rate: 50,
+      gap: 35,
+      unattended_gap: 45,
       verdict: 'overconfident',
     });
     expect(body.confidence.agents).toHaveLength(1);

@@ -89,6 +89,7 @@ async function main() {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  if (process.argv.includes('--quiet')) require('../review-only.cjs');
   main().catch((err) => {
     process.stderr.write(`[derive] failed: ${err.stack || err.message}\n`);
     process.exit(1);

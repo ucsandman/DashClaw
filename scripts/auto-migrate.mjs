@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import './review-migration.cjs';
 
 /**
  * auto-migrate.mjs

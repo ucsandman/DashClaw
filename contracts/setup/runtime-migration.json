@@ -36,7 +36,8 @@
         "containment_resolved_by",
         "containment_resolved_at",
         "harness_session_id",
-        "subagent_uuid"
+        "subagent_uuid",
+        "confidence_stated"
       ],
       "reconciled_indexes": [
         "action_records_action_id_idx",

@@ -24,7 +24,7 @@ describe('computeSignals', () => {
     expect(signals).toEqual([]);
   });
 
-  it('detects autonomy_spike with amber severity', async () => {
+  it('reports activity above the threshold as info, with the unclassified rest as unknown', async () => {
     const sql = createSignalSqlMock([
       [{ agent_id: 'a1', agent_name: 'Bot', action_count: '150' }],
       [], [], [], [], [], [],
@@ -32,21 +32,25 @@ describe('computeSignals', () => {
     const signals = await computeSignals('org_1', null, sql);
     expect(signals).toHaveLength(1);
     expect(signals[0].type).toBe('autonomy_spike');
-    expect(signals[0].severity).toBe('amber');
+    expect(signals[0].severity).toBe('info');
     expect(signals[0].agent_id).toBe('a1');
+    expect(signals[0].evidence).toMatchObject({ evaluations: 150, allowed: 0, gaps: 0, unknown: 150 });
   });
 
-  it('detects autonomy_spike with red severity above 2x the threshold', async () => {
+  it('volume alone never turns autonomy_spike red; an action that ran without clearance does', async () => {
     const sql = createSignalSqlMock([
-      [{ agent_id: 'a1', agent_name: 'Bot', action_count: '250' }],
+      [
+        { agent_id: 'a1', agent_name: 'Bot', action_count: '25000', allowed: '25000' },
+        { agent_id: 'a2', agent_name: 'Bot2', action_count: '101', allowed: '100', ran_blocked: '1' },
+      ],
       [], [], [], [], [], [],
     ]);
     const signals = await computeSignals('org_1', null, sql);
-    expect(signals[0].severity).toBe('red');
+    expect(signals.map((s) => [s.agent_id, s.severity])).toEqual([['a2', 'red'], ['a1', 'info']]);
   });
 
   it('autonomy_spike threshold is configurable via org setting', async () => {
-    // With the threshold set to 25, 60 decisions/hr is red (> 2x) and the detail
+    // With the threshold set to 25, 60 actions an hour is above it, and the detail
     // reflects the configured value, not the default 100.
     const sql = createSignalSqlMock(
       [[{ agent_id: 'a1', agent_name: 'Bot', action_count: '60' }], [], [], [], [], [], []],
@@ -54,7 +58,7 @@ describe('computeSignals', () => {
     );
     const signals = await computeSignals('org_1', null, sql);
     expect(signals[0].type).toBe('autonomy_spike');
-    expect(signals[0].severity).toBe('red');
+    expect(signals[0].severity).toBe('info');
     expect(signals[0].detail).toContain('threshold of 25');
   });
 
@@ -163,9 +167,9 @@ describe('computeSignals', () => {
     expect(signals[0].agent_id).toBe('a1');
   });
 
-  it('sorts red before amber', async () => {
+  it('sorts red before info', async () => {
     const sql = createSignalSqlMock([
-      [{ agent_id: 'a1', agent_name: 'Bot1', action_count: '150' }],  // amber
+      [{ agent_id: 'a1', agent_name: 'Bot1', action_count: '150' }],  // info
       [{ action_id: 'act_1', agent_id: 'a1', agent_name: 'Bot1', declared_goal: 'X', risk_score: '95', action_type: 'deploy' }],  // red
       [], [], [], [], [],
     ]);
