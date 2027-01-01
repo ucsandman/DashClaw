@@ -1037,7 +1037,7 @@ async function authorize(settings, context, guard, id, data, onApproval = false)
         const answer = await api(settings, 'PATCH', `/api/actions/${encodeURIComponent(id)}`, {
           claim_execution: true, attempt_id: attempt, agent_id: context.agent_id, ...(context.act ? { act: context.act } : {}),
         }, { retries: 0 });
-        claimed = isObject(answer.json) && answer.json.claimed === true && answer.json.attempt_id === attempt;
+        claimed = isObject(answer.json) && answer.json.claimed === true && answer.json.action_id === id && answer.json.attempt_id === attempt;
         if (isObject(answer.json) && answer.json.strict_execution_claim === true) strict = true;
         if (!answer.transient) break;
       }

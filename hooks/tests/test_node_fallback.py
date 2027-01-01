@@ -184,6 +184,32 @@ class NodeFallbackTests(unittest.TestCase):
         self.assertTrue(claim["claim_execution"])
         self.assertEqual(claim["act"]["command"], "git push --force origin main")
 
+    def test_an_approval_claim_acknowledgement_is_bound_to_its_action(self):
+        for action_id in (None, "act_other", "act_1"):
+            with self.subTest(action_id=action_id):
+                def acknowledgement(body):
+                    answer = {"claimed": True, "attempt_id": body["attempt_id"]}
+                    if action_id is not None:
+                        answer["action_id"] = action_id
+                    return 200, answer
+
+                code = self.approval({"status": "running", "approved_by": "fixture_operator"}, claim=acknowledgement)
+                self.assertEqual(code, 0 if action_id == "act_1" else 2)
+                self.assertEqual(len(self.server.sent("PATCH", "/api/actions/act_1")), 1)
+                self.assertEqual(self.server.sent("POST", "/api/actions/act_1/cancel"), [])
+
+    def test_a_claim_answer_for_another_action_follows_the_claim_policy_without_an_approval(self):
+        for extra in ({}, {"action_id": "act_other"}):
+            with self.subTest(extra=extra):
+                self.guard(verdict("allow", **CLAIMS), **{
+                    "PATCH /api/actions/act_1": lambda body: (
+                        200, {"claimed": True, "attempt_id": body["attempt_id"], **extra}),
+                    "GET /api/actions/act_1": (200, {"action": {"action_id": "act_1"}}),
+                })
+                self.assertEqual(self.run_hook(), 0)
+                self.assertIn("its execution claim did not succeed", self.err)
+                self.assertEqual(self.run_hook(DASHCLAW_EXECUTION_CLAIM_POLICY="block"), 2)
+
     def test_a_call_on_an_approval_needs_a_confirmed_claim(self):
         for claim in ((422, {"claimed": False}), (500, {"error": "down"})):
             self.assertEqual(self.approval({"status": "running", "approved_by": "wes"}, claim=claim), 2)
