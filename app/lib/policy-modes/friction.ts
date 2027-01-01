@@ -64,6 +64,11 @@ export async function previewModeFriction(
       return { available: false, reason: 'No recent action history to simulate against yet.' };
     }
 
+    const usesEvidence = simulated.some((p) => p.policy_type === 'risk_threshold' && Array.isArray(p.rules.only_evidence_flags) && p.rules.only_evidence_flags.length > 0);
+    if (usesEvidence && actions.some((a) => !Array.isArray(a.evidence_flags))) {
+      return { available: false, reason: 'Some historical actions lack server-classified evidence, so this mode cannot be replayed reliably.' };
+    }
+
     const summary = { total: actions.length, allow: 0, warn: 0, require_approval: 0, block: 0 };
 
     for (const action of actions) {
