@@ -307,6 +307,10 @@ export const actionRecords = pgTable('action_records', {
   // index covered — Postgres fell back to scanning the agent's whole history.
   orgAgentTypeIdx: index('idx_action_records_org_agent_type')
     .on(table.orgId, table.agentId, table.actionType),
+  // Recent-actions read of the same feature (drizzle/0084): newest ten of this
+  // agent and type without sorting its whole history.
+  orgAgentTypeCreatedIdx: index('idx_action_records_org_agent_type_created')
+    .on(table.orgId, table.agentId, table.actionType, table.createdAt.desc()),
   // End-to-end idempotency (drizzle/0004): one row per (org, idempotency_key)
   // among rows that carry one at all. Was missing here though it exists on
   // every physical DB, which misled review agents into thinking the DB was

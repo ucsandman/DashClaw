@@ -183,6 +183,24 @@ describe('predictive-risk', () => {
     });
   });
 
+  // timestamp_start is TEXT: only a plain text comparison can use the
+  // (org, agent, type, timestamp_start) index. Without one, each check read
+  // every action the agent ever took.
+  describe('the history count reads only its window', () => {
+    const daysAgo = (floor) => (Date.now() - Date.parse(floor)) / 86_400_000;
+
+    it('bounds the stats query by text, a little wider than the exact 30 days', async () => {
+      const sql = createSqlMock({ queryResponses: [[{ total: '3', failures: '0', avg_risk: '40', recent_count: '1' }]] });
+      await getPredictiveRisk(sql, 'org_1', 'agent-1', 'deploy', 10, {});
+      const { text, params } = sql.queryCalls[0];
+      expect(text).toContain('AND timestamp_start >= $4');
+      expect(text).toContain("timestamp_start::timestamptz > NOW() - INTERVAL '30 days'");
+      expect(params[3]).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(daysAgo(params[3])).toBeGreaterThan(31);
+      expect(daysAgo(params[3])).toBeLessThan(34);
+    });
+  });
+
   describe('getPredictiveRisk', () => {
     it('returns statistical-only when score is below threshold', async () => {
       const sql = createSqlMock({
