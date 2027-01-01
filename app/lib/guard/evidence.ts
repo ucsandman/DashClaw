@@ -7,6 +7,7 @@
  * mapping mirrors hooks/dashclaw_pretool.py's _INTENT_TO_ACTION so policies
  * behave consistently across surfaces.
  */
+import { FolderTracker, isProtectedRoot, isWholeProject, resolveTarget } from './delete-targets';
 import { psqlSources, readShellCommands, type DatabaseSource } from './shell-reader';
 import { readSqlStatements, type SqlStatement } from './sql-reader';
 
@@ -119,7 +120,7 @@ function findRootTargets(segment: string): string[] {
 /** Non-flag tokens after the rm / Remove-Item command word, unquoted. */
 function rmDeleteTargets(segment: string): string[] {
   const tokens = segment.trim().split(/\s+/).map((t) => t.replace(/^["']|["']$/g, ''));
-  const idx = tokens.findIndex((t) => /^(?:\S*\/)?rm$/i.test(t) || /^remove-item$/i.test(t));
+  const idx = tokens.findIndex((t) => /^(?:[(\\`{$]+|\S*\/)?(?:rm|remove-item)$/i.test(t));
   if (idx === -1) return [];
   return tokens.slice(idx + 1).filter((t) => t && !t.startsWith('-'));
 }
@@ -178,36 +179,12 @@ function isRegenerableArtifactTarget(target: string): boolean {
   return REGENERABLE_ARTIFACT_DIRS.has(parts[0] ?? '');
 }
 
-// The catastrophic-root class: filesystem/drive roots, home and user-profile
-// roots, and core system trees. Deliberately roots-only — deeper paths keep
-// the ordinary destructive grade (80) rather than over-escalating routine
-// temp-dir cleanup under a profile.
-function isProtectedRootTarget(target: string): boolean {
-  let t = target.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
-  if (!t) return target.includes('/'); // `rm -rf /` normalizes to '' — root
-  if (t === '~' || t === '$home' || t === '${home}' || t === '%userprofile%') return true;
-  if (/^[a-z]:$/.test(t)) return true;               // drive root C:
-  if (/^\/[a-z]$/.test(t)) return true;              // git-bash drive root /c
-  t = t.replace(/^[a-z]:/, '');                      // strip drive for the tree checks
-  if (t === '' || t === '/') return true;
-  if (/^\/(c\/)?(users|home)\/[^/]+$/.test(t)) return true;  // profile/home root
-  if (t === '/root') return true;
-  if (/^\/(windows|winnt|etc|usr|bin|sbin|boot|system32|program files( \(x86\))?)($|\/)/.test(t)) return true;
-  return false;
-}
-
-// The whole project: `rm -rf .`, `rm -rf *` and the repository's own history.
-// These are the default pack's `project_root` flag (2026-12-31).
-const WHOLE_PROJECT_TARGETS = new Set(['.', '..', '*', './*', '.git', '$pwd', '${pwd}', '$(pwd)']);
-function isWholeProjectTarget(target: string): boolean {
-  let t = target.replaceAll('\\', '/').toLowerCase();
-  while (t.length > 1 && t.endsWith('/')) t = t.slice(0, -1);
-  return WHOLE_PROJECT_TARGETS.has(t === './.git' ? '.git' : t);
-}
-// `find . -delete` with nothing that narrows it. `find . -name '*.pyc' -delete` is routine.
-const FIND_ALL_DELETE_RE = /\bfind\s+(?:\.\/?|\*)\s+-delete\b/i;
-// `cd dist && rm -rf *` empties a folder the command itself named, not the project.
-const CHANGES_FOLDER_RE = /(?:^|[\s;&|(])(?:cd|pushd|set-location)\s+(?!["']?(?:\.\/?)?["']?\s*(?:$|[;&|]))/i;
+// A recursive delete with its flags after the target (`rm ~ -rf`). It changes a
+// grade only when it reaches a root, a home or the whole project.
+const LATE_FLAG_DELETE_RE = /(?:^|[\s"'(\\/])(?:rm|remove-item)\b[^&|;]*\s(?:-(?:rec\w*|[dfiv]*r[dfiv]*)(?![\w-])|--recursive\b)/i;
+// A find that deletes with nothing that narrows it. `find . -name '*.pyc' -delete` is routine.
+const FIND_ALL_DELETE_RE =
+  /\bfind\b(?:\s+(?!-)\S+|\s+-[hlp](?=\s))*(?:\s+-(?:mindepth|maxdepth)\s+\d+|\s+-type\s+f|\s+-(?:depth|xdev|mount))*\s+-(?:delete\b|exec\s+(?:\S*\/)?rm\b)/i;
 
 // ── inert git-message exemption (2026-08-08 false-positive class) ────────────
 // The hook forwards the raw command as the shell act, so a git COMMIT/TAG
@@ -666,7 +643,41 @@ function classifyScriptExcerpt(excerpt: string): EvidenceClassification | null {
   return { derived_action_type: action, base_risk: base, modifiers, reversible_hint: reversible, flags };
 }
 
-function classifyShellSegment(seg: string, rawScan: boolean, depth: number): EvidenceClassification {
+/** The project a command ran in: a build folder inside it (`/repo/dist`) is not the project. */
+function projectFolder(folder: unknown): string | undefined {
+  if (typeof folder !== 'string') return undefined;
+  const names = folder.replaceAll('\\', '/').split('/');
+  while (names.length > 1 && REGENERABLE_ARTIFACT_DIRS.has((names.at(-1) ?? '').toLowerCase())) names.pop();
+  return names.join('/');
+}
+
+/** Flags a delete that reaches a root, a home or the whole project. False when it reaches none of them. */
+function gradeDeleteReach(paths: Array<string | null>, folder: string | undefined, modifiers: EvidenceModifier[], flags: string[]): boolean {
+  if (paths.some(isProtectedRoot)) {
+    modifiers.push({ reason: 'protected root/home/system delete target', delta: 20 });
+    flags.push('protected_target');
+  } else if (paths.some((path) => isWholeProject(path, folder))) {
+    modifiers.push({ reason: 'deletes the whole project folder', delta: 20 });
+    flags.push('project_root');
+  } else return false;
+  return true;
+}
+
+/** A bare `\` ends a line or escapes the `;` of `find -exec`; a closing bracket belongs to the subshell around `(cd x && rm -rf *)`. */
+function resolveAll(targets: string[], from: string | null): Array<string | null> {
+  return targets.filter((t) => t !== '\\').map((t) => resolveTarget(/[({]/.test(t) ? t : t.replace(/[)}`]+$/, ''), from));
+}
+
+/** What a deleting find empties. One that only takes some files counts for a root it names, not for the folder it runs in. */
+function findDeletePaths(segment: string, from: string | null): Array<string | null> {
+  const roots = findRootTargets(segment);
+  if (!FIND_ALL_DELETE_RE.test(segment)) return resolveAll(roots, '.').filter(isProtectedRoot);
+  // `find -delete` names no folder, so it takes the one it runs in.
+  return resolveAll(roots.length === 0 && /\bfind(?:\s+-[hlp])*\s+-/i.test(segment) ? ['.'] : roots, from);
+}
+
+/** `from` is where this segment runs, `folder` the absolute folder the whole command started in, when known. */
+function classifyShellSegment(seg: string, rawScan: boolean, depth: number, from: string | null, folder?: string): EvidenceClassification {
   // `env` as a launcher prefix (`env -u TOKEN cmd`, `env VAR=x cmd`) is
   // transparent — classify the command it runs. A BARE `env` (nothing after
   // the flags) is left intact for the secret-exposure branch below: that form
@@ -726,25 +737,22 @@ function classifyShellSegment(seg: string, rawScan: boolean, depth: number): Evi
       const targets = rmDeleteTargets(s);
       if (targets.length > 0 && targets.every(isRegenerableArtifactTarget)) {
         base = 45; action = 'cleanup'; flags.push('regenerable_artifact');
-      } else if (targets.some(isProtectedRootTarget)) {
-        modifiers.push({ reason: 'protected root/home/system delete target', delta: 20 });
-        flags.push('protected_target');
-      } else if (targets.some(isWholeProjectTarget)) {
-        modifiers.push({ reason: 'deletes the whole project folder', delta: 20 });
-        flags.push('project_root');
+      } else {
+        const paths = resolveAll(targets, from);
+        // `find . -exec rm -rf {} +` names its targets before the rm.
+        if (FIND_DELETE_RE.test(scan)) paths.push(...findDeletePaths(s, from));
+        gradeDeleteReach(paths, folder, modifiers, flags);
       }
     } else if (FIND_DELETE_RE.test(scan)) {
       const roots = findRootTargets(s);
       if (roots.length > 0 && roots.every(isRegenerableArtifactTarget)) {
         base = 45; action = 'cleanup'; flags.push('regenerable_artifact');
-      } else if (roots.some(isProtectedRootTarget)) {
-        modifiers.push({ reason: 'protected root/home/system delete target', delta: 20 });
-        flags.push('protected_target');
-      } else if (FIND_ALL_DELETE_RE.test(s)) {
-        modifiers.push({ reason: 'deletes the whole project folder', delta: 20 });
-        flags.push('project_root');
+      } else {
+        gradeDeleteReach(findDeletePaths(s, from), folder, modifiers, flags);
       }
     }
+  } else if (LATE_FLAG_DELETE_RE.test(scan) && gradeDeleteReach(resolveAll(rmDeleteTargets(s), from), folder, modifiers, flags)) {
+    base = 80; action = 'security'; reversible = false; flags.unshift('destructive');
   } else if (SPEND_CLI_RE.test(scan) || (!READ_PRINT_CMD_RE.test(s) && spendHitInText(s))) {
     // Argument-content check on the raw text: a quoted URL handed to curl is
     // still the request curl makes. Command-position CLIs read the skeleton.
@@ -807,14 +815,14 @@ function classifyShellSegment(seg: string, rawScan: boolean, depth: number): Evi
   };
 }
 
-function classifyShell(command: string, script?: ActInput['script']): EvidenceClassification {
+function classifyShell(command: string, script?: ActInput['script'], folder?: string): EvidenceClassification {
   // Inert git message command (commit/tag/stash/notes): the message is data
   // git never executes, so a dangerous-looking message must not trip the
   // destructive / remote-exec patterns below. Short-circuit before any of them.
   if (isInertGitMessageCommand(command)) {
     return { derived_action_type: 'apply', base_risk: 35, modifiers: [], reversible_hint: true, flags: ['git_message'] };
   }
-  const commandGrade = classifyShellCommand(command);
+  const commandGrade = classifyShellCommand(command, 0, folder);
   // The executed script's body is graded like the inline command would be and
   // folded by the same max() rule: `node buy.mjs` is other/30 by its text and
   // spend/75 by what it runs.
@@ -823,7 +831,7 @@ function classifyShell(command: string, script?: ActInput['script']): EvidenceCl
   return scriptGrade ? foldGrades([scriptGrade, commandGrade]) : commandGrade;
 }
 
-function classifyShellCommand(command: string, depth = 0): EvidenceClassification {
+function classifyShellCommand(command: string, depth = 0, folder?: string): EvidenceClassification {
   // Pipe-to-shell is destroyed by chain-splitting, so detect it on the whole
   // command first: `curl … | sh` / `wget … | bash` executes remote code.
   // Exemption (2026-08-07 false-positive class): piping fetched bytes into an
@@ -871,13 +879,11 @@ function classifyShellCommand(command: string, depth = 0): EvidenceClassificatio
   // adversarial review). Matches split_chain_texts in
   // hooks/dashclaw_agent_intel/command_parser.py, which added "\n" in the
   // round-2 evasion audit; `\r` covers CRLF.
-  const segments = command.split(/&&|\|\||;|\||[\n\r]/).map((p) => p.trim()).filter(Boolean);
+  // A backslash at the end of a line continues it: `rm -rf \⏎ ~` is one command.
+  const segments = command.replace(/(\s)\\\r?\n/g, '$1 ').split(/&&|\|\||;|\||[\n\r]/).map((p) => p.trim()).filter(Boolean);
   const parts = segments.length ? segments : [command];
-  const changesFolder = CHANGES_FOLDER_RE.test(skeleton);
-  const grades = parts.map((p) => {
-    const grade = classifyShellSegment(p, rawScan, depth);
-    return changesFolder ? { ...grade, flags: grade.flags.filter((f) => f !== 'project_root') } : grade;
-  });
+  const tracker = new FolderTracker();
+  const grades = parts.map((p) => tracker.step(p, rawScan ? p : codeSkeleton(p), (from) => classifyShellSegment(p, rawScan, depth, from, folder)));
   // The split above does not know quotes or heredocs: it cuts `-c "select 1;
   // drop table x"` in half and severs a heredoc body from its client. So the
   // database clients are read once more on the whole command.
@@ -1068,15 +1074,16 @@ function classifyFile(act: ActInput): EvidenceClassification {
 
 /**
  * Classify a caller-attached act, or return null when there is no gradeable
- * evidence (absent / malformed / empty payload). Never throws.
+ * evidence (absent / malformed / empty payload). Never throws. `folder` is where a
+ * shell act ran, in the caller's words: it can add a whole-project match, never take one away.
  */
-export function classifyAct(act: unknown): EvidenceClassification | null {
+export function classifyAct(act: unknown, folder?: unknown): EvidenceClassification | null {
   if (!act || typeof act !== 'object' || Array.isArray(act)) return null;
   const a = act as ActInput;
   switch (a.kind) {
     case 'shell':
       return typeof a.command === 'string' && a.command.trim()
-        ? classifyShell(a.command, a.script && typeof a.script === 'object' ? a.script : undefined)
+        ? classifyShell(a.command, a.script && typeof a.script === 'object' ? a.script : undefined, projectFolder(folder))
         : null;
     case 'http':
       return a.request && typeof a.request === 'object' && typeof a.request.url === 'string' && a.request.url
