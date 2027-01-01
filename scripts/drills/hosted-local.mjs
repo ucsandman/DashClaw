@@ -287,7 +287,7 @@ export async function runLocalDrill(argv) {
 
     async function mint(page) {
       await page.goto(`${base}/`);
-      await page.getByRole('link', { name: /start a hosted trial/i }).click();
+      await page.getByRole('link', { name: /try it free/i }).click();
       await page.waitForURL(/\/connect/);
       await page.getByRole('button', { name: /^mint trial/i }).click();
       await page.getByText(/won.t be shown again/i).waitFor();
