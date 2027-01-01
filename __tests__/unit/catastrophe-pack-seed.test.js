@@ -39,11 +39,12 @@ function makeSqlStub(existingNames = []) {
 }
 
 describe('loadCatastrophePackPolicies', () => {
-  it('parses exactly five policies from the pack yml', () => {
+  it('parses exactly six policies from the pack yml', () => {
     const policies = loadCatastrophePackPolicies();
-    expect(policies).toHaveLength(5);
+    expect(policies).toHaveLength(6);
     expect(policies.map((p) => p.id)).toEqual([
       'hold_mass_destructive',
+      'hold_project_or_database_loss',
       'hold_real_money_spend',
       'hold_secret_file_writes',
       'hold_force_push_protected',
@@ -53,11 +54,11 @@ describe('loadCatastrophePackPolicies', () => {
 });
 
 describe('seedCatastrophePack', () => {
-  it('inserts all five policies into an empty org', async () => {
+  it('inserts all six policies into an empty org', async () => {
     const sql = makeSqlStub([]);
     const result = await seedCatastrophePack(sql, 'org_default');
-    expect(result).toEqual({ imported: 5, skipped: 0 });
-    expect(sql._inserts).toHaveLength(5);
+    expect(result).toEqual({ imported: 6, skipped: 0 });
+    expect(sql._inserts).toHaveLength(6);
     for (const row of sql._inserts) {
       expect(row.orgId).toBe('org_default');
       expect(row.id).toMatch(/^gp_/);
@@ -71,6 +72,7 @@ describe('seedCatastrophePack', () => {
     const names = sql._inserts.map((r) => r.name);
     expect(names).toEqual([
       'Catastrophe Pack — Hold Mass-Destructive Operations for Approval',
+      'Catastrophe Pack — Hold Whole-Project and Database Deletes for Approval',
       'Catastrophe Pack — Hold Real-Money Spend for Approval',
       'Catastrophe Pack — Hold Secret-File Writes for Approval',
       'Catastrophe Pack — Hold Force-Push Over Protected Branches',
@@ -81,21 +83,23 @@ describe('seedCatastrophePack', () => {
   it('skips policies whose name already exists (idempotent second layer)', async () => {
     const sql = makeSqlStub([
       'Catastrophe Pack — Hold Mass-Destructive Operations for Approval',
+      'Catastrophe Pack — Hold Whole-Project and Database Deletes for Approval',
       'Catastrophe Pack — Hold Real-Money Spend for Approval',
       'Catastrophe Pack — Hold Secret-File Writes for Approval',
       'Catastrophe Pack — Hold Force-Push Over Protected Branches',
       'Catastrophe Pack — Rate-Limit Runaway Agents',
     ]);
     const result = await seedCatastrophePack(sql, 'org_default');
-    expect(result).toEqual({ imported: 0, skipped: 5 });
+    expect(result).toEqual({ imported: 0, skipped: 6 });
     expect(sql._inserts).toHaveLength(0);
   });
 
   it('inserts only the missing policy when one already exists', async () => {
     const sql = makeSqlStub(['Catastrophe Pack — Hold Mass-Destructive Operations for Approval']);
     const result = await seedCatastrophePack(sql, 'org_default');
-    expect(result).toEqual({ imported: 4, skipped: 1 });
+    expect(result).toEqual({ imported: 5, skipped: 1 });
     expect(sql._inserts.map((r) => r.name)).toEqual([
+      'Catastrophe Pack — Hold Whole-Project and Database Deletes for Approval',
       'Catastrophe Pack — Hold Real-Money Spend for Approval',
       'Catastrophe Pack — Hold Secret-File Writes for Approval',
       'Catastrophe Pack — Hold Force-Push Over Protected Branches',
