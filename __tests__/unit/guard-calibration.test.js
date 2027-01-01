@@ -293,6 +293,18 @@ describe('calibration controller — demote arm', () => {
     expect(result.warnings.join(' ')).toMatch(/ungrantable/i);
   });
 
+  it.each(['rm -rf ~', 'git push --force origin main'])('relief: never touches an act that cannot be undone: %s', async (command) => {
+    const sql = makeSql({
+      'FROM settings': calibrationSettings('relief'),
+      'FROM guard_calibration_state': relievableState({ theta: 101, reliefCeiling: 100 }),
+      'FROM guard_policies': askPolicy(),
+    });
+    const result = await evaluateGuard(freshOrg(), { ...CTX(), declared_goal: `Bash: ${command}`, act: { kind: 'shell', command } }, sql);
+    expect(result.decision).toBe('require_approval');
+    expect(result.matched_policies).not.toContain('builtin:calibration_relief');
+    expect(result.warnings.join(' ')).toContain('cannot be undone');
+  });
+
   it('relief: a standing agent alarm outranks the operator click history', async () => {
     const sql = makeSql({
       'FROM settings': calibrationSettings('relief'),
