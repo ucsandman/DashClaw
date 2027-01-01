@@ -1,22 +1,25 @@
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
+// A mint takes well under a second. Do not hold a visitor for the platform
+// default of several minutes when the database stops answering.
+export const maxDuration = 30;
 
 import { NextResponse } from 'next/server';
 import { isHostedMode, hostedConfig } from '../../../lib/hosted/flag';
 import { verifyTurnstile } from '../../../lib/hosted/turnstile';
 import { isDrillMint, DRILL_MINT_SOURCE } from '../../../lib/hosted/drill-mint';
-import { createRateLimiter } from '../../../lib/hosted/rate-limit';
-import { provisionHostedWorkspace, countActiveTrials } from '../../../lib/repositories/hosted-workspace.repository';
+import { createSharedRateLimiter } from '../../../lib/hosted/rate-limit';
+import { provisionHostedWorkspace, countActiveTrials, countTrialsStartedLastHour } from '../../../lib/repositories/hosted-workspace.repository';
 import { resolveMintSource } from '../../../lib/hosted/mint-source';
 import { getSql } from '../../../lib/db';
 import { mintTrialSessionToken, trialSessionCookieOptions, TRIAL_SESSION_COOKIE } from '../../../lib/hosted/trial-session';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-let _limiter: (ReturnType<typeof createRateLimiter> & { _max?: number }) | null = null;
+let _limiter: (ReturnType<typeof createSharedRateLimiter> & { _max?: number }) | null = null;
 function getLimiter() {
   const cfg = hostedConfig();
   if (!_limiter || _limiter._max !== cfg.maxProvisionsPerIpPerDay) {
-    _limiter = createRateLimiter({ max: cfg.maxProvisionsPerIpPerDay, windowMs: DAY_MS });
+    _limiter = createSharedRateLimiter({ name: 'trial-mint', max: cfg.maxProvisionsPerIpPerDay, windowMs: DAY_MS });
     _limiter._max = cfg.maxProvisionsPerIpPerDay;
   }
   return _limiter;
@@ -60,6 +63,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 });
   }
 
+  // Before the human check: nobody should have to prove anything to a closed door.
+  if (hostedConfig().maxActiveTrials === 0) {
+    return NextResponse.json({ error: 'New trials are paused', paused: true }, { status: 503 });
+  }
+
   const ip = clientIp(request);
 
   let body: any = {};
@@ -83,20 +91,27 @@ export async function POST(request: Request) {
     }
   }
 
-  const rl = getLimiter().take(ip);
-  if (!rl.ok) {
-    return NextResponse.json(
-      { error: 'Rate limit exceeded', retry_after_ms: rl.retryAfterMs },
-      { status: 429 },
-    );
-  }
-
   const cfg = hostedConfig();
   try {
     const sql = getSql();
     const active = await countActiveTrials(sql);
     if (active >= cfg.maxActiveTrials) {
       return NextResponse.json({ error: 'Trials are full', full: true }, { status: 503 });
+    }
+    if (cfg.maxTrialsPerHour > 0 && (await countTrialsStartedLastHour(sql)) >= cfg.maxTrialsPerHour) {
+      return NextResponse.json(
+        { error: 'Too many trials started in the last hour', busy: true },
+        { status: 503, headers: { 'Retry-After': '900' } },
+      );
+    }
+    // Last, so a visitor turned away above has not used up a place for
+    // everyone else behind the same office or VPN address.
+    const rl = await getLimiter().take(ip);
+    if (!rl.ok) {
+      return NextResponse.json(
+        { error: 'Rate limit exceeded', retry_after_ms: rl.retryAfterMs },
+        { status: 429 },
+      );
     }
     // v6.4 reach attribution: one write at mint. Client-reported referrer/UTM,
     // sanitized + resolved to a channel label; spoofable by design (measurement,

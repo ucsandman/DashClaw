@@ -26,11 +26,13 @@ describe('hosted flag', () => {
     delete process.env.HOSTED_TRIAL_ACTION_CAP;
     delete process.env.HOSTED_PROVISION_MAX_PER_IP_PER_DAY;
     delete process.env.HOSTED_MAX_ACTIVE_TRIALS;
+    delete process.env.HOSTED_MAX_TRIALS_PER_HOUR;
     expect(hostedConfig()).toEqual({
       trialDays: 30,
       trialActionCap: 10000,
       maxProvisionsPerIpPerDay: 5,
       maxActiveTrials: 500,
+      maxTrialsPerHour: 0,
     });
   });
 
@@ -43,6 +45,7 @@ describe('hosted flag', () => {
       trialActionCap: 500,
       maxProvisionsPerIpPerDay: 2,
       maxActiveTrials: 500,
+      maxTrialsPerHour: 0,
     });
   });
 
