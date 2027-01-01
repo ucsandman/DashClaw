@@ -241,13 +241,32 @@ const ENDED: Record<string, string> = {
   unknown: 'How it ended was never confirmed',
 };
 
-/** The whole decision in two or three plain sentences. */
+/** Server-recorded approval is evidence of a decision, not of execution. */
+export function hasRecordedApproval(action: Row): boolean {
+  return Boolean(str(action.approved_by).trim()) && Number.isFinite(Date.parse(str(action.approved_at)));
+}
+
+/** A display-only open-state label. Never change the stored lifecycle. */
+export function approvedOpenStatus(action: Row): string | null {
+  if (action.status !== 'running' || action.outcome_status === 'lost_confirmation' || !hasRecordedApproval(action)) return null;
+  return action.execution_claimed_at ? 'Execution claimed' : 'Execution unconfirmed';
+}
+
+/** The whole decision in plain sentences. */
 export function summarizeDecision(action: Row, guardDecision: Row | null, readout: ActionReadout): string {
   const who = str(action.agent_name) || str(action.agent_id) || 'An agent';
   const sentences = [`${who} ${ASKED[readout.kind]}.`];
   const decided = DECIDED[str(guardDecision?.decision)];
   if (decided) sentences.push(decided);
+  if (hasRecordedApproval(action)) sentences.push('Human approval was recorded.');
   const status = action.outcome_status === 'lost_confirmation' ? 'unknown' : str(action.status);
+  const approvedOpen = approvedOpenStatus(action);
+  if (approvedOpen) {
+    sentences.push(action.execution_claimed_at
+      ? 'Execution was claimed but no outcome was reported yet.'
+      : 'Execution has not been confirmed.');
+    return sentences.join(' ');
+  }
   const ended = ENDED[status];
   if (ended) {
     const ms = Number(action.duration_ms);

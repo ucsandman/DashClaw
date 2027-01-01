@@ -1,3 +1,5 @@
+import { hasRecordedApproval } from '../../../lib/decision-readout';
+
 // Pure logic for the Decision Replay page, extracted from page.tsx so the
 // event ordering, risk bands, and drift math are unit-testable.
 
@@ -45,13 +47,21 @@ export function buildTimelineEvents({ action, guardDecision, assumptions }: Time
     });
   }
 
-  // Action started
+  // Request recorded: timestamp_start is assigned when the action is created,
+  // including before approval, so it does not prove the tool started.
   if (action.timestamp_start) {
     events.push({
       type: 'action_start',
       timestamp: action.timestamp_start,
       data: action,
     });
+  }
+
+  if (hasRecordedApproval(action)) {
+    events.push({ type: 'human_approval', timestamp: action.approved_at, data: action });
+  }
+  if (action.execution_claimed_at) {
+    events.push({ type: 'execution_claim', timestamp: action.execution_claimed_at, data: action });
   }
 
   // Assumptions

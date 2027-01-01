@@ -37,6 +37,18 @@ describe('ChronologicalTimeline', () => {
     expect(container.textContent).toContain('No timeline events to display.');
   });
 
+  it('does not present an approved request timestamp as proof of execution', () => {
+    const approved = { ...baseAction, status: 'running', outcome_status: 'pending', approved_by: 'reviewer', approved_at: '2026-07-01T10:01:00Z' };
+    render(<ChronologicalTimeline action={approved} timelineEvents={[
+      { type: 'action_start', timestamp: approved.timestamp_start, data: approved },
+      { type: 'human_approval', timestamp: approved.approved_at, data: approved },
+    ]} />);
+    expect(screen.getByText('Request recorded')).toBeTruthy();
+    expect(screen.getByText('Human approval recorded')).toBeTruthy();
+    expect(screen.getByText('EXECUTION UNCONFIRMED')).toBeTruthy();
+    expect(screen.queryByText('Started')).toBeNull();
+  });
+
   it('renders guard, start, and outcome events', () => {
     const { container } = render(
       <ChronologicalTimeline

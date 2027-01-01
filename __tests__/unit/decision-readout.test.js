@@ -156,6 +156,14 @@ describe('the summary and the result', () => {
       .toBe('builder asked to run a command. DashClaw blocked it.');
   });
 
+  it('distinguishes approved but unconfirmed execution from a claimed attempt', () => {
+    const approved = { agent_id: 'builder', status: 'running', approved_by: 'reviewer', approved_at: '2026-07-01T10:01:00Z' };
+    const guard = { decision: 'require_approval' };
+    expect(summarizeDecision(approved, guard, command)).toContain('Human approval was recorded. Execution has not been confirmed.');
+    expect(summarizeDecision({ ...approved, execution_claimed_at: '2026-07-01T10:02:00Z' }, guard, command)).toContain('Execution was claimed but no outcome was reported yet.');
+    expect(summarizeDecision({ ...approved, approved_at: null, reasoning: '[HITL Decision: ALLOW]' }, guard, command)).not.toContain('Human approval was recorded');
+  });
+
   it('claims no end that nobody confirmed', () => {
     expect(summarizeDecision({ agent_id: 'builder', status: 'completed', outcome_status: 'lost_confirmation' }, null, command))
       .toBe('builder asked to run a command. How it ended was never confirmed.');

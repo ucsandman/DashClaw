@@ -8,7 +8,7 @@ import {
 import { Card, CardHeader, CardContent } from '../../../components/ui/Card';
 import { OutcomeBadge } from '../../../components/OutcomeBadge';
 import { visibleOutcome } from '../../../lib/action-lifecycle';
-import { readAction } from '../../../lib/decision-readout';
+import { approvedOpenStatus, readAction } from '../../../lib/decision-readout';
 import { parseJsonArray } from '../../../lib/parseJson';
 import { formatTime, getStatusVariant } from './helpers';
 
@@ -89,7 +89,7 @@ function OutcomeEntry({ data, timestamp }: { data: any; timestamp?: any }) {
     <Entry icon={ok ? CheckCircle2 : open ? Clock : XCircle} tone={tone} title="Final Outcome" time={timestamp}>
       <div className="flex items-center gap-2 text-sm">
         <span className={`font-semibold ${ok ? 'text-success' : open ? 'text-info' : 'text-error'}`}>
-          {String(data.status ?? 'unknown').toUpperCase().replace(/_/g, ' ')}
+          {String(approvedOpenStatus(data) ?? data.status ?? 'unknown').toUpperCase().replace(/_/g, ' ')}
         </span>
         {/* The badge says something only when it differs from the status. */}
         {outcome && outcome !== data.status && <OutcomeBadge status={outcome} size="sm" />}
@@ -130,8 +130,22 @@ export default function ChronologicalTimeline({ timelineEvents, action, trace }:
           if (event.type === 'guard') return <GuardEntry key={`guard-${idx}`} event={event} />;
           if (event.type === 'action_start') {
             return (
-              <Entry key={`start-${idx}`} icon={Rocket} tone="bg-info-subtle text-info" title="Started" time={event.timestamp}>
+              <Entry key={`start-${idx}`} icon={Rocket} tone="bg-info-subtle text-info" title="Request recorded" time={event.timestamp}>
                 <div className="text-sm text-secondary [overflow-wrap:anywhere]">{readAction(event.data.declared_goal).headline}</div>
+              </Entry>
+            );
+          }
+          if (event.type === 'human_approval') {
+            return (
+              <Entry key={`approval-${idx}`} icon={ShieldCheck} tone="bg-info-subtle text-info" title="Human approval recorded" time={event.timestamp}>
+                <div className="text-sm text-secondary">Approval is recorded. It does not establish execution.</div>
+              </Entry>
+            );
+          }
+          if (event.type === 'execution_claim') {
+            return (
+              <Entry key={`claim-${idx}`} icon={Rocket} tone="bg-info-subtle text-info" title="Execution claimed" time={event.timestamp}>
+                <div className="text-sm text-secondary">The agent claimed the attempt. The outcome is separate.</div>
               </Entry>
             );
           }
