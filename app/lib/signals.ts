@@ -677,6 +677,7 @@ export async function computeSignals(
              OR execution_claimed_at < approved_at OR approval_grant_used_at < approved_at)
         AND status = 'running'
         AND outcome_status <> 'lost_confirmation'
+        AND timestamp_start >= ${startedFloor(24)}
         AND timestamp_start::timestamptz > NOW() - INTERVAL '24 hours'
       ORDER BY risk_score DESC
       LIMIT 10
@@ -691,6 +692,7 @@ export async function computeSignals(
         -- failing test, is routine for a coding agent and is not counted here.
         -- A denied approval keeps outcome_status 'pending' and still counts.
         AND NOT (harness_session_id IS NOT NULL AND outcome_status = 'failed')
+        AND timestamp_start >= ${startedFloor(24)}
         AND timestamp_start::timestamptz > NOW() - INTERVAL '24 hours'
       GROUP BY agent_id, agent_name
       HAVING COUNT(*) > 3
@@ -733,6 +735,7 @@ export async function computeSignals(
       WHERE status = 'running'
         AND org_id = ${orgId}
         AND timestamp_start::timestamptz < NOW() - INTERVAL '4 hours'
+        AND timestamp_start >= ${startedFloor(24)}
         AND timestamp_start::timestamptz > NOW() - INTERVAL '24 hours'
         -- An approved action that no agent has picked up yet is not running.
         AND (COALESCE(approved_by, '') = '' OR GREATEST(execution_claimed_at, approval_grant_used_at) < NOW() - INTERVAL '4 hours')
@@ -796,21 +799,27 @@ export async function computeSignals(
       LIMIT 20
     `.catch(() => null),
     // Guard-decision intel categories — best-effort, warn on failure.
+    // The plain created_at bound, a day wider than needed, lets the (org_id,
+    // created_at) index end the scan: with fewer rows in the window than the
+    // LIMIT asks for, the cast alone walks every decision of the org.
     sql`
       SELECT id, agent_id, context, created_at FROM guard_decisions
-      WHERE org_id = ${orgId} AND created_at::timestamptz > NOW() - INTERVAL '1 hour'
+      WHERE org_id = ${orgId} AND created_at >= ${startedFloor(24)}
+      AND created_at::timestamptz > NOW() - INTERVAL '1 hour'
       ${filterAgentId ? sql`AND agent_id = ${filterAgentId}` : sql``}
       ORDER BY created_at DESC LIMIT 20
     `.catch(warnNull('branch_stale')),
     sql`
       SELECT id, agent_id, context, created_at FROM guard_decisions
-      WHERE org_id = ${orgId} AND created_at::timestamptz > NOW() - INTERVAL '30 minutes'
+      WHERE org_id = ${orgId} AND created_at >= ${startedFloor(24)}
+      AND created_at::timestamptz > NOW() - INTERVAL '30 minutes'
       ${filterAgentId ? sql`AND agent_id = ${filterAgentId}` : sql``}
       ORDER BY created_at DESC LIMIT 20
     `.catch(warnNull('mcp_degraded')),
     sql`
       SELECT id, agent_id, context, reason, created_at FROM guard_decisions
-      WHERE org_id = ${orgId} AND created_at::timestamptz > NOW() - INTERVAL '1 hour'
+      WHERE org_id = ${orgId} AND created_at >= ${startedFloor(24)}
+      AND created_at::timestamptz > NOW() - INTERVAL '1 hour'
       AND decision IN ('block', 'warn')
       ${filterAgentId ? sql`AND agent_id = ${filterAgentId}` : sql``}
       ORDER BY created_at DESC LIMIT 10

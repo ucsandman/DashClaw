@@ -305,6 +305,13 @@ export const actionRecords = pgTable('action_records', {
   pendingExpiryIdx: index('idx_action_records_pending_expiry')
     .on(table.orgId, table.approvalExpiresAt)
     .where(sql`${table.status} = 'pending_approval'`),
+  // Partial indexes backing the two short lists on /approvals (drizzle/0086).
+  orgExpiredIdx: index('idx_action_records_org_expired')
+    .on(table.orgId, table.timestampStart.desc())
+    .where(sql`${table.status} = 'expired'`),
+  orgContainmentIdx: index('idx_action_records_org_containment')
+    .on(table.orgId, table.containmentStatus, table.timestampStart.desc())
+    .where(sql`${table.containmentStatus} IS NOT NULL`),
   // Predictive-risk hot query (drizzle/0074): backs queryHistoricalStats'
   // WHERE org_id = $1 AND agent_id = $2 AND action_type = $3, which no prior
   // index covered — Postgres fell back to scanning the agent's whole history.

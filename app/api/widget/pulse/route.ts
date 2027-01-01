@@ -60,7 +60,8 @@ export async function GET(request: Request) {
     };
 
     const [recent, pending, signals, agents] = await Promise.all([
-      listActions(sql, orgId, { limit: RECENT_LIMIT }).catch(
+      // Only the rows are read here, so skip the whole-history totals.
+      listActions(sql, orgId, { limit: RECENT_LIMIT, totals: false }).catch(
         degrade('recent', { actions: [] as Row[], total: 0, stats: {} as Row }),
       ),
       listActions(sql, orgId, { status: 'pending_approval', limit: PENDING_ROWS_LIMIT }).catch(

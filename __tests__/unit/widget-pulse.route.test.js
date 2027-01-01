@@ -91,6 +91,14 @@ describe('GET /api/widget/pulse', () => {
     expect(res.status).toBe(401);
   });
 
+  it('asks for totals only where it shows one', async () => {
+    await GET(req({ 'x-org-id': 'org_1' }));
+    const filters = mockListActions.mock.calls.map(([, , f]) => f);
+    expect(filters.find((f) => !f.status).totals).toBe(false);
+    // pending.count is the total, so this read keeps it.
+    expect(filters.find((f) => f.status === 'pending_approval').totals).not.toBe(false);
+  });
+
   it('returns the composed snapshot with whitelisted pending rows only', async () => {
     const res = await GET(req({ 'x-org-id': 'org_1' }));
     expect(res.status).toBe(200);
