@@ -1,5 +1,5 @@
 import { computeActContentHash } from '../act-content-hash';
-import { cancelAction, claimActionExecution, ExecutionPolicyChangedError, getActionCancelFacts, getExecutionCandidate } from '../repositories/actions.repository.execution';
+import { cancelAction, claimActionExecution, decisionUsesApproval, ExecutionPolicyChangedError, getActionCancelFacts, getExecutionCandidate } from '../repositories/actions.repository.execution';
 import type { SqlTag } from '../types/db';
 import { evaluateGuard } from './evaluate';
 import { invalidateGuardPolicyCache, invalidateGuardSettingsCache, invalidateGuardRiskTemplateCache } from './caches';
@@ -23,7 +23,11 @@ export type FreshDecision = { decision: string; decision_id?: string; degraded?:
  * already rendered, which is a ledger fault, not a policy hold. The folded
  * claim reports the distinction so a caller can tell the two apart instead of
  * treating every refusal as a conflict (2026-09-15: five blocked tool calls
- * across a day, all reported as EXECUTION_CLAIM_CONFLICT, none of them one). */
+ * across a day, all reported as EXECUTION_CLAIM_CONFLICT, none of them one).
+ *
+ * A call that runs on an approval (a person's answer or an approved plan step)
+ * needs a confirmed claim, because the claim is what uses the approval. So every
+ * refusal is strict there. */
 export type ClaimRefusalReason =
   | 'missing_principal'
   | 'no_candidate'
@@ -34,6 +38,7 @@ export type ClaimRefusalReason =
   | 'no_decision'
   | 'degraded_decision'
   | 'decision_not_permissive'
+  | 'approval_unavailable'
   | 'execution_policy_changed'
   | 'execution_policy_unavailable'
   | 'containment_mismatch'
@@ -64,13 +69,17 @@ export async function authorizeActionExecutionDetailed(sql: SqlTag, input: {
     if (!candidate) {
       // An already-claimed record never reaches the atomic claim statement.
       const facts = await getActionCancelFacts(sql, input.orgId, input.actionId);
-      return { claim: null, reason: facts?.claimed === true ? 'claim_conflict' : 'no_candidate' };
+      // Not strict when claimed: after a lost response the caller reads the row
+      // to see whether the claim on it is its own.
+      if (facts?.claimed === true) return { claim: null, reason: 'claim_conflict' };
+      return { claim: null, reason: 'no_candidate', ...(facts?.approved === true && { strict: true }) };
     }
   } catch {
     return executionPolicyUnavailable();
   }
+  const approvedRow = typeof candidate.approved_by === 'string' && candidate.approved_by !== '';
   if (candidate.identity_verified === true && !input.identity.verified) {
-    return { claim: null, reason: 'identity_unverified' };
+    return { claim: null, reason: 'identity_unverified', ...(approvedRow && { strict: true }) };
   }
   const durable = candidate.execution_protocol === DURABLE_APPROVAL_PROTOCOL;
   let context: GuardEvalContext | undefined;
@@ -103,7 +112,8 @@ export async function authorizeActionExecutionDetailed(sql: SqlTag, input: {
   } catch {
     return executionPolicyUnavailable();
   }
-  const strict = durable || decision?.strict_execution_claim === true;
+  const reportStrict = durable || decision?.strict_execution_claim === true;
+  const strict = reportStrict || approvedRow;
   const refuse = (reason: ClaimRefusalReason): ClaimOutcome => ({ claim: null, reason, ...(strict && { strict: true }) });
   if (!decision) return refuse('no_decision');
   if (decision.degraded) return refuse('degraded_decision');
@@ -140,11 +150,15 @@ export async function authorizeActionExecutionDetailed(sql: SqlTag, input: {
   }
   // The claim UPDATE gates on execution_claimed_at IS NULL, so a null here is
   // the one genuine lost race.
-  if (claim) return { claim, reason: null, ...(durable && { durable }), ...(strict && { strict: true }) };
-  if (!strict) return refuse('claim_conflict');
+  if (claim) return { claim, reason: null, ...(durable && { durable }), ...(reportStrict && { strict: true }) };
   try {
+    // The claim also fails when the approval behind this call was used or ran
+    // out after the guard selected it. That is not a fault of the ledger.
+    const usesApproval = approvedRow || await decisionUsesApproval(sql, input.orgId, decision.decision_id);
+    if (!strict && !usesApproval) return refuse('claim_conflict');
     const facts = await getActionCancelFacts(sql, input.orgId, input.actionId);
-    return refuse(facts?.claimed ? 'claim_conflict' : 'decision_not_permissive');
+    if (facts?.claimed) return { claim: null, reason: 'claim_conflict', ...(reportStrict && { strict: true }) };
+    return { claim: null, reason: usesApproval && !durable ? 'approval_unavailable' : 'decision_not_permissive', strict: true };
   } catch {
     return executionPolicyUnavailable();
   }

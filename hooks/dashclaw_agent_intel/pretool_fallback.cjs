@@ -1014,8 +1014,12 @@ async function readAction(settings, id) {
  * already said yes here, so only a slot held by another attempt stops the call,
  * or a policy that demands a confirmed claim (strict_execution_claim). Everything
  * else the server can answer means the ledger row stays unclaimed.
+ *
+ * A call that runs on an approval needs its claim confirmed, because the claim
+ * uses the approval.
  */
-async function authorize(settings, context, guard, id, data) {
+const APPROVAL_MARKERS = ['builtin:operator_approval', 'builtin:plan_grant'];
+async function authorize(settings, context, guard, id, data, onApproval = false) {
   if (!id) {
     // The server answered, so the outage setting does not apply.
     ungovernable({ ...settings, unavailablePolicy: 'block' }, `the action could not be recorded at ${settings.baseUrl}.`);
@@ -1053,6 +1057,12 @@ async function authorize(settings, context, guard, id, data) {
         stop();
       }
       if (!row || !row.execution_claimed_at) {
+        // The record stays open: the approval on it may still be good for the retry.
+        if (onApproval || (Array.isArray(guard.matched_policies) && guard.matched_policies.some((name) => APPROVAL_MARKERS.includes(name)))) {
+          log('[DashClaw] Blocked: this call needs its approval, and the server did not confirm that the approval is still unused.');
+          log(`Action ID: ${id}. Nothing ran. Try the same call again; if the approval is still good it runs, otherwise it asks again.`);
+          stop();
+        }
         if (settings.claimPolicy === 'block') {
           await abandon();
           log('[DashClaw] Blocked: the execution claim did not succeed and DASHCLAW_EXECUTION_CLAIM_POLICY is block.');
@@ -1101,7 +1111,7 @@ async function requireApproval(settings, context, guard, data) {
     await sleep(3000);
     const action = await readAction(settings, id);
     if (!action) continue;
-    if (action.approved_by || action.status === 'running') await authorize(settings, context, guard, id, data);
+    if (action.approved_by || action.status === 'running') await authorize(settings, context, guard, id, data, true);
     if (action.status === 'expired') {
       log('[DashClaw] The approval expired on the server.');
       stop();

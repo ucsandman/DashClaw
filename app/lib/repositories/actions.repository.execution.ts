@@ -232,6 +232,18 @@ export interface ActionCancelFacts {
   status: string | null;
   outcome_status: string | null;
   claimed: boolean;
+  /** A person approved this row, so running it spends that approval. */
+  approved: boolean;
+}
+
+/** True when the decision lets its call run on a person's approval or an
+ * approved plan step: the same field the claim statement spends. */
+export async function decisionUsesApproval(sql: SqlTag, orgId: string, decisionId: string): Promise<boolean> {
+  const rows = await sql`
+    SELECT COALESCE(context::jsonb -> '_execution_authorization', 'null'::jsonb) <> 'null'::jsonb AS uses_approval
+    FROM guard_decisions WHERE id = ${decisionId} AND org_id = ${orgId}
+  `;
+  return rows[0]?.uses_approval === true;
 }
 
 /** Pre-execution lifecycle facts needed to authorize and attempt a cancel. */
@@ -242,7 +254,8 @@ export async function getActionCancelFacts(
 ): Promise<ActionCancelFacts | null> {
   const rows = await sql.query(
     `SELECT action_id, agent_id, created_by, status, outcome_status,
-            (execution_claimed_at IS NOT NULL) AS claimed
+            (execution_claimed_at IS NOT NULL) AS claimed,
+            (COALESCE(approved_by, '') <> '') AS approved
      FROM action_records
      WHERE org_id = $1 AND action_id = $2
      LIMIT 1`,
@@ -259,6 +272,8 @@ export interface CancelActionInput {
   actionId: string;
   /** Why the action was deliberately never executed. Recorded on the row. */
   reason: string;
+  /** Leave a row with an approval on it open: that approval may still be good. */
+  keepApproved?: boolean;
 }
 
 export interface CancelActionResult {
@@ -300,8 +315,9 @@ export async function cancelAction(
        AND status = 'running'
        AND outcome_status = 'pending'
        AND execution_claimed_at IS NULL
+       AND (NOT $4::boolean OR COALESCE(approved_by, '') = '')
      RETURNING action_id, agent_id`,
-    [input.orgId, input.actionId, reason],
+    [input.orgId, input.actionId, reason, input.keepApproved === true],
   );
   if (cancelled.length > 0) {
     const row = cancelled[0] as { action_id: string; agent_id: string | null };
