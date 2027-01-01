@@ -1062,9 +1062,10 @@ async function authorize(settings, context, guard, id, data, onApproval = false)
         if (!answer.transient) break;
       }
     }
-    const abandon = () => api(settings, 'POST', `/api/actions/${encodeURIComponent(id)}/cancel`, { reason: 'execution claim unresolved' }, { retries: 1 });
+    const abandon = (keep) => api(settings, 'POST', `/api/actions/${encodeURIComponent(id)}/cancel`, { reason: 'execution claim unresolved', ...keep }, { retries: 1 });
     if (!claimed && strict) {
-      await abandon();
+      // A call a person approved stays open, so a retry can still use that answer.
+      await abandon({ keep_approved: true });
       log('[DashClaw] Blocked: the current policy requires a confirmed execution claim.');
       log(`Action ID: ${id}. Check that attempt before trying again.`);
       stop();

@@ -212,6 +212,36 @@ describe('deviation_response policy (via evaluateGuard)', () => {
     rules: JSON.stringify(rules), ...overrides,
   });
 
+  it('a claim of the approved row passes the deviation hold that its own approval answered', async () => {
+    const claimOf = async (approvals, extra = {}) => {
+      __resetGuardCaches();
+      const base = makeSql({
+        policies: [devPolicy({ on_kind: { unplanned_action: 'require_approval' } })], hasLivePlan: true, planSteps: [step()],
+      });
+      const lookups = [];
+      const sql = Object.assign((strings, ...values) => {
+        if (!/FROM action_records AS approval/i.test(strings.join('?'))) return base(strings, ...values);
+        lookups.push(values);
+        return Promise.resolve(approvals);
+      }, { query: base.query });
+      const result = await evaluateGuard('org_1', {
+        agent_id: 'agent-a', action_type: 'send_email', declared_goal: 'email the customer', action_id: 'act_held',
+        _strict_approval_action_id: 'act_held', client_capabilities: ['execution_claims'], ...extra,
+      }, sql);
+      return { decision: result.decision, lookups };
+    };
+    const approved = [{ action_id: 'act_held', approved_by: 'operator', act_content_hash: null }];
+
+    const covered = await claimOf(approved);
+    expect(covered.decision).toBe('allow');
+    // Three uses name this row either way; the last two limit the lookup to it alone.
+    expect(covered.lookups.at(-1).filter((v) => v === 'act_held')).toHaveLength(5);
+    expect((await claimOf([])).decision).toBe('require_approval');
+    // A new call is not a claim, so a grant still cannot clear its deviation.
+    expect((await claimOf(approved, { _strict_approval_action_id: undefined })).decision).toBe('require_approval');
+    expect((await claimOf(approved, { _strict_approval_action_id: 'act_other' })).decision).toBe('require_approval');
+  });
+
   it('on_kind raises an unplanned_action to require_approval and stamps policy_outcome on the row', async () => {
     const sql = makeSql({
       hasLivePlan: true, planSteps: [step()],

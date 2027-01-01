@@ -142,6 +142,14 @@ export function buildContainmentRef(sessionId: unknown, instance?: unknown, basi
   return `dashclaw/contained-${prefix}${seg}-${inst}`;
 }
 
+/** Why finalizeContainment would turn allow_contained into a hold for this call, or null. */
+export function containmentUnavailableReason(context: GuardEvalContext): string | null {
+  const eligibility = isContainableAct(context);
+  if (!eligibility.eligible) return `Containment ineligible (${eligibility.basis})`;
+  return clientAdvertisesContainment(context, eligibility.basis) ? null
+    : `The caller does not advertise ${requiredCapabilityForBasis(eligibility.basis)}`;
+}
+
 export function finalizeContainment(
   context: GuardEvalContext,
   acc: GuardAccumulator,

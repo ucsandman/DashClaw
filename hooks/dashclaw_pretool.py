@@ -1708,7 +1708,7 @@ def _persist_guard_recorded_action(guard_resp, tool_use_id, persist=True):
     return action_id
 
 
-def _abandon_unclaimed_action(action_id, reason):
+def _abandon_unclaimed_action(action_id, reason, keep_approved=False):
     """Close the record this hook is about to abandon.
 
     An unclaimed action left at 'running' is not neutral. The server's outcome
@@ -1717,7 +1717,8 @@ def _abandon_unclaimed_action(action_id, reason):
     it" — the exact opposite of what happened: the tool call was blocked and
     nothing ran. POST /api/actions/<id>/cancel is the server's own word for
     "recorded, deliberately never executed", and it refuses any row that was
-    already claimed, so this can never erase a real attempt.
+    already claimed, so this can never erase a real attempt. `keep_approved`
+    leaves a call a person approved open, so a retry can still use that answer.
 
     Best effort: a failure here is logged, never fatal — the tool call is
     being blocked either way.
@@ -1725,7 +1726,7 @@ def _abandon_unclaimed_action(action_id, reason):
     response = api_request(
         "POST",
         "/api/actions/" + action_id + "/cancel",
-        body={"reason": reason},
+        body={"reason": reason, **({"keep_approved": True} if keep_approved else {})},
         retries=1,
     )
     if not (isinstance(response, dict) and response.get("ok") is True):
@@ -1791,7 +1792,7 @@ def _resolve_unclaimed_execution(action_id, guard_resp, attempt_ids, source, on_
     the approval on it may still be good for the retry.
     """
     if guard_resp.get("strict_execution_claim") is True:
-        _abandon_unclaimed_action(action_id, "strict execution claim unresolved (" + source + ")")
+        _abandon_unclaimed_action(action_id, "strict execution claim unresolved (" + source + ")", keep_approved=True)
         log("[DashClaw] Blocked: the current policy requires a confirmed execution claim.")
         log("Action ID: " + action_id + ". Reconcile this attempt before retrying.")
         sys.exit(2)

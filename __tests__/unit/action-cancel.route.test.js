@@ -95,6 +95,27 @@ describe('POST /api/actions/[actionId]/cancel', () => {
     });
   });
 
+  it('keeps an approved call open when the caller asks for that', async () => {
+    const open = { ok: false, code: 'NOT_CANCELLABLE', action_id: 'act_1', agent_id: 'agent_1', status: 'running', outcome_status: 'pending', claimed: false };
+    mockCancelAction.mockResolvedValue(open);
+    const ask = async (body) => POST(req({ reason: 'claim unresolved', ...body }), routeCtx);
+
+    const kept = await ask({ keep_approved: true });
+    expect(kept.status).toBe(200);
+    expect(await kept.json()).toEqual({ ok: true, action_id: 'act_1', status: 'running', kept: true });
+    expect(mockCancelAction.mock.calls[0][1]).toMatchObject({ keepApproved: true });
+    expect(mockLogActivity).not.toHaveBeenCalled();
+    expect(mockPublishOrgEvent).not.toHaveBeenCalled();
+
+    // Only a real `true` asks for it, and a claimed or closed call is still refused.
+    expect((await ask({ keep_approved: 'true' })).status).toBe(409);
+    expect(mockCancelAction.mock.calls[1][1]).not.toHaveProperty('keepApproved');
+    for (const state of [{ claimed: true }, { status: 'completed' }, { outcome_status: 'confirmed' }]) {
+      mockCancelAction.mockResolvedValue({ ...open, ...state });
+      expect((await ask({ keep_approved: true })).status).toBe(409);
+    }
+  });
+
   it('requires a reason', async () => {
     const res = await POST(req({ reason: '   ' }), routeCtx);
     expect(res.status).toBe(400);

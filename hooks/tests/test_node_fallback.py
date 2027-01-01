@@ -263,7 +263,8 @@ class NodeFallbackTests(unittest.TestCase):
         self.guard(verdict("allow", claimed=False, strict_execution_claim=True, **CLAIMS), **row)
         self.assertEqual(self.run_hook(), 2)
         self.assertIn("confirmed execution claim", self.err)
-        self.assertEqual(len(self.server.sent("POST", cancelled)), 1)
+        # An approval on the call stays good for the retry.
+        self.assertEqual([sent["body"]["keep_approved"] for sent in self.server.sent("POST", cancelled)], [True])
         # The refusal of the claim itself can be what says the policy is strict.
         self.guard(verdict("allow", **CLAIMS), **row, **{"PATCH /api/actions/act_1": refused})
         self.assertEqual(self.run_hook(), 2)
