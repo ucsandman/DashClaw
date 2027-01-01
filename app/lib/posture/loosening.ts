@@ -495,9 +495,9 @@ export function derivePrecedentProposals(
 // side (applyInterruptionBudget, guard/evaluate.ts) only ever demotes
 // require_approval to `warn` — the action still lands in the ledger, still
 // renders, and can still be reviewed after the fact. It never reaches `allow`,
-// never touches `block`, and never demotes a rule the operator marked
-// `ungrantable` (F1) — an attacker who can make a rule fire must not be able
-// to disarm it by firing it.
+// never touches `block`, never demotes an act that cannot be undone, and never
+// demotes a rule the operator marked `ungrantable` (F1) — an attacker who can
+// make a rule fire must not be able to disarm it by firing it.
 
 export const INTERRUPTION_BUDGET_DEFAULTS = {
   /** Interruptions per rolling window past which a policy is over budget.
@@ -630,7 +630,7 @@ export function deriveBudgetProposals(
             'a rule that can be disarmed by firing it is not a rule. Deactivate it here, ' +
             'or fix what is scoring so high.'
           : `New interruptions from this rule are being downgraded to a warning for ` +
-            `${INTERRUPTION_BUDGET_DEFAULTS.demoteHours}h so your agents keep moving. ` +
+            `${INTERRUPTION_BUDGET_DEFAULTS.demoteHours}h so your agents keep moving, except for commands that cannot be undone. ` +
             'Actions still record and still show in the ledger. Deactivate it for good, or fix the rule.'),
       evidence: {
         window_hours: windowHours,

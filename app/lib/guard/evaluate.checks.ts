@@ -19,7 +19,7 @@ import type { CalibrationAssessment } from './calibration';
 import { raiseDecision, applyResult } from './evaluate.accumulator';
 import type { GuardAccumulator } from './evaluate.accumulator';
 import type { GuardOptions, GuardPhaseDeps } from './evaluate.types';
-import { notePolicyUnenforceable, demoteToWarn } from './evaluate.grants';
+import { automaticReliefRefusal, notePolicyUnenforceable, demoteToWarn } from './evaluate.grants';
 import type { PlanGrantInfo } from './evaluate.grants';
 import type { GuardFinalizeInput } from './evaluate.finalize';
 
@@ -147,13 +147,10 @@ export async function runCalibrationController(
       acc.highestDecision === 'require_approval' &&
       acc.gatingPolicies.length > 0
     ) {
-      const ungrantable = acc.gatingPolicies.find((g) => g.ungrantable);
-      if (ungrantable) {
-        // Same F1 carve-out as the budget: a rule an attacker could disarm BY
-        // FIRING IT is not a rule. The warning keeps the condition on the row.
-        acc.warnings.push(
-          `${ungrantable.name}: marked ungrantable — the calibration controller cannot downgrade this verdict`
-        );
+      // Same carve-outs as the budget. The warning keeps the condition on the row.
+      const refusal = automaticReliefRefusal(acc, context, 'the calibration controller');
+      if (refusal) {
+        acc.warnings.push(refusal);
       } else {
         relieved = true;
         demoteToWarn(acc, {

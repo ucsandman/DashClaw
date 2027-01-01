@@ -82,8 +82,9 @@ export interface GuardAccumulator {
   strictExecutionClaim?: boolean;
   /** Policies whose result raised warn/require_approval this evaluation (F1):
    *  the grant post-pass consults these so a rule marked ungrantable can
-   *  never have its verdict cleared by an allow_grant. */
-  gatingPolicies: Array<{ id: string; name: string; ungrantable: boolean; scopedGrantEligible?: boolean }>;
+   *  never have its verdict cleared by an allow_grant. `destructiveOnly`: the
+   *  rule can only fire on an act that cannot be undone, whatever its score. */
+  gatingPolicies: Array<{ id: string; name: string; ungrantable: boolean; destructiveOnly?: boolean; scopedGrantEligible?: boolean }>;
   /** Candidate authority; consumed only with an atomic execution claim. */
   executionAuthorization?: { kind: 'operator' | 'plan' | 'scoped_policy'; id: string };
 }

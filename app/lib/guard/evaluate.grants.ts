@@ -79,7 +79,10 @@ export async function runLocalPolicies(
     // and whether the operator marked it ungrantable, so the grant post-pass
     // can refuse to clear it. Blocks need no entry — grants never touch them.
     if (result.action === 'warn' || result.action === 'require_approval') {
-      acc.gatingPolicies.push({ id: policy.id, name: policy.name, ungrantable: rules.ungrantable === true });
+      const destructiveOnly = policy.policy_type === 'catastrophe_floor' || rules.git_push?.force === true;
+      acc.gatingPolicies.push({
+        id: policy.id, name: policy.name, ungrantable: rules.ungrantable === true, ...(destructiveOnly && { destructiveOnly }),
+      });
     }
     raiseDecision(acc, result.action);
   }
@@ -272,6 +275,43 @@ export async function applyApprovalPause(deps: GuardPhaseDeps, acc: GuardAccumul
 }
 
 /**
+ * What the server's own classifier calls an act that cannot be undone: deletes,
+ * disk writes, dropped or emptied tables, rewritten git history, downloaded
+ * code that runs, and money. Left out on purpose are the flags that everyday
+ * commands carry (`secret_exposure`, `sensitive_path`, `deploy`, `privilege`):
+ * those are the noise this relief exists for.
+ */
+const IRREVERSIBLE_FLAGS: ReadonlySet<string> = new Set([
+  'destructive', 'interpreter_destructive', 'protected_target', 'device_write',
+  'vcs_dangerous', 'ddl', 'whereless', 'remote_exec', 'shell_escape', 'spend',
+]);
+
+/** A build folder that the next build makes again is not a loss. */
+function isIrreversibleAct(flags: unknown): boolean {
+  if (!Array.isArray(flags)) return false;
+  if (flags.includes('regenerable_artifact')) return false;
+  return flags.some((f) => IRREVERSIBLE_FLAGS.has(f));
+}
+
+/**
+ * Why no automated pass may turn this approval request into a warning, or null
+ * when one may. Asked by the interruption budget and by the calibration
+ * controller, so the two cannot drift apart. What a person decides (an
+ * approval, a grant, "don't ask again", an exception, a pause) is not affected.
+ */
+export function automaticReliefRefusal(acc: GuardAccumulator, context: GuardEvalContext, pass: string): string | null {
+  // F1: a rule that can be disarmed BY FIRING IT is not a rule.
+  const ungrantable = acc.gatingPolicies.find((g) => g.ungrantable);
+  if (ungrantable) return `${ungrantable.name}: marked ungrantable — ${pass} cannot downgrade this verdict`;
+  const destructiveOnly = acc.gatingPolicies.find((g) => g.destructiveOnly);
+  if (destructiveOnly || isIrreversibleAct(context.evidence_flags)) {
+    const name = (destructiveOnly ?? acc.gatingPolicies[0])?.name;
+    return `${name}: this cannot be undone, so it waits for a person, and ${pass} cannot downgrade this verdict`;
+  }
+  return null;
+}
+
+/**
  * Interruption-budget post-pass: a policy interrupting far past the rate a
  * human can answer is treated as a DEFECT, and its verdict is downgraded from
  * require_approval to `warn` until it stops being one.
@@ -301,6 +341,8 @@ export async function applyApprovalPause(deps: GuardPhaseDeps, acc: GuardAccumul
  *    disarm BY FIRING IT is not a rule; catastrophe and control-plane
  *    interruptions keep reaching a human however noisy they get. Those surface
  *    as a proposal on /policies instead, where one click deactivates them.
+ *  - It never demotes an act that cannot be undone (automaticReliefRefusal).
+ *    Volume can say a rule is noisy, but not that a person agreed to this.
  *  - It never counts an ask a person denied. Being told no is an answer, so
  *    repeating a denied command cannot earn the downgrade.
  *  - It never demotes when ANY gating policy is under budget. One healthy rule
@@ -341,18 +383,18 @@ export function demoteToWarn(
 export async function applyInterruptionBudget(deps: GuardPhaseDeps, acc: GuardAccumulator): Promise<void> {
   if (acc.highestDecision !== 'require_approval') return;
   if (acc.gatingPolicies.length === 0) return;
-  // F1: an ungrantable rule is never auto-relaxed, however loud it gets. The
-  // warning keeps the over-budget condition visible in the decision record so
-  // the ledger explains why nothing was relaxed.
-  const ungrantable = acc.gatingPolicies.find((g) => g.ungrantable);
-  if (ungrantable) {
-    acc.warnings.push(
-      `${ungrantable.name}: marked ungrantable — the interruption budget cannot downgrade this verdict`
-    );
+  // An ungrantable rule and an act that cannot be undone are never auto-relaxed,
+  // however loud they get. An ungrantable rule always says so on the row, the
+  // act only when this pass would have relaxed it.
+  const refusal = automaticReliefRefusal(acc, deps.context, 'the interruption budget');
+  if (refusal && acc.gatingPolicies.some((g) => g.ungrantable)) {
+    acc.warnings.push(refusal);
     return;
   }
-  const demote = (marker: string, why: string): void =>
-    demoteToWarn(acc, { marker, why, surface: '/policies', pastPrefix: 'over-budget past' });
+  const demote = (marker: string, why: string): void => {
+    if (refusal) acc.warnings.push(refusal);
+    else demoteToWarn(acc, { marker, why, surface: '/policies', pastPrefix: 'over-budget past' });
+  };
 
   try {
     // Grain 1 — the whole policy is unlivable. EVERY gating policy must be over
