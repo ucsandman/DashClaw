@@ -60,6 +60,12 @@ it. If that claim fails, the server answers with `strict_execution_claim: true`
 (and `claim_reason: "approval_unavailable"` when the approval was already used
 or ran out), and the call must not run, whatever
 `DASHCLAW_EXECUTION_CLAIM_POLICY` says.
+While a `hard_deny` policy is active, an approval is bound to the review the
+operator saw: the matched rules and the reasons. A later call of the same
+recorded act, in the same folder, can use it once if its own evaluation gives
+the same review. If the rules that held the act changed since, the call asks
+again. A block always wins. Under an `execution_profile`, only the approved
+action itself can be claimed.
 A lost claim response is ambiguous: the database may have committed the claim,
 so the caller must reconcile rather than request fresh authority automatically.
 

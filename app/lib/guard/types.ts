@@ -16,7 +16,7 @@ export interface GuardEvalContext {
   action_type?: string;
   /** Set only by the authorized same-record durable claim. */
   _durable_approval_action_id?: string;
-  /** Set only during fresh authorization of the same legacy action row. */
+  /** Set only during fresh authorization of a legacy action row: the row whose approval it may use. */
   _strict_approval_action_id?: string;
   _durable_approval_context_digest?: string;
   /** Server-generated fingerprint of the policy requirements the operator reviewed. */

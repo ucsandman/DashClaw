@@ -453,6 +453,68 @@ describe.runIf(SHOULD_RUN)('execution claims against PostgreSQL', () => {
     expect(await claim(self)).toMatchObject({ action_id: source.actionId });
   });
 
+  it('lets another call use a strictly reviewed approval only under the same review', async () => {
+    const act = { kind: 'shell', command: 'npm run publish-fixture' };
+    const intent = { declaredGoal: 'same review fixture', actHash: computeActContentHash(act)! };
+    const stamp = (f: ActionFixture, extra: Record<string, unknown>) => scopedDb!`
+      UPDATE guard_decisions SET context = (context::jsonb || ${JSON.stringify(extra)}::text::jsonb)::text WHERE id = ${f.decisionId}
+    `;
+    const reviewed = async (suffix: string, extra: Record<string, unknown> = {}, minutesAgo = 5 * 60, options: ActionOptions = {}) => {
+      const source = await recordAction(suffix, { ...intent, decision: 'require_approval', ...options });
+      await stamp(source, { _durable_review_scope: 'scope-a', cwd: '/repo/a', ...extra });
+      await approve(source, minutesAgo);
+      return source;
+    };
+    const select = async (source: ActionFixture, extra: Record<string, unknown> = {}) => {
+      const acc = newAccumulator();
+      acc.highestDecision = 'require_approval';
+      await applyOperatorApprovalGrant({
+        orgId: source.orgId, sql: scopedDb as unknown as GuardSql,
+        context: {
+          agent_id: source.agentId, action_type: source.actionType, declared_goal: source.declaredGoal, act,
+          cwd: '/repo/a', _durable_review_scope: 'scope-a', _strict_approval_action_id: source.actionId,
+          _execution_principal_id: source.principalId, client_capabilities: ['execution_claims'], ...extra,
+        },
+      }, acc);
+      return acc.executionAuthorization?.id;
+    };
+    const claimWith = async (source: ActionFixture, scope: string | null, overrides = {}) => {
+      const retry = await recordAction('same_review_retry', { ...intent, authority: { kind: 'operator', id: source.actionId } });
+      if (scope) await stamp(retry, { _durable_review_scope: scope });
+      return claim(retry, overrides);
+    };
+
+    const source = await reviewed('same_review');
+    expect(await select(source)).toBe(source.actionId);
+    expect(await select(source, { _durable_review_scope: 'scope-b' })).toBeUndefined();
+    expect(await select(source, { _durable_review_scope: undefined })).toBeUndefined();
+    expect(await select(source, { _durable_approval_context_digest: 'parked' })).toBeUndefined();
+    expect(await select(source, { cwd: '/repo/b' })).toBeUndefined();
+    expect(await select(source, { act: { ...act, command: 'npm run other' } })).toBeUndefined();
+    // Neither a changed review nor a call without one reaches the approval at the claim.
+    expect(await claimWith(source, 'scope-b')).toBeNull();
+    expect(await claimWith(source, null)).toBeNull();
+    const races = await Promise.all(Array.from({ length: 5 }, () => claimWith(source, 'scope-a')));
+    expect(races.filter((result) => result !== null)).toHaveLength(1);
+    expect(await select(source)).toBeUndefined();
+
+    // The folder counts from the first minute, not only in the long window.
+    const fresh = await reviewed('same_review_fresh', {}, 1);
+    expect(await select(fresh, { cwd: '/repo/b' })).toBeUndefined();
+    const old = await reviewed('same_review_old', {}, 24 * 60 + 1);
+    expect(await select(old)).toBeUndefined();
+    expect(await claimWith(old, 'scope-a')).toBeNull();
+    // An approval from before the strict rule does not cover a strict call.
+    const earlier = await reviewed('same_review_earlier', { _durable_review_scope: null }, 1);
+    expect(await select(earlier)).toBeUndefined();
+    // A verified agent's approval stays with a verified agent.
+    const verified = await reviewed('same_review_verified', {}, 1, { identityVerified: true });
+    expect(await select(verified)).toBeUndefined();
+    expect(await claimWith(verified, 'scope-a')).toBeNull();
+    expect(await select(verified, { verification_status: 'verified' })).toBe(verified.actionId);
+    expect(await claimWith(verified, 'scope-a', { identityVerified: true })).not.toBeNull();
+  });
+
   it('consumes one live plan step once and rejects expired or revoked plans', async () => {
     const live = await createPlanGrant('live');
     const targets = await Promise.all([
