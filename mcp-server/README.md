@@ -96,7 +96,7 @@ Grouped by domain. See [`src/tools.ts`](./src/tools.ts) for the canonical defini
 | `dashclaw_invoke` | Execute a registered capability through the server's guard, approval, execution-claim, effect, and outcome seam |
 | `dashclaw_capabilities_list` | Discover available APIs |
 | `dashclaw_policies_list` | See active governance policies |
-| `dashclaw_wait_for_approval` | Block until a human resolves an approval |
+| `dashclaw_wait_for_approval` | Block until a human resolves an approval, and take its one run |
 | `dashclaw_session_start` | Register agent session |
 | `dashclaw_session_end` | Close agent session |
 | `dashclaw_session_retro` | Read the session's own defensibility retro (clean/review/flagged posture) |
@@ -109,6 +109,17 @@ Grouped by domain. See [`src/tools.ts`](./src/tools.ts) for the canonical defini
 cooperative tools. They return policy and audit state, but the MCP host or model
 still chooses whether to honor it. Use a host interception hook when you need a
 mechanical gate around ordinary MCP tools.
+
+An approval is good for one run. When `dashclaw_wait_for_approval` reads a yes,
+it claims that run on the server and answers `approved: true` only after the
+claim is confirmed. Every other call that waits on the same request gets
+`approved: false` with `already_used: true`. If the server cannot confirm the
+claim, the answer is `approved: false` with `status_confirmed: false`. Close the
+record with `dashclaw_record` and the same `action_id` when the work is over.
+An approval that nobody picks up within a day runs out (`expired: true`).
+Against an older server, which does not offer this claim, the tool says yes as
+long as the record is open and not once it is closed. A request held by `dashclaw_invoke`, a hook or a governed
+SDK call is only read here: that call claims its own run.
 
 `dashclaw_invoke` is the bounded effect seam. DashClaw holds the registered
 capability configuration, evaluates the exact invocation against current

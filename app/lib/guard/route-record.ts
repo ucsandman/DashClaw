@@ -4,7 +4,7 @@ import { getSql } from '../db';
 import { redactAny } from '../security';
 import { createActionRecord, createBlockedActionRecord, getActionIdByIdempotencyKey } from '../repositories/actions.repository';
 import { findOpenApprovalRequest } from '../repositories/actions.repository.approvals';
-import { computeActContentHash } from '../act-content-hash';
+import { computeActContentHash, isApprovalForAnotherAct } from '../act-content-hash';
 import { incrementTrialActionCount } from '../repositories/hosted-workspace.repository';
 import { fireActionAlert } from '../actionAlerts';
 import { fireApprovalSurfaces } from '../approvalSurfaces';
@@ -13,6 +13,7 @@ import { buildContainmentRef, isContainableAct } from './containment';
 import { getAssumptionAlerts } from '../assumption-notify';
 import { DURABLE_APPROVAL_PROTOCOL } from './durable-approval';
 import { isUnboundMaskedAct } from '../act-fingerprint';
+import { approvedRunIsOver, findRequestForAsk } from './ask-key';
 import { isLivenessProbeBlock } from './liveness-probe';
 
 export type GuardSql = ReturnType<typeof getSql>;
@@ -132,8 +133,18 @@ export async function recordRunningAction(
 
   // Idempotency short-circuit, mirroring POST /api/actions: a retried call
   // returns the existing row instead of inserting a duplicate.
-  if (reads.existing) {
-    return recordedRow(reads.existing);
+  let existing = reads.existing;
+  if (existing && opts.reuseOpenRequest) {
+    // Only the caller that asked can use an approval, and only for the act it names.
+    const ask = await findRequestForAsk(String(data.idempotency_key), existing,
+      (key) => getActionIdByIdempotencyKey(sql, orgId, key) as Promise<Record<string, unknown> | null>,
+      (row) => (row.created_by == null || row.created_by === createdBy)
+        && !isApprovalForAnotherAct(row, data.act) && !approvedRunIsOver(row));
+    existing = ask.existing;
+    data = { ...data, idempotency_key: ask.key };
+  }
+  if (existing) {
+    return recordedRow(existing);
   }
 
   // Same redaction POST /api/actions applies before persisting.
@@ -281,6 +292,10 @@ export async function recordRunningAction(
     }) as Record<string, unknown> | null;
   } catch (err) {
     const recovered = await recoverIdempotentInsertRace(sql, orgId, record.idempotency_key, err);
+    if (recovered && opts.reuseOpenRequest) {
+      // The winner may be another caller's ask or another act: check it like any earlier row.
+      return recordRunningAction(sql, orgId, data, result, createdBy, Promise.resolve({ existing: recovered }), opts);
+    }
     if (recovered) return recordedRow(recovered, security);
     throw err;
   }

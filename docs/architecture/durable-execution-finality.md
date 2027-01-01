@@ -70,6 +70,29 @@ action itself can be claimed.
 A lost claim response is ambiguous: the database may have committed the claim,
 so the caller must reconcile rather than request fresh authority automatically.
 
+### Requests whose client does not claim
+
+An agent that uses `dashclaw_guard` or `dashclaw_record` over MCP performs the
+action with a tool that DashClaw does not see. Its record has no execution
+protocol, and `GET /api/actions/:actionId` then carries
+`approval_claim_required: true`. The caller that waits for the answer claims the
+run with:
+
+```json
+{ "claim_approval": true, "attempt_id": "a fresh UUID" }
+```
+
+on `PATCH /api/actions/:actionId`. The server grants it once, to the principal
+that made the request, while the record is approved, `running` and has a
+`pending` outcome. A refusal is a 409 with `code: "APPROVAL_CLAIM_REFUSED"` and a
+`claim_reason`: `already_used`, `not_approved`, `other_principal`, or
+`claimed_by_the_call` for a record that its own call claims. After a lost reply
+the caller reads the record and compares `execution_attempt_id` with its own.
+`dashclaw_wait_for_approval` does all of this. The agent reports the end itself,
+so the outcome sweep gives such a record a day after the claim. The same ask made
+again after the claim opens a new request. An approval that nobody claims is
+closed by the sweep after a day. An imported approval counts as used.
+
 ## Outcome API
 
 `GET /api/actions/:actionId/outcome` returns the action's current durable outcome:

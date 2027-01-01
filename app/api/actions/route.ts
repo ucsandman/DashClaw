@@ -46,6 +46,7 @@ import { getLatestPatchRefs } from '../../lib/repositories/artifacts.repository'
 import { findInheritedConfidence, guardDecisionExists } from '../../lib/repositories/guard.repository';
 import { deleteSyntheticAgentTraces, deleteAgentTracesByIds } from '../../lib/repositories/agents.repository';
 import crypto from 'crypto';
+import { findRequestForAsk } from '../../lib/guard/ask-key';
 import { isDemoHold, reservedNameError, FIRST_HOLD_ACT } from '../../lib/first-hold.js';
 
 // Most expired approvals whose channel messages one sweep rewrites. Each clear
@@ -347,9 +348,15 @@ export async function POST(request: Request) {
     // Idempotency stays a SERIAL gate: a replayed key must return the
     // existing row without doing any other work (pinned by the route test),
     // so the batched reads below must not have started yet.
-    const existingIdem = data.idempotency_key
+    let existingIdem = data.idempotency_key
       ? await getActionByIdempotencyKey(sql, orgId, data.idempotency_key)
       : null;
+    if (existingIdem?.execution_claimed_at && data.status === 'pending_approval') {
+      const ask = await findRequestForAsk(String(data.idempotency_key), existingIdem,
+        (key) => getActionByIdempotencyKey(sql, orgId, key), (row) => !row.execution_claimed_at);
+      existingIdem = ask.existing;
+      data.idempotency_key = ask.key;
+    }
 
     if (data.idempotency_key) {
       const existing = existingIdem;
