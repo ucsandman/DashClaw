@@ -22,6 +22,7 @@ const path = require('node:path');
 const tls = require('node:tls');
 const { maskCommand, maskEditValues, maskFileValues, maskText, maskValues } = require('./command_mask.cjs');
 const files = require('./settings_files.cjs');
+const { databaseHost, packageScript, sqlStatement } = require('./loss_evidence.cjs');
 
 const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 const sha256 = (text) => crypto.createHash('sha256').update(text).digest('hex');
@@ -226,7 +227,7 @@ const FILE_TOOLS = ['Write', 'Edit', 'MultiEdit', 'NotebookEdit'];
 // What Hermes, OpenClaw and Codex call the same tools. A copy of TOOL_ALIASES in
 // tool_recognizer.py, with the reasons; the same test compares them.
 const TOOL_ALIASES = {
-  terminal: 'Bash', exec: 'Bash', bash: 'Bash',
+  terminal: 'Bash', exec: 'Bash', bash: 'Bash', Shell: 'Bash',
   write_file: 'Write', write: 'Write', edit: 'Edit', patch: 'Edit', apply_patch: 'Edit',
 };
 const PATCH_FIELDS = { patch: ['patch'], apply_patch: ['input', 'command', 'patch'] };
@@ -584,6 +585,17 @@ function scriptEvidence(running, cwd) {
   return null;
 }
 
+/** _loss_evidence: what the command does that its text does not say. */
+function lossEvidence(command, powershell, cwd) {
+  try {
+    const split = (text) => shellSegments(text, powershell).map(({ words }) => words);
+    const segments = split(command);
+    const { lines, where } = packageScript(segments, cwd, split);
+    const host = databaseHost([command, ...lines].join('\n'), [...segments, ...lines.flatMap(split)], [...new Set([cwd, where || cwd])]);
+    return { ...(lines.length ? { package_script: lines.join('\n') } : {}), ...(host ? { database_host: host } : {}) };
+  } catch { return {}; }
+}
+
 const isPlaceholder = (file) => /\.(example|sample|template|dist)$/i.test(file.replace(/\\/g, '/').replace(/\/+$/, ''));
 const isSensitiveName = (file) => !isPlaceholder(file) && /\.env|secret|credential|private_key|\.pem|id_rsa|\.key/i.test(file);
 const isSystemPath = (file) => /^\/(etc|usr|bin|sbin|lib|lib64|boot|sys|proc|var|opt|dev)(\/|$)/.test(file.replace(/\\/g, '/'));
@@ -773,7 +785,9 @@ function describeShell(settings, tool, input, { baseRisk }, cwd) {
   if (command) {
     const act = { kind: 'shell', command: maskCommand(command).slice(0, 8192), ...(script ? { script: { ...script } } : {}) };
     if (script && 'content_excerpt' in script) act.script.content_excerpt = maskCommand(script.content_excerpt).slice(0, 6144);
-    described.act = bindAct(settings, act, { kind: 'shell', command, ...(script ? { script } : {}) });
+    const losses = lossEvidence(command, tool === 'PowerShell', cwd);
+    for (const [key, value] of Object.entries(losses)) act[key] = maskCommand(value).slice(0, 2048);
+    described.act = bindAct(settings, act, { kind: 'shell', command, ...(script ? { script } : {}), ...losses });
   }
   return described;
 }
@@ -854,6 +868,12 @@ function buildContext(settings, data, reportedTool, input, info, ungoverned) {
       action_type: ACTION_BY_CATEGORY[info.category] || 'other', risk_score: info.baseRisk, reversible: true,
       declared_goal: boundGoal(settings, info.category === 'mcp' ? `MCP: ${tool}` : `${tool}: ${JSON.stringify(maskValues(input))}`, input),
     };
+    const statement = info.category === 'mcp' ? sqlStatement(input) : null;
+    // The fingerprint covers the whole call: the same SQL on another database is another act.
+    if (statement) {
+      described.act = bindAct(settings, { kind: 'sql', statement: maskCommand(statement).slice(0, 8192) },
+        { kind: 'sql', statement, tool, given: input });
+    }
   }
   const session = String(data.session_id || '');
   const context = {

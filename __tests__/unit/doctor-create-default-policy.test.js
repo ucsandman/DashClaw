@@ -28,14 +28,14 @@ beforeEach(() => {
 });
 
 describe('doctor fix: create_default_policy', () => {
-  it('empty org — imports all six Short List policies', async () => {
+  it('empty org — imports all seven Short List policies', async () => {
     mockGetSql.mockReturnValue(makeSqlStub([]));
     const res = await apply();
     expect(res.applied).toBe(true);
-    expect(res.description).toContain('6 catastrophe-only policies');
+    expect(res.description).toContain('7 catastrophe-only policies');
   });
 
-  it('partially seeded org (2 names present) — imports the missing 4, notes the rest', async () => {
+  it('partially seeded org (2 names present) — imports the missing 5, notes the rest', async () => {
     mockGetSql.mockReturnValue(
       makeSqlStub([
         'Catastrophe Pack — Hold Mass-Destructive Operations for Approval',
@@ -44,15 +44,16 @@ describe('doctor fix: create_default_policy', () => {
     );
     const res = await apply();
     expect(res.applied).toBe(true);
-    expect(res.description).toContain('4 catastrophe-only policies');
+    expect(res.description).toContain('5 catastrophe-only policies');
     expect(res.description).toContain('2 already present');
   });
 
-  it('all six already present — applied false with an honest description', async () => {
+  it('all seven already present — applied false with an honest description', async () => {
     mockGetSql.mockReturnValue(
       makeSqlStub([
         'Catastrophe Pack — Hold Mass-Destructive Operations for Approval',
         'Catastrophe Pack — Hold Whole-Project and Database Deletes for Approval',
+        'Catastrophe Pack — Hold Server and Mailbox Deletes for Approval',
         'Catastrophe Pack — Hold Real-Money Spend for Approval',
         'Catastrophe Pack — Hold Secret-File Writes for Approval',
         'Catastrophe Pack — Hold Force-Push Over Protected Branches',
