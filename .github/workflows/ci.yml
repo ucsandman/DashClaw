@@ -13,11 +13,18 @@ on:
 permissions:
   contents: read
 
+# Review-only commit. Never promote these workflow changes to main.
+env:
+  SCOUT_REVIEW_FIXTURES: 'only'
+
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
 
     steps:
+      - name: Review only. Refuse promotion of this commit
+        if: github.event_name != 'pull_request' || github.head_ref != 'scout/ci-only-dashclaw-20270101'
+        run: echo "::error::Do not merge the CI-only commit" && exit 1
       - uses: actions/checkout@v7
         with:
           # Versions are computed from history, so derive needs all of it.
@@ -27,23 +34,12 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: '20'
-          cache: 'npm'
+          package-manager-cache: false
 
       - name: Setup Python
         uses: actions/setup-python@v7
         with:
           python-version: '3.12'
-
-      # Incremental Next.js (webpack) build cache — the build is the long pole;
-      # without this every run compiles cold. Content-hashed, so a stale cache
-      # never produces a wrong build. Shared by key with the startup-smoke job.
-      - name: Cache Next.js build
-        uses: actions/cache@v6
-        with:
-          path: .next/cache
-          key: ${{ runner.os }}-nextcache-${{ hashFiles('package-lock.json') }}-${{ github.sha }}
-          restore-keys: |
-            ${{ runner.os }}-nextcache-${{ hashFiles('package-lock.json') }}-
 
       - name: Install dependencies
         run: npm ci --no-audit --no-fund --prefer-offline
@@ -108,8 +104,8 @@ jobs:
       - name: Build
         run: npm run build
         env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          NEXTAUTH_SECRET: ${{ secrets.NEXTAUTH_SECRET }}
+          DATABASE_URL: postgresql://127.0.0.1:5432/scout_build_fixture
+          NEXTAUTH_SECRET: review-only-local-build-fixture-000000000
           NEXTAUTH_URL: http://localhost:3000
 
   # Beside build-and-test and not inside it: the hook tests take over two minutes,
@@ -126,7 +122,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: '20'
-          cache: 'npm'
+          package-manager-cache: false
 
       - name: Setup Python
         uses: actions/setup-python@v7
@@ -187,17 +183,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: '20'
-          cache: 'npm'
-
-      # Same incremental Next.js build cache as build-and-test (shared key), so
-      # this job's build is also warm instead of compiling cold every run.
-      - name: Cache Next.js build
-        uses: actions/cache@v6
-        with:
-          path: .next/cache
-          key: ${{ runner.os }}-nextcache-${{ hashFiles('package-lock.json') }}-${{ github.sha }}
-          restore-keys: |
-            ${{ runner.os }}-nextcache-${{ hashFiles('package-lock.json') }}-
+          package-manager-cache: false
 
       - name: Install dependencies
         run: npm ci --no-audit --no-fund --prefer-offline
@@ -296,7 +282,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: '20'
-          cache: 'npm'
+          package-manager-cache: false
 
       - name: Install dependencies
         run: npm ci --no-audit --no-fund --prefer-offline

@@ -1,3 +1,4 @@
+require('./scripts/review-only.cjs');
 /** @type {import('next').NextConfig} */
 
 // Single source of truth for displayed version strings: the release resolver
