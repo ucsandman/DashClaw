@@ -63,7 +63,8 @@ or ran out), and the call must not run, whatever
 While a `hard_deny` policy is active, an approval is bound to the review the
 operator saw: the matched rules and the reasons. A later call of the same
 recorded act, in the same folder, can use it once if its own evaluation gives
-the same review. If the rules that held the act changed since, the call asks
+the same review. A file write or edit is the exception: its approval covers
+only the action the operator approved. If the rules that held the act changed since, the call asks
 again. A block always wins. Under an `execution_profile`, only the approved
 action itself can be claimed.
 A lost claim response is ambiguous: the database may have committed the claim,

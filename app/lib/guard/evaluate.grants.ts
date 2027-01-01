@@ -464,8 +464,9 @@ export async function applyInterruptionBudget(deps: GuardPhaseDeps, acc: GuardAc
  * Strict review (an active hard_deny rule): the request carries a fingerprint
  * of the rules and reasons the operator saw (_durable_review_scope). Another
  * call can use that approval only when its own evaluation under the current
- * rules gives the same fingerprint, for the same recorded act and folder. The
- * same holds the other way: an approval without that fingerprint does not cover
+ * rules gives the same fingerprint, for the same recorded act and folder. A
+ * file act is recorded in short, so a strict approval of one covers only its own
+ * row. The same holds the other way: an approval without that fingerprint does not cover
  * a strict call, which asks again. A restrictive execution profile still needs
  * the approved row itself.
  *
@@ -498,7 +499,9 @@ export async function applyOperatorApprovalGrant(
     const retryActHash = computeActContentHash(context.act);
     if (restrictiveGate && (!restrictiveGate.scopedGrantEligible || (!durableId && !strictLegacyId) || !retryActHash || !context._execution_principal_id)) return;
     const longWindow = retryActHash !== null && actionType !== 'containment_promote';
-    const isShell = (context.act as { kind?: unknown } | undefined)?.kind === 'shell';
+    const actKind = (context.act as { kind?: unknown } | undefined)?.kind;
+    const isShell = actKind === 'shell';
+    const isFile = actKind === 'file';
     const folder = typeof context.cwd === 'string' ? context.cwd : null;
     // A request to park work binds its complete intent, so it keeps its own path.
     const reviewScope = !context._durable_approval_context_digest && typeof context._durable_review_scope === 'string'
@@ -521,11 +524,11 @@ export async function applyOperatorApprovalGrant(
               WHERE original.id = approval.guard_decision_id AND original.org_id = approval.org_id
                 AND original.context::jsonb ->> '_durable_review_scope' IS NOT NULL
             ))
-            OR (act_content_hash IS NOT NULL AND (identity_verified IS DISTINCT FROM TRUE OR ${verified}::boolean) AND EXISTS (
+            OR (act_content_hash IS NOT NULL AND NOT ${isFile}::boolean AND (identity_verified IS DISTINCT FROM TRUE OR ${verified}::boolean) AND EXISTS (
               SELECT 1 FROM guard_decisions original
               WHERE original.id = approval.guard_decision_id AND original.org_id = approval.org_id
                 AND original.context::jsonb ->> '_durable_review_scope' = ${reviewScope}::text
-                AND (NOT ${isShell}::boolean OR original.context::jsonb ->> 'cwd' IS NOT DISTINCT FROM ${folder}::text)
+                AND original.context::jsonb ->> 'cwd' IS NOT DISTINCT FROM ${folder}::text
             )))
           AND (${context._execution_principal_id ?? null}::text IS NULL
             OR created_by = ${context._execution_principal_id ?? null}

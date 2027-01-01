@@ -504,6 +504,17 @@ describe.runIf(SHOULD_RUN)('execution claims against PostgreSQL', () => {
     const old = await reviewed('same_review_old', {}, 24 * 60 + 1);
     expect(await select(old)).toBeUndefined();
     expect(await claimWith(old, 'scope-a')).toBeNull();
+    // So does the folder of an act that is not a shell command.
+    const statement = { kind: 'sql', statement: 'select 1' };
+    const query = await reviewed('same_review_sql', {}, 1, { actHash: computeActContentHash(statement)! });
+    expect(await select(query, { act: statement, cwd: '/repo/b' })).toBeUndefined();
+    expect(await select(query, { act: statement, cwd: undefined })).toBeUndefined();
+    expect(await select(query, { act: statement })).toBe(query.actionId);
+    // A file approval covers its own row and no other call.
+    const write = { kind: 'file', file: { path: 'notes.md' } };
+    const file = await reviewed('same_review_file', {}, 1, { actHash: computeActContentHash(write)! });
+    expect(await select(file, { act: write })).toBeUndefined();
+    expect(await select(file, { act: write, action_id: file.actionId })).toBe(file.actionId);
     // An approval from before the strict rule does not cover a strict call.
     const earlier = await reviewed('same_review_earlier', { _durable_review_scope: null }, 1);
     expect(await select(earlier)).toBeUndefined();
