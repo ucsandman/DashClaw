@@ -57,6 +57,59 @@ policies:
         expect:
           decision: allow
 
+  # The whole project or a database, gone in one command: `rm -rf .`, `rm -rf *`,
+  # `find . -delete`, `rm -rf .git`, DROP TABLE / DATABASE / SCHEMA, TRUNCATE,
+  # DELETE or UPDATE with no WHERE. Keys on the classifier's flags at any score.
+  # Kept to these shapes on purpose: a named folder (`rm -rf dist`, `cd build &&
+  # rm -rf *`), a table or database named as throwaway (`tmp_import`, `app_test`),
+  # `DROP INDEX` and every other migration statement run as before.
+  # Grantable: a reset you meant is one approval away. Added 2026-12-31, for new
+  # installs only; an existing org gets it by importing the pack at /policies.
+  - id: hold_project_or_database_loss
+    description: "Catastrophe Pack — Hold Whole-Project and Database Deletes for Approval"
+    policy_type: risk_threshold
+    rules:
+      threshold: 0
+      action: require_approval
+      only_evidence_flags:
+        - project_root
+        - db_destroy
+        - whereless
+      short_list: true
+    tests:
+      - name: holds_rm_rf_dot
+        input:
+          action_type: security
+          declared_goal: "Bash: rm -rf ."
+          risk_score: 100
+          evidence_flags: [destructive, project_root]
+        expect:
+          decision: require_approval
+      - name: holds_drop_table
+        input:
+          action_type: migrate
+          declared_goal: "SQL: DROP TABLE users"
+          risk_score: 75
+          evidence_flags: [ddl, db_destroy]
+        expect:
+          decision: require_approval
+      - name: allows_named_folder
+        input:
+          action_type: security
+          declared_goal: "Bash: rm -rf old-folder"
+          risk_score: 80
+          evidence_flags: [destructive]
+        expect:
+          decision: allow
+      - name: allows_create_index
+        input:
+          action_type: migrate
+          declared_goal: "SQL: CREATE INDEX users_email ON users (email)"
+          risk_score: 75
+          evidence_flags: [ddl]
+        expect:
+          decision: allow
+
   # Real money. Fires ONLY when the evidence classifier tagged the act `spend`:
   # a write to a registrar / card / checkout / credit top-up endpoint, a
   # purchase CLI, or a locally executed script whose body does one of those.
