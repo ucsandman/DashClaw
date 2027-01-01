@@ -6,6 +6,7 @@ import { ShieldCheck } from 'lucide-react';
 import { useAgentFilter } from '../lib/AgentFilterContext';
 import { useRealtime } from '../hooks/useRealtime';
 import { SEVERITY_ROUTE } from '../lib/security-filter';
+import { usePoll } from '../lib/usePoll';
 
 // POSTURE LOGIC: Standardized across the platform.
 // Per .impeccable.md "calm under pressure": the bar does not pulse. A live
@@ -33,11 +34,8 @@ export default function SystemStatusBar() {
     }
   }, [agentId]);
 
-  useEffect(() => {
-    fetchSignals();
-    const interval = setInterval(fetchSignals, 30000);
-    return () => clearInterval(interval);
-  }, [fetchSignals]);
+  useEffect(() => { fetchSignals(); }, [fetchSignals]);
+  usePoll(fetchSignals);
 
   // One-time migration: dismissals used to live ONLY in this browser's
   // localStorage, which made the bar disagree with every server-computed

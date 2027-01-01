@@ -1,8 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { BellOff } from 'lucide-react';
+import { usePoll } from '../lib/usePoll';
 
 interface PauseState {
   active: boolean;
@@ -29,25 +30,25 @@ export default function ApprovalPauseBanner({ onResumed }: { onResumed?: () => v
   const [pause, setPause] = useState<PauseState | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const load = useCallback(async (isCancelled?: () => boolean) => {
+  // Same cancellation contract as ObserveModeBanner next door: never set state
+  // after unmount.
+  const unmounted = useRef(false);
+  const load = useCallback(async () => {
     try {
       const res = await fetch('/api/approval-pause', { cache: 'no-store' });
       if (!res.ok) return; // best-effort surface — stay hidden on failure
       const json = await res.json();
-      if (isCancelled?.()) return;
+      if (unmounted.current) return;
       setPause(json.pause ?? null);
     } catch { /* best-effort surface — stay hidden on fetch failure */ }
   }, []);
 
   useEffect(() => {
-    // Same cancellation contract as ObserveModeBanner next door: never set
-    // state after unmount.
-    let cancelled = false;
-    const isCancelled = () => cancelled;
-    load(isCancelled);
-    const t = setInterval(() => load(isCancelled), 30_000);
-    return () => { cancelled = true; clearInterval(t); };
+    unmounted.current = false;
+    load();
+    return () => { unmounted.current = true; };
   }, [load]);
+  usePoll(load);
 
   const resume = useCallback(async () => {
     setBusy(true);
