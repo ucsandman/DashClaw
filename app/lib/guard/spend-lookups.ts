@@ -18,28 +18,75 @@ const CURL_VALUE_OPTIONS: Record<string, string> = {
 };
 const CURL_LONG_VALUE_OPTIONS = new Set([...Object.values(CURL_VALUE_OPTIONS), 'data-raw', 'data-urlencode', 'connect-timeout', 'retry']);
 
-// One shell word made only of parts whose meaning is certain: single quotes,
-// double quotes with plain variables, and bare text without shell characters.
-const WORD_RE = /(?:'[^']*'|"(?:[^"\\$`]|\\["\\$`]|\$(?=[A-Za-z_])|\$\{[A-Za-z_]\w*\})*"|[\w\-./:=,%+@[\]?])+/y;
 const SILENCED_OUTPUT_RE = /(?:[12]?>[ \t]*\/dev\/null|2>&1)(?=\s|$)/y;
 const SPACE_RE = /\s+/y;
+const BARE_CHAR_RE = /[\w\-./:=,%+@[\]?]/;
+const NAME_START_RE = /[A-Za-z_]/;
+const NAME_RE = /^[A-Za-z_]\w*$/;
+
+/**
+ * Reads the shell word at `start`, made only of parts whose meaning is certain:
+ * single quotes, double quotes with plain variables, and bare text without shell
+ * characters. `end` is where it stops, which is `start` when none begins there.
+ * Null when a part could mean more than it says.
+ */
+function readWord(text: string, start: number): { value: string; end: number } | null {
+  let value = '';
+  let at = start;
+  while (at < text.length) {
+    const char = text.charAt(at);
+    if (char === "'") {
+      const close = text.indexOf("'", at + 1);
+      if (close < 0) return null;
+      value += text.slice(at + 1, close);
+      at = close + 1;
+    } else if (char === '"') {
+      at++;
+      while (text.charAt(at) !== '"') {
+        const inner = text.charAt(at);
+        const next = text.charAt(at + 1);
+        if (inner === '' || inner === '`') return null;
+        if (inner === '\\') {
+          if (next === '' || !'"\\$`'.includes(next)) return null;
+          value += next;
+          at += 2;
+        } else if (inner === '$' && next === '{') {
+          const close = text.indexOf('}', at);
+          if (close < 0 || !NAME_RE.test(text.slice(at + 2, close))) return null;
+          value += text.slice(at, close + 1);
+          at = close + 1;
+        } else {
+          if (inner === '$' && !NAME_START_RE.test(next)) return null;
+          value += inner;
+          at++;
+        }
+      }
+      at++;
+    } else if (BARE_CHAR_RE.test(char)) {
+      value += char;
+      at++;
+    } else break;
+  }
+  return { value, end: at };
+}
 
 function certainWords(text: string): string[] | null {
   const words: string[] = [];
   let at = 0;
-  const take = (re: RegExp): string | null => {
+  const skip = (re: RegExp): boolean => {
     re.lastIndex = at;
-    const hit = re.exec(text);
-    if (hit) at = re.lastIndex;
-    return hit ? hit[0] : null;
+    if (!re.test(text)) return false;
+    at = re.lastIndex;
+    return true;
   };
   while (at < text.length) {
-    if (take(SILENCED_OUTPUT_RE) === null) {
-      const word = take(WORD_RE);
-      if (word === null) return null;
-      words.push(word.replace(/'([^']*)'|"((?:[^"\\]|\\.)*)"/gs, (_all, single, double) => single ?? double));
+    if (!skip(SILENCED_OUTPUT_RE)) {
+      const word = readWord(text, at);
+      if (!word || word.end === at) return null;
+      words.push(word.value);
+      at = word.end;
     }
-    if (at < text.length && take(SPACE_RE) === null) return null;
+    if (at < text.length && !skip(SPACE_RE)) return null;
   }
   return words;
 }

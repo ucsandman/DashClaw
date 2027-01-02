@@ -24,13 +24,9 @@ _CURL_LONG_VALUE_OPTIONS = frozenset(_CURL_VALUE_OPTIONS.values()) | {
     "data-raw", "data-urlencode", "connect-timeout", "retry",
 }
 
-# One shell word made only of parts whose meaning is certain: single quotes,
-# double quotes with plain variables, and bare text without shell characters.
-_WORD_RE = re.compile(
-    r"""(?:'[^']*'|"(?:[^"\\$`]|\\["\\$`]|\$(?=[A-Za-z_])|\$\{[A-Za-z_]\w*\})*"|[\w\-./:=,%+@\[\]?])+""",
-    re.ASCII,
-)
-_QUOTED_RE = re.compile(r"""'([^']*)'|"((?:[^"\\]|\\.)*)\"""", re.DOTALL)
+_BARE_CHAR_RE = re.compile(r"[\w\-./:=,%+@\[\]?]", re.ASCII)
+_NAME_START_RE = re.compile(r"[A-Za-z_]")
+_NAME_RE = re.compile(r"[A-Za-z_]\w*", re.ASCII)
 _SILENCED_OUTPUT_RE = re.compile(r"(?:[12]?>[ \t]*/dev/null|2>&1)(?=[\s|]|$)")
 _SPACE_RE = re.compile(r"\s+")
 
@@ -55,6 +51,52 @@ _NOT_A_LOCAL_TEST_RE = re.compile(
 _PROXY_OPTION_RE = re.compile(r"(?:^|\s)-[a-zA-Z]*[xK]")
 
 
+def _read_word(text, start):
+    """(value, end) of the shell word at `start`, made only of parts whose
+    meaning is certain: single quotes, double quotes with plain variables, and
+    bare text without shell characters. `end` is `start` when none begins there.
+    None when a part could mean more than it says."""
+    value = []
+    at = start
+    while at < len(text):
+        char = text[at]
+        if char == "'":
+            close = text.find("'", at + 1)
+            if close < 0:
+                return None
+            value.append(text[at + 1:close])
+            at = close + 1
+        elif char == '"':
+            at += 1
+            while text[at:at + 1] != '"':
+                inner, following = text[at:at + 1], text[at + 1:at + 2]
+                if inner in ("", "`"):
+                    return None
+                if inner == "\\":
+                    if following not in ('"', "\\", "$", "`"):
+                        return None
+                    value.append(following)
+                    at += 2
+                elif inner == "$" and following == "{":
+                    close = text.find("}", at)
+                    if close < 0 or not _NAME_RE.fullmatch(text[at + 2:close]):
+                        return None
+                    value.append(text[at:close + 1])
+                    at = close + 1
+                else:
+                    if inner == "$" and not _NAME_START_RE.match(following):
+                        return None
+                    value.append(inner)
+                    at += 1
+            at += 1
+        elif _BARE_CHAR_RE.match(char):
+            value.append(char)
+            at += 1
+        else:
+            break
+    return "".join(value), at
+
+
 def _certain_words(text):
     """(words, rest) of the first command of a pipeline, or None when any part
     of it could mean more than it says. `rest` starts at the pipe."""
@@ -65,12 +107,11 @@ def _certain_words(text):
         if silenced:
             at = silenced.end()
         else:
-            word = _WORD_RE.match(text, at)
-            if not word:
+            word = _read_word(text, at)
+            if not word or word[1] == at:
                 return None
-            words.append(_QUOTED_RE.sub(
-                lambda m: m.group(1) if m.group(1) is not None else m.group(2), word.group(0)))
-            at = word.end()
+            words.append(word[0])
+            at = word[1]
         if at < len(text) and text[at] != "|":
             space = _SPACE_RE.match(text, at)
             if not space:
