@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { classifyAct, evidenceTotal } from '@/lib/guard/evidence.js';
 import { validateGuardInput } from '@/lib/validate.js';
 import { NEVER_PRECEDENTED } from '@/lib/policy-shapes.js';
+import lookups from '../fixtures/spend-lookups.json';
 
 // Spend evidence class (2026-09-04). An agent bought two domains from
 // `node domain-buy.mjs <name>` inside a governed Bash call: the command text
@@ -162,6 +163,43 @@ describe('classifyAct — spend (generic purchase segment host/API gate)', () =>
     const c = classifyAct({ kind: 'shell', command: 'curl -X POST https://example.com/api/purchase' });
     expect(c.derived_action_type).toBe('spend');
     expect(c.flags).toContain('spend');
+  });
+});
+
+// hooks/tests/test_spend_intent.py runs the same cases through the hook.
+describe('classifyAct — lookups and local test checkouts', () => {
+  const shell = (command) => classifyAct({ kind: 'shell', command }).flags;
+  const script = (content_excerpt) => classifyAct({ kind: 'shell', command: 'node run.mjs', script: { path: 'run.mjs', content_excerpt } }).flags;
+
+  it.each(lookups.commands.free)('is not spend: %s', (command) => {
+    expect(shell(command)).not.toContain('spend');
+  });
+
+  it.each(lookups.commands.held)('is still spend: %s', (command) => {
+    expect(shell(command)).toContain('spend');
+  });
+
+  it.each(lookups.scripts.free)('script is not spend: %s', (content) => {
+    expect(script(content)).not.toContain('spend');
+  });
+
+  it.each(lookups.scripts.held)('script is still spend: %s', (content) => {
+    expect(script(content)).toContain('spend');
+  });
+
+  it('keeps holding a checkout address with a query, which can carry an order', () => {
+    expect(shell('curl -s https://shop.example.com/checkout?confirm=1')).toContain('spend');
+    expect(shell('curl -X POST http://localhost:3000/api/checkout?live=1')).toContain('spend');
+  });
+
+  it('reads a long word in one pass', () => {
+    const start = performance.now();
+    shell(`curl https://api.stripe.com/v1/charges "${'$A0'.repeat(2500)}\``);
+    expect(performance.now() - start).toBeLessThan(5000);
+  });
+
+  it('keeps holding a script whose end was cut off', () => {
+    expect(script(lookups.scripts.free[0].padEnd(6144))).toContain('spend');
   });
 });
 

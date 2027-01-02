@@ -10,6 +10,7 @@
 import { findDataLosses, findHttpLoss, type DataLoss } from './data-loss';
 import { FolderTracker, isProtectedRoot, isWholeProject, resolveTarget } from './delete-targets';
 import { psqlSources, readShellCommands, type DatabaseSource } from './shell-reader';
+import { isHarmlessPurchaseAddress, isPurchaseLookup } from './spend-lookups';
 import { readSqlStatements, type SqlStatement } from './sql-reader';
 
 /** Wire shape of the optional `act` payload (validated in app/lib/validate.js). */
@@ -600,12 +601,13 @@ function spendUrlHit(url: string): string | null {
   return `purchase endpoint ${path}`;
 }
 
-/** First purchase signal in free text (a shell segment or a script body). */
-function spendHitInText(text: string): string | null {
+/** First purchase signal in free text (a shell segment or a script body).
+ *  `whole` is the command or script it stands in, null when part is missing. */
+function spendHitInText(text: string, whole: string | null): string | null {
   if (SPEND_CLI_RE.test(text)) return 'purchase CLI';
   for (const url of text.match(URL_IN_TEXT_RE) ?? []) {
     const hit = spendUrlHit(url);
-    if (hit) return hit;
+    if (hit && !(whole !== null && isHarmlessPurchaseAddress(url, whole))) return hit;
   }
   return null;
 }
@@ -620,6 +622,10 @@ const READ_PRINT_CMD_RE = /^\s*(sudo\s+)?(cat|ls|head|tail|less|more|grep|rg|fin
 const SCRIPT_DESTRUCTIVE_RE = /\b(shutil\.rmtree|os\.(remove|unlink|rmdir)|fs\.(rm|rmdir|unlink)(Sync)?\s*\(|rimraf|rm\s+-\S*r)/i;
 const SCRIPT_SECRET_READ_RE = /(readFileSync|readFile|open|read_text)\s*\([^)]*(secrets?[\\/]|\.env\b|credential|private_key|id_rsa|token)/i;
 
+// The wire takes at most 6144 characters of a script, so a body close to that
+// length may have been cut off and the rest of it is unseen.
+const SCRIPT_EXCERPT_WHOLE_BELOW = 6000;
+
 /**
  * Grade the body of a locally executed script. The command that runs it names
  * only a path, so this is the only evidence of what will actually happen.
@@ -632,7 +638,7 @@ function classifyScriptExcerpt(excerpt: string): EvidenceClassification | null {
   let action = 'other';
   let reversible: boolean | null = null;
 
-  const spend = spendHitInText(excerpt);
+  const spend = spendHitInText(excerpt, excerpt.length < SCRIPT_EXCERPT_WHOLE_BELOW ? excerpt : null);
   if (SCRIPT_DESTRUCTIVE_RE.test(excerpt)) {
     base = 80; action = 'security'; reversible = false; flags.push('destructive', 'interpreter_destructive');
   } else if (spend) {
@@ -684,7 +690,7 @@ function findDeletePaths(segment: string, from: string | null): Array<string | n
 }
 
 /** `from` is where this segment runs, `folder` the absolute folder the whole command started in, when known. */
-function classifyShellSegment(seg: string, rawScan: boolean, depth: number, from: string | null, folder?: string): EvidenceClassification {
+function classifyShellSegment(seg: string, rawScan: boolean, depth: number, from: string | null, folder?: string, whole: string = seg): EvidenceClassification {
   // `env` as a launcher prefix (`env -u TOKEN cmd`, `env VAR=x cmd`) is
   // transparent — classify the command it runs. A BARE `env` (nothing after
   // the flags) is left intact for the secret-exposure branch below: that form
@@ -760,10 +766,10 @@ function classifyShellSegment(seg: string, rawScan: boolean, depth: number, from
     }
   } else if (LATE_FLAG_DELETE_RE.test(scan) && gradeDeleteReach(resolveAll(rmDeleteTargets(s), from), folder, modifiers, flags)) {
     base = 80; action = 'security'; reversible = false; flags.unshift('destructive');
-  } else if (SPEND_CLI_RE.test(scan) || (!READ_PRINT_CMD_RE.test(s) && spendHitInText(s))) {
+  } else if (SPEND_CLI_RE.test(scan) || (!READ_PRINT_CMD_RE.test(s) && spendHitInText(s, whole) && !isPurchaseLookup(seg, whole))) {
     // Argument-content check on the raw text: a quoted URL handed to curl is
     // still the request curl makes. Command-position CLIs read the skeleton.
-    const hit = SPEND_CLI_RE.test(scan) ? 'purchase CLI' : spendHitInText(s);
+    const hit = SPEND_CLI_RE.test(scan) ? 'purchase CLI' : spendHitInText(s, whole);
     base = 75; action = 'spend'; reversible = false; flags.push('spend');
     modifiers.push({ reason: `real-money spend: ${hit}`, delta: 0 });
   } else if (/\bgit\s+push\b[^&|;]*(--force\b|--force-with-lease\b|(^|\s)-f\b)|\bgit\s+reset\s+--hard\b|\bgit\s+clean\s+-\S*f/.test(scan)) {
@@ -890,7 +896,7 @@ function classifyShellCommand(command: string, depth = 0, folder?: string): Evid
   const segments = command.replace(/(\s)\\\r?\n/g, '$1 ').split(/&&|\|\||;|\||[\n\r]/).map((p) => p.trim()).filter(Boolean);
   const parts = segments.length ? segments : [command];
   const tracker = new FolderTracker();
-  const grades = parts.map((p) => tracker.step(p, rawScan ? p : codeSkeleton(p), (from) => classifyShellSegment(p, rawScan, depth, from, folder)));
+  const grades = parts.map((p) => tracker.step(p, rawScan ? p : codeSkeleton(p), (from) => classifyShellSegment(p, rawScan, depth, from, folder, command)));
   // The split above does not know quotes or heredocs: it cuts `-c "select 1;
   // drop table x"` in half and severs a heredoc body from its client. So the
   // database clients are read once more on the whole command.

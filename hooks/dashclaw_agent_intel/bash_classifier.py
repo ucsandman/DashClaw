@@ -11,6 +11,7 @@ from typing import Optional
 
 from dashclaw_agent_intel.command_parser import parse_command, split_chain_texts
 from dashclaw_agent_intel.file_scanner import is_placeholder_path
+from dashclaw_agent_intel.spend_lookups import purchase_text
 
 # ---------------------------------------------------------------------------
 # Intent lookup tables
@@ -537,7 +538,15 @@ def _classify_git(parsed: dict) -> str:
     return "write"
 
 
-def _classify_intent(parsed: dict, raw_command: str) -> str:
+def _names_purchase(text: str, whole: str) -> bool:
+    """True when `text` names a purchase address that could move money. `whole`
+    is the full command or script it was taken from."""
+    def hit(part):
+        return bool(_SPEND_URL_RE.search(part) or _SPEND_GENERIC_URL_RE.search(part))
+    return hit(text) and hit(purchase_text(text, whole))
+
+
+def _classify_intent(parsed: dict, raw_command: str, whole: str) -> str:
     """Determine the intent category for a parsed command."""
     base = parsed.get("base_command", "")
     if not base:
@@ -570,9 +579,10 @@ def _classify_intent(parsed: dict, raw_command: str) -> str:
     # CLI call (2026-09-04 incident). A read-only inspection of the same URL
     # (`echo`/`cat`/`grep` of a link) is exempt — only a command whose base is
     # NOT already a known-safe reader counts as spending money.
+    # So is a request that only looks something up, or a local test checkout
+    # (see spend_lookups).
     if _SPEND_CLI_RE.search(raw_command) or (
-        (_SPEND_URL_RE.search(raw_command) or _SPEND_GENERIC_URL_RE.search(raw_command))
-        and base_name not in READONLY_COMMANDS
+        base_name not in READONLY_COMMANDS and _names_purchase(raw_command, whole)
     ):
         return "spend"
 
@@ -979,6 +989,7 @@ def classify_bash(
     command: str,
     mode: str = "workspace_write",
     workspace: Optional[str] = None,
+    whole: Optional[str] = None,
 ) -> dict:
     """Classify a bash command by intent, risk, and reversibility.
 
@@ -986,6 +997,7 @@ def classify_bash(
         command: The raw shell command string.
         mode: One of "readonly", "workspace_write", or "full_access".
         workspace: Optional workspace root path for path validation.
+        whole: The full command or script, when `command` is only part of it.
 
     Returns:
         A dict with keys: intent, risk_score, reversible, validations, parsed.
@@ -995,6 +1007,7 @@ def classify_bash(
     # command inherit ITS intent — `cd /p && rm -rf /` was "unknown" (the
     # danger invisible to this layer) and `cd /p && grep ...` hit the hook's
     # blunt unknown-fallback (70) on every routine chain.
+    whole = whole or command
     segment_texts = split_chain_texts(command)
     if len(segment_texts) > 1:
         # Resolve statically-known `VAR=value` assignments into later segments
@@ -1002,7 +1015,7 @@ def classify_bash(
         # per-segment classification (evasion audit 2026-08-08).
         resolved_texts = _resolve_static_chain_vars(segment_texts)
         results = [
-            classify_bash(text, mode=mode, workspace=workspace)
+            classify_bash(text, mode=mode, workspace=workspace, whole=whole)
             for text in resolved_texts
         ]
         worst = max(results, key=lambda r: r["risk_score"])
@@ -1020,7 +1033,7 @@ def classify_bash(
         }
 
     parsed = parse_command(command)
-    intent = _classify_intent(parsed, command)
+    intent = _classify_intent(parsed, command, whole)
 
     # --- Run all 6 validation submodules (pipeline) ---
     validations: list[dict] = []
