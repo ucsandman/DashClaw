@@ -14,6 +14,7 @@ import json
 import os
 import shutil
 import tempfile
+import time
 import unittest
 
 from dashclaw_agent_intel.bash_classifier import classify_bash
@@ -126,6 +127,11 @@ class TestSpendLookups(unittest.TestCase):
         for command in self.cases["commands"]["held"]:
             with self.subTest(command=command):
                 self.assertEqual(classify_bash(command)["intent"], "spend")
+
+    def test_a_long_word_is_read_in_one_pass(self):
+        start = time.monotonic()
+        classify_bash('curl https://api.stripe.com/v1/charges "' + "$A0" * 5000 + "`")
+        self.assertLess(time.monotonic() - start, 5)
 
     def test_scripts(self):
         for content in self.cases["scripts"]["free"]:

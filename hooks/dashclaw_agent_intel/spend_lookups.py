@@ -27,7 +27,7 @@ _CURL_LONG_VALUE_OPTIONS = frozenset(_CURL_VALUE_OPTIONS.values()) | {
 # One shell word made only of parts whose meaning is certain: single quotes,
 # double quotes with plain variables, and bare text without shell characters.
 _WORD_RE = re.compile(
-    r"""(?:'[^']*'|"(?:[^"\\$`]|\\["\\$`]|\$[A-Za-z_]\w*|\$\{[A-Za-z_]\w*\})*"|[\w\-./:=,%+@\[\]?])+""",
+    r"""(?:'[^']*'|"(?:[^"\\$`]|\\["\\$`]|\$(?=[A-Za-z_])|\$\{[A-Za-z_]\w*\})*"|[\w\-./:=,%+@\[\]?])+""",
     re.ASCII,
 )
 _QUOTED_RE = re.compile(r"""'([^']*)'|"((?:[^"\\]|\\.)*)\"""", re.DOTALL)

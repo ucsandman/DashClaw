@@ -192,6 +192,12 @@ describe('classifyAct — lookups and local test checkouts', () => {
     expect(shell('curl -X POST http://localhost:3000/api/checkout?live=1')).toContain('spend');
   });
 
+  it('reads a long word in one pass', () => {
+    const start = performance.now();
+    shell(`curl https://api.stripe.com/v1/charges "${'$A0'.repeat(2500)}\``);
+    expect(performance.now() - start).toBeLessThan(5000);
+  });
+
   it('keeps holding a script whose end was cut off', () => {
     expect(script(lookups.scripts.free[0].padEnd(6144))).toContain('spend');
   });

@@ -20,7 +20,7 @@ const CURL_LONG_VALUE_OPTIONS = new Set([...Object.values(CURL_VALUE_OPTIONS), '
 
 // One shell word made only of parts whose meaning is certain: single quotes,
 // double quotes with plain variables, and bare text without shell characters.
-const WORD_RE = /(?:'[^']*'|"(?:[^"\\$`]|\\["\\$`]|\$[A-Za-z_]\w*|\$\{[A-Za-z_]\w*\})*"|[\w\-./:=,%+@[\]?])+/y;
+const WORD_RE = /(?:'[^']*'|"(?:[^"\\$`]|\\["\\$`]|\$(?=[A-Za-z_])|\$\{[A-Za-z_]\w*\})*"|[\w\-./:=,%+@[\]?])+/y;
 const SILENCED_OUTPUT_RE = /(?:[12]?>[ \t]*\/dev\/null|2>&1)(?=\s|$)/y;
 const SPACE_RE = /\s+/y;
 
