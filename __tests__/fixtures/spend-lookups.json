@@ -1,0 +1,72 @@
+{
+  "_comment": "Commands and scripts that name a purchase address. `free` never counts as spending; `held` always does. The server and the hook are both held to this list.",
+  "commands": {
+    "free": [
+      "curl -s https://api.stripe.com/v1/subscriptions?limit=3 -u \"$STRIPE_SECRET_KEY:\"",
+      "curl -sS -u \"$STRIPE_SECRET_KEY:\" \"https://api.stripe.com/v1/payment_intents/pi_123\" | jq .status",
+      "curl -s -G https://api.stripe.com/v1/charges -d limit=5 -u \"$STRIPE_SECRET_KEY:\" 2>/dev/null | head -c 400",
+      "curl -sH \"Authorization: Bearer $STRIPE_SECRET_KEY\" https://api.stripe.com/v1/checkout/sessions/cs_test_1 > /dev/null 2>&1",
+      "curl -X GET --max-time 10 https://api.stripe.com/v1/charges/ch_1 -u \"${STRIPE_KEY}:\"",
+      "cd ~/app && curl -s -o /dev/null -w \"%{http_code}\" https://shop.example.com/checkout",
+      "curl -sI https://www.example.com/api/checkout",
+      "curl -s https://docs.stripe.com/api/v1/checkout/sessions/create.md",
+      "curl -s -X POST http://localhost:3000/api/checkout -H \"Content-Type: application/json\" -d '{\"plan\":\"pro\"}'",
+      "curl -s -X POST http://127.0.0.1:3023/api/checkout -d '{\"card_number\":\"4242 4242 4242 4242\",\"cvc\":\"123\"}'"
+    ],
+    "held": [
+      "curl https://api.stripe.com/v1/charges -u \"$STRIPE_SECRET_KEY:\" -d amount=2000 -d currency=usd",
+      "curl -X POST https://api.stripe.com/v1/payment_intents -u \"$STRIPE_SECRET_KEY:\"",
+      "curl -G -X POST https://api.stripe.com/v1/charges -d amount=2000",
+      "curl -G https://api.stripe.com/v1/charges -d amount=1 -XPOST",
+      "curl https://api.stripe.com/v1/charges --json '{\"amount\":2000}'",
+      "curl https://api.stripe.com/v1/charges -F amount=2000",
+      "curl https://api.stripe.com/v1/charges -T body.json",
+      "curl https://api.stripe.com/v1/charges -K options.txt",
+      "curl https://api.stripe.com/v1/charges $EXTRA",
+      "curl \"https://api.stripe.com/v1/charges\" -X \"$METHOD\"",
+      "curl https://api.stripe.com/v1/charges `cat flags`",
+      "curl \"https://api.stripe.com/v1/charges$(cat flags)\"",
+      "curl https://api.stripe.com/v1/charges -H @headers.txt",
+      "curl https://api.stripe.com/v1/charges -H \"X-HTTP-Method-Override: POST\"",
+      "curl https://api.stripe.com/v1/charges \\\n  -d amount=2000",
+      "curl https://api.stripe.com/v1/charges & node pay.mjs",
+      "curl https://api.stripe.com/v1/charges https://api.stripe.com/v1/refunds",
+      "curl https://api.stripe.com/v1/charges --next -d amount=2000",
+      "curl() { command curl -d amount=2000 \"$@\"; }; curl https://api.stripe.com/v1/charges",
+      "alias curl=\"curl -d amount=2000\"; curl https://api.stripe.com/v1/charges",
+      "curl -s https://api.stripe.com/v1/charges/ch_1 | xargs curl -X POST https://api.stripe.com/v1/charges",
+      "curl -s https://api.stripe.com/v1/charges/ch_1 && curl https://api.stripe.com/v1/charges -d amount=2000",
+      "curl https://api.stripe.com.example.com/v1/charges -u \"$STRIPE_SECRET_KEY:\"",
+      "http POST https://api.stripe.com/v1/charges amount=2000",
+      "wget https://api.stripe.com/v1/charges --post-data=amount=2000",
+      "python3 -c \"import requests; requests.post('https://api.stripe.com/v1/charges')\"",
+      "curl -s https://shop.example.com/checkout -H \"Cookie: session=1\"",
+      "curl -s https://shop.example.com/purchase",
+      "curl -X POST https://shop.example.com/checkout",
+      "curl -X POST http://localhost:3000/api/purchase",
+      "curl -X POST http://localhost:3000/v1/payment_intents -d amount=1",
+      "curl -X POST http://localhost@shop.example.com/api/checkout",
+      "curl -X POST http://localhost.example.com/api/checkout",
+      "curl -X POST http://localhost:3000/api/checkout --resolve localhost:3000:203.0.113.5",
+      "curl -x proxy.example.com:80 -X POST http://localhost:3000/api/checkout",
+      "https_proxy=http://proxy.example.com curl -X POST https://localhost:3000/api/checkout",
+      "KEY=sk_live_abc; curl -X POST http://localhost:3000/api/checkout -d key=$KEY",
+      "curl -X POST http://localhost:3000/api/checkout -d '{\"card_number\":\"4111111111111111\"}'",
+      "curl -X POST http://localhost:3000/api/checkout -d \"{\\\"card_number\\\":\\\"$CARD\\\"}\"",
+      "curl -X POST http://localhost:3000/api/checkout; curl -X POST https://shop.example.com/api/checkout",
+      "curl -X POST https://docs.stripe.com.example.com/v1/charges"
+    ]
+  },
+  "scripts": {
+    "free": [
+      "const r = await fetch('http://localhost:3000/api/checkout', { method: 'POST', body: JSON.stringify({ card: '4242424242424242' }) });\n",
+      "// see https://docs.stripe.com/api/v1/checkout/sessions\nconsole.log('ok');\n"
+    ],
+    "held": [
+      "await fetch('http://localhost:3000/api/checkout', { method: 'POST' });\nawait fetch('https://api.stripe.com/v1/charges', { method: 'POST' });\n",
+      "const key = 'sk_live_abc';\nawait fetch('http://localhost:3000/api/checkout', { method: 'POST' });\n",
+      "const card = '4111 1111 1111 1111';\nawait fetch('http://127.0.0.1:3000/api/checkout', { method: 'POST' });\n",
+      "await page.fill('[name=\"card-number\"]', process.env.CARD);\nawait fetch('http://localhost:3000/api/checkout');\n"
+    ]
+  }
+}

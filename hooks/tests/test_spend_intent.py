@@ -10,6 +10,7 @@ Covers:
   purchase endpoint grades the same way, independent of extension.
 """
 
+import json
 import os
 import shutil
 import tempfile
@@ -95,6 +96,44 @@ class TestGradeScriptContentSpendEndpoint(unittest.TestCase):
         self.assertGreaterEqual(graded["risk_score"], 75)
         checks = [v["check"] for v in graded["validations"]]
         self.assertIn("spend_endpoint", checks)
+
+
+class TestSpendLookups(unittest.TestCase):
+    """The same cases as __tests__/unit/guard-evidence-spend.test.js."""
+
+    def setUp(self):
+        fixture = os.path.join(
+            os.path.dirname(__file__), "..", "..", "__tests__", "fixtures", "spend-lookups.json")
+        with open(fixture, encoding="utf-8") as f:
+            self.cases = json.load(f)
+        self.dir = tempfile.mkdtemp(prefix="dashclaw_spend_")
+
+    def tearDown(self):
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+    def _script_checks(self, content):
+        path = os.path.join(self.dir, "run.mjs")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(content)
+        return [v["check"] for v in grade_script_content(path)["validations"]]
+
+    def test_lookups_and_local_test_checkouts_are_not_spend(self):
+        for command in self.cases["commands"]["free"]:
+            with self.subTest(command=command):
+                self.assertNotEqual(classify_bash(command)["intent"], "spend")
+
+    def test_anything_that_could_pay_is_still_spend(self):
+        for command in self.cases["commands"]["held"]:
+            with self.subTest(command=command):
+                self.assertEqual(classify_bash(command)["intent"], "spend")
+
+    def test_scripts(self):
+        for content in self.cases["scripts"]["free"]:
+            with self.subTest(content=content):
+                self.assertNotIn("spend_endpoint", self._script_checks(content))
+        for content in self.cases["scripts"]["held"]:
+            with self.subTest(content=content):
+                self.assertIn("spend_endpoint", self._script_checks(content))
 
 
 if __name__ == "__main__":

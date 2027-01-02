@@ -32,6 +32,7 @@ from .bash_classifier import (
     classify_bash,
 )
 from .command_parser import WRAPPERS
+from .spend_lookups import without_harmless_addresses
 
 _SESSION_ID_SAFE_RE = re.compile(r"[^A-Za-z0-9._-]")
 _GIT_BASH_DRIVE_RE = re.compile(r"^/([a-zA-Z])(/|$)")
@@ -593,7 +594,7 @@ def _grade_shell_lines(content):
         line = line.strip()
         if not line or line.startswith("#"):
             continue
-        graded = classify_bash(line)
+        graded = classify_bash(line, whole=content)
         if graded["risk_score"] > risk:
             risk = graded["risk_score"]
             validations = graded["validations"]
@@ -654,9 +655,10 @@ def grade_script_content(path, cap_bytes=_CONTENT_CAP_BYTES):
     # a `.mjs`/`.py` script's fetch() call to a registrar/billing endpoint is
     # invisible to _grade_interpreter_content's escape-hatch/device-write
     # checks, so check the raw content directly, independent of extension.
+    calls = without_harmless_addresses(content, content)
     if (
-        _SPEND_URL_RE.search(content)
-        or _SPEND_GENERIC_URL_RE.search(content)
+        _SPEND_URL_RE.search(calls)
+        or _SPEND_GENERIC_URL_RE.search(calls)
         or _SPEND_CLI_RE.search(content)
     ):
         risk = max(risk, 75)
